@@ -4,16 +4,15 @@
  * Everything can be done two ways: with the fields and buttons, or from a
  * script through `window.hotbox`. Both go through the same `HotBoxBot`.
  */
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Loader2 } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { BotCode } from '@/components/hotbox/BotCode';
-import { SitePreview } from '@/components/sites/editor/SitePreview';
+import { BotPageEditor } from '@/components/hotbox/BotPageEditor';
 import { TopNavigationBar } from '@/components/TopNavigationBar';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
 import { useAuthReady } from '@/hooks/useAuthReady';
 import { HotBoxBot, type BotStatus } from '@/lib/hotbox/hotboxBot';
 import { parseHotBoxInvite, type HotBoxInvite } from '@/lib/hotbox/hotboxInvite';
@@ -22,7 +21,6 @@ import type { Changes } from '@/lib/hotbox/hotboxWire';
 import { getBrainInviteState, retryBrainInvite, subscribeBrainInvite } from '@/lib/p2p/brainInvite';
 import { loadOrCreateNodeId } from '@/lib/p2p/nodeIdentity';
 import { ensureGuestIdentity } from '@/lib/preview/guestMode';
-import { SITE_TITLE_MAX, type SiteContent } from '@/lib/sites/siteDocument';
 
 const CLOSED: Partial<Record<BotStatus, [string, string]>> = {
   unknown: ["The owner's browser doesn't know this share", 'It may have ended, or its owner is signed out there. If it should still be open, keep this page open.'],
@@ -112,7 +110,7 @@ function Desk({ bot }: { bot: HotBoxBot }) {
       </p>
       {closed && <Notice title={closed[0]} text={closed[1]} />}
       {status === 'new' && <Ask bot={bot} />}
-      {everApproved && !closed && <Work bot={bot} online={status === 'approved'} />}
+      {everApproved && !closed && <BotPageEditor page={bot} previewId={`hotbox:${bot.invite.shareId}`} online={status === 'approved'} />}
       <details className="text-sm text-foreground/70">
         <summary className="cursor-pointer">From a script</summary>
         <ul className="mt-2 space-y-1">{Object.values(HELP).map((line) => <li key={line}><code className="break-words">{line}</code></li>)}</ul>
@@ -137,72 +135,6 @@ function Ask({ bot }: { bot: HotBoxBot }) {
         <Button type="submit" className="shrink-0" disabled={!name.trim()}>Ask to edit</Button>
       </div>
       {problem && <p role="alert" className="text-sm text-destructive">{problem}</p>}
-    </form>
-  );
-}
-
-const FIELDS = [['html', 'HTML'], ['css', 'CSS'], ['js', 'JavaScript']] as const;
-
-function Work({ bot, online }: { bot: HotBoxBot; online: boolean }) {
-  const [page, setPage] = useState<SiteContent | null>(null);
-  const [note, setNote] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [word, setWord] = useState<{ text: string; bad?: boolean } | null>(null);
-
-  const read = useCallback(async () => {
-    setBusy(true);
-    const got = await bot.read();
-    setBusy(false);
-    if (got.ok) { setPage(got.page); setWord(null); } else setWord({ text: got.message, bad: true });
-  }, [bot]);
-  useEffect(() => { void read(); }, [read]);
-
-  if (!page) {
-    return (
-      <div className="flex items-center gap-2 text-sm">
-        {word ? <><span role="alert">{word.text}</span><Button type="button" size="sm" variant="outline" onClick={() => void read()}>Read again</Button></> : 'Reading the page…'}
-      </div>
-    );
-  }
-  const save = async () => {
-    setBusy(true);
-    const saved = await bot.write(page, note);
-    setBusy(false);
-    if (saved.ok) { setNote(''); setWord({ text: "Saved to the owner's draft." }); } else setWord({ text: saved.message, bad: true });
-  };
-  return (
-    <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); void save(); }}>
-      <div className="space-y-1">
-        <Label htmlFor="hotbox-title">Title</Label>
-        <Input id="hotbox-title" value={page.title} maxLength={SITE_TITLE_MAX} onChange={(event) => setPage({ ...page, title: event.target.value })} />
-      </div>
-      <div className="grid gap-4 lg:grid-cols-2">
-        <div className="space-y-3">
-          {FIELDS.map(([part, label]) => (
-            <div key={part} className="space-y-1">
-              <Label htmlFor={`hotbox-${part}`}>{label}</Label>
-              <Textarea
-                id={`hotbox-${part}`}
-                value={page[part]}
-                spellCheck={false}
-                wrap="off"
-                className="h-40 resize-y font-mono text-[13px] leading-relaxed"
-                onChange={(event) => setPage({ ...page, [part]: event.target.value })}
-              />
-            </div>
-          ))}
-        </div>
-        <div className="h-[55dvh] min-w-0 lg:h-auto lg:min-h-[24rem]"><SitePreview draftId={`hotbox:${bot.invite.shareId}`} content={page} /></div>
-      </div>
-      <div className="space-y-1">
-        <Label htmlFor="hotbox-note">What you changed</Label>
-        <Input id="hotbox-note" value={note} maxLength={140} placeholder="Made the heading larger" onChange={(event) => setNote(event.target.value)} />
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <Button type="submit" disabled={busy || !online}>Save to the page</Button>
-        <Button type="button" variant="outline" disabled={busy || !online} onClick={() => void read()}>Read again</Button>
-        {word && <p role={word.bad ? 'alert' : 'status'} className={word.bad ? 'text-sm text-destructive' : 'text-sm text-foreground/70'}>{word.text}</p>}
-      </div>
     </form>
   );
 }

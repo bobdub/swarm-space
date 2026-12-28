@@ -106,6 +106,7 @@ const Arcade = lazy(() => import("./pages/Arcade"));
 const NewTab = lazy(() => import("./pages/NewTab"));
 const SiteEditor = lazy(() => import("./pages/SiteEditor"));
 const HotBox = lazy(() => import("./pages/HotBox"));
+const Agent = lazy(() => import("./pages/Agent"));
 const HotBoxRequests = lazy(() => import("./components/hotbox/HotBoxRequests"));
 
 // Preload of the Brain chunk once auth resolves with a logged-in
@@ -244,6 +245,8 @@ function AppContent() {
             <Route path="/arcade/:address" element={<Arcade />} />
             {/* HotBox Share — public: where a coding bot lands with its invite */}
             <Route path="/hotbox/:peerId" element={<HotBox />} />
+            {/* A caretaker's bot — public: where it lands with its own link */}
+            <Route path="/agent/:peerId" element={<Agent />} />
             {/* Brain dev preview — public, no auth gate. Used to QA scaffoldings. */}
             <Route path="/brain-dev" element={<BrainDev />} />
 

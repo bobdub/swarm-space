@@ -10,6 +10,8 @@ import { buildMentionCache, mentionRecipient } from "@/lib/mentions";
 
 import { Card } from "@/components/ui/card";
 import { ENTITY_USER_ID } from "@/lib/p2p/entityVoice";
+import { AgentMark } from "@/components/agents/AgentMark";
+import { agentTagIn } from "@/lib/agents/agentVouch";
 import { AuthorProofMark } from "@/components/AuthorProofMark";
 import { Button } from "@/components/ui/button";
 import { Post, User, PostMetrics, type MentionBinding } from "@/types";
@@ -1121,6 +1123,7 @@ function PostCardBody({ post }: PostCardProps) {
                     )}
                   </Link>
                   <AuthorProofMark kind="post" item={post} />
+                  <AgentMark author={post.author} tag={agentTagIn(post.tags)} />
                   {post.nsfw && (
                     <Badge
                       variant="outline"

@@ -15,7 +15,7 @@
 import { ENTRY_PROOF_CUTOFF_MS } from '@/lib/blockchain/issuance';
 import { networkNow } from '@/lib/time/networkClock';
 import { ENTITY_USER_ID } from '@/lib/entityIdentity';
-import { proveAs, provenBy, stableText, type IdentityProof } from './identityProof';
+import { proveAs, provenBy, proveWith, stableText, type IdentityProof } from './identityProof';
 
 export type AuthoredKind = 'post' | 'comment' | 'project';
 export type AuthorStanding = 'proven' | 'unproven' | 'refused';
@@ -85,6 +85,11 @@ export async function signAuthored<T extends object>(kind: AuthoredKind, item: T
   const { authorProof: _stale, ...bare } = row;
   void _stale;
   return bare as T;
+}
+
+/** The item signed by its author's key, which is held here for them (a caretaker's bot). */
+export async function signAuthoredWith<T extends object>(keys: { publicKey: string; privateKey: string }, kind: AuthoredKind, item: T): Promise<T> {
+  return { ...item, authorProof: await proveWith(keys, signedText(kind, item as Row), new Date(networkNow()).toISOString()) };
 }
 
 export interface SettleContext {

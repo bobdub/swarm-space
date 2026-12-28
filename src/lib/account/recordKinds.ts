@@ -35,6 +35,7 @@ import type { SavedGame } from '@/lib/roleplay/savedGame';
 import { isBag, isEmptyBag, isOldBag, type Bag } from '@/lib/roleplay/bag';
 import { keep, loadKept } from '@/lib/roleplay/sessionSave';
 import { getHiddenPostIds, hidePostForUser, unhidePostForUser } from '@/lib/hiddenPosts';
+import { agentsLookedAtBefore, agentsOf, isAgentSlot, takeAgent, type AgentSlot } from '@/lib/agents/agentStore';
 import { settleEditors } from '@/lib/sites/draftChanges';
 import { MEDIA_FILE_MAX_BYTES, SITE_MAX_FILES, type SiteContent } from '@/lib/sites/siteDocument';
 import { listDrafts, lookedAtBefore, type SiteDraft } from '@/lib/sites/siteDrafts';
@@ -210,6 +211,16 @@ const notes: RecordKind = {
   at: (value) => (value as Note).updatedAt,
   look: (value) => String((value as Note).updatedAt),
   changed: tell(ACCOUNT_RECORDS_EVENT),
+};
+
+/** The member's own bots, keys and all, from one encrypted database to the other. Which session is let in stays on its device. */
+const agents: RecordKind = {
+  name: 'agents',
+  read: async (me) => (await agentsLookedAtBefore(me) ? new Map((await agentsOf(me)).map((slot) => [slot.id, slot])) : null),
+  write: (me, id, value) => takeAgent(me, id, value as AgentSlot | null),
+  valid: (_me, id, value) => isAgentSlot(value) && value.id === id,
+  at: (value) => (value as AgentSlot).updatedAt,
+  look: (value) => String((value as AgentSlot).updatedAt),
 };
 
 /** One JSON value in localStorage. */
@@ -595,6 +606,7 @@ export const RECORD_KINDS: RecordKind[] = [
   chains,
   chainOffers,
   siteDrafts,
+  agents,
   follows,
   profile,
   mutes,

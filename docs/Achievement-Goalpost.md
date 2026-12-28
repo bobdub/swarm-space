@@ -34,6 +34,7 @@ The Achievement & Quantum Creator Metrics (QCM) system turns notable actions int
 | Mesh Runner | First successful P2P connect | +30 | Node surge (value 30) | Stores connection metadata when available. |
 | Conversation Starter | Three comments posted | +20 | Social ripple (value 20) | Counts authored comments via IndexedDB index. |
 | Irony | A member presses or types something in SWARM inside Swarm Browser or SwarmOS (`app:used`) | +1 | Node series boost (value 20) | `IronyBadgeWatch` takes only real input (`isTrusted`), so an app that merely started with the computer earns nothing. Guests don't earn it. |
+| Agent | A caretaker's AI bot is paired for the first time | none | none | `unlockAgentBadge` (`src/lib/achievements.ts`), called by the caretaker's device once the one-time code is confirmed. A bot has no wallet, so there are no credits. |
 
 > Scriptable achievements remain an available category in `AchievementCategory`, but no scriptable definitions ship yet.
 

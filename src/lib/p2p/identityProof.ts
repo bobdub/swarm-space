@@ -74,6 +74,15 @@ export async function proveAs(userId: string, text: string, signedAt: string): P
   }
 }
 
+/** Sign with a key held here for somebody else: a caretaker's bot (`agents/agentStore.ts`). */
+export async function proveWith(
+  keys: { publicKey: string; privateKey: string }, text: string, signedAt: string,
+): Promise<IdentityProof> {
+  const key = await crypto.subtle.importKey('pkcs8', base64ToArrayBuffer(keys.privateKey), ECDSA, false, ['sign']);
+  const signature = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, message(text, signedAt));
+  return { publicKey: keys.publicKey, signedAt, signature: toBase64(new Uint8Array(signature)) };
+}
+
 /** True when `proof` is `userId`'s own signature over `text`. */
 export async function provenBy(userId: string, text: string, proof: unknown): Promise<boolean> {
   if (!userId || !isIdentityProof(proof)) return false;

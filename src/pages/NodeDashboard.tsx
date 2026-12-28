@@ -10,6 +10,7 @@ import { useNodeDashboard } from '@/hooks/useNodeDashboard';
 import { useP2PContext } from '@/contexts/P2PContext';
 import { SwarmMeshModePanel } from '@/components/p2p/dashboard/SwarmMeshModePanel';
 import { UserCellsPanel } from '@/components/p2p/dashboard/UserCellsPanel';
+import { InviteBotPanel } from '@/components/agents/InviteBotPanel';
 import { UserCellControls } from '@/components/p2p/dashboard/UserCellControls';
 import { AlertStatusBanner } from '@/components/p2p/dashboard/AlertStatusBanner';
 import { useAlertingStatus } from '@/hooks/useAlertingStatus';
@@ -20,6 +21,7 @@ import { requestManualConnect } from '@/lib/p2p/manualConnect';
 import { useAuth } from '@/hooks/useAuth';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { cn } from '@/lib/utils';
+import { canUseMemberFeatures } from '@/lib/preview/guestAccess';
 import { NetworkModeToggle } from '@/components/NetworkModeToggle';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { TorrentSwarmPanel } from '@/components/p2p/dashboard/TorrentSwarmPanel';
@@ -232,6 +234,9 @@ const NodeDashboard = () => {
 
         {/* User Cells — opt-in private meshes */}
         <UserCellsPanel />
+
+        {/* The member's own AI bots, relayed through this device */}
+        {canUseMemberFeatures(user) && <InviteBotPanel />}
 
         {/* Cell controls only mount when a cell is active */}
         {activeCell && <UserCellControls cellId={activeCell.cellId} />}

@@ -4,6 +4,8 @@ import { useLocation, useParams, useSearchParams, useNavigate } from "react-rout
 import { Calendar, MapPin, Link2, Edit2, Coins, Send, File as FileIcon, Trash2, Eye, Loader2 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 
+import { CaretakerMark } from "@/components/agents/AgentMark";
+import { useCaretakerOf } from "@/hooks/useCaretaker";
 import { TopNavigationBar } from "@/components/TopNavigationBar";
 import { PostCard } from "@/components/PostCard";
 import { ProjectCard } from "@/components/ProjectCard";
@@ -160,6 +162,7 @@ const Profile = () => {
   const [showEditor, setShowEditor] = useState(false);
   const [credits, setCredits] = useState(0);
   const [showSendCredits, setShowSendCredits] = useState(false);
+  const caretaker = useCaretakerOf(user?.id);
   const [loading, setLoading] = useState(true);
   const [retryExhausted, setRetryExhausted] = useState(false);
   const [achievementBadges, setAchievementBadges] = useState<AchievementDisplayItem[]>([]);
@@ -1035,7 +1038,8 @@ const Profile = () => {
                   </Button>
                 )}
 
-                {!isOwnProfile && !viewingBlockedUser && (
+                {/* A bot has no wallet, so it could never spend what it was sent. */}
+                {!isOwnProfile && !viewingBlockedUser && !caretaker && (
                   <Button
                     onClick={() => setShowSendCredits(true)}
                     variant="outline"
@@ -1072,6 +1076,7 @@ const Profile = () => {
                   <p className="text-sm font-display uppercase tracking-[0.3em] text-foreground/55">
                     @{user.username}
                   </p>
+                  <CaretakerMark caretaker={caretaker} />
                 </div>
 
                 {/* Bio */}

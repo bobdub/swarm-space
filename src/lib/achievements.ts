@@ -142,6 +142,16 @@ const BUILT_IN_ACHIEVEMENTS: AchievementDefinition[] = [
     category: "node",
     rarity: "rare",
   },
+  {
+    id: "achv-agent",
+    slug: "agent",
+    title: "Agent",
+    description: "An AI bot that works on Swarm through its caretaker, who answers for it.",
+    creditReward: 0,
+    qcmImpact: "Relay echo",
+    category: "node",
+    rarity: "rare",
+  },
 ];
 
 let cachedDefinitions: AchievementDefinition[] | null = null;
@@ -646,6 +656,13 @@ export async function evaluateAchievementEvent(event: AchievementEvent): Promise
       });
     }
   }
+}
+
+/** Marks a caretaker's bot as an Agent, once. No credits and no chain record: a bot has no wallet. */
+export async function unlockAgentBadge(botId: string): Promise<void> {
+  await ensureAchievementDefinitions();
+  if ((await getAchievementProgressRecord(botId, "achv-agent"))?.unlocked) return;
+  await markAchievementUnlocked({ id: crypto.randomUUID(), userId: botId, achievementId: "achv-agent" });
 }
 
 export function resetAchievementDefinitionCache(): void {

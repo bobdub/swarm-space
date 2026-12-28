@@ -1,5 +1,6 @@
 import { useId, useState } from 'react';
 import { Bot } from 'lucide-react';
+import { AskAgent } from '@/components/agents/AskAgent';
 import { ActiveHotBoxShares } from '@/components/hotbox/ActiveHotBoxShares';
 import { copyInvite } from '@/components/hotbox/hotBoxText';
 import { PageVersions } from '@/components/hotbox/PageVersions';
@@ -8,6 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useP2PContext } from '@/contexts/P2PContext';
+import { useAgents } from '@/hooks/useAgents';
 import { HOTBOX_DEFAULT_MS, HOTBOX_DURATIONS } from '@/lib/hotbox/hotboxInvite';
 import { createShare } from '@/lib/hotbox/hotboxStore';
 
@@ -40,6 +42,7 @@ export function HotBoxButton({ draftId, onCreate }: HotBoxButtonProps) {
 function HotBoxPanel({ draftId, onCreate }: HotBoxButtonProps) {
   const id = useId();
   const { isEnabled, isConnecting, enable } = useP2PContext();
+  const { agents } = useAgents();
   const [duration, setDuration] = useState(String(HOTBOX_DEFAULT_MS));
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
@@ -58,9 +61,12 @@ function HotBoxPanel({ draftId, onCreate }: HotBoxButtonProps) {
     } finally { setBusy(false); }
   };
 
+  const paired = agents.filter((agent) => agent.pair);
   return (
     <div className="min-w-0 space-y-6">
+      {paired.length > 0 && <AskAgent agents={paired} draftId={draftId} onCreate={onCreate} />}
       <div className="space-y-2">
+        {paired.length > 0 && <h2 className="text-sm font-medium">Or invite a guest bot</h2>}
         <Label htmlFor={`${id}-time`}>How long it lasts</Label>
         <div className="flex gap-2">
           <Select value={duration} onValueChange={setDuration}>
