@@ -7,6 +7,8 @@ and as `SwarmOS.exe` [on top of Windows](#on-top-of-windows).
 The workflows `swarmos.yml` and `swarmos-windows.yml` build all three and start them. On main, what passed is published on the
 GitHub release `swarmos`: the image as `SwarmOS-<version>.iso` (in parts when it is over 2 GB, which a release does not take), `SwarmOS.deb`,
 `SwarmOS.exe`, and the signed list `swarmos.json` that a SwarmOS in use reads to update itself. A pull request publishes nothing.
+People get all three from `/download` (`src/pages/Download.tsx`). It links the image's release page, never the image, because
+the file's name changes with every version and it may be in parts.
 
 ## What is in it
 
