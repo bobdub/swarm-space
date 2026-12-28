@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 import { useLocation } from 'react-router-dom';
 import { useBrainSyncRoom } from '@/lib/brain/brainSyncStore';
 import { useLiveRoomBinding } from '@/lib/streaming/spectatedLiveRoomStore';
+import { useStreaming } from '@/hooks/useStreaming';
 import { useBrainVoice } from '@/hooks/useBrainVoice';
 import { setBrainMic, useBrainMicChoice } from '@/lib/brain/brainMicChoice';
 import { BRAIN_CHANNEL, useChannels } from '@/lib/channels/channelStore';
@@ -59,7 +60,10 @@ export function BrainSyncHost(): JSX.Element | null {
   const roomId = useBrainSyncRoom();
   const { pathname } = useLocation();
   const { roomId: liveRoomId } = useLiveRoomBinding();
+  const { activeRoom } = useStreaming();
   if (!roomId) return null;
+  // A live room has its own window, with its chat and screens; LiveRoomVoiceHost keeps its call.
+  if (roomId === activeRoom?.id) return null;
   // The Brain page (and project universes) run their own binding.
   if (hasOwnCall(pathname)) return null;
   if (liveRoomId && liveRoomId !== roomId) return null;

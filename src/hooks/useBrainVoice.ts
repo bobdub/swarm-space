@@ -50,7 +50,7 @@ export interface BrainVoicePeer {
   boat?: unknown;
   /** True while the peer is a ghost (see `lib/brain/life`). */
   ghost?: boolean;
-  /** Looks on at a game through its stream, without playing. */
+  /** Looks on at a stream, or at a game through one, without joining in. */
   watching?: boolean;
   /** Camera state reported by the peer. */
   cameraOn?: boolean;
@@ -133,33 +133,37 @@ export function useBrainVoice(
   // send carries it: a presence without `boat` tells peers our boat is
   // gone, which would drop the boat and its crew in their worlds.
   const lastSelfBoatRef = useRef<unknown>(undefined);
+  // In every presence too, or the next step taken would tell the room this member plays along.
+  const watchingRef = useRef(watching);
   const userRef = useRef(user);
   useEffect(() => { userRef.current = user; }, [user]);
+
+  /** Tell the room who and where this member is. Reads preferences fresh, so a new avatar reaches peers mid-session. */
+  const broadcastPresence = useCallback(() => {
+    const u = userRef.current;
+    if (!u || !joinedRef.current) return;
+    try {
+      const prefs = (() => { try { return loadHubPrefs(); } catch { return null; } })();
+      sendRoomPresence(roomId, {
+        userId: u.id,
+        username: brainDisplayName(u),
+        avatarId: prefs?.avatarId,
+        position: lastSelfPosRef.current,
+        local: lastSelfLocalRef.current,
+        pv: BRAIN_PHYSICS_VERSION,
+        boat: lastSelfBoatRef.current,
+        ghost: isGhost() || undefined,
+        watching: watchingRef.current,
+      });
+    } catch (err) {
+      console.warn("[BrainVoice] presence broadcast failed", err);
+    }
+  }, [roomId]);
 
   useEffect(() => {
     if (!enabled || !user) return;
     const manager = getWebRTCManager(user.id, user.username);
     let cancelled = false;
-
-    const broadcastSelfPresence = () => {
-      try {
-        // Read prefs fresh so a mid-session avatar switch reaches peers.
-        const live = (() => { try { return loadHubPrefs(); } catch { return null; } })();
-        sendRoomPresence(roomId, {
-          userId: user.id,
-          username: brainDisplayName(user),
-          avatarId: live?.avatarId,
-          position: lastSelfPosRef.current,
-          local: lastSelfLocalRef.current,
-          pv: BRAIN_PHYSICS_VERSION,
-          boat: lastSelfBoatRef.current,
-          ghost: isGhost() || undefined,
-          watching,
-        });
-      } catch (err) {
-        console.warn("[BrainVoice] presence broadcast failed", err);
-      }
-    };
 
     const unsub = manager.onMessage((msg) => {
       // Refresh on every call event, like the audio layer does. Peers that
@@ -170,7 +174,7 @@ export function useBrainVoice(
       // Re-broadcast our presence so late joiners (and reconnects) learn
       // our avatar selection right away.
       if (msg.type === "peer-joined" && joinedRef.current) {
-        broadcastSelfPresence();
+        broadcastPresence();
       }
     });
 
@@ -179,7 +183,7 @@ export function useBrainVoice(
     const unsubLife = subscribeLife((s) => {
       if (s.ghost === wasGhost) return;
       wasGhost = s.ghost;
-      if (joinedRef.current) broadcastSelfPresence();
+      if (joinedRef.current) broadcastPresence();
     });
 
     const presence = presenceRef.current;
@@ -224,7 +228,7 @@ export function useBrainVoice(
           setJoined(true);
           refreshParticipants(manager);
           // Announce avatar selection to the room.
-          broadcastSelfPresence();
+          broadcastPresence();
           // Pull-on-join: ask any peer already in this room to reply
           // with their participant list + presence. Covers the cold-
           // start race where their join-room broadcast predated our
@@ -288,7 +292,14 @@ export function useBrainVoice(
       rosterRef.current = {};
       setRosterById({});
     };
-  }, [enabled, user?.id, roomId, refreshParticipants, watching]);
+  }, [enabled, user?.id, roomId, refreshParticipants, broadcastPresence]);
+
+  // Coming on stage, or leaving it, is told at once and without joining again.
+  useEffect(() => {
+    if (watchingRef.current === watching) return;
+    watchingRef.current = watching;
+    broadcastPresence();
+  }, [watching, broadcastPresence]);
 
   // Mic acquisition is independent of join lifecycle. Toggling `audio`
   // (e.g. a spectator opening the dock as a participant) must NOT tear
@@ -444,25 +455,9 @@ export function useBrainVoice(
       lastSelfPosRef.current = position;
       lastSelfLocalRef.current = local;
       lastSelfBoatRef.current = boat;
-      const u = userRef.current;
-      if (!u || !joinedRef.current) return;
-      try {
-        const prefs = (() => { try { return loadHubPrefs(); } catch { return null; } })();
-        sendRoomPresence(roomId, {
-          userId: u.id,
-          username: brainDisplayName(u),
-          avatarId: prefs?.avatarId,
-          position,
-          local,
-          pv: BRAIN_PHYSICS_VERSION,
-          boat,
-          ghost: isGhost() || undefined,
-        });
-      } catch (err) {
-        console.warn("[BrainVoice] position broadcast failed", err);
-      }
+      broadcastPresence();
     },
-    [roomId],
+    [broadcastPresence],
   );
 
   /** Broadcast a chat line to every peer in the Brain room over the mesh. */
