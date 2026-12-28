@@ -59,6 +59,14 @@ jobs:
       - name: Build
         run: sudo bash os/build.sh os/dist
 
+      # bobdub wants the same programs in every SwarmOS. The names are in the log, so that the image for Intel
+      # and the one for ARM can be laid side by side.
+      - name: List the packages in the image
+        run: |
+          echo "::group::The packages in the image"
+          cut -d' ' -f1 os/dist/SwarmOS.packages.txt | sed 's/:[a-z0-9]*$//; s/^/package /'
+          echo "::endgroup::"
+
       - name: Start it
         env:
           SWARMOS_TEST_FLATHUB: ${{ inputs.flathub && '1' || '' }}
@@ -218,11 +226,15 @@ jobs:
           | You want | File |
           | --- | --- |
           | A computer that starts SwarmOS from a USB stick, or has it installed | **SwarmOS-$VERSION.iso** |
+          | The same for a computer with an ARM processor | the file that ends in **-arm64.iso** |
           | The SwarmOS desktop on Ubuntu, Debian or Mint, which keep their own system | **SwarmOS.deb** |
           | The whole SwarmOS in a window on Windows 10 or 11 | **SwarmOS-Linux.exe** |
           | Only the SwarmOS desktop on Windows 10 or 11, small, over the programs of Windows | **SwarmOS.exe**, or **SwarmOS-arm64.exe** for Windows 11 on ARM |
+          | The SwarmOS desktop on a Mac, over macOS, for Apple and Intel processors | **SwarmOS.dmg** |
 
           **SwarmOS-$VERSION.iso:** write it to a USB stick of 8 GB or more with balenaEtcher, or with Rufus in its DD image mode, then start the computer from the stick. Everything on the stick is erased. The computer is 64-bit Intel or AMD.
+
+          **The file that ends in -arm64.iso** is the same SwarmOS for 64-bit ARM computers that start with UEFI, written to a stick the same way. That covers virtual machines on a Mac with Apple silicon (UTM, Parallels, VMware Fusion) and ARM servers and boards with UEFI. A Mac with Apple silicon starts it only in such a virtual machine, and a Raspberry Pi only with UEFI firmware added. Windows laptops with a Snapdragon processor often need a newer Linux than Ubuntu 24.04 has, so it may not start on them.
 
           **SwarmOS.deb** is for 64-bit Intel, AMD and ARM alike, and gets Swarm Browser at its first start.
 
@@ -230,9 +242,11 @@ jobs:
 
           **SwarmOS.exe** and **SwarmOS-arm64.exe:** install Swarm Browser first, from the release "Swarm Browser". The app is not code signed, so Windows will warn that it comes from an unknown publisher. Choose **More info**, then **Run anyway**.
 
+          **SwarmOS.dmg:** install Swarm Browser first, from the release "Swarm Browser". Open the file and drag SwarmOS into Applications. The app is not signed with a certificate from Apple, so macOS will not open it the first time. Close that message, open **System Settings**, then **Privacy & Security**, and choose **Open Anyway** next to SwarmOS.
+
           A SwarmOS that is in use needs none of this again: its Update Manager fetches the newer version from here and puts it in place at the next start, and the account stays.
 
-          SHA256SUMS.txt lets you check that a download is complete and unchanged.
+          SHA256SUMS.txt lets you check that a download is complete and unchanged, and SHA256SUMS-arm64.txt does that for the image for ARM.
           NOTES
           if ls files/*.iso.01 > /dev/null 2>&1; then
             printf '\nThis image comes in parts. Fetch them all and join them in their order before writing: on Windows with `copy /b SwarmOS-%s.iso.00 + SwarmOS-%s.iso.01 SwarmOS.iso` in the Command Prompt, elsewhere with `cat SwarmOS-%s.iso.* > SwarmOS.iso`.\n' "$VERSION" "$VERSION" "$VERSION" >> notes.md
@@ -252,7 +266,7 @@ jobs:
           gh release upload swarmos --clobber files/swarmos.json
           # bobdub asked for this: only the newest image is on the release, as one file. Every older one goes, and so
           # do the parts of an image from when it was too large for one. A SwarmOS that was fetching one asks again
-          # and gets this one.
-          for old in $(gh release view swarmos --json assets --jq '.assets[].name' | grep '^SwarmOS-.*\.iso'); do
+          # and gets this one. The image for ARM computers stays: it is swarmos-arm64.yml's to replace.
+          for old in $(gh release view swarmos --json assets --jq '.assets[].name' | grep '^SwarmOS-.*\.iso' | grep -v -- '-arm64\.iso'); do
             [ -e "files/$old" ] || gh release delete-asset swarmos "$old" --yes
           done

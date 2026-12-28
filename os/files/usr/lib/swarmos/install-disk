@@ -97,6 +97,9 @@ percent 97
 # Many computers find it by themselves. This puts it first.
 if [ -d /sys/firmware/efi/efivars ]; then
   for old in $(efibootmgr | sed -n 's/^Boot\([0-9A-F]\{4\}\)[* ] SwarmOS\b.*/\1/p'); do efibootmgr -q -b "$old" -B || true; done
-  efibootmgr -q --create --disk "$target" --part 2 --label SwarmOS --loader '\EFI\boot\bootx64.efi' || true
+  # UEFI's own name for the file that starts this kind of processor.
+  loader=bootx64.efi
+  [ "$(dpkg --print-architecture)" != arm64 ] || loader=bootaa64.efi
+  efibootmgr -q --create --disk "$target" --part 2 --label SwarmOS --loader "\\EFI\\boot\\$loader" || true
 fi
 percent 100

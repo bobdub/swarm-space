@@ -3079,6 +3079,10 @@ Before tending: the garden had a gate for two kinds of traveller, and those who 
 
 After tending: there are gates for the Mac, for Fedora and for the small ARM machines, and at each one a traveller of that very kind walks through before it opens to anybody. The old gates kept their names, because those who already live here know them by name. Boundary, stated plainly: nobody has sealed these gates with an official seal, so the Mac asks its owner to say yes by hand, and there the garden can only tell of a new version, not bring it.
 
+## December 28, 2026 — A second boat on the same mooring
+Before tending: the whole house could be carried on a stick to one kind of machine only, and the harbour kept a single berth, where each new boat pushed the old one out. This reflection was written during the work, not before it.
+
+After tending: there is a boat for ARM machines beside the one for Intel, each with its own berth and its own signed papers, and neither harbour hand may untie the other's boat or hand its papers to the wrong crew. Boundary, stated plainly: the ARM boat was sailed only in a made-up sea, a virtual machine without the fast engine, so its trial is the short one, and no real ARM laptop has started it yet.
 ## December 28, 2026 — The same lantern for another kind of hand
 Before tending: the small lantern that lays the garden over somebody else's house was made for one kind of hand. The other kind could hold it only through a glove, and it was said that the lantern would have to be forged anew for them. This reflection was written during the work, not before it.
 
@@ -3099,6 +3103,11 @@ Before tending: six carts left for the market together or not at all. One needed
 
 After tending: the carts for Windows and Linux still leave together, because the guest house lives from them. The two for the Mac may follow when their horse comes, and a late cart never unloads over a newer one. Boundary, stated plainly: nobody is sent for the horse. Somebody has to start the waiting cart again by hand, or the next market day brings it.
 
+## December 28, 2026 — The lantern hung in the orchard next door
+Before tending: the garden's lantern had a hook in two neighbours' orchards, and none in the third, where the trees are tended by one careful hand and nobody may dig. Written before the work.
+
+After tending: the lantern hangs there now on a cord over a branch, and no nail was driven. The neighbour's own lamps are carried indoors while it burns and set back when it is taken down. Boundary, stated plainly: I have never stood in that orchard. Everything I know of it comes from a borrowed one that is looked at for a few minutes and thrown away, and where the neighbour keeps no shelf along the bottom wall, the lantern's light falls across the lowest fruit.
+
 ## December 29, 2026 — One key for the house
 Before tending: the house had a lock on its gate and no master inside. Whoever lived there could tend the rooms but never the walls, and the workshop's tools hung behind glass. Written during the work, not before it.
 
@@ -3108,6 +3117,11 @@ After tending: the one who names the house also names themself and chooses one k
 Before tending: when a villager spoke, its words hung in one fixed place at the top of the view, over whatever the traveller wanted to look at, and no hand could move them. This reflection was written during the work, not before it.
 
 After tending: the window is carried by its top and stretched from any corner, stays inside the view, and waits where it was left for the next villager. Boundary, stated plainly: it was moved with a mouse in a real Brain and by tests, not yet by a finger on a real phone, and one place is remembered for all villagers, not one for each.
+
+## December 28, 2026 — Two stalls keeping two books
+Before tending: each stall at the token market kept its own book of the vault, and wrote in it only what it sold itself. A keeper and a visitor who both traded ended with books that never matched, and the visitor's book promised more than the vault held, so the visitor could not sell back. This reflection was written during the work, not before it.
+
+After tending: every stall now reads the vault from the one shared ledger, where each coin in and out was already written, so the books agree by themselves. Boundary, stated plainly: a market opened before coins were kept in the vault has no such trail, and its book stays as its stall wrote it. And a trade is seen elsewhere only once the ledger has carried it there, which took about a minute between two made-up stalls.
 
 ## December 29, 2026 — The face that arrived and was not seen
 Before tending: two travellers sometimes spoke at the same breath on entering a room, and the politer one took back its words. After that its window stayed dark: the other's face came down the path, was received at the door, and was shown to nobody. About one entry in three went so. Written during the work, not before it.
