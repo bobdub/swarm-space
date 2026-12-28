@@ -112,9 +112,9 @@ exec bash <<'LOOK'
   check 'the Software Manager has programs to suggest' sh -c 'flatpak --version && grep -q "^org\.[a-z]" /usr/share/swarmos/software'
   # While the test for fetching a newer SwarmOS runs, the key is the test's own, and not the one the browser's list is signed with.
   # The list comes from GitHub, which now and then does not answer at once, so this asks until it does.
-  listed() { curl -fsSL -o /tmp/list.json https://github.com/bobdub/swarm-space/releases/download/swarm-browser/swarm-browser-desktop.json 2> /tmp/list.said && /usr/lib/swarmos/verify-browser --list /tmp/list.json /usr/share/swarmos/signing-key.pem | grep -q '^[0-9]'; }
+  signed_list() { curl -fsSL -o /tmp/list.json https://github.com/bobdub/swarm-space/releases/download/swarm-browser/swarm-browser-desktop.json 2> /tmp/list.said && /usr/lib/swarmos/verify-browser --list /tmp/list.json /usr/share/swarmos/signing-key.pem | grep -q '^[0-9]'; }
   if [ ! -e /etc/swarmos-test-update ]; then
-    if within 120 listed; then say 'ok   the Update Manager can read the list we signed'
+    if within 120 signed_list; then say 'ok   the Update Manager can read the list we signed'
     else say "FAIL the Update Manager can read the list we signed: $(tail -n 1 /tmp/list.said | cut -c1-200)"; fi
   fi
   check 'and trusts no list that we did not sign' sh -c 'printf "%s" "{\"list\":\"{\\\"app\\\":\\\"desktop\\\",\\\"version\\\":\\\"9.9.9\\\",\\\"files\\\":{}}\",\"signature\":\"AAAA\"}" > /tmp/unsigned.json && jq -e .list /tmp/unsigned.json && ! /usr/lib/swarmos/verify-browser --list /tmp/unsigned.json /usr/share/swarmos/signing-key.pem'
