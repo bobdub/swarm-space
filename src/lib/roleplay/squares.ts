@@ -83,6 +83,40 @@ const FIRST_ROLL = ['danger', ...REWARD_IDS, 'empty'] as const;
 
 const highest = (found: 'danger' | Reward): number => (found === 'danger' ? MAX_DANGER : REWARDS[found].max);
 
+const LETTERS: Record<Find['found'], string> = { danger: 'd', gold: 'g', shards: 's', tobacco: 't', key: 'k', vault: 'v', empty: 'w' };
+const KINDS = new Map(Object.entries(LETTERS).map(([found, letter]) => [letter, found as Find['found']]));
+const LOCKED = '.';
+
+/**
+ * The squares unlocked in a game: a letter each for what was there, row by
+ * row, and a dot for one still locked. Short, as every heartbeat carries it;
+ * empty while all are locked.
+ */
+export type Opened = string;
+
+const indexOf = ({ row, column }: Square): number => row * SQUARE_COLUMNS + column;
+
+/** What was on a square when it was unlocked; null while it is locked. */
+export const foundAt = (opened: Opened, square: Square): Find['found'] | null => KINDS.get(opened[indexOf(square)]) ?? null;
+
+export function withOpened(opened: Opened, square: Square, found: Find['found']): Opened {
+  const letters = [...(opened || LOCKED.repeat(SQUARE_ROWS * SQUARE_COLUMNS))];
+  letters[indexOf(square)] = LETTERS[found];
+  return letters.join('');
+}
+
+export function openSquares(opened: Opened): Array<Square & { found: Find['found'] }> {
+  return [...opened].flatMap((letter, i) => {
+    const found = KINDS.get(letter);
+    return found ? [{ row: Math.floor(i / SQUARE_COLUMNS), column: i % SQUARE_COLUMNS, found }] : [];
+  });
+}
+
+export const isFound = (raw: unknown): raw is Find['found'] => Object.keys(LETTERS).includes(raw as string);
+
+export const readOpened = (raw: unknown): Opened =>
+  (typeof raw === 'string' && raw.length === SQUARE_ROWS * SQUARE_COLUMNS && [...raw].every((l) => l === LOCKED || KINDS.has(l)) ? raw : '');
+
 /** `roll(n)` gives a whole number from 1 to n. */
 export function rollSquare(roll: (sides: number) => number = rollUpTo, vault: readonly VaultAsset[] = []): Find {
   const rewards = vault.filter((a) => weightOf(a) > 0);

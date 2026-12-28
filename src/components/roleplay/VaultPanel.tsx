@@ -66,7 +66,7 @@ export function VaultPanel({ view, userId }: { view: VaultView; userId: string }
     <section aria-labelledby={`${field}-title`} className="space-y-3">
       <div>
         <h2 id={`${field}-title`} className="text-sm font-medium">Add custom game rewards</h2>
-        <p className="mt-1 text-sm text-foreground/60">Players can win these on the squares. What is left comes back to you when you end the game.</p>
+        <p className="mt-1 text-sm text-foreground/60">Players can win these on the squares, and you can give them away under Items. What is left comes back to you when you end the game.</p>
       </div>
       {/* Not a form of its own: it also stands inside the character form, which Enter must not send. */}
       <div className="space-y-2">

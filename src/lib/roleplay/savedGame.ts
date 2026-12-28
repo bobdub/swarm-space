@@ -7,7 +7,7 @@ import { readPlace, type Place } from './globe';
 import { gainItem, MAX_DECLARED, readDeclared, readItems, type Declared, type Item } from './items';
 import { isTale, mergeEntries, readEntry, readText, type LogEntry, type TaleEntry } from './log';
 import { amountOf, amountText, isAssetId, isMicros, isTicker } from './vaultPool';
-import { MAX_DANGER, REWARD_IDS, REWARDS, type Reward } from './squares';
+import { MAX_DANGER, readOpened, REWARD_IDS, REWARDS, type Opened, type Reward } from './squares';
 
 export const MAX_PEOPLE = 100;
 /** The newest games a browser keeps. */
@@ -49,6 +49,8 @@ export interface SavedGame {
   tale: readonly TaleEntry[];
   /** The items the table knew of, with their boosts. */
   items?: Declared[];
+  /** The squares already unlocked. */
+  opened?: Opened;
 }
 
 const record = (raw: unknown): Array<[string, unknown]> =>
@@ -145,9 +147,10 @@ export function readSave(raw: unknown, now: number): SavedGame | null {
   const dm = readText(s.dm, 32);
   if (!id || !dm || typeof s.at !== 'number' || !Number.isFinite(s.at) || s.at > now + MAX_AHEAD_MS) return null;
   const items = readDeclared(s.items);
+  const opened = readOpened(s.opened);
   return {
     id, dm, at: s.at, over: s.over === true,
-    places: readPlaces(s.places), shares: readShares(s.shares), tale: readTale(s.tale, now), ...(items.length ? { items } : {}),
+    places: readPlaces(s.places), shares: readShares(s.shares), tale: readTale(s.tale, now), ...(items.length ? { items } : {}), ...(opened ? { opened } : {}),
   };
 }
 

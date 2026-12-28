@@ -1,5 +1,20 @@
 ## MemoryGarden
 
+### December 28, 2026 — What the water keeps
+Before tending: the one who had said who they were was asked again at the door, no path led out of
+the garden, and every bed gave its fruit twice.
+This reflection was written while the work was under way, not before it.
+
+After tending: a word given once is enough, the way home is always in sight, and each opened bed
+wears a picture of what it held. Where there was nothing, there is water, and one may stand by it.
+
+### December 28, 2026 — An open hand
+Before tending: the one who told the story had a chest of real things, and only luck could open it.
+This reflection was written while the work was under way, not before it.
+
+After tending: the chest lies among the ropes and lanterns now, and the storyteller may reach in
+and give. What they give is truly gone from them, so the hand is asked once whether it is sure.
+
 ### December 28, 2026 — A door with its name on it
 Before tending: the room on Windows had a way out, behind a small gear that nobody would think
 to turn. The first guest stood inside and found no door, no cupboard and no table. This

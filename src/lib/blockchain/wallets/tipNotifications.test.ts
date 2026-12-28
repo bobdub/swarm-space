@@ -36,6 +36,15 @@ describe("bell notifications for received tips", () => {
     expect(await notifyTipReceived(swarm, "1111222233334444")).toBe(false);
   });
 
+  it("tells a gift from a Roleplay vault from a win, naming the Dragon Master", async () => {
+    store.set("users:1111222233334444", { displayName: "Ada" });
+    const paid = (id: string, intent: string) => tip(id, 1000, { assetId: "chain:SWARM", intent, holdStep: "pay", holdRef: "v", holdOwner: "1111222233334444" }, { from: "9999888877776666" });
+    await notifyTipReceived(paid("g", "tip"), "aabbccddeeff0011");
+    await notifyTipReceived(paid("w", "transfer"), "aabbccddeeff0011");
+    expect(store.get(`notifications:${tipNoticeId("g")}`)).toMatchObject({ title: "+5 SWARM", content: "A gift from Ada in their Roleplay adventure" });
+    expect(store.get(`notifications:${tipNoticeId("w")}`)).toMatchObject({ content: "Won in Ada's Roleplay adventure" });
+  });
+
   it("stays quiet about history from before notices began, then reports new tips", async () => {
     expect(await notifyReceivedTips([dreams("old", 1000)], "aabbccddeeff0011", 5000)).toBe(0);
     expect(await notifyReceivedTips([dreams("old", 1000), dreams("new", 6000)], "aabbccddeeff0011", 7000)).toBe(1);
