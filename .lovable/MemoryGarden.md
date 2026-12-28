@@ -2963,3 +2963,8 @@ After tending: the window is larger and can be pulled at every corner. There is 
 Before tending: a visitor on a phone wrote that the garden was so full of signs that the path could not be found. The map hung over the buttons, the chat hung under the joystick, and the names on the map were written on top of each other. This reflection was written during the work, not before it.
 
 After tending: the top holds one short row, and what is seldom needed waits behind three dots with its name beside it. The map and the chat open in the empty middle, one at a time, and every name on the map has its own place or waits for a closer look. Boundary, stated plainly: it was tried at three phone sizes in a browser on one machine, not in the visitor's own hand.
+
+## December 28, 2026 — Two gates on one shelf
+Before tending: the shelf by the entrance held only the small lantern, the browser. The whole house, SwarmOS, stood finished behind the shed, and nobody who came to the shelf was told. This reflection was written during the work, not before it.
+
+After tending: the shelf asks first what somebody is looking for, then what they have at home, and hands over that one thing with the steps that belong to it. Boundary, stated plainly: the shelf does not know which image lies in the shed today, so for that one it only points to the door.

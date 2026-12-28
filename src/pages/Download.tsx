@@ -1,120 +1,319 @@
 import type { ReactNode } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { ArrowLeft, Download as DownloadIcon } from "lucide-react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { AppWindow, ArrowLeft, Download as DownloadIcon, ExternalLink, Laptop, Monitor, Smartphone, Terminal, Usb, type LucideIcon } from "lucide-react";
 import { TopNavigationBar } from "@/components/TopNavigationBar";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { cn } from "@/lib/utils";
 import { version } from "../../desktop/package.json";
 import { version as androidVersion } from "../../mobile/package.json";
 
 /** Each build has a last number of its own, given to it when it is made (scripts/app-version.mjs). */
 const line = (full: string) => full.split(".").slice(0, 2).join(".");
 
-/** One fixed release, refreshed by .github/workflows/desktop.yml and android.yml, so these links never change. */
-const RELEASE = "https://github.com/bobdub/swarm-space/releases/download/swarm-browser";
+/** Two fixed releases. desktop.yml and android.yml refresh the first, swarmos.yml and swarmos-windows.yml the second. */
+const BROWSER = "https://github.com/bobdub/swarm-space/releases/download/swarm-browser";
+const OS = "https://github.com/bobdub/swarm-space/releases/download/swarmos";
+/** The image has its version in its name and comes in parts when it is large, so only this page can be linked. */
+const OS_PAGE = "https://github.com/bobdub/swarm-space/releases/tag/swarmos";
 
-interface Choice {
-  device: string;
-  file: string;
-  steps: ReactNode[];
-  note?: string;
+interface Option {
+  id: string;
+  icon: LucideIcon;
+  label: string;
+  hint: string;
 }
 
-const CHOICES: Choice[] = [
+interface Software extends Option {
+  title: string;
+  version: ReactNode;
+  /** What to have or know before downloading. */
+  before?: ReactNode;
+  action: { label: string; href: string; page?: boolean };
+  other?: { label: string; href: string; hint: string };
+  steps: ReactNode[];
+  note?: ReactNode;
+  checksums: { label: string; href: string };
+}
+
+const unsigned = (
+  <>Windows will say it does not know the publisher, because the app is not signed yet. Choose <strong>More info</strong>, then <strong>Run anyway</strong>.</>
+);
+const installDeb = [
+  <>Double-click the downloaded file. If it does not open in your software center, right-click it and choose <strong>Open with</strong>.</>,
+  <>Choose <strong>Install</strong>.</>,
+];
+const browserSums = { label: "SHA256SUMS.txt", href: `${BROWSER}/SHA256SUMS.txt` };
+const osVersion = <>The newest version is named on the <a className="text-primary underline" href={OS_PAGE}>release page</a></>;
+
+const WHAT: Option[] = [
+  { id: "browser", icon: AppWindow, label: "Browser", hint: "Swarm Space as an app of its own, on your computer or Android phone" },
+  { id: "os", icon: Monitor, label: "OS", hint: "SwarmOS, a whole desktop that starts straight into SWARM" },
+];
+
+const KINDS: Option[] = [
+  { id: "app", icon: Laptop, label: "OS App", hint: "Opens on top of the Windows or Linux you have, which stays as it is" },
+  { id: "bootable", icon: Usb, label: "Bootable OS", hint: "Starts a computer from a USB stick" },
+];
+
+const BROWSERS: Software[] = [
   {
-    device: "Windows 10 or 11",
-    file: "Swarm-Browser-Setup.exe",
-    steps: [
-      "Double-click the downloaded file.",
-      <>Windows will say it does not know the publisher, because the app is not signed yet. Choose <strong>More info</strong>, then <strong>Run anyway</strong>.</>,
-      <>Follow the installer, and <strong>Swarm Browser</strong> opens when it is done.</>,
-    ],
-  },
-  {
-    device: "Ubuntu, Debian or Mint",
-    file: "Swarm-Browser.deb",
-    steps: [
-      <>Double-click the downloaded file. If it does not open in your software center, right-click it and choose <strong>Open with</strong>.</>,
-      <>Choose <strong>Install</strong>.</>,
-      <>Open <strong>Swarm Browser</strong> from your apps.</>,
-    ],
-  },
-  {
-    device: "Other Linux",
-    file: "Swarm-Browser.AppImage",
-    steps: [
-      <>Right-click the downloaded file and choose <strong>Properties</strong>.</>,
-      "Allow it to run as a program.",
-      "Double-click it. There is nothing to install.",
-    ],
-    note: "On Ubuntu 24.04 or later use the .deb instead: Ubuntu switches off a safety layer for this kind of file.",
-  },
-  {
-    device: "Android phone or tablet",
-    file: "Swarm-Browser.apk",
+    id: "android",
+    icon: Smartphone,
+    label: "Android",
+    hint: "Phone or tablet",
+    title: "Swarm Browser for Android",
+    version: `Version ${line(androidVersion)}`,
+    action: { label: "Download", href: `${BROWSER}/Swarm-Browser.apk` },
     steps: [
       "Open this page on your phone and download the file there.",
       <>Open the file. Android will ask whether your browser may install apps, because this one is not from the Play Store. Choose <strong>Settings</strong>, allow it, and go back.</>,
       <>Choose <strong>Install</strong>, then open <strong>Swarm Browser</strong> from your apps.</>,
     ],
     note: "Needs Android 9 or later. Removing the app also removes the account stored in it, so keep your Recovery Link or a backup.",
+    // The computers' list does not have this file: the two are built apart.
+    checksums: { label: "Swarm-Browser.apk.sha256", href: `${BROWSER}/Swarm-Browser.apk.sha256` },
+  },
+  {
+    id: "windows",
+    icon: Monitor,
+    label: "Windows",
+    hint: "Windows 10 or 11",
+    title: "Swarm Browser for Windows",
+    version: `Version ${line(version)}`,
+    action: { label: "Download", href: `${BROWSER}/Swarm-Browser-Setup.exe` },
+    other: { label: "Download portable", href: `${BROWSER}/Swarm-Browser-Portable.exe`, hint: "The portable one runs as it is, without installing." },
+    steps: [
+      "Double-click the downloaded file.",
+      unsigned,
+      <>Follow the installer, and <strong>Swarm Browser</strong> opens when it is done.</>,
+    ],
+    note: "For 64-bit Intel and AMD.",
+    checksums: browserSums,
+  },
+  {
+    id: "linux",
+    icon: Terminal,
+    label: "Linux (.deb)",
+    hint: "Ubuntu, Debian or Mint",
+    title: "Swarm Browser for Ubuntu, Debian or Mint",
+    version: `Version ${line(version)}`,
+    action: { label: "Download", href: `${BROWSER}/Swarm-Browser.deb` },
+    steps: [...installDeb, <>Open <strong>Swarm Browser</strong> from your apps.</>],
+    note: "For 64-bit Intel and AMD.",
+    checksums: browserSums,
+  },
+  {
+    id: "linux-other",
+    icon: Terminal,
+    label: "Linux (Other)",
+    hint: "Any other Linux",
+    title: "Swarm Browser for other Linux",
+    version: `Version ${line(version)}`,
+    action: { label: "Download", href: `${BROWSER}/Swarm-Browser.AppImage` },
+    steps: [
+      <>Right-click the downloaded file and choose <strong>Properties</strong>.</>,
+      "Allow it to run as a program.",
+      "Double-click it. There is nothing to install.",
+    ],
+    note: "For 64-bit Intel and AMD. On Ubuntu 24.04 or later use the .deb instead: Ubuntu switches off a safety layer for this kind of file.",
+    checksums: browserSums,
   },
 ];
 
-/** Someone on a phone should not have to scroll past the computers. */
-const choicesFor = (userAgent: string) =>
-  /Android/.test(userAgent) ? [...CHOICES].sort((a, b) => Number(b.file.endsWith(".apk")) - Number(a.file.endsWith(".apk"))) : CHOICES;
+const OS_APPS: Software[] = [
+  {
+    id: "windows",
+    icon: Monitor,
+    label: "Windows",
+    hint: "Windows 10 or 11",
+    title: "SwarmOS for Windows",
+    version: osVersion,
+    before: (
+      <>
+        <strong>Install Swarm Browser first.</strong> SwarmOS opens the one installed on your computer, and can't use the portable one.{" "}
+        <Link className="text-primary underline" to="/download?what=browser&system=windows">Get Swarm Browser for Windows</Link>
+      </>
+    ),
+    action: { label: "Download", href: `${OS}/SwarmOS.exe` },
+    steps: [
+      "Double-click the downloaded file. There is nothing to install.",
+      unsigned,
+      <>SwarmOS opens over the whole screen. <strong>Menu</strong>, then <strong>Shut down</strong>, brings you back to Windows.</>,
+    ],
+    note: "For 64-bit Intel and AMD.",
+    checksums: { label: "SwarmOS.exe.sha256", href: `${OS}/SwarmOS.exe.sha256` },
+  },
+  {
+    id: "linux",
+    icon: Terminal,
+    label: "Linux (.deb)",
+    hint: "Ubuntu, Debian or Mint",
+    title: "SwarmOS for Ubuntu, Debian or Mint",
+    version: osVersion,
+    action: { label: "Download", href: `${OS}/SwarmOS.deb` },
+    steps: [
+      ...installDeb,
+      <>Open <strong>SwarmOS</strong> from your apps. The first start installs Swarm Browser if you don't have it.</>,
+      <><strong>Leave SwarmOS</strong>, in its settings, brings you back to your own desktop.</>,
+    ],
+    note: "For 64-bit Intel and AMD.",
+    checksums: { label: "SHA256SUMS.txt", href: `${OS}/SHA256SUMS.txt` },
+  },
+];
+
+const BOOTABLE: Software = {
+  ...KINDS[1],
+  title: "Bootable SwarmOS",
+  version: osVersion,
+  before: (
+    <>
+      <strong>You need a USB stick of 8 GB or more, and everything on it is erased.</strong> Take a larger one if you want to
+      add programs. The computer has to be 64-bit Intel or AMD.
+    </>
+  ),
+  action: { label: "Open the release page", href: OS_PAGE, page: true },
+  steps: [
+    <>On the release page, under <strong>Assets</strong>, download the file that starts with <strong>SwarmOS-</strong> and ends in <strong>.iso</strong>.</>,
+    <>If there are files ending in <strong>.iso.00</strong> and <strong>.iso.01</strong> instead, the image comes in parts. Download them all, then join them with the line that the release page gives for your computer.</>,
+    <>Write the image to the stick with <a className="text-primary underline" href="https://etcher.balena.io" target="_blank" rel="noopener noreferrer">balenaEtcher</a>, or with <a className="text-primary underline" href="https://rufus.ie" target="_blank" rel="noopener noreferrer">Rufus</a>. When Rufus asks, choose <strong>DD Image mode</strong>: a stick written in ISO mode can't keep your account.</>,
+    "Restart the computer with the stick in it, and choose the stick to start from. The key for that is often F12, F9 or Esc, pressed while the computer starts.",
+  ],
+  checksums: { label: "SHA256SUMS.txt", href: `${OS}/SHA256SUMS.txt` },
+};
+
+/** The system this page is open on, where the browser tells. It can't tell one Linux from another. */
+const thisSystem = (userAgent: string) => (/Android/.test(userAgent) ? "android" : /Windows NT/.test(userAgent) ? "windows" : null);
+
+function Picker({ step, question, options, picked, onPick }: {
+  step: number;
+  question: string;
+  options: Option[];
+  picked?: string;
+  onPick: (id: string) => void;
+}) {
+  return (
+    <section aria-labelledby={`step-${step}`} className="space-y-3">
+      <h2 id={`step-${step}`} className="text-lg font-bold text-foreground">
+        <span className="text-primary">{step}.</span> {question}
+      </h2>
+      <div role="group" aria-labelledby={`step-${step}`} className="grid gap-3 sm:grid-cols-2">
+        {options.map(({ id, icon: Icon, label, hint }) => (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={picked === id}
+            onClick={() => onPick(id)}
+            className={cn(
+              "flex items-center gap-4 rounded-xl border p-4 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              picked === id ? "border-primary bg-primary/15" : "border-border/40 bg-card hover:border-primary/50 hover:bg-muted/40",
+            )}
+          >
+            <Icon className={cn("h-7 w-7 shrink-0", picked === id ? "text-primary" : "text-muted-foreground")} aria-hidden />
+            <span className="min-w-0">
+              <span className="block font-semibold text-foreground">{label}</span>
+              <span className="block text-sm text-muted-foreground">{hint}</span>
+            </span>
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function SoftwareCard({ software: { title, version, before, action, other, steps, note, checksums } }: { software: Software }) {
+  const Icon = action.page ? ExternalLink : DownloadIcon;
+  return (
+    <Card role="region" aria-label={title} className="p-6 space-y-4 bg-card border-border/40">
+      <div className="space-y-1">
+        <h2 className="text-xl font-bold text-foreground">{title}</h2>
+        <p className="text-sm text-muted-foreground">{version}</p>
+      </div>
+      {before && <p className="rounded-lg border border-primary/30 bg-primary/10 p-3 text-sm text-foreground leading-relaxed">{before}</p>}
+      <div className="flex flex-wrap items-center gap-3">
+        <Button asChild>
+          <a href={action.href} {...(action.page && { target: "_blank", rel: "noopener noreferrer" })}>
+            <Icon className="w-4 h-4 mr-2" /> {action.label}
+          </a>
+        </Button>
+        {other && <Button asChild variant="outline"><a href={other.href}>{other.label}</a></Button>}
+      </div>
+      {other && <p className="text-sm text-muted-foreground">{other.hint}</p>}
+      <ol className="list-decimal pl-5 space-y-2 text-sm text-foreground/80 leading-relaxed">
+        {steps.map((step, i) => <li key={i}>{step}</li>)}
+      </ol>
+      {note && <p className="text-sm text-muted-foreground">{note}</p>}
+      <p className="text-sm text-muted-foreground">
+        To check a download, compare it with <a className="text-primary underline" href={checksums.href}>{checksums.label}</a>.
+      </p>
+    </Card>
+  );
+}
 
 export default function Download() {
   const navigate = useNavigate();
+  // The choices are in the address, so a link can lead straight to one of them.
+  const [params, setParams] = useSearchParams();
+  const pick = (choices: Record<string, string>) => setParams(choices, { replace: true });
+
+  const what = WHAT.find(({ id }) => id === params.get("what"))?.id;
+  const kind = what === "os" ? KINDS.find(({ id }) => id === params.get("kind"))?.id : undefined;
+  const systems = what === "browser" ? BROWSERS : kind === "app" ? OS_APPS : null;
+  const wanted = params.get("system") ?? thisSystem(navigator.userAgent);
+  const system = systems?.find(({ id }) => id === wanted);
+  const software = kind === "bootable" ? BOOTABLE : system;
+
   return (
     <div className="min-h-screen bg-background">
       <TopNavigationBar />
-      <main className="max-w-2xl mx-auto px-4 py-8 space-y-6">
+      <main className="max-w-2xl mx-auto px-4 py-8 space-y-8">
         <Button variant="ghost" size="sm" onClick={() => navigate(-1)} className="text-muted-foreground">
           <ArrowLeft className="w-4 h-4 mr-1" /> Back
         </Button>
         <header className="space-y-2">
-          <h1 className="text-3xl font-bold text-foreground">Get Swarm Browser</h1>
-          <p className="text-base text-muted-foreground leading-relaxed">
-            Swarm Space as an app of its own, on your computer or Android phone. It opens even when the site cannot be reached.
-          </p>
-          <p className="text-sm text-foreground">Version {line(version)} for computers, {line(androidVersion)} for Android</p>
-          <p className="text-sm text-muted-foreground">
-            It keeps itself up to date from then on. The .deb asks for your password first, and an Android phone asks you to agree.
-          </p>
+          <h1 className="text-3xl font-bold text-foreground">SWARM Software</h1>
+          <p className="text-base text-muted-foreground leading-relaxed">Install Swarm software for your device</p>
         </header>
 
-        {choicesFor(navigator.userAgent).map(({ device, file, steps, note }) => (
-          <Card key={file} className="p-6 space-y-4 bg-card border-border/40">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-xl font-bold text-foreground">{device}</h2>
-              <Button asChild>
-                <a href={`${RELEASE}/${file}`} aria-label={`Download for ${device}`}>
-                  <DownloadIcon className="w-4 h-4 mr-2" /> Download
-                </a>
-              </Button>
-            </div>
-            <ol className="list-decimal pl-5 space-y-2 text-sm text-foreground/80 leading-relaxed">
-              {steps.map((step, i) => <li key={i}>{step}</li>)}
-            </ol>
-            {note && <p className="text-sm text-muted-foreground">{note}</p>}
-          </Card>
-        ))}
+        <Picker step={1} question="What are you looking for?" options={WHAT} picked={what} onPick={(id) => pick({ what: id })} />
+        {what === "os" && (
+          <Picker step={2} question="How do you want to run it?" options={KINDS} picked={kind} onPick={(id) => pick({ what, kind: id })} />
+        )}
+        {systems && (
+          <Picker
+            step={kind ? 3 : 2}
+            question="Which system do you have?"
+            options={systems}
+            picked={system?.id}
+            onPick={(id) => pick({ ...(kind ? { what: "os", kind } : { what: "browser" }), system: id })}
+          />
+        )}
+        {software && <SoftwareCard software={software} />}
 
         <section className="space-y-3 text-sm text-foreground/80 leading-relaxed">
+          {software && what === "browser" && (
+            <>
+              <p>
+                <strong>Updates:</strong> Swarm Browser keeps itself up to date from then on. The .deb asks for your password
+                first, and an Android phone asks you to agree.
+              </p>
+              <p>
+                <strong>Your account:</strong> it lives in each browser separately. To use yours in Swarm Browser, open your
+                Recovery Link there, or restore a backup. On Android, share the link to Swarm Browser.
+              </p>
+            </>
+          )}
+          {software && kind === "app" && (
+            <p><strong>Your account:</strong> SwarmOS uses the one that Swarm Browser has on that computer.</p>
+          )}
+          {software && kind === "bootable" && (
+            <p>
+              <strong>Your account:</strong> it is kept on the stick. To use yours there, open your Recovery Link in SwarmOS, or
+              restore a backup.
+            </p>
+          )}
           <p>
-            <strong>Your account:</strong> it lives in each browser separately. To use yours in Swarm Browser, open your
-            Recovery Link there, or restore a backup. On Android, share the link to Swarm Browser.
-          </p>
-          <p>
-            The computer files are for 64-bit Intel and AMD. On Windows you can also{" "}
-            <a className="text-primary underline" href={`${RELEASE}/Swarm-Browser-Portable.exe`}>run it without installing</a>.
-            To check a download, compare it with the{" "}
-            <a className="text-primary underline" href={`${RELEASE}/SHA256SUMS.txt`}>checksums</a>.
-          </p>
-          <p>
-            Using it is covered by the <Link className="text-primary underline" to="/terms">Terms of Service</Link>. How your
+            Using the software is covered by the <Link className="text-primary underline" to="/terms">Terms of Service</Link>. How your
             data is protected is on the <Link className="text-primary underline" to="/privacy">Security and Privacy</Link> page.
           </p>
         </section>
