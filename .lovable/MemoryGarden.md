@@ -3104,3 +3104,7 @@ Before tending: the house had a lock on its gate and no master inside. Whoever l
 
 After tending: the one who names the house also names themself and chooses one key. It opens the gate at every start, and the same key opens the workshop when the terminal asks. Boundary, stated plainly: the house still calls its keeper by the old name underneath, what the keeper builds into the walls is gone when the house is rebuilt, and the key for SWARM itself is still a separate one.
 
+## December 28, 2026 — The villager's window that would not step aside
+Before tending: when a villager spoke, its words hung in one fixed place at the top of the view, over whatever the traveller wanted to look at, and no hand could move them. This reflection was written during the work, not before it.
+
+After tending: the window is carried by its top and stretched from any corner, stays inside the view, and waits where it was left for the next villager. Boundary, stated plainly: it was moved with a mouse in a real Brain and by tests, not yet by a finger on a real phone, and one place is remembered for all villagers, not one for each.
