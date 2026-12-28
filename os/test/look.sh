@@ -29,6 +29,21 @@ exec bash <<'LOOK'
   fi
   # The set-up comes at the first start, before the browser, and only then. Closing its window leaves it.
   welcome() { titles | grep -q 'Welcome to SWARM'; }
+  # A stick that a program made by copying the image's files onto it. SwarmOS starts from it, keeps nothing, and says why.
+  if [ -e /etc/swarmos-test-copied ]; then
+    notice() { pgrep -af '^yad --title=Nothing is saved' | grep -q 'copying'; }
+    check 'a stick of copied files says so' within 180 notice
+    say "the image's files lie on: $(findmnt -no FSTYPE,SOURCE /cdrom | tr -s ' ')"
+    check 'and has no place for the account' sh -c '[ ! -e /run/swarmos-part ] && [ "$(findmnt -no FSTYPE /cdrom)" = vfat ]'
+    check 'the set-up comes all the same' within 180 welcome
+    picture copied
+    pkill -f '^yad --title=Nothing is saved'
+    pkill -f '^yad --title=Welcome to SWARM'
+    page() { titles | grep -q 'Imagination.* - Swarm Browser'; }
+    check 'and so does the browser' within 480 page
+    say end
+    exit
+  fi
   if [ ! -e "$HOME/kept" ]; then
     check 'the first start says welcome' within 120 welcome
     check 'and the browser waits for it' sh -c '! pgrep -f "^/opt/Swarm Browser/swarm-browser"'
@@ -96,7 +111,12 @@ exec bash <<'LOOK'
   check 'and nothing else may make such a box' sh -c '! bwrap --unshare-user --unshare-pid --ro-bind / / --proc /proc --dev /dev true'
   check 'the Software Manager has programs to suggest' sh -c 'flatpak --version && grep -q "^org\.[a-z]" /usr/share/swarmos/software'
   # While the test for fetching a newer SwarmOS runs, the key is the test's own, and not the one the browser's list is signed with.
-  [ -e /etc/swarmos-test-update ] || check 'the Update Manager can read the list we signed' sh -c 'curl -fsSL --retry 3 -o /tmp/list.json https://github.com/bobdub/swarm-space/releases/download/swarm-browser/swarm-browser-desktop.json && /usr/lib/swarmos/verify-browser --list /tmp/list.json /usr/share/swarmos/signing-key.pem | grep -q "^[0-9]"'
+  # The list comes from GitHub, which now and then does not answer at once, so this asks until it does.
+  listed() { curl -fsSL -o /tmp/list.json https://github.com/bobdub/swarm-space/releases/download/swarm-browser/swarm-browser-desktop.json 2> /tmp/list.said && /usr/lib/swarmos/verify-browser --list /tmp/list.json /usr/share/swarmos/signing-key.pem | grep -q '^[0-9]'; }
+  if [ ! -e /etc/swarmos-test-update ]; then
+    if within 120 listed; then say 'ok   the Update Manager can read the list we signed'
+    else say "FAIL the Update Manager can read the list we signed: $(tail -n 1 /tmp/list.said | cut -c1-200)"; fi
+  fi
   check 'and trusts no list that we did not sign' sh -c 'printf "%s" "{\"list\":\"{\\\"app\\\":\\\"desktop\\\",\\\"version\\\":\\\"9.9.9\\\",\\\"files\\\":{}}\",\"signature\":\"AAAA\"}" > /tmp/unsigned.json && jq -e .list /tmp/unsigned.json && ! /usr/lib/swarmos/verify-browser --list /tmp/unsigned.json /usr/share/swarmos/signing-key.pem'
   check 'and trusts no SwarmOS that we did not sign' sh -c 'printf "%s" "{\"list\":\"{\\\"app\\\":\\\"swarmos\\\",\\\"version\\\":\\\"9999.01.01.0000\\\"}\",\"signature\":\"AAAA\"}" > /tmp/unsigned-system.json && jq -e .list /tmp/unsigned-system.json && ! /usr/lib/swarmos/verify-system /tmp/unsigned-system.json /usr/share/swarmos/signing-key.pem'
   [ -e /var/lib/swarmos/system ] && say 'the newer SwarmOS still lies there'

@@ -2,9 +2,10 @@
 # Says so when nothing is kept (data.sh).
 [ -e /run/swarmos-part ] && exit 0
 grep -qw nopersistent /proc/cmdline && exit 0 # chosen in the start menu
+# The lines are broken here: left to itself such a window gets far too tall for its words.
 say() {
   exec yad --title="Nothing is saved" --window-icon=dialog-warning --image=dialog-warning --center --on-top \
-    --width=460 --height=240 --borders=16 --button="I understand:0" --text="$1"
+    --fixed --borders=16 --button="I understand:0" --text="$(printf '%s\n' "$1" | fold -s -w 64)"
 }
 case "$(cat /run/swarmos-unsaved 2> /dev/null)" in
   locked) say "SwarmOS started without the password, so your account stays locked, safe and unchanged.
@@ -13,6 +14,13 @@ Whatever you do now is gone when this computer is switched off. To get to your a
   damaged) say "SwarmOS could not open the place where your data is kept. Restart once and see if it comes back.
 
 If it does not, the start menu can erase it, and you can bring your account back with its Recovery Link. Until then, whatever you do is gone when this computer is switched off." ;;
+esac
+# A stick that a program made by copying the image's files onto it, which Rufus does unless told otherwise. SwarmOS starts
+# from it, but the stick is then one whole place for files, with no room for the account and no image to put a newer one over.
+case "$(findmnt -no FSTYPE /cdrom 2> /dev/null)" in
+  vfat | exfat | ntfs* | fuseblk) say "This stick was made by copying SwarmOS's files onto it, so SwarmOS has no place on it to keep your data and can't update itself. Your account, settings and downloads are gone when this computer is switched off.
+
+To keep them, write the image to the stick once more, as a whole: with balenaEtcher, or with Rufus and its choice \"DD Image mode\". If you make an account here, save its Recovery Link somewhere else before you switch off." ;;
 esac
 say "SwarmOS found no place to keep your data. Your account, settings and downloads are gone when this computer is switched off.
 
