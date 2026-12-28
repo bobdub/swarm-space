@@ -189,6 +189,14 @@ exec bash <<'LOOK'
   check 'snapd fetches nothing unasked' within 300 held || say "snapd says: $(snap refresh --time 2>&1 | tr '\n' ' ')"
   # bobdub chose this: the App Center may add snaps, which asks for an administrator everywhere else.
   check 'the App Center may add snaps without a password' pkcheck --action-id io.snapcraft.snapd.manage --process $$
+  # Once, for real: the user adds a small snap from the store as the App Center would, runs it, and takes it away.
+  # The store is asked until it answers.
+  if [ -e /etc/swarmos-first-start ]; then
+    added() { snap install hello-world > /tmp/snap.said 2>&1; }
+    if within 180 added && /snap/bin/hello-world | grep -q 'Hello'; then say 'ok   the user adds a snap from the store, and it runs'
+    else say "FAIL the user adds a snap from the store, and it runs: $(tail -n 2 /tmp/snap.said | tr '\n' ' ' | cut -c1-240)"; fi
+    check 'and takes it away again' sh -c 'snap remove hello-world && ! snap list hello-world'
+  fi
   check 'and nothing else of snapd is allowed' sh -c '! pkcheck --action-id io.snapcraft.snapd.manage-interfaces --process $0' $$
   # A newer SwarmOS brings its own system. The names of the snaps a person added stay, to be added again.
   if [ -e "$HOME/snap-added" ]; then
