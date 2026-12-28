@@ -57,6 +57,8 @@ export interface StreamRoom {
   description?: string;
   /** False when nobody but the streamer may go on stage. Absent (older rooms) means guests are welcome. */
   allowGuests?: boolean;
+  /** True when guests on stage may share their screen too. Absent means only the streamer may. */
+  guestScreens?: boolean;
   /** Peers linked to the streamer's call, as the streamer's device last counted them. */
   viewerCount?: number;
   /** Set when the stream shows a running game instead of a call of its own (`gameStream.ts`). */
@@ -92,6 +94,7 @@ export interface CreateStreamRoomInput {
   title: string;
   description?: string;
   allowGuests?: boolean;
+  guestScreens?: boolean;
   game?: "roleplay";
   gameRoom?: string;
   visibility: StreamVisibility;

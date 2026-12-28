@@ -21,6 +21,8 @@ sealed class Machine : IDisposable
     readonly Native.Job job = new();
     readonly StringBuilder complaints = new();
     readonly Stopwatch running = new();
+    readonly Queue<string> waiting = new();
+    readonly Stopwatch asked = new();
     Process? process;
     bool shutDown;
 
@@ -126,6 +128,7 @@ sealed class Machine : IDisposable
         if (said is null) return;
         if (said.ContainsKey("QMP")) Say("qmp_capabilities");
         if (said.TryGetValue("error", out var error)) Program.Note($"machine refused: {new JavaScriptSerializer().Serialize(error)}");
+        if (said.ContainsKey("error") || said.ContainsKey("return")) Answered();
         if (!said.TryGetValue("event", out var name) || name is not string happened) return;
         if (happened == "VSERPORT_CHANGE")
         {
@@ -139,18 +142,43 @@ sealed class Machine : IDisposable
         Happened?.Invoke(happened);
     }
 
-    /// <summary>A command without arguments: system_powerdown, system_wakeup, system_reset, stop, cont, quit.</summary>
+    /// <summary>
+    /// A command without arguments: system_powerdown, system_wakeup, system_reset, stop, cont, quit. One at a time, the next
+    /// after QEMU answered the one before: on Windows it drops what is written to it while it is busy with a command, and
+    /// what is left of two commands is neither.
+    /// </summary>
     public void Say(string command)
     {
         if (process is null || process.HasExited) return;
+        if (command == "quit") shutDown = true;
+        lock (waiting)
+        {
+            // An answer that never came must not hold up everything after it.
+            if (waiting.Count > 0 && asked.Elapsed.TotalSeconds > 5) waiting.Clear();
+            // Asked twice in a row is asked once.
+            if (waiting.Count > 0 && waiting.Last() == command) return;
+            waiting.Enqueue(command);
+            if (waiting.Count == 1) Write(command);
+        }
+    }
+
+    /// <summary>QEMU answered the command in front: the next one goes.</summary>
+    void Answered()
+    {
+        lock (waiting)
+        {
+            if (waiting.Count > 0) waiting.Dequeue();
+            if (waiting.Count > 0) Write(waiting.Peek());
+        }
+    }
+
+    void Write(string command)
+    {
+        asked.Restart();
         try
         {
-            if (command == "quit") shutDown = true;
-            lock (job)
-            {
-                process.StandardInput.Write($"{{\"execute\":\"{command}\"}}\n");
-                process.StandardInput.Flush();
-            }
+            process!.StandardInput.Write($"{{\"execute\":\"{command}\"}}\n");
+            process.StandardInput.Flush();
         }
         catch (Exception gone) when (gone is IOException or InvalidOperationException or ObjectDisposedException) { /* it just ended */ }
     }

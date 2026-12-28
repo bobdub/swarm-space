@@ -35,6 +35,18 @@ export interface BrainVariant {
   capabilities: BrainVariantCapabilities;
   /** Watching a live stream: no microphone, camera or screen share, and no Brain sync. */
   watchOnly?: boolean;
+  /**
+   * Set when the scene's room is a live room. Its chat, cameras and shared
+   * screens are in the live window alone, which the scene's Chat button calls
+   * on; `toggleChat` is absent where that chat is already beside the scene.
+   */
+  live?: LiveRoomView;
+}
+
+export interface LiveRoomView {
+  mayShareScreen: boolean;
+  chatOpen?: boolean;
+  toggleChat?: () => void;
 }
 
 /** Public Brain — `/brain`. Lobby is open, Infinity always chatters. */
@@ -42,6 +54,7 @@ export function lobbyVariant(opts: {
   onLeave: () => void;
   /** When a live room is active, bind voice/chat to it instead of the lobby id. */
   activeRoomId?: string;
+  live?: LiveRoomView;
 }): BrainVariant {
   return {
     kind: 'lobby',
@@ -49,6 +62,7 @@ export function lobbyVariant(opts: {
     universeKey: 'global',
     leaveLabel: 'Explore',
     onLeave: opts.onLeave,
+    live: opts.live,
     capabilities: {
       portals: true,
       // Lobby only gets a promote button when there's actually a live room.
@@ -64,6 +78,7 @@ export function projectVariant(opts: {
   project: Pick<Project, 'id' | 'name'>;
   onLeave: () => void;
   activeRoomId?: string;
+  live?: LiveRoomView;
 }): BrainVariant {
   const projectRoomId = `brain-project-${opts.project.id}`;
   return {
@@ -74,6 +89,7 @@ export function projectVariant(opts: {
     title: opts.project.name,
     leaveLabel: 'Leave Universe',
     onLeave: opts.onLeave,
+    live: opts.live,
     capabilities: {
       portals: true,
       promoteToFeed: Boolean(opts.activeRoomId),
@@ -88,6 +104,7 @@ export function projectVariant(opts: {
 export function liveChatVariant(opts: {
   room: { id: string; title?: string; projectId?: string | null };
   onLeave: () => void;
+  live: LiveRoomView;
   watchOnly?: boolean;
 }): BrainVariant {
   const universeKey = opts.room.projectId
@@ -102,6 +119,7 @@ export function liveChatVariant(opts: {
     leaveLabel: 'Leave Room',
     onLeave: opts.onLeave,
     watchOnly: opts.watchOnly,
+    live: opts.live,
     capabilities: {
       // No portal authoring inside ephemeral live rooms.
       portals: false,

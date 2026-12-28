@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { noSkills, type Character, type StyleId } from '../character';
 import { distance, landingPlace, PIECE_GAP, readPlace, type Place } from '../globe';
 import { joinTales, keepSave, talePages, type SavedGame } from '../savedGame';
-import { squareOf, stepPlace } from '../squares';
+import { foundAt, openSquares, readOpened, squareOf, stepPlace, withOpened } from '../squares';
 import { DM_GONE_MS, PLAYER_GONE_MS, RoleplayTable, type GameState } from '../roleplayTable';
 
 const hero = (name: string, style: StyleId = 'knight'): Character => ({ name, style, skills: { ...noSkills(), strength: 10 } });
@@ -238,6 +238,62 @@ describe('squares', () => {
     rolls = [GOLD, 7];
     a.move('peer-b', HERE);
     expect(b.getView().game?.shares['peer-b'].found).toEqual({ gold: 30 });
+  });
+
+  it('are unlocked once a game, and show everyone what was there', () => {
+    const a = join('peer-a', 'Asha');
+    const b = join('peer-b', 'Bo');
+    const c = join('peer-c', 'Cy');
+    a.claimDm();
+    a.start();
+    a.move('peer-b', HERE);
+    a.move('peer-c', HERE);
+    const fresh = c.getView().log.length;
+    rolls = [GOLD, 23, DANGER, 73];
+    a.move('peer-b', FAR);
+    a.move('peer-b', HERE);
+    expect(foundAt(b.getView().game!.opened, squareOf(FAR))).toBe('gold');
+    // Whoever comes to it later finds nothing, however often, and spends no roll.
+    a.move('peer-c', FAR);
+    a.move('peer-b', FAR);
+    expect(rolls).toEqual([DANGER, 73]);
+    expect(c.getView().game?.shares['peer-c']?.found ?? {}).toEqual({});
+    expect(c.getView().game?.shares['peer-b'].found).toEqual({ gold: 23 });
+    expect(c.getView().log.slice(fresh).filter((e) => e.kind === 'revisit')).toMatchObject([{ who: 'Bo', found: 'empty' }, { who: 'Cy', found: 'gold' }, { who: 'Bo', found: 'gold' }]);
+    // Coming back to a danger does no harm either.
+    a.move('peer-b', [1, 0, 0]);
+    a.move('peer-c', [1, 0, 0]);
+    expect(Object.keys(c.getView().game!.dangers)).toEqual(['peer-b']);
+    expect(c.getView().game!.shares['peer-b'].health).toBe(9);
+    expect(c.getView().game!.shares['peer-c']?.health).toBeUndefined();
+    // They stay unlocked in a save, and a new game locks them all.
+    const { opened } = a.getView().game!;
+    a.save();
+    expect(c.getView().saves[0].opened).toBe(opened);
+    a.end();
+    expect(b.getView().game!.opened).toBe(opened);
+    a.start();
+    expect(b.getView().game!.opened).toBe('');
+  });
+
+  it('are still unlocked when a saved game goes on', () => {
+    const a = join('peer-a', 'Asha');
+    join('peer-b', 'Bo');
+    a.claimDm(); a.start(); a.move('peer-b', HERE); a.move('peer-b', FAR); a.save();
+    const { opened, id } = a.getView().game!;
+    expect(opened).not.toBe('');
+    room = new Map();
+    const later = join('peer-l', 'Lee', Math.random, undefined, JSON.parse(JSON.stringify(a.getView().saves)));
+    later.claimDm();
+    expect(later.resume(id)).toBe(true);
+    expect(later.getView().game!.opened).toBe(opened);
+  });
+
+  it('are read from other players only as a whole board', () => {
+    const opened = withOpened('', { row: 8, column: 17 }, 'key');
+    expect(readOpened(opened)).toBe(opened);
+    expect(openSquares(opened)).toEqual([{ row: 8, column: 17, found: 'key' }]);
+    for (const wrong of ['k', `${opened}.`, opened.replace('k', 'z'), 5, null]) expect(readOpened(wrong)).toBe('');
   });
 
   it('hold a danger until its piece moves on, and the DM tells its scene once', () => {
@@ -586,7 +642,7 @@ describe('health', () => {
     a.move('peer-b', FAR);
     expect(health()).toBeUndefined();
     rolls = [DANGER, 51];
-    a.move('peer-b', HERE);
+    a.move('peer-b', [1, 0, 0]);
     expect(health()).toBe(9);
     expect(b.getView().log.at(-1)).toMatchObject({ kind: 'health', who: 'Bo', health: 9, by: -1 });
     b.setHealth('peer-b', 20);
@@ -597,7 +653,7 @@ describe('health', () => {
     expect(health()).toBe(12);
     a.setHealth('peer-b', 0);
     rolls = [DANGER, 99];
-    a.move('peer-b', FAR);
+    a.move('peer-b', [-1, 0, 0]);
     expect(health()).toBe(0);
     a.save();
     expect(reload(b.getView().saves[0]).shares['peer-b'].health).toBe(0);
@@ -730,7 +786,7 @@ describe('the story of a game', () => {
     rolls = [GOLD, 23, DANGER, 73];
     clock += 1;
     a.move('peer-b', FAR);
-    a.move('peer-b', HERE);
+    a.move('peer-b', [1, 0, 0]);
     a.tellScene('peer-b', 'A troll wakes.');
     // More rolls than the log can hold do not push the story out.
     for (let i = 0; i < 250; i += 1) { clock += 1; a.roll(3, 'up'); }

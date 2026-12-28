@@ -27,14 +27,31 @@ exec bash <<'LOOK'
     say end
     exit
   fi
-  # The welcome comes at the first start, and only then. Closing its window skips it.
+  # The set-up comes at the first start, before the browser, and only then. Closing its window leaves it.
   welcome() { titles | grep -q 'Welcome to SWARM'; }
   if [ ! -e "$HOME/kept" ]; then
     check 'the first start says welcome' within 120 welcome
+    check 'and the browser waits for it' sh -c '! pgrep -f "^/opt/Swarm Browser/swarm-browser"'
     picture welcome
     pkill -f '^yad --title=Welcome to SWARM'
-    skipped() { ! pgrep -f '^/bin/bash /usr/lib/swarmos/welcome' && [ -e "$HOME/.config/swarmos-welcomed" ]; }
-    check 'the welcome can be skipped' within 30 skipped
+    skipped() { ! pgrep -f '^/bin/bash /usr/lib/swarmos/setup' && [ -e "$HOME/.config/swarmos-welcomed" ]; }
+    check 'the set-up can be left' within 30 skipped
+    # What its pages do, without the pages. The name is used from the next start on.
+    check 'the computer can be named' pkexec /usr/lib/swarmos/computer-name Swarm-Test-7
+    check 'but not anything' sh -c '! pkexec /usr/lib/swarmos/computer-name "a;b" && ! pkexec /usr/lib/swarmos/computer-name -x && grep -qx Swarm-Test-7 /var/lib/swarmos/name'
+    # The computer's own clock, against the time since the start: the two keep step unless something writes to it.
+    own() { echo $(( $(cat /sys/class/rtc/rtc0/since_epoch) - $(cut -d. -f1 /proc/uptime) )); }
+    alone() { local now; now=$(own); [ $(( now - $1 )) -ge -5 ] && [ $(( now - $1 )) -le 5 ]; }
+    before=$(own) was=$(date +%s) up=$(cut -d. -f1 /proc/uptime)
+    check 'the network can be told to leave the clock' timedatectl set-ntp false
+    check 'the time can be set' sh -c 'pkexec /usr/lib/swarmos/clock time "$(date -d "+2 hours" "+%Y-%m-%d %H:%M")" && [ $(( $(date +%s) - $0 )) -ge 7000 ]' "$was"
+    check 'but not to anything' sh -c '! pkexec /usr/lib/swarmos/clock time "2031-02-30 25:00" && ! pkexec /usr/lib/swarmos/clock time "now; id" && ! pkexec /usr/lib/swarmos/clock zone ../../etc/passwd && ! pkexec /usr/lib/swarmos/clock zone Nowhere/Town'
+    pkexec /usr/lib/swarmos/clock time "$(date -d "@$(( was + $(cut -d. -f1 /proc/uptime) - up ))" '+%Y-%m-%d %H:%M')"
+    check 'and set by the network again' timedatectl set-ntp true
+    check 'timedatectl, which writes to the computer'"'"'s own clock, is refused' sh -c '! timedatectl --no-ask-password set-time "2031-02-03 04:05:06" && ! timedatectl --no-ask-password set-timezone Asia/Tokyo && ! timedatectl --no-ask-password set-local-rtc 0'
+    if alone "$before"; then say "ok   the computer's own clock is left alone"; else say "FAIL the computer's own clock is left alone: it moved by $(( $(own) - before )) seconds"; fi
+  else
+    check 'the computer has the name it was given' test "$(hostname)" = Swarm-Test-7
   fi
   # The title in index.html, which is there only once the site has loaded.
   page() { titles | grep -q 'Imagination.* - Swarm Browser'; }
@@ -102,7 +119,7 @@ exec bash <<'LOOK'
     opens() {
       "$1" > /dev/null 2>&1 &
       local program=$! found=1
-      if within 300 shown "$2"; then found=0; fi
+      if within 300 shown "$2"; then found=0; else say "instead of '$2' there was: $(titles)"; fi
       [ $found -ne 0 ] || { [ "$1" != blender ] && [ "$1" != kdenlive ]; } || { sleep 30; picture "$1"; }
       kill $program
       return $found
@@ -114,6 +131,9 @@ exec bash <<'LOOK'
     check 'gimp opens' opens gimp 'GNU Image Manipulation'
     check 'inkscape opens' opens inkscape 'Inkscape'
     check 'audacity opens' opens audacity 'Audacity'
+    check 'obs opens' opens obs 'OBS .*Profile'
+    # The entry in the menu waits until snapd has set it up. Its window for that has another name.
+    check 'the App Center opens' opens /usr/lib/swarmos/app-center '= "App Center"'
   fi
   if [ -e /etc/swarmos-test-flathub ]; then
     # Only when the test is asked to: it fetches half a gigabyte from Flathub, which is not ours to rely on.
@@ -138,12 +158,35 @@ exec bash <<'LOOK'
   fi
   check 'notices can be shown' sh -c 'gdbus call --session -d org.freedesktop.Notifications -o /org/freedesktop/Notifications -m org.freedesktop.Notifications.GetServerInformation'
   check 'sound is running' sh -c 'pgrep -x pipewire && pgrep -x wireplumber'
-  check 'the user has no way to be root' sh -c '! sudo -n true && ! pkexec --disable-internal-agent true'
+  # Ubuntu's App Center and what it runs on are set up from the image by snapd, at the first start with this image.
+  check 'the snaps of the image are in place' within 300 sh -c '/usr/lib/swarmos/app-center --ready && snap list snap-store'
+  say "set up: $(systemctl is-active snapd.seeded.service) by the service, $(snap debug seeding 2>&1 | head -n 1) by snapd"
+  say "snaps: $(snap list 2> /dev/null | sed 1d | cut -d' ' -f1 | tr '\n' ' ')"
+  check 'the menu has OBS and the App Center, once' sh -c '
+    list=$(/usr/lib/swarmos/start-menu-list) && echo "$list" | grep -q "^OBS Studio[ ,]" &&
+    [ "$(echo "$list" | grep -c "^App Center,")" = 1 ] && ! echo "$list" | grep -q /snap/bin/snap-store'
+  held() { snap refresh --time 2> /dev/null | grep -q '^hold: forever'; }
+  check 'snapd fetches nothing unasked' within 300 held || say "snapd says: $(snap refresh --time 2>&1 | tr '\n' ' ')"
+  # bobdub chose this: the App Center may add snaps, which asks for an administrator everywhere else.
+  check 'the App Center may add snaps without a password' pkcheck --action-id io.snapcraft.snapd.manage --process $$
+  check 'and nothing else of snapd is allowed' sh -c '! pkcheck --action-id io.snapcraft.snapd.manage-interfaces --process $0' $$
+  # A newer SwarmOS brings its own system. The names of the snaps a person added stay, to be added again.
+  if [ -e "$HOME/snap-added" ]; then
+    remembered() { grep -qsx swarmos-test-snap /var/lib/swarmos/snaps /var/lib/swarmos/snaps.gone; }
+    check 'the snap that was added is remembered' within 300 remembered
+    [ ! -d /snap/swarmos-test-snap ] || say 'a snap of the older system still lies there'
+    rm "$HOME/snap-added"
+  fi
+  [ ! -e /etc/swarmos-test-update ] || [ ! -d /snap/swarmos-test-snap ] || date > "$HOME/snap-added"
+  check 'sudo and pkexec give the user nothing' sh -c '! sudo -n true && ! pkexec --disable-internal-agent true'
   # The browser's Update button: a file we did not sign is refused, whatever it is.
   check 'a file nobody signed is not installed' sh -c 'mkdir -p /tmp/t && echo x > /tmp/t/Swarm-Browser.deb && echo "{\"list\":\"{}\",\"signature\":\"AAAA\"}" > /tmp/t/swarm-browser-desktop.json && ! PATH=/usr/lib/swarmos/bin:$PATH pkexec apt-get install -y /tmp/t/Swarm-Browser.deb && dpkg-query -W swarm-browser'
   [ -e "$HOME/kept" ] && timedatectl show | grep -q '^Timezone=Pacific/Auckland$' && say 'ok   kept from the last start'
   date > "$HOME/kept"
-  check 'the time zone can be chosen' timedatectl set-timezone Pacific/Auckland
+  zoned=$(( $(cat /sys/class/rtc/rtc0/since_epoch) - $(cut -d. -f1 /proc/uptime) ))
+  check 'the time zone can be chosen' sh -c 'pkexec /usr/lib/swarmos/clock zone Pacific/Auckland && [ "$(date +%z)" != +0000 ] && readlink /etc/localtime | grep -q "zoneinfo/Pacific/Auckland$"'
+  zoned=$(( $(cat /sys/class/rtc/rtc0/since_epoch) - $(cut -d. -f1 /proc/uptime) - zoned ))
+  if [ "$zoned" -ge -5 ] && [ "$zoned" -le 5 ]; then say "ok   and the computer's own clock stays as it was"; else say "FAIL and the computer's own clock stays as it was: it moved by $zoned seconds"; fi
   check 'the stick keeps data' test -s /run/swarmos-part
   if [ -d /sys/firmware/efi ]; then
     check 'secure boot' sh -c 'od -An -tu1 /sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c | grep -q " 1$"'

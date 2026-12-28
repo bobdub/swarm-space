@@ -14,6 +14,7 @@ import { getProject, isProjectMember } from "@/lib/projects";
 import { getCurrentUser } from "@/lib/auth";
 import type { Project } from "@/types";
 import BrainUniverseScene from "@/components/brain/BrainUniverseScene";
+import { useLiveRoomView } from "@/hooks/useLiveRoomView";
 import { useStreaming } from "@/hooks/useStreaming";
 import { projectVariant } from "@/lib/brain/variants";
 
@@ -65,6 +66,13 @@ export default function VirtualHub() {
     };
   }, [projectId, navigate]);
 
+  // When a live room belongs to this project, bind voice/chat to it so
+  // Promote-to-feed lines up with the active broadcast.
+  const room = project && activeRoom && (activeRoom.projectId === project.id || activeRoom.id === `brain-project-${project.id}`)
+    ? activeRoom
+    : null;
+  const live = useLiveRoomView(room);
+
   if (loading || !allowed || !project) {
     return (
       <div className="flex items-center justify-center min-h-screen bg-background">
@@ -73,16 +81,12 @@ export default function VirtualHub() {
     );
   }
 
-  // When a live room belongs to this project, bind voice/chat to it so
-  // Promote-to-feed lines up with the active broadcast.
-  const activeRoomId =
-    activeRoom && (activeRoom.projectId === project.id || activeRoom.id === `brain-project-${project.id}`)
-      ? activeRoom.id
-      : undefined;
   const variant = projectVariant({
     project,
-    activeRoomId,
+    activeRoomId: room?.id,
+    live,
     onLeave: () => navigate(`/projects/${project.id}`),
   });
-  return <BrainUniverseScene variant={variant} />;
+  // Another project is another channel: its scene starts afresh, with nothing of this one's call.
+  return <BrainUniverseScene key={project.id} variant={variant} />;
 }

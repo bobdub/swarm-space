@@ -74,6 +74,8 @@ interface SignupWizardProps {
   onComplete: (user: UserMeta) => void;
   onDismiss?: () => void;
   defaultNetworkMode?: NetworkMode;
+  /** A user name to start with, such as the computer's name from SwarmOS's set-up. The person can change it. */
+  defaultUsername?: string;
 }
 
 const STEPS = ["credentials", "network", "tos"] as const;
@@ -84,13 +86,14 @@ export function SignupWizard({
   onComplete,
   onDismiss,
   defaultNetworkMode = "swarm",
+  defaultUsername = "",
 }: SignupWizardProps) {
   // ── State ──
   const [step, setStep] = useState<Step>("credentials");
   const [creating, setCreating] = useState(false);
 
   // Step 1 — Credentials
-  const [username, setUsername] = useState("");
+  const [username, setUsername] = useState(defaultUsername);
   const [displayName, setDisplayName] = useState("");
   const [password, setPassword] = useState("");
   const [credErrors, setCredErrors] = useState<Record<string, string>>({});

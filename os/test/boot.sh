@@ -184,7 +184,7 @@ trap 'kill $server 2> /dev/null || true' EXIT
 printf '%s\n' \
   "f+~ /usr/share/swarmos/signing-key.pem 0644 root root - $(base64 -w0 "$out/fetched/key.pub")" \
   "f+~ /usr/share/swarmos/system-from 0644 root root - $(echo "http://10.0.2.2:$port" | base64 -w0)" \
-  'f /etc/swarmos-test-update' >> "$out/tmpfiles.extra"
+  'f /etc/swarmos-test-update' 'd /snap/swarmos-test-snap 0755 root root -' >> "$out/tmpfiles.extra"
 start update "${uefi[@]}"
 kept update
 grep -aq '^swarmos-test: ok   it lies ready for the next start' "$out/update.log" || { echo "Nothing was fetched."; exit 1; }
@@ -195,6 +195,9 @@ kept updated
 kill $server 2> /dev/null || true
 grep -aq "^swarmos-test: image $(cat "$out/fetched/conf/uuid.conf")\$" "$out/updated.log" || { echo "It is not the newer SwarmOS that started."; exit 1; }
 grep -aq '^swarmos-test: the newer SwarmOS still lies there' "$out/updated.log" && { echo "What was fetched was not cleared away."; exit 1; }
+# As if a person had added a snap before: it goes with the old system, and its name stays.
+grep -aq '^swarmos-test: ok   the snap that was added is remembered' "$out/updated.log" || { echo "The snap that was added is forgotten."; exit 1; }
+grep -aq '^swarmos-test: a snap of the older system still lies there' "$out/updated.log" && { echo "A snap of the older system is mixed into the newer one."; exit 1; }
 # The computer's own list of what to start names this part of the drive by its id, so it has to stay.
 id=$(sed -n 's/^swarmos-test: the part the computer starts has the id //p' "$out/update.log")
 echo "The newer image by itself would give it the id $own, and it had $id."

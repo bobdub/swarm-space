@@ -9,7 +9,8 @@ import type { Character } from '@/lib/roleplay/character';
 import { clearBrainSync } from '@/lib/brain/brainSyncStore';
 import { setFloatingLiveDock } from '@/lib/streaming/floatingLiveDockStore';
 import { getLiveRoomBinding, latchLeave } from '@/lib/streaming/spectatedLiveRoomStore';
-import { meetingRoomId, type MeetingAddress } from './meetingRoom';
+import { enterChannel, forgetChannel, gameChannel } from '@/lib/channels/channelStore';
+import { meetingPath, meetingRoomId, meetingTitle, type MeetingAddress } from './meetingRoom';
 
 export interface MeetingCall {
   kind: 'meeting';
@@ -42,19 +43,30 @@ export function leaveOtherCalls(): void {
 
 export function startMeetingCall(address: MeetingAddress, startWithMic: boolean): void {
   leaveOtherCalls();
-  current = { kind: 'meeting', address, roomId: meetingRoomId(address), startWithMic };
+  const roomId = meetingRoomId(address);
+  enterChannel({ kind: 'meeting', id: roomId, title: meetingTitle(address.name), path: meetingPath(address), address });
+  current = { kind: 'meeting', address, roomId, startWithMic };
   emit();
 }
 
 export function startGameCall(game: Omit<GameCall, 'kind'>): void {
   leaveOtherCalls();
+  enterChannel(gameChannel(game.roomId, game.character));
   current = { kind: 'game', ...game };
   emit();
 }
 
-/** With a room id, ends the call only if it is still that one. */
+/** The member left for good. With a room id, ends the call only if it is still that one. */
 export function endMeetingCall(roomId?: string): void {
   if (!current || (roomId !== undefined && current.roomId !== roomId)) return;
+  forgetChannel(current.roomId);
+  current = null;
+  emit();
+}
+
+/** Another call took over: this one ends, and stays in the channel switcher to come back to. */
+export function setMeetingCallAside(roomId: string): void {
+  if (current?.roomId !== roomId) return;
   current = null;
   emit();
 }

@@ -1,0 +1,28 @@
+#!/bin/bash
+# Ubuntu's App Center (the snap "snap-store"). The image brings it, and snapd sets it up at the start: once with an account,
+# and every time without one. Until that is done there is nothing to open, so this waits and says so.
+set -uo pipefail
+title="Setting up the App Center"
+icon=system-software-installer
+. /usr/lib/swarmos/dialogs.sh
+
+# Whether snapd is done setting up what the image brought. The user may not ask snapd's settings, which is what
+# "snap wait" does, so this goes by the service that waits for it, and by what snapd says of itself.
+ready() {
+  [ -x /snap/bin/snap-store ] || return 1
+  systemctl is-active --quiet snapd.seeded.service || snap debug seeding 2> /dev/null | grep -q '^seeded: *true'
+}
+[ "${1:-}" != --ready ] || { ready; exit; }
+
+if ! ready; then
+  (until ready; do ! systemctl is-failed --quiet snapd.seeded.service || exit 1; sleep 1; done) &
+  job=$!
+  window --progress --pulsate --auto-close --width=420 --button="Cancel:1" \
+    --text="The App Center is being set up. This takes a moment after the start." \
+    < <(tail -f --pid=$job /dev/null) || { kill $job 2> /dev/null; exit 0; }
+  if ! wait $job; then
+    tell dialog-error "The App Center could not be set up. Restarting SwarmOS tries again."
+    exit 1
+  fi
+fi
+exec /snap/bin/snap-store "$@"

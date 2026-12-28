@@ -7,6 +7,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { getBrainSyncRoom, syncBrainRoom } from '@/lib/brain/brainSyncStore';
 import { BRAIN_ROOM_ID } from '@/lib/chat/networkChatRoom';
 import { getMeetingCall, startMeetingCall } from '@/lib/meeting/meetingCall';
+import { BRAIN_CHANNEL, enterChannel, projectChannel, type Channel } from '@/lib/channels/channelStore';
 import { onBeforeUpdate } from '@/lib/p2p/appVersion';
 import { notePrivateProjectRoom, projectIdForRoom } from '@/lib/p2p/privateProjectRooms';
 import { forgetKeptCall, keepCall, readKeptCall } from '@/lib/session/callAfterUpdate';
@@ -15,14 +16,14 @@ import { getExistingWebRTCManager, getWebRTCManager } from '@/lib/webrtc/manager
 
 const inCall = () => getBrainSyncRoom() !== null || getMeetingCall() !== null;
 
-/** A private project's room must be known as private before anything is sent to it. */
-async function roomIsReady(roomId: string): Promise<boolean> {
-  if (roomId === BRAIN_ROOM_ID) return true;
+/** The channel a Brain room belongs to. A private project's room must be known as private before anything is sent to it. */
+async function readyChannel(roomId: string): Promise<Channel | null> {
+  if (roomId === BRAIN_ROOM_ID) return BRAIN_CHANNEL;
   const projectId = projectIdForRoom(roomId);
-  const project = projectId ? await get<{ id: string }>('projects', projectId).catch(() => undefined) : undefined;
-  if (!project) return false;
+  const project = projectId ? await get<{ id: string; name?: string }>('projects', projectId).catch(() => undefined) : undefined;
+  if (!project) return null;
   notePrivateProjectRoom(project);
-  return true;
+  return projectChannel(project.id, project.name);
 }
 
 export function CallAfterUpdateHost(): null {
@@ -55,7 +56,11 @@ export function CallAfterUpdateHost(): null {
     forgetKeptCall();
     if (inCall()) return;
     if (kept.kind === 'meeting') { startMeetingCall(kept.address, kept.startWithMic); return; }
-    void roomIsReady(kept.roomId).then((ready) => { if (ready && !inCall()) syncBrainRoom(kept.roomId); });
+    void readyChannel(kept.roomId).then((channel) => {
+      if (!channel || inCall()) return;
+      enterChannel(channel);
+      syncBrainRoom(kept.roomId);
+    });
   }, [userId, username]);
 
   return null;

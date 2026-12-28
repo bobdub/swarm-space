@@ -1,0 +1,27 @@
+#!/bin/sh
+# The computer's name. With a name, keeps it for the next start. Without one, gives the kept name to the system, which
+# swarmos-name.service does at every start: casper names the computer "swarmos" each time before that.
+# Runs as root for whoever sits at the computer. All it can be made to do is name the computer, and a name is letters,
+# digits and hyphens. The running system keeps its name until the next start, because the screen and the browser know
+# their own files by it.
+LC_ALL=C
+export LC_ALL
+kept=/var/lib/swarmos/name
+valid() {
+    case $1 in '' | -* | *- | *[!A-Za-z0-9-]*) return 1 ;; esac
+    [ ${#1} -le 63 ]
+}
+
+if [ $# -gt 0 ]; then
+    valid "$1" || exit 2
+    mkdir -p /var/lib/swarmos && printf '%s\n' "$1" > "$kept.new" && mv "$kept.new" "$kept"
+    exit
+fi
+[ -s "$kept" ] || exit 0
+name=$(cat "$kept")
+valid "$name" || exit 0
+hostname "$name" && printf '%s\n' "$name" > /etc/hostname && sed -i "s/^127\.0\.1\.1 .*/127.0.1.1 $name/" /etc/hosts
+# The browser marks its files with the computer's name while it is open. Switched off under the old name without closing
+# it, it would take them for another computer's and not open. Nothing is open yet, so any such mark is left over.
+rm -f "/home/swarm/.config/Swarm Browser/SingletonLock" "/home/swarm/.config/Swarm Browser/SingletonCookie" \
+    "/home/swarm/.config/Swarm Browser/SingletonSocket"

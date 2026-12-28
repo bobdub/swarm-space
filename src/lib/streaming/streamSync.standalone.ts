@@ -21,6 +21,7 @@ interface StreamRoomSnapshot {
   title: string;
   description?: string;
   allowGuests?: boolean;
+  guestScreens?: boolean;
   viewerCount?: number;
   game?: 'roleplay';
   gameRoom?: string;

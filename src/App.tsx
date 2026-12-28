@@ -33,6 +33,7 @@ import { FloatingLiveDock } from "@/components/streaming/FloatingLiveDock";
 import { LiveRoomVoiceHost } from "@/components/streaming/LiveRoomVoiceHost";
 import { chooseLiveMic } from "@/lib/streaming/spectatedLiveRoomStore";
 import { BrainSyncHost } from "@/components/brain/BrainSyncHost";
+import { ChannelHost } from "@/components/channels/ChannelHost";
 import { MeetingCallHost } from "@/components/meeting/MeetingCallHost";
 import { BrainInviteConnection } from "@/components/brain/BrainInviteConnection";
 import { ManualConnectionRunner } from "@/components/p2p/ManualConnectionRunner";
@@ -294,6 +295,7 @@ function AppContent() {
       <CallAfterUpdateHost />
       <BrainSyncHost />
       <MeetingCallHost />
+      <ChannelHost />
       <PersistentAudioLayer />
       <AvPriorityHost />
       <StreamNotificationBanner onJoin={handleJoinStream} />

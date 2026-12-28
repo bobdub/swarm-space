@@ -53,7 +53,8 @@ export function useRoleplayTable(roomId: string, selfPeerId: string, userId: str
   useEffect(() => { for (const id of callers.split(' ')) if (id) table.greet(id); }, [callers, table]);
 
   const { log } = view;
-  useEffect(() => { save('log', logOwner, table.ownLog()); }, [log, table, logOwner]);
+  const loggedTo = useRef<typeof log | null>(null);
+  useEffect(() => { loggedTo.current = log; save('log', logOwner, table.ownLog()); }, [log, table, logOwner]);
 
   const { saves } = view;
   /** The saves when the table and storage last held the same. */
@@ -74,6 +75,12 @@ export function useRoleplayTable(roomId: string, selfPeerId: string, userId: str
     if (seen.current === saves || meetStorage()) return;
     toast.error('This browser has no room for the saved game', { id: 'roleplay-save', description: 'The other players still have it.' });
   }, [saves, meetStorage]);
+
+  // A Dragon Master who leaves saves the game and is gone in the same moment, before the effects above could see it.
+  useEffect(() => () => {
+    if (loggedTo.current !== table.getView().log) save('log', logOwner, table.ownLog());
+    if (seen.current !== table.getView().saves) meetStorage();
+  }, [table, logOwner, meetStorage]);
 
   return { table, view };
 }

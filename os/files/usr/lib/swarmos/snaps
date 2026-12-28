@@ -1,0 +1,40 @@
+#!/bin/sh
+# What SwarmOS looks after for snaps, once those of the image are in place (swarmos-snaps.service).
+snap wait system seed.loaded || exit 0
+
+# snapd would fetch newer versions of every snap by itself, from two hours after the start. Those of what the App Center
+# runs on are half a gigabyte each: in memory without an account, and otherwise in the room that a newer SwarmOS needs.
+# So nothing is fetched unasked, as with everything else here. The App Center updates what the person tells it to.
+snap refresh --hold > /dev/null
+[ -s /run/swarmos-part ] || exit 0
+
+# A newer SwarmOS brings its own system, and the snaps a person added went with the old one. Their names stayed
+# (swarmos_snaps in data.sh), and here they are added again. What they kept in the home folder was never gone.
+# A name the Snap Store no longer knows is moved to the list beside it, for whoever wonders where it went.
+list=/var/lib/swarmos/snaps
+[ -s "$list" ] || exit 0
+rm -f "$list.gone"
+round=0
+while [ $round -lt 30 ]; do
+    left=
+    for name in $(cat "$list"); do
+        snap list "$name" > /dev/null 2>&1 && continue
+        said=$(snap install "$name" 2>&1) && continue
+        case $said in
+            # It asks for the whole system, and had it before.
+            *--classic*) snap install --classic "$name" > /dev/null 2>&1 && continue ;;
+            # The Snap Store no longer has it.
+            *'not found'*) echo "$name" >> "$list.gone"; continue ;;
+        esac
+        left="$left $name"
+    done
+    if [ -z "$left" ]; then
+        rm -f "$list"
+        exit 0
+    fi
+    printf '%s\n' $left > "$list.new" && mv "$list.new" "$list"
+    # No network yet, most likely.
+    round=$((round + 1))
+    sleep 60
+done
+exit 0

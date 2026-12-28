@@ -61,6 +61,14 @@ describe('saved games while the RolePlay page is open', () => {
     expect(ids(read('saves'))).toContain('kept');
   });
 
+  it('keeps the save a Dragon Master makes on the way out, when the page is gone in the same moment', () => {
+    const view = renderHook(() => useRoleplayTable(ROLEPLAY_ROOM_ID, 'peer-bob', 'bob', hero, none));
+    const { table } = view.result.current;
+    act(() => { table.claimDm(); table.start(); });
+    act(() => { expect(table.closeTable()).toBe(true); view.unmount(); });
+    expect(read('saves')).toMatchObject([{ id: table.getView().game!.id }]);
+  });
+
   it('writes nothing for what it only heard', async () => {
     const page = open();
     await mirror('games', 'far', game('far', 5));

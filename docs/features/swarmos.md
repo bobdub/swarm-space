@@ -17,11 +17,25 @@ GitHub release `swarmos`: the image as `SwarmOS-<version>.iso` (in parts when it
   account's key, as on any computer. The system itself asks for no password, unless you choose a start password.
 - **A bar** along the bottom: the menu, the browser, settings, open windows, network, sound, battery and time. Settings
   has Wi-Fi, sound, screens, keyboard, time zone, the background, the place of the bar and the start password.
-- **A menu** behind the first button on the bar: tools (files, calculator, terminal, text editor), the applications by kind, the
-  Software Manager, the Update Manager, settings, the welcome, and *Restart*, *Sleep* and *Turn off*.
-- **Programs to create with**: Blender, Kdenlive, Krita, GIMP, Inkscape, Audacity and KolourPaint, as Ubuntu 24.04 has them.
-- **A welcome** at the first start: five short pages on what SwarmOS is, how it differs from a regular system and how to arrange
-  it. Every page can be skipped, and the menu has them for later.
+- **A menu** behind the first button on the bar: tools (files, calculator, terminal, text editor), the applications by kind with
+  Ubuntu's App Center first, the Software Manager, the Update Manager, settings, the welcome, and *Restart*, *Sleep* and *Turn off*.
+- **Programs to create with**: Blender, Kdenlive, OBS Studio, Krita, GIMP, Inkscape, Audacity and KolourPaint, as Ubuntu 24.04 has
+  them.
+- **A set-up** at the first start, before the browser opens (`setup`), in the order bobdub laid out. *Next* goes on, *Skip*
+  leaves a page as it is, and closing the window leaves the set-up:
+  1. **Welcome.**
+  2. **This computer**: its name, and the password that is asked for at every start (the start password, which keeps the drive
+     closed). The name is kept by `computer-name` and given to the system at every start (`swarmos-name.service`), because
+     casper names the computer `swarmos` each time before that. So a new name is used from the next start. *Settings* has it too.
+  3. **Your SWARM account**, if SWARM is in reach: *Use computer name* opens the browser on the sign-up with that name filled in
+     (`swarm://home/auth?signup=1&name=...`, read in `src/pages/Auth.tsx`), *Custom account* opens it empty. **The password is
+     not handed over**: the person types it in the sign-up. A link that could fill in a password would let whoever sent a link
+     choose someone's password, and the page can't tell SwarmOS's link from another. Without internet the page says how to get
+     it, and can be passed.
+  4. **Time and date**: the time zone, and whether the network sets the clock. Without that, the date and time by hand.
+  5. **About SWARM**, with *Learn more* for the pages below.
+- **A welcome** (`welcome`): five short pages on what SwarmOS is, how it differs from a regular system and how to arrange
+  it. The set-up's last page leads to them, and the menu has them for later.
 
 ## Trying it
 
@@ -49,6 +63,18 @@ A newer version is written to the stick the same way. The account stays (below),
   The first program brings the base all of them run on, 2.1 GB with a small program, so it asks for 2.5 GB free before the first and
   1.5 GB after. An 8 GB stick leaves about 4.5 GB for the account, which is one or two programs: use a larger stick to add more. An add
   that fails or is stopped takes away again what it had brought.
+- **Ubuntu's App Center** (the snap `snap-store`) is in *Applications*, because bobdub asked for it. It adds snaps from the
+  [Snap Store](https://snapcraft.io/store). The build fetches it and the snaps it runs on (`os/build.sh` reads from each which
+  those are), about 700 MB, and puts them in the image as Ubuntu's own images have theirs. snapd sets them up at the start, once
+  with an account and every time without, which takes a moment: the entry in the menu waits for it (`app-center`).
+  - **What it adds becomes part of the system**, not of the home folder, and may be given the whole system. It asks no password
+    for that, because nobody here has one (`50-swarmos.rules`). See *Safety*.
+  - Without an account, what is added lies in memory and is gone at the next start.
+  - **Nothing is fetched unasked** (`snaps`): snapd's own updates are held, as they are half a gigabyte for what the App Center
+    runs on. The App Center updates what the person tells it to.
+  - **A newer SwarmOS brings its own system**, so the snaps a person added go with the old one. Their names stay
+    (`swarmos_snaps` in `data.sh`) and they are fetched again at the next start with a network (`snaps`). What they kept in the
+    home folder (`~/snap`) was never gone. A name the Snap Store no longer has ends up in `/var/lib/swarmos/snaps.gone`.
 - **The Update Manager** (`updates`) asks for the newest Swarm Browser, believes only the list we signed, and installs it through
   `install-browser` like the browser's own button. It also updates what the Software Manager added.
 - **SwarmOS updates itself there too**, without a second stick. The Update Manager asks the release `swarmos` on GitHub for the
@@ -217,7 +243,7 @@ create with, the Software Manager and the Update Manager. `SwarmOS.exe` above is
 
 ## Safety
 
-- The user `swarm` has no password, no `sudo` and no way to become root. For repairs, press `e` in the start menu and
+- The user `swarm` has no password and no `sudo`, and nothing but the App Center (below) gives it a way to become root. For repairs, press `e` in the start menu and
   add `systemd.debug-shell` to the line with `linux`: Ctrl+Alt+F9 is then a root shell.
 - Chromium's sandbox is on. The build adds the browser's AppArmor profile, which the package can't do by itself there.
 - Swarm Browser's **Update** button runs `pkexec apt-get install`. `os/files/usr/lib/swarmos/bin/pkexec` hands
@@ -231,9 +257,18 @@ create with, the Software Manager and the Update Manager. `SwarmOS.exe` above is
   (`swarmos_newer`), so a stick that was written by hand with something newer is not put back.
 - On a disk, the computer's own list of what to start names SwarmOS's part of the disk by its id. A newer image would bring
   another, so the update keeps the old one (`SWARMOS_EFI_ID` in `swarmos_enter`).
+- **The App Center is the exception to all of the above, and bobdub chose it knowing that.** The person at the computer may add
+  and remove snaps without a password (`io.snapcraft.snapd.manage` in `50-swarmos.rules`, and only that action). Whoever may
+  add any snap may add one that is given the whole system, so this is a way to become root for anything that runs as the user,
+  the browser included. A system where the user "has no way to become root" is no longer what SwarmOS is, as long as this rule
+  is there. Taking the rule out makes the App Center ask for a password that nobody has, which is how to switch it off.
 - The Software Manager goes through flatpak's installation for the user alone. It has no helper with more rights, and must not get one:
-  what a person adds can then never change the system. Flathub is not ours: a program from there is as trustworthy as its maker,
+  what a person adds there can then never change the system. Flathub is not ours: a program from there is as trustworthy as its maker,
   and its box is as tight as that program asked for.
+- `computer-name` needs no password, because all it can be made to do is name the computer, and a name is letters, digits and
+  hyphens. The person at the computer may also choose the time zone and set the time (`clock`, which takes only a zone that exists
+  and a date and time), and say whether the network sets it (`50-swarmos.rules`). `timedatectl` is refused for the first two,
+  because it would also write them to the computer's own clock, which may belong to another system there.
 - The terminal is the user's own shell. It can do what the user can, which is nothing to the system.
 
 ## How the design fits

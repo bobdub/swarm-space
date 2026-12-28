@@ -15,6 +15,47 @@ still instead, and lets it go on where it stood. And a test that shares a name w
 and on Linux, never on bobdub's own computer, and it has no camera, no clipboard shared with Windows
 and no fast 3D. Those are walls of the borrowed room, not promises.
 
+### December 28, 2026 — What the water keeps
+Before tending: the one who had said who they were was asked again at the door, no path led out of
+the garden, and every bed gave its fruit twice.
+This reflection was written while the work was under way, not before it.
+
+After tending: a word given once is enough, the way home is always in sight, and each opened bed
+wears a picture of what it held. Where there was nothing, there is water, and one may stand by it.
+
+### December 28, 2026 — An open hand
+Before tending: the one who told the story had a chest of real things, and only luck could open it.
+This reflection was written while the work was under way, not before it.
+
+After tending: the chest lies among the ropes and lanterns now, and the storyteller may reach in
+and give. What they give is truly gone from them, so the hand is asked once whether it is sure.
+
+### December 28, 2026 — Asking a name at the door
+Before tending: a new guest was shown straight into the big room, and a note on the wall said
+what the house was. Nobody asked what to call their corner of it, or what time it was where
+they came from. The gardener drew the hallway they wanted. This reflection was written while
+the work was under way, not before it.
+
+After tending: the hallway is there. It asks the computer's name, offers a lock, offers the
+way to an account, sets the clock, and says in two short paragraphs what is true about this
+place today. The lock's key is not passed through the wall to the big room: the guest carries
+it in themselves.
+
+A reader of the hallway's plan saw what the caretaker had not: the clock on the hallway wall
+was wired to the house's own clock, the one that stays when the guest leaves and that another
+household may live by. The older time-zone switch in the big room had the same wire. Both now
+turn only the guest's watch, and the old wire is capped so that no hand finds it again.
+
+### December 28, 2026 — A second gate, and who holds its key
+Before tending: this garden had one wall all the way round, and nobody inside held a key to
+it. The gardener asked for Ubuntu's own shop to stand in it, and that shop sells things that
+dig under walls. I said so on a card, and the gardener chose the shop. This reflection was
+written while the work was under way, not before it.
+
+After tending: the shop stands, with OBS beside the other tools. The gate it needs is in the
+wall, it is the only one, and the page says in plain words what it is. Nothing comes through
+it unasked.
+
 ### December 28, 2026 — A door with its name on it
 Before tending: the room on Windows had a way out, behind a small gear that nobody would think
 to turn. The first guest stood inside and found no door, no cupboard and no table. This
@@ -2917,3 +2958,23 @@ After tending: when the garden itself is short of breath, it carries one can at 
 Before tending: the sharks kept to deep water day and night, as if nobody had told them the sun was down, and the village slept with its back to the sea. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: at dusk the fins turn for the shore, and at dawn they turn back. Two neighbours sit up on the sand with strong rods of wood and stone, and on a good night something heavy lies beside them. Boundary, stated plainly: nobody sees the line or the struggle, only the waiting and the catch, and the rods are the village's own gift, not something a neighbour had to earn.
+
+## December 28, 2026 — The door out of the meeting room
+Before tending: whoever stepped out of the meeting room for a moment was led straight into the Brain, and the conversation ended behind them while a lamp there still said that their camera was on. This reflection was written during the work, not before it.
+
+After tending: the door now opens on Explore, and the friends come along in a small panel with their names, their words and the way back. A camera or microphone that wakes up after its owner has left goes straight back to sleep. And a private note can be handed to somebody at the meeting table, or brought in from outside, without the table reading it. Boundary, stated plainly: it was walked through with two browsers on one machine, and going into the Brain on purpose still ends the meeting, because nobody can be in two rooms at once.
+
+## December 28, 2026 — One lantern for four rooms
+Before tending: the Brain, the projects, the meeting room and the gaming table each hung out a lantern of their own, and a friend who walked from one to the next could carry an open microphone along without noticing. This reflection was written during the work, not before it.
+
+After tending: there is one lantern, with the name of the room you are in, and the rooms you came from are folded up behind it. Whoever steps into another room arrives quietly, with camera and screen put away, and speaks when they choose to. Whoever tells the story at the gaming table is reminded that the table closes when they go. Boundary, stated plainly: you are not in the rooms behind the lantern, only near their doors, and a fresh page forgets which they were.
+
+## December 28, 2026 — One window on the live room
+Before tending: whoever opened the live room found a small window with the picture cut off, and stepping into its garden laid a second talk over the first. The gate marked Leave led nowhere. This reflection was written during the work, not before it.
+
+After tending: the window is larger and can be pulled at every corner. There is one conversation and one place where shared pictures hang, and it comes along when called. The host sees who has come in and who only looks over the fence, and says beforehand whether guests may hang pictures of their own. The gate leads back to the room. Boundary, stated plainly: it was tried with two browsers on one machine, and the rule about pictures is a courtesy the app keeps, not a lock.
+
+## December 28, 2026 — A clear path for small windows
+Before tending: a visitor on a phone wrote that the garden was so full of signs that the path could not be found. The map hung over the buttons, the chat hung under the joystick, and the names on the map were written on top of each other. This reflection was written during the work, not before it.
+
+After tending: the top holds one short row, and what is seldom needed waits behind three dots with its name beside it. The map and the chat open in the empty middle, one at a time, and every name on the map has its own place or waits for a closer look. Boundary, stated plainly: it was tried at three phone sizes in a browser on one machine, not in the visitor's own hand.

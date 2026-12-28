@@ -68,6 +68,48 @@ install -m 644 "$root/opt/Swarm Browser/resources/apparmor-profile" "$root/etc/a
 # With the profile nothing needs this helper to run as root.
 chmod 755 "$root/opt/Swarm Browser/chrome-sandbox"
 mkdir -p "$root/var/crash" # casper looks for it
+
+echo "== Ubuntu's App Center"
+# It comes as a snap, with the snaps it runs on. They lie in the image as Ubuntu's own images have theirs, and snapd puts
+# them in place at the start (once with an account, every time without). Which those are is read from each snap itself.
+seed=$root/var/lib/snapd/seed
+mkdir -p "$seed/snaps" "$seed/assertions"
+wanted="snapd snap-store" had=" " lines=
+while [ -n "$wanted" ]; do
+  name=${wanted%% *}
+  wanted=${wanted#"$name"}
+  wanted=${wanted# }
+  case $had in *" $name "*) continue ;; esac
+  had="$had$name "
+  # The App Center has a branch for each Ubuntu, as Ubuntu's own image takes it.
+  channels=stable
+  [ "$name" != snap-store ] || channels="2/stable/ubuntu-24.04 2/stable"
+  for channel in $channels; do
+    ! (cd "$seed/snaps" && UBUNTU_STORE_ARCH=amd64 snap download --channel="$channel" "$name" > /dev/null) || break
+  done
+  mv "$seed/snaps/${name}"_*.assert "$seed/assertions/"
+  file=$(basename "$seed/snaps/${name}"_*.snap)
+  about=$(unsquashfs -cat "$seed/snaps/$file" meta/snap.yaml)
+  echo "$name $(sed -n 's/^version: *//p' <<< "$about"), $(($(stat -c %s "$seed/snaps/$file") / 1024 / 1024)) MB"
+  # What it needs comes before it in the list, as snapd wants it.
+  lines="  - name: $name
+    channel: $channel
+    file: $file
+$lines"
+  base=$(sed -n 's/^base: *//p' <<< "$about")
+  # A program that names nothing to run on means the oldest of them.
+  [ -n "$base" ] || grep -Eq '^type: *(snapd|base|os|core)' <<< "$about" || base=core
+  # shellcheck disable=SC2046,SC2086 # one space between the names, and none before the first
+  wanted=$(echo $wanted $base $(sed -n 's/^ *default-provider: *\([^:]*\).*/\1/p' <<< "$about" | sort -u))
+done
+printf 'snaps:\n%s' "$lines" > "$seed/seed.yaml"
+# Who vouches for the list: Ubuntu's general model for a computer, with its key and its owner.
+snap known --remote model series=16 model=generic-classic brand-id=generic > "$seed/assertions/model"
+snap known --remote account-key \
+  public-key-sha3-384="$(sed -n 's/^sign-key-sha3-384: //p' "$seed/assertions/model")" > "$seed/assertions/account-key"
+snap known --remote account account-id="$(sed -n 's/^account-id: //p' "$seed/assertions/account-key")" > "$seed/assertions/account"
+snap debug validate-seed "$seed/seed.yaml"
+grep -q 'name: snap-store' "$seed/seed.yaml"
 # With the time, so that of two from one day SwarmOS knows the newer (install-system, swarmos_newer in data.sh).
 version="$(date -u +%Y.%m.%d.%H%M)"
 rm -f "$root/etc/os-release" "$root/etc/issue" "$root/etc/legal"
@@ -99,7 +141,7 @@ chroot "$root" systemctl mask casper.service casper-md5check.service NetworkMana
   console-setup.service keyboard-setup.service
 # The place of the account is ours to look after, not casper's.
 echo '. /usr/lib/swarmos/data.sh' >> "$root/usr/share/initramfs-tools/scripts/casper-helpers"
-chroot "$root" systemctl enable swarmos-browser swarmos-window NetworkManager systemd-resolved systemd-timesyncd apparmor
+chroot "$root" systemctl enable swarmos-browser swarmos-snaps swarmos-name swarmos-window NetworkManager systemd-resolved systemd-timesyncd apparmor
 chroot "$root" env CASPER_GENERATE_UUID=1 update-initramfs -u -k all
 rm -f "$root/etc/machine-id" "$root/var/lib/dbus/machine-id"
 : > "$root/etc/machine-id"

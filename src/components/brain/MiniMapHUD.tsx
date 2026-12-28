@@ -6,6 +6,7 @@ import {
   canvasToMap, getNorthFrame, mapToCanvas, projectToMap, unprojectFromMap, worldToLocalNormal, type NorthFrame,
 } from '@/lib/brain/mapProjection';
 import { MAP_SURFACE_FILL, sampleMapSurface } from '@/lib/brain/mapSurface';
+import { placeLabels } from '@/lib/brain/mapLabels';
 import { getHomeNormal, getMapLandmarks, getOwnLandLandmarks, type LandmarkKind, type MapLandmark } from '@/lib/brain/mapLandmarks';
 import {
   bearingTo, compassPoint, edgePin, formatBearing, formatDistance, getViewForward, getViewHeading,
@@ -251,11 +252,14 @@ export function MiniMapHUD({ selfId, onClose }: Props) {
           landmarksAt = now;
         }
         const ordered = [...landmarks].sort((a, b) => LANDMARK_STYLE[a.kind].z - LANDMARK_STYLE[b.kind].z);
+        const named: { lm: MapLandmark; x: number; y: number }[] = [];
         for (const lm of ordered) {
           const p = toMap(lm.n, 1.05);
           if (!p) continue;
           drawLandmark(ctx, lm, p[0], p[1]);
+          if (LANDMARK_STYLE[lm.kind].showLabel) named.unshift({ lm, x: p[0], y: p[1] });
         }
+        drawLabels(ctx, named, size);
 
         // Remote bodies: violet peers, amber portals.
         for (const b of physics.getBodies()) {
@@ -366,10 +370,10 @@ export function MiniMapHUD({ selfId, onClose }: Props) {
       onPointerUp={onUp}
       onPointerCancel={onUp}
       className={`absolute z-[80] touch-none select-none rounded-2xl border border-[hsla(180,80%,60%,0.3)] bg-[hsla(265,70%,8%,0.85)] ${small ? 'p-2' : 'p-3'} shadow-2xl`}
-      // Mobile anchors left to clear the joystick; desktop opens just above the compass.
+      // A phone's opens under the top bar (`--brain-top`, its measured height), clear of the joystick; desktop opens just above the compass.
       style={
         isMobile
-          ? { top: 'calc(env(safe-area-inset-top, 0px) + 4.5rem)', left: '0.75rem', transform: `translate(${drag.x}px, ${drag.y}px)` }
+          ? { top: 'calc(var(--brain-top, 6rem) + 0.25rem)', left: '0.5rem', transform: `translate(${drag.x}px, ${drag.y}px)` }
           : { bottom: 'calc(env(safe-area-inset-bottom, 0px) + 5.5rem)', left: '1rem', transform: `translate(${drag.x}px, ${drag.y}px)` }
       }
     >
@@ -414,7 +418,7 @@ export function MiniMapHUD({ selfId, onClose }: Props) {
           className={small ? 'block rounded' : 'rounded'}
           style={small
             ? { width: isMobile ? 110 : MAP_SIZE_SMALL, height: 'auto', aspectRatio: '1 / 1' }
-            : { width: isMobile ? 'min(220px, calc(100vw - 3rem))' : MAP_SIZE, height: 'auto', aspectRatio: '1 / 1' }}
+            : { width: isMobile ? 'min(220px, calc(100vw - 3rem), max(110px, calc(100dvh - 30rem)))' : MAP_SIZE, height: 'auto', aspectRatio: '1 / 1' }}
         />
         <div className={`absolute flex items-center rounded-md bg-[hsla(265,70%,8%,0.75)] ${small ? 'bottom-1 left-1' : 'bottom-1.5 left-1.5 gap-1 p-0.5'}`}>
           <Button
@@ -574,16 +578,24 @@ function drawLandmark(ctx: CanvasRenderingContext2D, lm: MapLandmark, x: number,
     ctx.textBaseline = 'middle';
     ctx.fillText(st.glyph, x, y + 1);
   }
-  if (st.showLabel) {
-    ctx.globalAlpha = 1;
-    ctx.font = 'bold 10px sans-serif';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = 'hsla(265, 70%, 8%, 0.85)';
-    ctx.strokeText(lm.label, x + st.size * 0.7, y);
-    ctx.fillStyle = 'hsl(0, 0%, 96%)';
-    ctx.fillText(lm.label, x + st.size * 0.7, y);
+  ctx.restore();
+}
+
+/** The places' names over every icon, the most important first, none on top of another. */
+function drawLabels(ctx: CanvasRenderingContext2D, named: { lm: MapLandmark; x: number; y: number }[], size: number): void {
+  ctx.save();
+  ctx.font = 'bold 10px sans-serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = 'hsla(265, 70%, 8%, 0.85)';
+  ctx.fillStyle = 'hsl(0, 0%, 96%)';
+  const labels = named.map(({ lm, x, y }) => ({
+    text: lm.label, x, y, gap: LANDMARK_STYLE[lm.kind].size * 0.7, width: ctx.measureText(lm.label).width,
+  }));
+  for (const { text, left, y } of placeLabels(labels, size)) {
+    ctx.strokeText(text, left, y);
+    ctx.fillText(text, left, y);
   }
   ctx.restore();
 }

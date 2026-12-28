@@ -14,7 +14,7 @@ on:
       - 'desktop/src/updates.cjs' # the key it trusts
       - '.github/workflows/swarmos-window.yml'
   push:
-    branches: [main, claude/project-thread-a15s3q] # TEMP
+    branches: [main]
     paths:
       - 'os/window/**'
       - 'os/windows/app.manifest'
@@ -27,6 +27,10 @@ on:
         description: Also write the pictures into the log
         type: boolean
         default: false
+      image_run:
+        description: Open the image that this run of swarmos.yml built, not the published one
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -65,25 +69,30 @@ jobs:
           Get-Item os/dist/window/SwarmOS-Linux.exe | Format-List Length
           Get-FileHash os/dist/window/SwarmOS-Linux.exe -Algorithm SHA256 | Format-List Hash
 
-      # The app fetches the published SwarmOS by itself. Until one is published, the test hands it the image of the last
-      # run that built one, the way a person can who has the image already.
+      # The app fetches the published SwarmOS by itself. The test hands it another image, the way a person can who has
+      # one already: the one of a run that was named, or, until one is published, the one of the last run that built one.
       - name: Is a SwarmOS published?
         id: image
         shell: bash
+        env:
+          IMAGE_RUN: ${{ inputs.image_run }}
         run: |
-          if curl -fsSL -o /dev/null https://github.com/bobdub/swarm-space/releases/download/swarmos/swarmos.json; then
-            echo "A SwarmOS is published: the app fetches it."
-          else
+          run=$IMAGE_RUN
+          if [ -z "$run" ]; then
+            if curl -fsSL -o /dev/null https://github.com/bobdub/swarm-space/releases/download/swarmos/swarmos.json; then
+              echo "A SwarmOS is published: the app fetches it."
+              exit 0
+            fi
             run=$(gh run list --workflow swarmos.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId')
-            gh run download "$run" --name SwarmOS --dir image
-            ls -l image
-            echo "file=image/SwarmOS.iso" >> "$GITHUB_OUTPUT"
           fi
+          gh run download "$run" --name SwarmOS --dir image
+          ls -l image
+          echo "file=image/SwarmOS.iso" >> "$GITHUB_OUTPUT"
 
       - name: Open it
         shell: pwsh
         timeout-minutes: 90
-        run: ./os/window/test.ps1 -App os/dist/window/SwarmOS-Linux.exe -Image '${{ steps.image.outputs.file }}' -Pictures os/dist/window/test -Show:$${{ inputs.show || github.ref != 'refs/heads/main' }}
+        run: ./os/window/test.ps1 -App os/dist/window/SwarmOS-Linux.exe -Image '${{ steps.image.outputs.file }}' -Pictures os/dist/window/test -Show:$${{ inputs.show || github.event_name == 'pull_request' }}
 
       - name: Keep the pictures
         if: always()

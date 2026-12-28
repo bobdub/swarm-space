@@ -3,7 +3,7 @@
  *
  * Entering the Brain never requires a microphone. The entry gate records
  * whether the user turned their mic on or chose to listen only, and every
- * Brain voice binding (the Brain page and the "Brain synced" dock on other
+ * Brain voice binding (the Brain page and the small call bar on other
  * pages) reads this choice so a listen-only user is never asked for the
  * mic until they press the mic button themselves.
  *

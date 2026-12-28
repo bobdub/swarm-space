@@ -48,6 +48,9 @@ export const microsOf = (amount: number): number => Math.round(amount * MICROS);
 export const amountText = (amount: number, ticker: string): string =>
   `${amount.toLocaleString(undefined, { maximumFractionDigits: 6 })} ${ticker}`;
 
+/** Can exactly this much of it be sent? */
+export const isPayable = ({ left, step }: VaultAsset, micros: number): boolean => isMicros(micros) && micros <= left && micros % step === 0;
+
 /** An amount of one asset. */
 export interface Sum { amount: number; ticker: string }
 export const sumsText = (sums: readonly Sum[]): string => sums.map((s) => amountText(s.amount, s.ticker)).join(', ');

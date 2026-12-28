@@ -693,7 +693,9 @@ export function BrainChatPanel({
       : cn(
           'z-30 flex flex-col rounded-2xl border border-[hsla(180,80%,60%,0.25)] bg-[hsla(265,70%,8%,0.55)] shadow-2xl',
           isMobile
-            ? 'fixed inset-x-2 bottom-[calc(4.5rem+env(safe-area-inset-bottom))]'
+            // Between the top bar (its measured height) and the joystick; on a
+            // short screen, held sideways, between the compass and the joystick.
+            ? 'fixed inset-x-2 top-[calc(var(--brain-top,6rem)+0.25rem)] bottom-[calc(15.25rem+env(safe-area-inset-bottom))] [@media(max-height:579px)]:bottom-2 [@media(max-height:579px)]:left-20 [@media(max-height:579px)]:right-32'
             // Beside the compass, which has the corner.
             : 'absolute bottom-4 left-20',
         );
@@ -704,7 +706,7 @@ export function BrainChatPanel({
     ? {}
     : isMobile
     ? {
-        height: 'min(72vh, 560px)',
+        height: variant === 'floating' ? undefined : 'min(72vh, 560px)',
         transform: `translate(${dragOffset.x}px, ${dragOffset.y}px)`,
         touchAction: 'none',
       }
@@ -1193,7 +1195,7 @@ export function BrainChatPanel({
               handleSubmit();
             }
           }}
-          placeholder={isClassic ? 'Message room…' : `Speak into the brain… (${MAX_LEN.toLocaleString()} chars · Shift+Enter for newline · Markdown supported)`}
+          placeholder={isClassic ? 'Message room…' : isMobile ? 'Speak into the brain…' : `Speak into the brain… (${MAX_LEN.toLocaleString()} chars · Shift+Enter for newline · Markdown supported)`}
           rows={isEmbedded ? 1 : 2}
           maxLength={MAX_LEN}
           className={cn('flex-1 resize-none text-base md:text-sm', isEmbedded ? 'max-h-24 min-h-[40px]' : 'max-h-44 min-h-[44px]')}

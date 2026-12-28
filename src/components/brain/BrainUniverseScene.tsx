@@ -11,7 +11,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { ArrowLeft, MessageSquare, Compass } from 'lucide-react';
 import { Mic, MicOff, Volume2, VolumeX, Video, VideoOff, MonitorUp, MonitorOff } from 'lucide-react';
-import { Zap, Eye, User, Sparkles } from 'lucide-react';
+import { Zap, Eye, User, Sparkles, Radio } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -98,6 +98,7 @@ import { BoatHoldButton, JumpButton } from '@/components/brain/sea/BoatControls'
 import { TradingStandPrompt } from '@/components/brain/TradingStandModal';
 import { ShipControls, useCrewRole } from '@/components/brain/sea/ShipWheel';
 import { ActionDock, GameAction } from '@/components/brain/hud/ActionDock';
+import { BrainMoreMenu, type MoreAction } from '@/components/brain/hud/BrainMoreMenu';
 import { Joystick } from '@/components/brain/hud/Joystick';
 import { CONTROLS_TOP_PX } from '@/lib/brain/actionDock';
 import { getCrewRole } from '@/lib/brain/sea/crew';
@@ -234,6 +235,9 @@ import { useNetworkChatPeers } from '@/hooks/useNetworkChatPeers';
 import { isPeerMuted, useMutedPeers } from '@/lib/brain/mutedPeersStore';
 import { armChatChirpAudio, chirpForRemoteLine } from '@/lib/brain/chatChirp';
 import { isBrainSynced, syncBrainRoom } from '@/lib/brain/brainSyncStore';
+import { ChannelMenu } from '@/components/channels/ChannelMenu';
+import { BRAIN_CHANNEL, comesFromAnother, enterChannel, projectChannel } from '@/lib/channels/channelStore';
+import { getMeetingCall } from '@/lib/meeting/meetingCall';
 import type { BrainVariant } from '@/lib/brain/variants';
 // The Raven: the ship by the village jetty and her log (docs/features/the-raven.md).
 import { RavenHud, RavenLog, RavenWorld, useOnRope, usePilotingRaven, useRavenHost } from '@/components/brain/raven/RavenLayer';
@@ -1371,12 +1375,10 @@ export interface BrainUniverseSceneProps {
    *  the wrapper page (lobby / project / liveChat factory in
    *  `@/lib/brain/variants`). */
   variant: BrainVariant;
-  /** Kept mounted behind another view, which shows the call's cameras and screens itself. */
-  hidden?: boolean;
 }
 
-const BrainUniverseScene = ({ variant, hidden = false }: BrainUniverseSceneProps) => {
-  const { roomId, universeKey, onLeave, leaveLabel, title, capabilities, projectId, watchOnly = false } = variant;
+const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
+  const { roomId, universeKey, onLeave, leaveLabel, title, capabilities, projectId, watchOnly = false, live } = variant;
   // Scope the placements store BEFORE any child layer reads it during the
   // first render. A post-mount useEffect would briefly flash the previous
   // universe's walls in the new Brain.
@@ -1397,12 +1399,24 @@ const BrainUniverseScene = ({ variant, hidden = false }: BrainUniverseSceneProps
   const physics = useMemo(() => getBrainPhysics(), []);
   const guestCandidateId = useMemo(() => `guest-${Math.random().toString(36).slice(2, 8)}`, []);
   const [selfId, setSelfId] = useState<string>('');
-  const [chatOpen, setChatOpen] = useState(() => window.location.pathname === '/brain/join');
+  const [chatWanted, setChatOpen] = useState(() => window.location.pathname === '/brain/join');
+  // A live room has one chat, in its live window.
+  const chatOpen = chatWanted && !live;
   const [chatLines, setChatLines] = useState<BrainChatLine[]>([]);
   const appUpdateLine = useBrainAppUpdate(user, roomId);
   const visibleChatLines = useMemo(() => appUpdateLine ? [...chatLines, appUpdateLine] : chatLines, [chatLines, appUpdateLine]);
   const [portalModalOpen, setPortalModalOpen] = useState(false);
   const [mapOpen, setMapOpen] = useState(false);
+  // The top bar's height, for the windows that open under it on a phone.
+  const rootRef = useRef<HTMLDivElement>(null);
+  const topBarRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const bar = topBarRef.current;
+    if (!bar) return;
+    const watch = new ResizeObserver(() => rootRef.current?.style.setProperty('--brain-top', `${bar.offsetHeight}px`));
+    watch.observe(bar);
+    return () => watch.disconnect();
+  }, []);
   const [starLogOpen, setStarLogOpen] = useState(false);
   const crewRole = useCrewRole();
   const [boatReadoutTarget, setBoatReadoutTarget] = useState<HTMLDivElement | null>(null);
@@ -1580,15 +1594,21 @@ const BrainUniverseScene = ({ variant, hidden = false }: BrainUniverseSceneProps
     [builder],
   );
   const [portals, setPortals] = useState<BrainPortal[]>([]);
+  // A live room's view is not a channel of its own.
+  const channel = useMemo(() => variant.kind === 'lobby' ? BRAIN_CHANNEL
+    : variant.kind === 'project' && projectId ? projectChannel(projectId, title) : null, [variant.kind, projectId, title]);
+  // The channel being left for this one lets go of its camera and screen only
+  // after this first render, so what they still show is not ours.
+  const [othersMedia] = useState(() => (channel ? comesFromAnother(channel.id) : getMeetingCall() !== null));
   const [cameraOn, setCameraOn] = useState(() =>
-    user ? getWebRTCManager(user.id, user.username).isCameraOn() : false,
+    user && !othersMedia ? getWebRTCManager(user.id, user.username).isCameraOn() : false,
   );
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const canvasDpr = useAdaptiveDpr();
   // A share started earlier keeps running while Brain-synced on other pages,
   // so coming back picks the live capture up again.
   const [screenStream, setScreenStream] = useState<MediaStream | null>(() =>
-    user ? getWebRTCManager(user.id, user.username).getScreenStream() : null,
+    user && !othersMedia ? getWebRTCManager(user.id, user.username).getScreenStream() : null,
   );
   const [rtcParticipants, setRtcParticipants] = useState<import('@/lib/webrtc/types').VideoParticipant[]>([]);
 
@@ -1673,6 +1693,8 @@ const BrainUniverseScene = ({ variant, hidden = false }: BrainUniverseSceneProps
   // and the mic is only requested when they press the mic button.
   const micChoice = useBrainMicChoice();
   const micOn = micChoice && !watchOnly;
+  // Ahead of the call's own effects, which read the mute this may set.
+  useEffect(() => { if (ready && channel) enterChannel(channel); }, [ready, channel]);
   const {
     participants: voicePeers,
     isMuted,
@@ -1683,7 +1705,7 @@ const BrainUniverseScene = ({ variant, hidden = false }: BrainUniverseSceneProps
     broadcastSelfPosition,
     getPeerPresence,
     onPeerPresence,
-  } = useBrainVoice(ready, roomId, { audio: micOn });
+  } = useBrainVoice(ready, roomId, { audio: micOn, watching: watchOnly || undefined });
   const onMicButton = useCallback(() => {
     if (micOn) { toggleMute(); return; }
     void enableMic().then((ok) => {
@@ -1872,9 +1894,12 @@ const BrainUniverseScene = ({ variant, hidden = false }: BrainUniverseSceneProps
   // the sync bar shows it and lets the host end it. Otherwise release it.
   const roomIdRef = useRef(roomId);
   useEffect(() => { roomIdRef.current = roomId; }, [roomId]);
+  // In a live room the share belongs to the live window, which outlasts this view.
+  const inLiveRoomRef = useRef(!!live);
+  useEffect(() => { inLiveRoomRef.current = !!live; }, [live]);
   useEffect(() => () => {
     if (!user) return;
-    if (isBrainSynced(roomIdRef.current)) return;
+    if (inLiveRoomRef.current || isBrainSynced(roomIdRef.current)) return;
     try { getWebRTCManager(user.id, user.username).stopScreenShare(); } catch { /* ignore */ }
   }, [user]);
 
@@ -2795,8 +2820,29 @@ const BrainUniverseScene = ({ variant, hidden = false }: BrainUniverseSceneProps
     [initialBootTransform],
   );
 
+  /** A phone has room for one window at a time: opening one puts the others away. */
+  const openWindow = (which: 'chat' | 'map' | 'stars', open: boolean) => {
+    const alone = open && isMobile;
+    if (which === 'chat' || alone) setChatOpen(which === 'chat' && open);
+    if (which === 'map' || alone) setMapOpen(which === 'map' && open);
+    if (which === 'stars' || alone) setStarLogOpen(which === 'stars' && open);
+  };
+  const mayShareScreen = !watchOnly && (!live || !!live.mayShareScreen || !!screenStream);
+  const viewLabel = cameraView === 'first' ? 'Switch to over-the-shoulder view' : 'Switch to close-up view';
+  // On a phone these are lines in the More menu; a camera or screen that is on keeps its button in the bar too.
+  const moreActions: MoreAction[] = !isMobile ? [] : [
+    ...(mayShareScreen && !screenStream ? [{ id: 'screen', label: 'Share your screen', icon: MonitorUp, onSelect: toggleScreenShare }] : []),
+    ...(!watchOnly && !cameraOn ? [{ id: 'camera', label: 'Turn camera on', icon: Video, onSelect: toggleCamera }] : []),
+    ...(infinityChatMode === 'audio' ? [{
+      id: 'voice', label: voiceEnabled ? 'Mute Infinity voice' : 'Unmute Infinity voice', icon: voiceEnabled ? VolumeX : Volume2, onSelect: toggleInfinityVoice,
+    }] : []),
+    { id: 'stars', label: 'Star log', icon: Sparkles, onSelect: () => openWindow('stars', !starLogOpen) },
+    { id: 'view', label: viewLabel, icon: cameraView === 'first' ? User : Eye, onSelect: () => toggleShoulderView() },
+    ...(capabilities.portals ? [{ id: 'portal', label: 'Drop or remove a portal', icon: Compass, onSelect: () => setPortalModalOpen(true) }] : []),
+  ];
+
   return (
-    <div className="fixed inset-0 bg-black">
+    <div ref={rootRef} className="fixed inset-0 bg-black">
       {/* Entry gate — avatar + mic test */}
       <BrainEntryModal
         open={entryOpen}
@@ -2811,7 +2857,7 @@ const BrainUniverseScene = ({ variant, hidden = false }: BrainUniverseSceneProps
       {/* Remote voice <audio> is rendered globally by <PersistentAudioLayer/> mounted in App.tsx. */}
 
       {/* HUD top bar */}
-      <div className="absolute left-0 right-0 top-0 z-20 flex flex-wrap items-center justify-between gap-2 p-2 sm:p-3">
+      <div ref={topBarRef} className="absolute left-0 right-0 top-0 z-20 flex flex-wrap items-start justify-between gap-2 p-2 sm:p-3">
         <Button
           type="button"
           variant="outline"
@@ -2821,10 +2867,11 @@ const BrainUniverseScene = ({ variant, hidden = false }: BrainUniverseSceneProps
         >
           <ArrowLeft className="mr-1 h-4 w-4" /> {leaveLabel}
         </Button>
-        <div className="flex flex-wrap justify-end gap-1.5 sm:gap-2">
-          <WatchAgainButton people={avPeople} variant="outline" size="sm" className="bg-[hsla(265,70%,8%,0.7)] text-gold" />
+        <div className={isMobile ? 'flex min-w-0 flex-1 flex-wrap justify-end gap-1.5 [&>button]:h-10 [&>button]:min-w-10' : 'flex flex-wrap justify-end gap-2'}>
+          {channel && <ChannelMenu current={channel.id} label={isMobile ? undefined : 'Channels'} className="h-9 rounded-md border border-input bg-[hsla(265,70%,8%,0.7)] px-3" />}
+          {!live && <WatchAgainButton people={avPeople} variant="outline" size="sm" className="bg-[hsla(265,70%,8%,0.7)] text-gold" />}
           {!watchOnly && <>
-          <Button
+          {mayShareScreen && (!isMobile || screenStream) && <Button
             type="button"
             variant="outline"
             size="sm"
@@ -2838,8 +2885,8 @@ const BrainUniverseScene = ({ variant, hidden = false }: BrainUniverseSceneProps
             title={screenStream ? 'Stop sharing screen' : 'Share your screen'}
           >
             {screenStream ? <MonitorOff className="h-4 w-4" /> : <MonitorUp className="h-4 w-4" />}
-          </Button>
-          <Button
+          </Button>}
+          {(!isMobile || cameraOn) && <Button
             type="button"
             variant="outline"
             size="sm"
@@ -2848,7 +2895,7 @@ const BrainUniverseScene = ({ variant, hidden = false }: BrainUniverseSceneProps
             aria-label={cameraOn ? 'Turn camera off' : 'Turn camera on'}
           >
             {cameraOn ? <Video className="h-4 w-4" /> : <VideoOff className="h-4 w-4" />}
-          </Button>
+          </Button>}
           <Button
             type="button"
             variant="outline"
@@ -2865,7 +2912,7 @@ const BrainUniverseScene = ({ variant, hidden = false }: BrainUniverseSceneProps
             {!micOn || isMuted ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
           </Button>
           </>}
-          {infinityChatMode === 'audio' && <Button
+          {!isMobile && infinityChatMode === 'audio' && <Button
             type="button"
             variant={voiceEnabled ? 'outline' : 'secondary'}
             size="sm"
@@ -2880,17 +2927,28 @@ const BrainUniverseScene = ({ variant, hidden = false }: BrainUniverseSceneProps
           >
             {voiceEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
           </Button>}
-          <Button
+          {live ? live.toggleChat && <Button
             type="button"
             variant="outline"
             size="sm"
-            onClick={() => setChatOpen((v) => !v)}
+            onClick={live.toggleChat}
+            aria-pressed={live.chatOpen}
+            className="bg-[hsla(265,70%,8%,0.7)]"
+            title="The live window: its chat, cameras and shared screens"
+          >
+            <Radio className="mr-1 h-4 w-4" /> Live chat
+            {avPeople.some((p) => p.screen) && <MonitorUp className="ml-1 h-4 w-4 text-cyan-300" aria-label="A screen is being shared" />}
+          </Button> : <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => openWindow('chat', !chatOpen)}
             className="bg-[hsla(265,70%,8%,0.7)]"
             aria-label="Toggle chat"
           >
             <MessageSquare className="h-4 w-4" />
             <span className="ml-1 hidden sm:inline">Chat</span>
-          </Button>
+          </Button>}
           <BuilderActivator
             mode={builder.mode}
             onToggle={() => {
@@ -2901,9 +2959,10 @@ const BrainUniverseScene = ({ variant, hidden = false }: BrainUniverseSceneProps
               setInventoryOpen(entering);
             }}
           />
+          {isMobile ? <BrainMoreMenu actions={moreActions} /> : <>
           <button
             type="button"
-            onClick={() => setStarLogOpen((v) => !v)}
+            onClick={() => openWindow('stars', !starLogOpen)}
             aria-label="Star log"
             aria-pressed={starLogOpen}
             title="Star log (L)"
@@ -2914,7 +2973,7 @@ const BrainUniverseScene = ({ variant, hidden = false }: BrainUniverseSceneProps
           <button
             type="button"
             onClick={() => toggleShoulderView()}
-            aria-label={cameraView === 'first' ? 'Switch to over-the-shoulder view' : 'Switch to close-up view'}
+            aria-label={viewLabel}
             title="View (V)"
             className="flex h-9 w-9 items-center justify-center rounded-full border border-border/60 bg-[hsla(265,70%,8%,0.6)] text-foreground/80 transition-colors hover:text-foreground"
           >
@@ -2933,6 +2992,7 @@ const BrainUniverseScene = ({ variant, hidden = false }: BrainUniverseSceneProps
               <span className="ml-1 hidden sm:inline">Portal</span>
             </Button>
           )}
+          </>}
           {/* Boat readings share the compact Brain display, never a separate panel. */}
           <div className="relative flex w-full justify-end">
             <div className="pointer-events-none max-w-[min(22rem,calc(100vw-2rem))] rounded-lg border border-accent/25 bg-background/70 px-2 py-1 text-[9px] leading-3 font-mono tracking-normal text-foreground/80 [&_span]:tracking-normal">
@@ -3058,13 +3118,13 @@ const BrainUniverseScene = ({ variant, hidden = false }: BrainUniverseSceneProps
         <RenderGovernorProbe />
       </Canvas></BrainCanvasBoundary>}
 
-      {ready && !hidden && (
+      {ready && !live && (
         <AvWindow
-          people={watchOnly ? avPeople.filter((p) => !p.isSelf) : avPeople}
+          people={avPeople}
           // The joystick and the action buttons fill the bottom-right corner.
           dockBottomPx={CONTROLS_TOP_PX}
-          // Docked, it fits in the corner under them; a phone's chat pushes them down over it.
-          pillBottomPx={isMobile && chatOpen ? CONTROLS_TOP_PX : 4}
+          // Docked, it fits in the corner under them.
+          pillBottomPx={4}
         />
       )}
 
@@ -3092,7 +3152,7 @@ const BrainUniverseScene = ({ variant, hidden = false }: BrainUniverseSceneProps
       {(ready || isMobile) && !builder.pendingPlot && !raven.logOpen && !inventoryOpen && (
         <>
           <Joystick />
-          <ActionDock chatOver={isMobile && chatOpen} />
+          <ActionDock />
         </>
       )}
 
@@ -3202,7 +3262,7 @@ const BrainUniverseScene = ({ variant, hidden = false }: BrainUniverseSceneProps
       {/* Compass + Mini-Map (always available once spawned) */}
       {ready && selfId && !isBuilding && (
         <>
-          {!inventoryOpen && <CompassHUD selfId={selfId} onOpenMap={() => setMapOpen((v) => !v)} />}
+          {!inventoryOpen && <CompassHUD selfId={selfId} onOpenMap={() => openWindow('map', !mapOpen)} />}
           {mapOpen && <MiniMapHUD selfId={selfId} onClose={() => setMapOpen(false)} />}
           {/* Run / Flash pill — taps trigger sprint, also reflects Shift / RT.
               They go while the build panel is open. */}

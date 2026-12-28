@@ -1,6 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { Link } from 'react-router-dom';
-import { Eye, Loader2, RefreshCw } from 'lucide-react';
+import { Eye, Loader2, RefreshCw, Users } from 'lucide-react';
 import { AvStage } from '@/components/av/AvStage';
 import { Button } from '@/components/ui/button';
 import { ROLEPLAY_PATH } from '@/lib/roleplay/roleplayPath';
@@ -48,6 +48,23 @@ export function ViewerCount({ count, className }: { count: number; className?: s
   return (
     <span className={cn('inline-flex items-center gap-1 text-foreground/70', className)} title={label} aria-label={label}>
       <Eye className="h-3.5 w-3.5" aria-hidden="true" /> {count}
+    </span>
+  );
+}
+
+/** The streamer sees who came in apart from who only looks on; anyone else sees one number. */
+export function Audience({ stage, className }: { stage: LiveStageState; className?: string }) {
+  if (!stage.isHost) return <ViewerCount count={stage.viewers} className={className} />;
+  const { present, watching } = stage;
+  return (
+    <span
+      role="status"
+      aria-label={`${present} ${present === 1 ? 'guest' : 'guests'} present, ${watching} watching`}
+      title="Present: guests who joined the room. Watching: people viewing without joining."
+      className={cn('inline-flex items-center gap-3 whitespace-nowrap normal-case tracking-normal text-foreground/80', className)}
+    >
+      <span className="inline-flex items-center gap-1"><Users className="h-3.5 w-3.5" aria-hidden="true" /> {present} present</span>
+      <span className="inline-flex items-center gap-1"><Eye className="h-3.5 w-3.5" aria-hidden="true" /> {watching} watching</span>
     </span>
   );
 }

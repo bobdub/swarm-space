@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowLeft, Brain, ExternalLink, EyeOff, LayoutGrid, LogOut, Maximize2, Mic, MicOff, Minimize2, MonitorUp, MonitorX, Radio, Video, VideoOff, X } from 'lucide-react';
+import { Brain, ExternalLink, EyeOff, LayoutGrid, LogOut, Maximize2, Mic, MicOff, Minimize2, MonitorUp, MonitorX, Radio, Video, VideoOff, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -8,7 +8,7 @@ import { BrainChatPanel, type BrainChatLine } from '@/components/brain/BrainChat
 import { clearBrainSync, isBrainSynced } from '@/lib/brain/brainSyncStore';
 import { canShareScreen } from '@/lib/webrtc/shareScreen';
 import { LiveBrainScene } from './LiveBrainScene';
-import { LiveStage, ResyncButton, ViewerCount } from './LiveStage';
+import { Audience, LiveStage, ResyncButton } from './LiveStage';
 import { useLiveStage } from './useLiveStage';
 import { liveChatVariant } from '@/lib/brain/variants';
 import { useStreaming } from '@/hooks/useStreaming';
@@ -40,6 +40,9 @@ interface LivePostBoxBodyProps {
   onDockBack?: () => void;
   /** Called when user requests to pop the body out into the floating dock. */
   onPopOut?: () => void;
+  /** In the full-page Brain: whether this window is put away, and putting it away or calling it back. */
+  tucked?: boolean;
+  onTuck?: (tucked: boolean) => void;
 }
 
 /**
@@ -55,6 +58,8 @@ export function LivePostBoxBody({
   floating = false,
   onDockBack,
   onPopOut,
+  tucked = false,
+  onTuck,
 }: LivePostBoxBodyProps): JSX.Element {
   const { user } = useAuth();
   const { leaveRoom, setRoomBroadcastState } = useStreaming();
@@ -250,11 +255,24 @@ export function LivePostBoxBody({
     }
   }, [isHost, roomId, setRoomBroadcastState, user, letGo]);
 
+  const toNormal = useCallback(() => {
+    // The full-page world is gone with this; the small one loads again when asked for.
+    if (immersiveOpen) setBrainOpened(false);
+    setImmersiveOpen(false);
+    setViewMode('classic');
+    onTuck?.(false);
+  }, [immersiveOpen, onTuck]);
+
+  const { mayShareScreen } = stage;
   const liveVariant = useMemo(() => liveChatVariant({
     room: { id: roomId, title: displayTitle, projectId: room.projectId ?? null },
-    onLeave: () => setImmersiveOpen(false),
+    onLeave: toNormal,
     watchOnly: !onStage,
-  }), [roomId, displayTitle, room.projectId, onStage]);
+    // The small world has this window's chat right below it.
+    live: immersiveOpen
+      ? { mayShareScreen, chatOpen: !tucked, toggleChat: () => onTuck?.(!tucked) }
+      : { mayShareScreen },
+  }), [roomId, displayTitle, room.projectId, toNormal, onStage, mayShareScreen, immersiveOpen, tucked, onTuck]);
 
   const voicePeers = useMemo<BrainVoicePeer[]>(() => rtcParticipants.map((p) => ({
     peerId: p.peerId,
@@ -280,10 +298,11 @@ export function LivePostBoxBody({
     }
   }, [cameraOn, user]);
 
+  const smallBrain = viewMode === 'brain' && !immersiveOpen;
   const paneClass = cn(
     'relative w-full overflow-hidden bg-black',
-    // A shared screen is what people came to see: give it more of the window.
-    floating ? (isGame || stage.people.some((p) => p.screen) ? 'min-h-[150px] flex-[0_0_42%]' : 'h-[150px] shrink-0') : 'min-h-[180px] flex-1',
+    // The picture is what people came to see: it gets the larger part, and the chat the rest.
+    floating ? 'min-h-[120px] flex-[1.5_1_0%]' : 'min-h-[180px] flex-1',
   );
 
   return (
@@ -306,9 +325,13 @@ export function LivePostBoxBody({
         {visibility && (
           <Badge variant="outline" className="capitalize">{visibility.replace('-', ' ')}</Badge>
         )}
-        <ViewerCount count={stage.viewers} className="ml-auto" />
+        <Audience stage={stage} className="ml-auto" />
         <ResyncButton onClick={stage.resync} />
-        {floating ? (
+        {floating && immersiveOpen ? (
+          <Button type="button" size="sm" variant="ghost" className="h-7 gap-1 px-2 text-xs" onClick={() => onTuck?.(true)} aria-label="Put the live window away">
+            <Minimize2 className="h-3.5 w-3.5" /> Hide
+          </Button>
+        ) : floating ? (
           <Button
             type="button"
             size="sm"
@@ -340,7 +363,7 @@ export function LivePostBoxBody({
             type="button"
             size="sm"
             variant={viewMode === 'classic' ? 'secondary' : 'ghost'}
-            onClick={() => setViewMode('classic')}
+            onClick={toNormal}
             className="h-7 gap-1 px-2 text-[11px]"
             aria-pressed={viewMode === 'classic'}
           >
@@ -356,26 +379,31 @@ export function LivePostBoxBody({
           >
             <Brain className="h-3.5 w-3.5" /> Brain
           </Button>
+          {smallBrain && (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="ml-auto h-7 gap-1 px-2 text-[11px]"
+              onClick={() => { setImmersiveOpen(true); onTuck?.(true); }}
+              aria-label="Enter Brain as a player"
+            >
+              <Maximize2 className="h-3.5 w-3.5" /> Enter
+            </Button>
+          )}
         </div>}
 
         {!chatOnly && <div className={paneClass}>
           {/* Loads the first time it is chosen, then stays mounted, as in the post. */}
           <div
-            className={cn('absolute inset-0', viewMode !== 'brain' && 'pointer-events-none invisible opacity-0')}
-            aria-hidden={viewMode !== 'brain'}
+            // A transform keeps the full-page world inside this box.
+            className={cn('absolute inset-0 overflow-hidden [transform:translateZ(0)]', !smallBrain && 'pointer-events-none invisible opacity-0')}
+            aria-hidden={!smallBrain}
           >
-            {brainOpened && <LiveBrainScene variant={liveVariant} hidden={viewMode !== 'brain' || immersiveOpen} />}
-            <Button
-              type="button"
-              size="sm"
-              className="absolute right-2 top-2 z-10 h-7 gap-1 px-2 text-[11px] shadow-lg"
-              onClick={() => setImmersiveOpen(true)}
-              aria-label="Enter Brain as a player"
-            >
-              <Maximize2 className="h-3.5 w-3.5" /> Enter
-            </Button>
+            {brainOpened && !immersiveOpen && <LiveBrainScene variant={liveVariant} />}
           </div>
-          {viewMode === 'classic' && <LiveStage room={room} stage={stage} className="h-full w-full" />}
+          {/* Put away, it draws nothing, so nobody goes on sending pictures to it. */}
+          {!smallBrain && !tucked && <LiveStage room={room} stage={stage} className="h-full w-full" />}
         </div>}
 
         {/* Remote audio is rendered globally by <PersistentAudioLayer/> in App.tsx. */}
@@ -403,7 +431,7 @@ export function LivePostBoxBody({
             {cameraOn ? <Video className="h-3.5 w-3.5" /> : <VideoOff className="h-3.5 w-3.5" />}
             {cameraOn ? 'Cam on' : 'Cam off'}
           </Button>
-          {isHost && (stage.isSharing || canShareScreen()) && (
+          {(stage.isSharing || (mayShareScreen && canShareScreen())) && (
             <Button
               type="button"
               size="sm"
@@ -452,7 +480,7 @@ export function LivePostBoxBody({
         </div>}
 
         {/* Classic chat (no Infinity) — fills remaining height */}
-        <div className={cn('flex min-h-0 flex-1 flex-col border-t border-[hsla(180,80%,60%,0.18)] bg-black/20 p-2', !floating && 'min-h-[220px]')}>
+        <div className={cn('flex min-h-0 flex-1 flex-col border-t border-[hsla(180,80%,60%,0.18)] bg-black/20 p-2', floating ? 'min-h-[240px]' : 'min-h-[220px]')}>
           <BrainChatPanel
             lines={chatLines}
             onSend={handleSend}
@@ -473,18 +501,9 @@ export function LivePostBoxBody({
       </div>
 
       {immersiveOpen && typeof document !== 'undefined' && createPortal(
-        <div className="fixed inset-0 z-[80] bg-background">
+        // Under the live window, which floats over it when called on.
+        <div className="fixed inset-0 z-[60] bg-background">
           <LiveBrainScene variant={liveVariant} />
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            onClick={() => setImmersiveOpen(false)}
-            className="fixed left-4 top-4 z-[81] gap-2 shadow-xl"
-            aria-label="Leave immersive Brain — back to post"
-          >
-            <ArrowLeft className="h-4 w-4" /> Back to post
-          </Button>
         </div>,
         document.body,
       )}

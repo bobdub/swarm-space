@@ -1,0 +1,20 @@
+#!/bin/sh
+# The time zone and the clock of the running system: "zone Area/City" or "time YYYY-MM-DD HH:MM".
+# Runs as root for whoever sits at the computer. All it can be made to do is these two, and neither reaches the
+# computer's own clock, which may belong to another system: timedatectl would write to it for both, so that way is shut
+# in 50-swarmos.rules.
+LC_ALL=C
+export LC_ALL
+case $1 in
+zone)
+    case $2 in '' | /* | */ | *//* | *..* | *[!A-Za-z0-9_+/-]*) exit 2 ;; esac
+    timedatectl list-timezones | grep -qxF "$2" && [ -f "/usr/share/zoneinfo/$2" ] || exit 2
+    ln -sfn "/usr/share/zoneinfo/$2" /etc/localtime && printf '%s\n' "$2" > /etc/timezone
+    ;;
+time)
+    case $2 in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]\ [0-9][0-9]:[0-9][0-9]) ;; *) exit 2 ;; esac
+    # date sets the running system's clock and nothing else. A day or an hour that does not exist, it refuses.
+    date -s "$2:00" > /dev/null || exit 2
+    ;;
+*) exit 2 ;;
+esac

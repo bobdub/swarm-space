@@ -28,13 +28,15 @@ MENU
 jgmenu_run apps 2> /dev/null | awk -F, '
   function known(command) {
     return command ~ /^(pcmanfm|galculator|lxterminal|mousepad|tint2|tint2conf|jgmenu_run|pasystray|yad-icon-browser|swarmos)( |$)/ ||
-      command ~ /swarm-browser|\/usr\/lib\/swarmos\//
+      command ~ /swarm-browser|\/usr\/lib\/swarmos\/|\/snap\/bin\/snap-store/
   }
   /^\^tag\(/ { section = $0; next }
   section == "" && /\^checkout\(apps-dir-/ { kind[$2] = $0; order[++kinds] = $2; next }
   section != "" && NF >= 2 && $NF !~ /#Settings(#|$)/ && !known($2) { lines[section] = lines[section] $0 "\n"; next }
   END {
     print "^tag(applications)"
+    # The App Center of Ubuntu. Its own line would only come once it is set up, which takes a moment at the start.
+    print "App Center,/usr/lib/swarmos/app-center,system-software-installer"
     for (i = 1; i <= kinds; i++) {
       tag = order[i]; sub(/^\^checkout/, "^tag", tag)
       if (lines[tag] != "") print kind[order[i]]
