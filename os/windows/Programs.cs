@@ -1,0 +1,93 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
+
+namespace SwarmOS;
+
+/// <summary>
+/// The programs installed on this computer, for the menu: what has a shortcut in Windows' own start menu. Windows' own apps
+/// have none, which is as well, because they only ever show on Windows' desktop.
+/// </summary>
+static class Programs
+{
+    public sealed class Entry(string name, string group, string file, string arguments)
+    {
+        public string Name => name;
+        /// <summary>The folder it is in there, or "" for none.</summary>
+        public string Group => group;
+        public string File => file;
+        public string Arguments => arguments;
+    }
+
+    static readonly Regex Beside = new("uninstall|remove|read ?me|help|manual|documentation|licen[cs]e|website|release notes|what's new|changelog",
+        RegexOptions.IgnoreCase);
+    static readonly string[] OfWindows = ["Startup", "Administrative Tools", "Accessibility", "Accessories", "System Tools", "Maintenance"];
+
+    /// <summary>By name. Takes a moment, so ask once.</summary>
+    public static List<Entry> Find()
+    {
+        var found = new Dictionary<string, Entry>(StringComparer.OrdinalIgnoreCase);
+        object? shell = null;
+        try
+        {
+            var kind = Type.GetTypeFromProgID("WScript.Shell");
+            if (kind is null) return [];
+            shell = Activator.CreateInstance(kind);
+            foreach (var menu in new[] { Environment.SpecialFolder.Programs, Environment.SpecialFolder.CommonPrograms })
+            {
+                var root = Environment.GetFolderPath(menu);
+                if (root == "" || !Directory.Exists(root)) continue;
+                foreach (var shortcut in Shortcuts(root))
+                {
+                    var name = Path.GetFileNameWithoutExtension(shortcut);
+                    var group = Path.GetDirectoryName(shortcut)!.Substring(root.Length).Trim('\\');
+                    var top = group.Split('\\')[0];
+                    if (Beside.IsMatch(name) || OfWindows.Contains(top, StringComparer.OrdinalIgnoreCase) || top.StartsWith("Windows ")) continue;
+                    var link = Ask(shell!, "CreateShortcut", BindingFlags.InvokeMethod, shortcut);
+                    if (link is null) continue;
+                    var file = Ask(link, "TargetPath", BindingFlags.GetProperty) as string ?? "";
+                    var arguments = Ask(link, "Arguments", BindingFlags.GetProperty) as string ?? "";
+                    Marshal.ReleaseComObject(link);
+                    var program = Path.GetFileName(file);
+                    if (!file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || !File.Exists(file)
+                        || program.Equals("SwarmOS.exe", StringComparison.OrdinalIgnoreCase) || program.Equals("Swarm Browser.exe", StringComparison.OrdinalIgnoreCase)) continue;
+                    // The person's own shortcut comes first and stands for the same one in the menu for everybody.
+                    if (!found.ContainsKey($"{file}|{arguments}")) found[$"{file}|{arguments}"] = new Entry(name, group, file, arguments);
+                }
+            }
+        }
+        catch (Exception closed) when (closed is COMException or TargetInvocationException or IOException or UnauthorizedAccessException or InvalidCastException)
+        {
+            // What was found so far is shown.
+        }
+        finally
+        {
+            if (shell is not null) Marshal.ReleaseComObject(shell);
+        }
+        return [.. found.Values.OrderBy(entry => entry.Name, StringComparer.CurrentCultureIgnoreCase)];
+    }
+
+    static IEnumerable<string> Shortcuts(string folder)
+    {
+        string[] here, below;
+        try
+        {
+            here = Directory.GetFiles(folder, "*.lnk");
+            below = Directory.GetDirectories(folder);
+        }
+        catch (Exception closed) when (closed is IOException or UnauthorizedAccessException)
+        {
+            yield break;
+        }
+        foreach (var shortcut in here) yield return shortcut;
+        foreach (var inner in below)
+            foreach (var shortcut in Shortcuts(inner)) yield return shortcut;
+    }
+
+    static object? Ask(object from, string what, BindingFlags how, params object[] with) =>
+        from.GetType().InvokeMember(what, how, null, from, with);
+}

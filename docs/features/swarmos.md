@@ -136,9 +136,23 @@ It is not code signed, so Windows warns about it like about Swarm Browser: **Mor
 - It opens the SwarmOS desktop over the whole screen: the bar along the bottom, and the Swarm Browser that is installed on the computer,
   with its account. If the browser is open in Windows, SwarmOS offers to close it first, for the same reason as on Linux. Without an installed
   Swarm Browser it opens the page to get one. The file that runs without installing can't be used.
-- The gear on the bar has *Sound*, *Windows for a moment* (also Ctrl+Alt+Backspace) and *Leave SwarmOS*. While SwarmOS is open, Windows'
-  bar has a button for it like for any open program: pressing it goes back there, and closing it leaves SwarmOS. Starting `SwarmOS.exe` again
-  goes back there too.
+- **The Menu button** is the first thing on the bar, with its name on it, as in the image. It has Swarm Browser, *Tools*, *Applications*,
+  *Sound*, *Welcome to SWARM*, and *Restart*, *Sleep* and *Shut down*:
+  - **Shut down** closes SwarmOS and what is open in it. **Restart** does the same and opens it again. **Sleep** (also Ctrl+Alt+Backspace)
+    shows Windows and leaves everything in SwarmOS open, until it is used again. These are about the app: the computer is Windows' to
+    switch off.
+  - While SwarmOS is open, Windows' bar has a button for it like for any open program: pressing it wakes SwarmOS, and closing it shuts
+    it down. Starting `SwarmOS.exe` again wakes it too.
+- **Tools** are SwarmOS's own (`Tools.cs`): Files, Calculator, Text editor, a look at a picture, and a Terminal (the Command Prompt in the
+  plain console window). Windows' own ones are apps that Windows starts itself and only ever shows on its own desktop, so they can't be
+  used here. Each tool is `SwarmOS.exe --tool ...`, a program of its own in the bar's job: a mistake in one can't take the bar along,
+  and all of them end with SwarmOS. Files opens pictures and texts in these tools and other files with their program. Where that is
+  one of Windows' apps, it says so and offers to open it in Windows, with SwarmOS asleep meanwhile.
+- **Applications** lists the programs installed on the computer: what has a shortcut to an `.exe` in Windows' start menu (`Programs.cs`).
+  Windows' own apps have none, which keeps out exactly those that could not show here. A program that asks for an administrator can't
+  be started from SwarmOS.
+- **The welcome** comes once, over the browser, and is in the menu afterwards. **The background** is the picture of the image, built
+  into the file. Programs are added and updated in Windows: the Software Manager and Update Manager belong to the image.
 - Windows goes on underneath with everything that is open in it, and nothing of it is changed. The one thing they share is the room that a
   maximized window gets, so each side is given its own whenever it comes on the screen (`Bar.Tick`). Windows' is worked out from the screen
   as it is at that moment and from what Windows' bar takes, never from a size that was remembered. The bar asks Windows for the screens
@@ -151,6 +165,9 @@ It is not code signed, so Windows warns about it like about Swarm Browser: **Mor
   Keep all of that when changing it: a person left on a desktop without a bar can only sign out, and loses what was open in Windows.
 - The bar draws itself, in the colors and sizes of `os/files/etc/xdg/tint2/tint2rc`. It is one file for the .NET that Windows brings along,
   so it must not start to need a package.
+- `os/windows/test.ps1` goes through all of it on GitHub's Windows: the welcome comes once, each tool opens its window from the menu by
+  the keys, the list of programs opens, Sleep shows Windows, Restart brings SwarmOS back without its guard ending, and Shut down leaves
+  nothing running.
 
 ## Safety
 

@@ -14,6 +14,8 @@ namespace SwarmOS;
 static class Program
 {
     public const string Name = "SwarmOS", Windows = "Default";
+    /// <summary>What the desktop ends with when the person chose Restart: it is to be opened again.</summary>
+    public const int Again = 3;
     /// <summary>Signals between the two. There: SwarmOS can be gone to. Alive: its bar answers. Leave: the person wants out.</summary>
     public const string There = @"Local\SwarmOS-there", Alive = @"Local\SwarmOS-alive", Leave = @"Local\SwarmOS-leave";
 
@@ -25,6 +27,7 @@ static class Program
         Application.EnableVisualStyles();
         if (arguments.Length == 2 && arguments[0] == "--desktop" && int.TryParse(arguments[1], out var guard)) return Desktop.Run(guard);
         if (arguments.Length == 1 && arguments[0] == "--back") return Native.ShowDesktop(Windows) ? 0 : 1; // see Native.BackToWindows
+        if (arguments.Length is 2 or 3 && arguments[0] == "--tool") return Tools.Run(arguments[1], arguments.Length == 3 ? arguments[2] : null);
 
         using var open = new Mutex(false, @"Local\SwarmOS");
         // Open already: go there. If it is only on its way there, or closing, that is waited for.
@@ -39,7 +42,8 @@ static class Program
         }
         try
         {
-            Guard.Run();
+            // Again for as long as the person chooses Restart.
+            while (Guard.Run()) { }
         }
         finally
         {
