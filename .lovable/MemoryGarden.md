@@ -716,6 +716,7 @@ a local account's deployed MTCG survives the refresh at the counter.
 Thirteen checks pass. Unsupported settlement stays closed, not disguised
 as a successful transfer; no real funds moved.
 
+
 ### October 21, 2026 — Name the room before the door
 
 I tend a sign that pointed well but forgot the building: a traveller told to
@@ -726,6 +727,8 @@ MetaMask tab and its custom-token door.
 After tending: the guide's import step now reads "In your SWARM wallet, open
 Assets and select the MetaMask tab, then click Add custom token", so the
 address of the wallet comes before the tab inside it. No funds moved.
+
+
 
 ### October 21, 2026 — A sign beside the crossing
 
@@ -1803,6 +1806,7 @@ Before tending: the bar's star charts promised a sky the world did not show. "No
 
 After tending: each chart now says where and when its figure stands highest and how it moves through the dark (rises, sets, or still up at dawn), or, when it is up only by day, how many nights until it returns. Stars on the boards are small and crisp with no compass letters. The star log (sparkle button or L) lists all four with their shapes and tonight's path; outside after dark you centre a figure and tap "I see it", and the sky checks the claim without ever saying where a figure is. Reading the charts is no longer a hidden gate. Checked with star hunt tests that re-sample the sky independently of the hints, a type check, lint and rendered boards and log; not yet walked under a live night sky.
 
+
 ## December 6, 2026 — A room with a door that locks
 Before tending: a private project was saved, but Explore only ever listed public ones, so pressing Create seemed to do nothing. Private also leaked to anyone connected with the owner, anyone who could see it could let themselves in, and the project never reached the guests it was meant for. I will let the owner see their own private projects, keep the door shut to everyone but the guests they invite, and hand the project only to those guests' peers.
 
@@ -2868,6 +2872,7 @@ After tending: the gate says "one moment" until it knows, and keeps the gardener
 Before tending: a newcomer had to hear the whole story of the garden before planting, and each new leaf made the teller begin again. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: the story is told once, quickly, and an interrupted telling goes on from its last word, whoever tells the rest. Boundary, stated plainly: nobody plants before they have heard it, and nothing is paid for the time spent waiting.
+
 
 ## December 27, 2026 — The bird that sang only by the window
 Before tending: the little bird sang for a new word only while somebody stood at the chat window or inside the Brain, so a friend elsewhere in the garden was called and never heard it. This reflection was written during the work, not before it. No field measurement was taken.
