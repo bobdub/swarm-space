@@ -3,11 +3,13 @@ name: SwarmOS
 # Builds the bootable image (os/), starts it as a USB stick with BIOS and with UEFI
 # and Secure Boot, has it update itself, installs it on a disk (os/test/boot.sh), and
 # keeps it with the run for two weeks. The other job does the same for SwarmOS.deb
-# (os/app/), the desktop for a computer that keeps its own system, on Intel and on ARM.
+# (os/app/), the desktop for a computer that keeps its own system, on Intel and on ARM,
+# and for SwarmOS.rpm, which is built and opened in Fedora.
 # The browser in it is the published one, unchanged (desktop.yml).
 #
 # On main, what passed is published on the release "swarmos", where a SwarmOS that is
-# in use finds its newer version (os/files/usr/lib/swarmos/install-system).
+# in use finds its newer version (os/files/usr/lib/swarmos/install-system), and swarm-get
+# the newer packages.
 on:
   pull_request:
     branches: [main]
@@ -105,18 +107,24 @@ jobs:
           retention-days: 14
 
   app:
-    name: Build and open SwarmOS.deb (${{ matrix.name }})
+    name: Build and open SwarmOS.deb and SwarmOS.rpm (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        # The package holds scripts only. The one built on Intel is published, for every processor.
+        # SwarmOS.deb holds scripts only. The one built on Intel is published, for every processor.
+        # SwarmOS.rpm has the bar in it, so each processor publishes its own.
         include:
           - { name: Intel, os: ubuntu-24.04, suffix: '' }
           - { name: ARM, os: ubuntu-24.04-arm, suffix: -arm64 }
     steps:
       - uses: actions/checkout@v4
+
+      # The time of the commit, so that every package of this run says the same one. swarm-get compares it with the
+      # version of the list they are published with.
+      - name: Name the version
+        run: echo "SWARMOS_VERSION=$(TZ=UTC git log -1 --date=format-local:%Y.%m.%d.%H%M --format=%cd)" >> "$GITHUB_ENV"
 
       - name: Build
         run: bash os/app/build.sh os/dist
@@ -135,12 +143,28 @@ jobs:
           sudo apt-get install -y --no-install-recommends xvfb weston xdotool imagemagick openbox
           bash os/app/test.sh os/dist/SwarmOS.deb os/dist/test
 
+      # Fedora has no tint2, so its package brings the bar along and is built where it will run. The oldest Fedora that
+      # is still kept up builds it: what is built there also runs on the ones after it, and not the other way round.
+      - name: Build SwarmOS.rpm in Fedora
+        run: docker run --rm -e SWARMOS_VERSION -v "$PWD:/swarm" fedora:44 bash /swarm/os/app/fedora.sh build /swarm/os/dist
+
+      - name: Open it over a desktop in Fedora
+        run: |
+          # Ubuntu keeps a program in a container from starting Chromium's sandbox. Fedora does not.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          for fedora in 44 latest; do
+            echo "::group::Fedora $fedora"
+            docker run --rm --init --privileged --shm-size=1g -e SWARMOS_VERSION -v "$PWD:/swarm" "fedora:$fedora" \
+              bash /swarm/os/app/fedora.sh test "/swarm/os/dist/SwarmOS${{ matrix.suffix }}.rpm" "/swarm/os/dist/test/fedora-$fedora"
+            echo "::endgroup::"
+          done
+
       - name: Keep the pictures
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: swarmos-app-test${{ matrix.suffix }}
-          path: os/dist/test/*.png
+          path: os/dist/test/**/*.png
           if-no-files-found: ignore
 
       - name: Keep the package
@@ -149,6 +173,14 @@ jobs:
         with:
           name: SwarmOS-deb
           path: os/dist/SwarmOS.deb
+          retention-days: 14
+
+      - name: Keep the package for Fedora
+        uses: actions/upload-artifact@v4
+        with:
+          name: SwarmOS-rpm${{ matrix.suffix }}
+          path: os/dist/SwarmOS${{ matrix.suffix }}.rpm
+          if-no-files-found: error
           retention-days: 14
 
   publish:
@@ -186,6 +218,12 @@ jobs:
           name: SwarmOS-deb
           path: built
 
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: SwarmOS-rpm*
+          merge-multiple: true
+          path: built
+
       # A release takes no file over 2 GB, so a larger image goes there in parts.
       - name: Cut the image into parts and list them
         run: |
@@ -194,20 +232,31 @@ jobs:
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           bash os/release.sh built/SwarmOS.iso "$VERSION" files
           rm built/SwarmOS.iso
-          mv built/SwarmOS.deb files/
+          mv built/SwarmOS.deb built/SwarmOS.rpm built/SwarmOS-arm64.rpm files/
           cat files/swarmos.list
 
-      - name: Sign the list
+      # The list by which swarm-get finds a newer SwarmOS.deb or SwarmOS.rpm (os/files/usr/bin/swarm-get). Its version is
+      # the one the packages say, which is the same in all three (os/app/test.sh looked).
+      - name: List the packages
+        run: |
+          APP_VERSION=$(dpkg-deb -f files/SwarmOS.deb Version)
+          [[ $APP_VERSION =~ ^[0-9]{4}\.[0-9]{2}\.[0-9]{2}\.[0-9]{4}$ ]] || { echo "::error::SwarmOS.deb says version '$APP_VERSION'."; exit 1; }
+          node scripts/app-release.mjs describe swarmos-app "$APP_VERSION" files/swarmos-app.list \
+            files/SwarmOS.deb files/SwarmOS.rpm files/SwarmOS-arm64.rpm
+          cat files/swarmos-app.list
+
+      - name: Sign the lists
         env:
           KEY: ${{ secrets.ANDROID_SIGNING_KEY }}
         run: |
           bash scripts/app-sign.sh files/swarmos.list files/swarmos.json
-          rm files/swarmos.list
+          bash scripts/app-sign.sh files/swarmos-app.list files/swarmos-app.json
+          rm files/swarmos.list files/swarmos-app.list
 
       - name: Checksums
         working-directory: files
         run: |
-          sha256sum SwarmOS-*.iso* SwarmOS.deb > SHA256SUMS.txt
+          sha256sum SwarmOS-*.iso* SwarmOS.deb SwarmOS.rpm SwarmOS-arm64.rpm > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
       - name: Write the release notes
@@ -219,12 +268,15 @@ jobs:
           | --- | --- |
           | A computer that starts SwarmOS from a USB stick, or has it installed | **SwarmOS-$VERSION.iso** |
           | The SwarmOS desktop on Ubuntu, Debian or Mint, which keep their own system | **SwarmOS.deb** |
+          | The SwarmOS desktop on Fedora, which keeps its own system | **SwarmOS.rpm**, or **SwarmOS-arm64.rpm** on ARM |
           | The whole SwarmOS in a window on Windows 10 or 11 | **SwarmOS-Linux.exe** |
           | Only the SwarmOS desktop on Windows 10 or 11, small, over the programs of Windows | **SwarmOS.exe** |
 
           **SwarmOS-$VERSION.iso:** write it to a USB stick of 8 GB or more with balenaEtcher, or with Rufus in its DD image mode, then start the computer from the stick. Everything on the stick is erased. The computer is 64-bit Intel or AMD.
 
           **SwarmOS.deb** is for 64-bit Intel, AMD and ARM alike, and gets Swarm Browser at its first start.
+
+          **SwarmOS.rpm** is for 64-bit Intel and AMD, **SwarmOS-arm64.rpm** for ARM. Install it in a terminal: \`sudo dnf install ./SwarmOS.rpm\`. It gets Swarm Browser at its first start too, and brings the bar of SwarmOS along, because Fedora has none.
 
           **SwarmOS-Linux.exe:** runs as it is and fetches SwarmOS at its first start, about 2 GB. To be fast it needs a part of Windows named Windows Hypervisor Platform, which it offers to turn on: Windows then asks for an administrator and restarts once. It is not code signed either, so choose **More info**, then **Run anyway**.
 
@@ -247,9 +299,9 @@ jobs:
           else
             gh release create swarmos --title "SwarmOS" --notes-file notes.md --latest=false
           fi
-          gh release upload swarmos --clobber files/SwarmOS-*.iso* files/SwarmOS.deb files/SHA256SUMS.txt
-          # Last, so that no SwarmOS reads a list whose parts are not there yet.
-          gh release upload swarmos --clobber files/swarmos.json
+          gh release upload swarmos --clobber files/SwarmOS-*.iso* files/SwarmOS.deb files/SwarmOS.rpm files/SwarmOS-arm64.rpm files/SHA256SUMS.txt
+          # Last, so that no SwarmOS reads a list whose parts are not there yet, and no swarm-get one whose packages are not.
+          gh release upload swarmos --clobber files/swarmos.json files/swarmos-app.json
           # bobdub asked for this: only the newest image is on the release, as one file. Every older one goes, and so
           # do the parts of an image from when it was too large for one. A SwarmOS that was fetching one asks again
           # and gets this one.

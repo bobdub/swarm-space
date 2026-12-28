@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
-# Installs SwarmOS.deb on this computer, opens it over a desktop as a person would, uses its menu (Sleep, Restart, Close)
-# and leaves it again: on the older kind of desktop (X11) and on a Wayland one. For a machine to throw away with a sudo that asks nothing, such as GitHub's.
+# Installs SwarmOS.deb or SwarmOS.rpm on this computer, opens it over a desktop as a person would, uses its menu (Sleep,
+# Restart, Close) and leaves it again: on the older kind of desktop (X11) and on a Wayland one. For a machine to throw
+# away with a sudo that asks nothing, such as GitHub's. Fedora is such a machine in a container (fedora.sh).
 #
-#   bash os/app/test.sh os/dist/SwarmOS.deb [folder for the pictures]
+#   bash os/app/test.sh <SwarmOS.deb or SwarmOS.rpm> [folder for the pictures]
+#
+# With SWARMOS_VERSION set, the package that is installed has to say that version: swarm-get goes by it.
 set -euo pipefail
-deb=$(realpath "$1")
+package=$(realpath "$1")
 out=$(mkdir -p "${2:-os/dist/test}" && cd "${2:-os/dist/test}" && pwd)
 fail() {
   echo "FAIL $*"
@@ -16,7 +19,17 @@ fail() {
 }
 trap 'kill $(jobs -p) 2> /dev/null || true' EXIT
 
-sudo apt-get install -y "$deb"
+case $package in
+  *.rpm)
+    sudo dnf install -y "$package"
+    installed=$(rpm -q --queryformat '%{VERSION}' swarmos)
+    ;;
+  *)
+    sudo apt-get install -y "$package"
+    installed=$(dpkg-query -W -f '${Version}' swarmos)
+    ;;
+esac
+[ -z "${SWARMOS_VERSION:-}" ] || [ "$installed" = "$SWARMOS_VERSION" ] || fail "the package says version $installed, not $SWARMOS_VERSION"
 # Nobody is there to type the password of an administrator.
 printf '#!/bin/sh\nexec sudo "$@"\n' | sudo tee /usr/local/bin/pkexec > /dev/null
 sudo chmod 755 /usr/local/bin/pkexec
@@ -119,8 +132,8 @@ Xvfb :95 -screen 0 1280x800x24 &
 export DISPLAY=:95
 for _ in $(seq 50); do xset q > /dev/null 2>&1 && break; sleep 0.2; done
 openbox &
-# A bar of the desktop underneath, which SwarmOS has to leave alone.
-tint2 > /dev/null 2>&1 &
+# A bar of the desktop underneath, which SwarmOS has to leave alone. Fedora has none but the one SwarmOS brought.
+"$(command -v tint2 || echo /usr/lib/swarmos/tint2)" > /dev/null 2>&1 &
 own_bar=$!
 swarmos &
 # The first start offers to install Swarm Browser.

@@ -5,8 +5,11 @@ xsetroot -solid '#14161c'
 # of before is still there, or comes back, so each start has a number, and a bar goes on only for its own. Only the
 # bar of SwarmOS is ended: the desktop underneath may have a tint2 too.
 [ ! -e "$SWARMOS_STATE/bar" ] || kill "$(cat "$SWARMOS_STATE/bar")" 2> /dev/null
+# Fedora has no tint2, so SwarmOS.rpm brings the bar of the image along.
+bar=tint2
+[ ! -x /usr/lib/swarmos/tint2 ] || bar=/usr/lib/swarmos/tint2
 (while :; do
-  tint2 -c /usr/share/swarmos/tint2rc &
+  $bar -c /usr/share/swarmos/tint2rc &
   echo $! > "$SWARMOS_STATE/bar"
   wait $! && exit
   sleep 1
