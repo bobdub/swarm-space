@@ -10,6 +10,11 @@ After tending: planted that second way it does come up, but with nowhere to keep
 it used to blame the size of the pot. Now it says what happened and how to plant it again, and
 the test bed grows one that way every time, so the words stay true.
 
+The same afternoon the house grew past a mark nobody had drawn: the caretaker's measuring
+stick for checking a new roof stopped at two billion, and a roof longer than that was called
+wrong three times and left the door shut. The roof is now checked by its seal instead, which
+has no length to run out of.
+
 ### December 28, 2026 — What the water keeps
 Before tending: the one who had said who they were was asked again at the door, no path led out of
 the garden, and every bed gave its fruit twice.

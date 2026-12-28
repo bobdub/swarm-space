@@ -142,6 +142,18 @@ swarmos_newer() {
     [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort | tail -n 1)" = "$1" ]
 }
 
+# Whether the start of the disk reads as what was signed. Not with cmp: the one of the first moments of a start counts no
+# further than 2 GB, and says of a larger image that it differs. The three read on from where the one before stopped:
+# the dd of these moments would read its way through whatever it is told to skip.
+swarmos_reads_as() { # <disk> <bytes> <sha256>
+    local whole=$(($2 / SWARMOS_MB)) rest=$(($2 % SWARMOS_MB))
+    [ "$({
+        dd bs=$SWARMOS_MB count=$whole 2>/dev/null
+        [ $((rest / 512)) -eq 0 ] || dd bs=512 count=$((rest / 512)) 2>/dev/null
+        [ $((rest % 512)) -eq 0 ] || dd bs=1 count=$((rest % 512)) 2>/dev/null
+    } < "$1" | sha256sum | cut -d' ' -f1)" = "$3" ]
+}
+
 # Writes the parts of an image to the start of the disk, one behind the other, and says how far it is.
 swarmos_write() { # <disk> <folder with the parts> <megabytes in all>
     local part at=0 size from
@@ -195,7 +207,7 @@ swarmos_update() {
         if swarmos_write "$disk" $store $(((size + SWARMOS_MB - 1) / SWARMOS_MB)); then
             printf '  Reading it back...\n'
             echo 3 > /proc/sys/vm/drop_caches
-            cat $store/part.* | cmp -s -n "$size" - "$disk" && break
+            swarmos_reads_as "$disk" "$size" "$sum" && break
         fi
         if [ $try -ge 3 ]; then
             umount $data
