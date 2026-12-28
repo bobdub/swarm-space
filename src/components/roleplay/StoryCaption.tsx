@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { LogEntry } from '@/lib/roleplay/log';
-import { findText, itemText } from './entryText';
+import { findText, itemText, revisitText } from './entryText';
 
-const isItemNews = (e: LogEntry): e is Extract<LogEntry, { kind: 'item' | 'reward' | 'sent' | 'swap' }> =>
-  e.kind === 'item' || e.kind === 'reward' || e.kind === 'sent' || e.kind === 'swap';
+const isItemNews = (e: LogEntry): e is Extract<LogEntry, { kind: 'item' | 'reward' | 'gift' | 'sent' | 'swap' }> =>
+  e.kind === 'item' || e.kind === 'reward' || e.kind === 'gift' || e.kind === 'sent' || e.kind === 'swap';
 
 /** How long a new line of story stays over the board. */
 const CAPTION_MS = 20_000;
@@ -15,7 +15,7 @@ export function StoryCaption({ log, selfId, watching = false }: {
   /** For a stream's viewers, who have no log beside the board: dice too, and the last line there was as they came. */
   watching?: boolean;
 }) {
-  const last = useMemo(() => [...log].reverse().find((e) => e.kind === 'story' || e.kind === 'scene' || e.kind === 'square' || isItemNews(e) || (watching && e.kind === 'roll')), [log, watching]);
+  const last = useMemo(() => [...log].reverse().find((e) => e.kind === 'story' || e.kind === 'scene' || e.kind === 'square' || e.kind === 'revisit' || isItemNews(e) || (watching && e.kind === 'roll')), [log, watching]);
   const [goneId, setGoneId] = useState(watching ? undefined : last?.id);
   useEffect(() => {
     if (!last || last.id === goneId) return;
@@ -24,6 +24,7 @@ export function StoryCaption({ log, selfId, watching = false }: {
   }, [last, goneId]);
   const shown = !last || last.id === goneId ? null
     : last.kind === 'square' ? findText(last, selfId)
+      : last.kind === 'revisit' ? revisitText(last, selfId)
       : isItemNews(last) ? itemText(last, selfId)
       : last.kind === 'roll' ? `${last.name} rolled ${last.value}`
         : last.kind === 'story' || last.kind === 'scene' ? last.text : null;

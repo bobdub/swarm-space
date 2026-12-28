@@ -7,6 +7,8 @@
  */
 
 export const MEETING_LOBBY_PATH = '/meetings';
+/** Where a member goes from a meeting. Never `/`: that can open the Brain, which is a call of its own and ends this one. */
+export const MEETING_EXIT_PATH = '/explore';
 /** Where meetings lived first. Links shared then must keep working. */
 export const OLD_MEETING_PATH = '/chat';
 const ROOM_ID_PREFIX = 'meeting:';

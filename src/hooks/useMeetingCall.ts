@@ -53,13 +53,15 @@ export function useMeetingCall(roomId: string, user: UserMeta, isHost: boolean, 
   }, [manager, joined, roomId, isHost]);
 
   // The end of the call, however it comes, lets go of every device.
-  useEffect(() => () => {
+  const over = useRef(false);
+  useEffect(() => { over.current = false; return () => {
+    over.current = true;
     void manager.leaveRoom();
     manager.toggleVideo(false);
     manager.stopLocalStream();
     manager.setHostMuteLock(false);
     manager.toggleAudio(!mutedBefore.current);
-  }, [manager]);
+  }; }, [manager]);
 
   useEffect(() => {
     const refresh = () => {
@@ -82,6 +84,7 @@ export function useMeetingCall(roomId: string, user: UserMeta, isHost: boolean, 
   const turnOnMic = useCallback(async () => {
     setBusy('mic');
     const ok = await enableMic().catch(() => false);
+    if (over.current) return;
     setBusy(null);
     if (ok) setMicReady(true);
     else mediaError('microphone');
@@ -133,7 +136,7 @@ export function useMeetingCall(roomId: string, user: UserMeta, isHost: boolean, 
       // Its own stream object, so a camera turned on again is drawn afresh.
       setCamera(new MediaStream(stream.getVideoTracks()));
     } catch (err) {
-      mediaError('camera', err);
+      if (!over.current) mediaError('camera', err);
     } finally {
       setBusy(null);
     }

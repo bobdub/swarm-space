@@ -234,6 +234,7 @@ import { useNetworkChatPeers } from '@/hooks/useNetworkChatPeers';
 import { isPeerMuted, useMutedPeers } from '@/lib/brain/mutedPeersStore';
 import { armChatChirpAudio, chirpForRemoteLine } from '@/lib/brain/chatChirp';
 import { isBrainSynced, syncBrainRoom } from '@/lib/brain/brainSyncStore';
+import { getMeetingCall } from '@/lib/meeting/meetingCall';
 import type { BrainVariant } from '@/lib/brain/variants';
 // The Raven: the ship by the village jetty and her log (docs/features/the-raven.md).
 import { RavenHud, RavenLog, RavenWorld, useOnRope, usePilotingRaven, useRavenHost } from '@/components/brain/raven/RavenLayer';
@@ -1580,15 +1581,17 @@ const BrainUniverseScene = ({ variant, hidden = false }: BrainUniverseSceneProps
     [builder],
   );
   const [portals, setPortals] = useState<BrainPortal[]>([]);
+  // A meeting or game being left for the Brain lets go of its camera and screen
+  // only after this first render, so what they still show is not ours.
   const [cameraOn, setCameraOn] = useState(() =>
-    user ? getWebRTCManager(user.id, user.username).isCameraOn() : false,
+    user && !getMeetingCall() ? getWebRTCManager(user.id, user.username).isCameraOn() : false,
   );
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const canvasDpr = useAdaptiveDpr();
   // A share started earlier keeps running while Brain-synced on other pages,
   // so coming back picks the live capture up again.
   const [screenStream, setScreenStream] = useState<MediaStream | null>(() =>
-    user ? getWebRTCManager(user.id, user.username).getScreenStream() : null,
+    user && !getMeetingCall() ? getWebRTCManager(user.id, user.username).getScreenStream() : null,
   );
   const [rtcParticipants, setRtcParticipants] = useState<import('@/lib/webrtc/types').VideoParticipant[]>([]);
 

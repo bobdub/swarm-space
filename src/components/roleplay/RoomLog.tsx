@@ -3,7 +3,7 @@ import { totalOf, type LogEntry } from '@/lib/roleplay/log';
 import { dangerText } from '@/lib/roleplay/savedGame';
 import { ARROWS } from '@/lib/roleplay/squares';
 import { amountText, sumsText } from '@/lib/roleplay/vaultPool';
-import { findText, healthText, itemText } from './entryText';
+import { findText, healthText, itemText, revisitText } from './entryText';
 
 const DEEDS = { start: 'started the game', end: 'ended the game', save: 'saved the game', resume: 'continued a saved game', sealed: 'sealed the save in a coin on the chain' } as const;
 
@@ -52,7 +52,7 @@ export function RoomLog({ log, selfId }: { log: readonly LogEntry[]; selfId: str
         if (e.kind === 'order') {
           return <p key={e.id} className="text-gold">Turn order: {e.order.map((o) => `${o.who} (${o.value})`).join(', ')}</p>;
         }
-        if (e.kind === 'item' || e.kind === 'boost' || e.kind === 'reward' || e.kind === 'sent' || e.kind === 'swap') return <p key={e.id} className="text-gold">{itemText(e, selfId)}</p>;
+        if (e.kind === 'item' || e.kind === 'boost' || e.kind === 'reward' || e.kind === 'gift' || e.kind === 'sent' || e.kind === 'swap') return <p key={e.id} className="text-gold">{itemText(e, selfId)}</p>;
         if (e.kind === 'health') return <p key={e.id} className={e.by < 0 ? 'text-destructive' : 'text-accent'}>♥ {healthText(e, selfId)}</p>;
         if (e.kind === 'left') return <p key={e.id} className="text-gold">{who} left. The game is saved for everyone.</p>;
         if (e.kind === 'story') {
@@ -79,6 +79,7 @@ export function RoomLog({ log, selfId }: { log: readonly LogEntry[]; selfId: str
             </p>
           );
         }
+        if (e.kind === 'revisit') return <p key={e.id} className="text-foreground/60">{revisitText(e, selfId)}</p>;
         if (e.kind === 'ruling') {
           return <p key={e.id}><span className="font-medium">{who}</span> {e.moved ? `let ${e.who} move` : `kept ${e.who} in place`}</p>;
         }
@@ -86,8 +87,8 @@ export function RoomLog({ log, selfId }: { log: readonly LogEntry[]; selfId: str
           return (
             <div key={e.id} className="rounded-lg bg-gold/10 px-3 py-2">
               <p className="font-medium">The vault is closed</p>
-              {e.won.map((w, i) => <p key={i}>{w.who} won {amountText(w.amount, w.ticker)}</p>)}
-              {!e.won.length && <p>Nobody won anything from it.</p>}
+              {e.won.map((w, i) => <p key={i}>{w.who} got {amountText(w.amount, w.ticker)}</p>)}
+              {!e.won.length && <p>Nobody got anything from it.</p>}
               <p className="text-foreground/70">{e.back.length ? `Back to ${e.name}: ${sumsText(e.back)}` : 'Nothing was left to give back.'}</p>
             </div>
           );

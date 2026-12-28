@@ -5,6 +5,8 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { addItem, changeQuantity, cleanItemName, findDeclared, removeItem, type Declared, type Item } from '@/lib/roleplay/items';
 import type { Lot } from '@/lib/roleplay/log';
+import type { Won } from '@/lib/roleplay/savedGame';
+import { amountOf, amountText, type VaultAsset } from '@/lib/roleplay/vaultPool';
 
 export interface TradePlayer { id: string; name: string; items: readonly Item[] }
 /** A swap waiting for an answer, as this player sees it. */
@@ -14,10 +16,13 @@ const lot = (l: Lot) => `${l.quantity} ${l.name}`;
 const NOTHING = '\u0000nothing';
 
 /** What this player carries: finds from the board arrive by themselves, anything else is typed in. */
-export function ItemsPanel({ items, declared, players, offers, canSend, onSend, onOffer, onAnswer, onChange: setItems, onDeclare }: {
+export function ItemsPanel({ items, declared, vault, won, players, offers, canSend, onSend, onOffer, onAnswer, onChange: setItems, onDeclare }: {
   items: Item[];
   /** The items the table knows of, for their boosts. */
   declared: readonly Declared[];
+  /** What is left of the Dragon Master's own rewards, and what this player got of them. */
+  vault: readonly VaultAsset[];
+  won?: Won;
   /** Who an item can be sent to or swapped with, while a game is on. */
   players: readonly TradePlayer[];
   /** Swaps offered to this player, and the one they offered. */
@@ -35,6 +40,8 @@ export function ItemsPanel({ items, declared, players, offers, canSend, onSend, 
   const [name, setName] = useState('');
   /** The item whose send-or-swap form is open. */
   const [trading, setTrading] = useState<string | null>(null);
+  const got = Object.values(won ?? {});
+  const left = vault.filter((a) => a.left > 0);
   const has = (l: Lot) => items.some((i) => i.name.toLowerCase() === l.name.toLowerCase() && i.quantity >= l.quantity);
 
   return (
@@ -116,6 +123,12 @@ export function ItemsPanel({ items, declared, players, offers, canSend, onSend, 
             );
           })}
         </ul>
+        {(got.length > 0 || left.length > 0) && (
+          <section aria-label="From the Dragon Master's vault" className="mt-3 rounded-lg bg-gold/10 px-2 py-1.5 text-sm">
+            {got.length > 0 && <p>In your wallet from this game: <span className="font-medium text-gold">{got.map((w) => amountText(amountOf(w.micros), w.ticker)).join(', ')}</span></p>}
+            {left.length > 0 && <p className="text-foreground/80">In the vault, to be won or given: {left.map((a) => amountText(amountOf(a.left), a.ticker)).join(', ')}</p>}
+          </section>
+        )}
         {declared.length > 0 && (
           <>
             <h3 className="mt-3 border-t border-border pt-2 text-xs font-medium text-foreground/70">All items in the game</h3>
