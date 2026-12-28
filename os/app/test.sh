@@ -6,7 +6,14 @@
 set -euo pipefail
 deb=$(realpath "$1")
 out=$(mkdir -p "${2:-os/dist/test}" && cd "${2:-os/dist/test}" && pwd)
-fail() { echo "FAIL $*"; exit 1; }
+fail() {
+  echo "FAIL $*"
+  # What is open, on the desktop underneath and in SwarmOS, for whoever reads the log.
+  [ -z "${DISPLAY:-}" ] || { wmctrl -lx; import -window root "$out/failed-underneath.png"; } || true
+  { inside wmctrl -lx; inside import -window root "$out/failed.png"; } 2> /dev/null || true
+  pgrep -af 'yad|usr/lib/swarmos' || true
+  exit 1
+}
 trap 'kill $(jobs -p) 2> /dev/null || true' EXIT
 
 sudo apt-get install -y "$deb"

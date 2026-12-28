@@ -17,7 +17,7 @@ if [ "${1:-}" = sleep ]; then
   case ${SWARMOS_UNDER:-} in
     x11)
       export DISPLAY="$SWARMOS_UNDER_DISPLAY" XAUTHORITY="$SWARMOS_UNDER_XAUTHORITY"
-      window=$(wmctrl -lx 2> /dev/null | awk '$3 == "Xephyr.Xephyr" && $5 == "SwarmOS" { print $1; exit }')
+      window=$("$app/own-window")
       if [ -n "$window" ] && xdotool windowminimize "$window"; then exit; fi
       ;;
     wayland)

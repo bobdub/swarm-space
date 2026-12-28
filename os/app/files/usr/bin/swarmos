@@ -9,7 +9,7 @@ mkdir -p "$run" && chmod 700 "$run"
 exec 8> "$run/lock"
 if ! flock -n 8; then
   # Asleep perhaps (power). On Wayland no program may bring another's window back.
-  if [ -z "${WAYLAND_DISPLAY:-}" ] && window=$(wmctrl -lx 2> /dev/null | awk '$3 == "Xephyr.Xephyr" && $5 == "SwarmOS" { print $1; exit }') && [ -n "$window" ]; then
+  if [ -z "${WAYLAND_DISPLAY:-}" ] && window=$(/usr/lib/swarmos/own-window); then
     xdotool windowactivate "$window" && exit
   fi
   ask --button="Close:0" --text="SwarmOS is open already. Look for its window with Alt+Tab."
