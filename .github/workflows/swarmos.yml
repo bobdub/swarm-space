@@ -3,7 +3,7 @@ name: SwarmOS
 # Builds the bootable image (os/), starts it as a USB stick with BIOS and with UEFI
 # and Secure Boot, has it update itself, installs it on a disk (os/test/boot.sh), and
 # keeps it with the run for two weeks. The other job does the same for SwarmOS.deb
-# (os/app/), the desktop for a computer that keeps its own system.
+# (os/app/), the desktop for a computer that keeps its own system, on Intel and on ARM.
 # The browser in it is the published one, unchanged (desktop.yml).
 #
 # On main, what passed is published on the release "swarmos", where a SwarmOS that is
@@ -113,9 +113,16 @@ jobs:
           retention-days: 14
 
   app:
-    name: Build and open SwarmOS.deb
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    name: Build and open SwarmOS.deb (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # The package holds scripts only. The one built on Intel is published, for every processor.
+        include:
+          - { name: Intel, os: ubuntu-24.04, suffix: '' }
+          - { name: ARM, os: ubuntu-24.04-arm, suffix: -arm64 }
     steps:
       - uses: actions/checkout@v4
 
@@ -140,11 +147,12 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: swarmos-app-test
+          name: swarmos-app-test${{ matrix.suffix }}
           path: os/dist/test/*.png
           if-no-files-found: ignore
 
       - name: Keep the package
+        if: matrix.suffix == ''
         uses: actions/upload-artifact@v4
         with:
           name: SwarmOS-deb
@@ -221,15 +229,17 @@ jobs:
           | The same for a computer with an ARM processor | the file that ends in **-arm64.iso** |
           | The SwarmOS desktop on Ubuntu, Debian or Mint, which keep their own system | **SwarmOS.deb** |
           | The whole SwarmOS in a window on Windows 10 or 11 | **SwarmOS-Linux.exe** |
-          | Only the SwarmOS desktop on Windows 10 or 11, small, over the programs of Windows | **SwarmOS.exe** |
+          | Only the SwarmOS desktop on Windows 10 or 11, small, over the programs of Windows | **SwarmOS.exe**, or **SwarmOS-arm64.exe** for Windows 11 on ARM |
 
           **SwarmOS-$VERSION.iso:** write it to a USB stick of 8 GB or more with balenaEtcher, or with Rufus in its DD image mode, then start the computer from the stick. Everything on the stick is erased. The computer is 64-bit Intel or AMD.
 
           **The file that ends in -arm64.iso** is the same SwarmOS for 64-bit ARM computers that start with UEFI, written to a stick the same way. That covers virtual machines on a Mac with Apple silicon (UTM, Parallels, VMware Fusion) and ARM servers and boards with UEFI. A Mac with Apple silicon starts it only in such a virtual machine, and a Raspberry Pi only with UEFI firmware added. Windows laptops with a Snapdragon processor often need a newer Linux than Ubuntu 24.04 has, so it may not start on them.
 
+          **SwarmOS.deb** is for 64-bit Intel, AMD and ARM alike, and gets Swarm Browser at its first start.
+
           **SwarmOS-Linux.exe:** runs as it is and fetches SwarmOS at its first start, about 2 GB. To be fast it needs a part of Windows named Windows Hypervisor Platform, which it offers to turn on: Windows then asks for an administrator and restarts once. It is not code signed either, so choose **More info**, then **Run anyway**.
 
-          **SwarmOS.exe:** install Swarm Browser first, from the release "Swarm Browser". The app is not code signed, so Windows will warn that it comes from an unknown publisher. Choose **More info**, then **Run anyway**.
+          **SwarmOS.exe** and **SwarmOS-arm64.exe:** install Swarm Browser first, from the release "Swarm Browser". The app is not code signed, so Windows will warn that it comes from an unknown publisher. Choose **More info**, then **Run anyway**.
 
           A SwarmOS that is in use needs none of this again: its Update Manager fetches the newer version from here and puts it in place at the next start, and the account stays.
 

@@ -181,12 +181,14 @@ const OS_APPS: Software[] = [
       </>
     ),
     action: { label: "Download", href: `${OS}/SwarmOS.exe` },
+    others: [{ label: "Download for ARM", href: `${OS}/SwarmOS-arm64.exe` }],
+    choice: <>{forArm}, such as a Snapdragon: Windows names it under <strong>Settings</strong>, <strong>System</strong>, <strong>About</strong>. The one for ARM needs Windows 11.</>,
     steps: [
       "Double-click the downloaded file. There is nothing to install.",
       unsigned,
       <>SwarmOS opens over the whole screen. <strong>Menu</strong>, then <strong>Shut down</strong>, brings you back to Windows.</>,
     ],
-    note: "For 64-bit Intel and AMD.",
+    note: <>The one for ARM is checked with <a className="text-primary underline" href={`${OS}/SwarmOS-arm64.exe.sha256`}>SwarmOS-arm64.exe.sha256</a>.</>,
     checksums: { label: "SwarmOS.exe.sha256", href: `${OS}/SwarmOS.exe.sha256` },
   },
   {
@@ -202,7 +204,7 @@ const OS_APPS: Software[] = [
       <>Open <strong>SwarmOS</strong> from your apps. The first start installs Swarm Browser if you don't have it.</>,
       <>The <strong>Menu</strong> button, then <strong>Close SwarmOS</strong>, brings you back to your own desktop.</>,
     ],
-    note: "For 64-bit Intel and AMD.",
+    note: "For 64-bit Intel, AMD and ARM.",
     checksums: { label: "SHA256SUMS.txt", href: `${OS}/SHA256SUMS.txt` },
   },
 ];
