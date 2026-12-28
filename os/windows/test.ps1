@@ -288,7 +288,8 @@ if ($Inside) {
   function Keys([byte[]]$keys) {
     foreach ($key in $keys) { [Win]::Press($key); Start-Sleep -Milliseconds 250 }
   }
-  function Tool-Window([string]$title) { [Win]::Windows() | Where-Object { $_.Title -match $title } | Select-Object -First 1 }
+  # By the words in its title, or by its kind of window where the title is not ours to choose.
+  function Tool-Window([string]$title) { [Win]::Windows() | Where-Object { $_.Title -match $title -or $_.Class -eq $title } | Select-Object -First 1 }
   try {
     if ($Inside -eq 'away') {
       # The very first start on this computer shows the welcome, over the browser. It can be skipped.
@@ -349,7 +350,7 @@ if ($Inside) {
       $tools = @(
         @('Files', ' - Files$', @(0x28, 0x28, 0x27, 0x0D)),
         @('Calculator', '^Calculator$', @(0x28, 0x28, 0x27, 0x28, 0x0D)),
-        @('Terminal', 'cmd\.exe', @(0x28, 0x28, 0x27, 0x28, 0x28, 0x0D)),
+        @('Terminal', 'ConsoleWindowClass', @(0x28, 0x28, 0x27, 0x28, 0x28, 0x0D)),
         @('Text editor', ' - Text editor$', @(0x28, 0x28, 0x27, 0x28, 0x28, 0x28, 0x0D))
       )
       foreach ($tool in $tools) {
@@ -394,6 +395,8 @@ if ($Inside) {
     Say 'passed'
   } catch {
     Say "FAIL $_"
+    [Win]::Windows() | ForEach-Object { Say "  then: window '$($_.Title)' $($_.Class) $($_.Left),$($_.Top) $($_.Right),$($_.Bottom)" }
+    try { Picture 'failed-inside' } catch { }
     exit 1
   }
   exit 0
@@ -560,7 +563,7 @@ try {
 } finally {
   if ($failed) {
     Write-Host "On the screen: $(On-Screen)"
-    Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'SwarmOS|Swarm Browser' } | ForEach-Object { Write-Host "  $($_.ProcessId) $($_.CommandLine)" }
+    Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'SwarmOS|Swarm Browser|conhost|^cmd|OpenConsole|WindowsTerminal' -and $_.CommandLine -notmatch '--type=' } | ForEach-Object { Write-Host "  $($_.ProcessId) $($_.CommandLine)" }
     $notes = Join-Path $env:TEMP 'SwarmOS.log'
     if (Test-Path $notes) { Get-Content $notes | ForEach-Object { Write-Host "  note: $_" } }
     Get-ChildItem $Pictures -Filter *.log | ForEach-Object { Get-Content $_ | ForEach-Object { Write-Host "  $_" } }
