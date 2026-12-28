@@ -206,7 +206,7 @@ create with, the Software Manager and the Update Manager. `SwarmOS.exe` above is
   itself: the app then starts it anew when the window comes back, which loses nothing, because a system puts everything on the disk
   before it sleeps.
 - **What it can't do**: there is no camera in it, so calls are with the microphone only. USB sticks and the files of Windows are not
-  visible in it, and what is downloaded in SwarmOS stays in SwarmOS. 3D is drawn by the processor, so worlds and Blender are slower than
+  visible in it, what is downloaded in SwarmOS stays in SwarmOS, and what is copied on one side can't be pasted on the other. 3D is drawn by the processor, so worlds and Blender are slower than
   on the computer itself. It takes half of the computer's memory while it is open (at most 8 GB), and SwarmOS is on its own small network
   behind Windows, so peers on the local network do not find it by themselves.
 - The virtual machine is spoken to over its own input and output (`Machine.cs`), and shows its screen on a socket that is a file in

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -88,15 +89,19 @@ static class Disk
                     using var from = await answer.Content.ReadAsStreamAsync();
                     using var to = new FileStream(file, have > 0 ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.Read, 1 << 20);
                     var buffer = new byte[1 << 20];
+                    // A line that went quiet is taken for cut off.
+                    using var quiet = CancellationTokenSource.CreateLinkedTokenSource(stop);
+                    var told = Stopwatch.StartNew();
                     while (have < part.Size)
                     {
-                        // A line that went quiet is taken for cut off.
-                        using var quiet = CancellationTokenSource.CreateLinkedTokenSource(stop);
                         quiet.CancelAfter(TimeSpan.FromSeconds(60));
-                        var read = await from.ReadAsync(buffer, 0, buffer.Length, quiet.Token);
+                        var read = await from.ReadAsync(buffer, 0, buffer.Length, quiet.Token).ConfigureAwait(false);
                         if (read == 0) break;
-                        await to.WriteAsync(buffer, 0, read, stop);
+                        await to.WriteAsync(buffer, 0, read, stop).ConfigureAwait(false);
                         have += read;
+                        // The file comes in many thousands of small pieces. The window is told a few times a second.
+                        if (told.ElapsedMilliseconds < 200 && have < part.Size) continue;
+                        told.Restart();
                         progress((before + have) * 0.9 / listed.Size, $"Fetching SwarmOS {listed.Version}: {(before + have) / 1048576:N0} of {listed.Size / 1048576:N0} MB");
                     }
                     if (have < part.Size) throw new IOException("The server ended the file early");

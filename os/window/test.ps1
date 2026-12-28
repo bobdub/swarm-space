@@ -124,10 +124,25 @@ public static class Win
         foreach (var letter in letters) Press((byte)(VkKeyScan(letter) & 0xff));
     }
 
-    /// <summary>Windows only lets a program take the front right after a key was pressed.</summary>
+    /// <summary>Presses a button of one of the app's questions, by what is written on it. Needs neither the front nor a key.</summary>
+    public static bool Push(IntPtr box, string label)
+    {
+        foreach (var inside in Inside(box))
+        {
+            if (inside.Class != "Button" || inside.Title.Replace("&", "") != label) continue;
+            PostMessage(inside.Handle, 0xF5 /* BM_CLICK */, IntPtr.Zero, IntPtr.Zero);
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Windows only lets a program take the front right after it pressed a key. The key is one that no keyboard has: Alt, the
+    /// usual one, opens menus, and would be typed into SwarmOS.
+    /// </summary>
     public static bool Forward(IntPtr window)
     {
-        Press(0x12); // Alt
+        Press(0xE8);
         ShowWindow(window, IsIconic(window) ? 9 : 5);
         SetForegroundWindow(window);
         return GetForegroundWindow() == window;
@@ -195,17 +210,16 @@ function Colors([IntPtr]$window) {
 function Said([string]$words) { (Test-Path $notes) -and (Select-String -Path $notes -SimpleMatch $words -Quiet) }
 function Machines { @(Get-Process -Name 'qemu-system-x86_64' -ErrorAction SilentlyContinue) }
 function App-Window { [Win]::Windows() | Where-Object { $_.Process -eq $script:program.Id -and $_.Class -like 'WindowsForms*' -and $_.Title -like 'SwarmOS*' } | Select-Object -First 1 }
-# A question of the app: the usual box of Windows, which Enter answers with its first button.
+# A question of the app: the usual box of Windows, answered with its OK.
 function Answer([string]$what, [int]$seconds) {
   Wait-For $what $seconds {
     $box = [Win]::Windows() | Where-Object { $_.Process -eq $script:program.Id -and $_.Class -eq '#32770' } | Select-Object -First 1
     if (-not $box) { return $false }
     Picture ($what -replace '[^a-z]', '-')
-    [void][Win]::Forward($box.Handle)
-    [Win]::Press(0x0D)
-    Start-Sleep -Seconds 1
+    if (-not [Win]::Push($box.Handle, 'OK')) { throw "The question has no OK to press: $what" }
     $true
   }
+  Wait-For "$what is answered" 30 { -not ([Win]::Windows() | Where-Object { $_.Process -eq $script:program.Id -and $_.Class -eq '#32770' }) }
 }
 
 function Setup-Window { [Win]::Windows() | Where-Object { $_.Process -eq $script:program.Id -and $_.Class -like 'WindowsForms*' } | Select-Object -First 1 }
@@ -220,9 +234,8 @@ function Open-It([string]$name, [string[]]$with) {
     $box = [Win]::Windows() | Where-Object { $_.Process -eq $script:program.Id -and $_.Class -eq '#32770' } | Select-Object -First 1
     if ($box -and (Said 'hypervisor platform is')) {
       Picture "$name-slow"
-      [void][Win]::Forward($box.Handle)
       # "No" of yes, no and cancel starts slowly where the part of Windows is off. Where it is on and does not work, OK does.
-      if (Said 'hypervisor platform is off') { [Win]::Press(0x4E) } else { [Win]::Press(0x0D) }
+      if (-not [Win]::Push($box.Handle, $(if (Said 'hypervisor platform is off') { 'No' } else { 'OK' }))) { throw 'The question about starting slowly has no such button' }
       return $true
     }
     Start-Sleep -Milliseconds 500
@@ -249,7 +262,7 @@ try {
   # The first start.
   $slow = Open-It 'first' $(if ($Image) { @('--image', "`"$((Resolve-Path $Image).Path)`"") } else { @() })
   if (-not $Image) { Answer 'the question before fetching' 120 }
-  Wait-For 'the disk is made' 1800 { (Said 'disk made') -or $script:program.HasExited }
+  Wait-For 'the disk is made' 900 { (Said 'disk made') -or $script:program.HasExited }
   if ($script:program.HasExited) { throw 'The app ended while setting up' }
   $minutes = if ($slow) { 30 } else { 6 }
   Write-Host "the processor helps the virtual machine: $(-not $slow)"
