@@ -236,6 +236,23 @@ describe('on two of the Dragon Master’s devices', () => {
   beforeEach(() => { for (const name of Object.keys(devices)) delete devices[name]; now = ''; });
   afterEach(() => { vi.restoreAllMocks(); _setAccountDeviceIdForTest(null); });
 
+  it('a win is still paid when the rest was taken back in the very same millisecond', async () => {
+    // The ledger takes one payment per place in a sender's order: taking the rest back must not sit in the win's place.
+    wait(0);
+    const a = at('a');
+    await a.store(SWARM, 10);
+    m.locked = true;
+    a.award(bo.id, SWARM, 2 * MICROS);
+    await a.settle();
+    m.locked = false;
+    const b = hear('a', 'b');
+    await b.ready();
+    expect(await b.close()).toEqual([{ ticker: 'SWARM', amount: 8 }]);
+    wait(61_000);
+    await b.settle();
+    expect([swarm(bo.id), b.owed().length, b.problem()]).toEqual([2, 0, '']);
+  });
+
   it('closing on the other one leaves the winner what is owed, and either pays it, once', async () => {
     const start = swarm(vex.id);
     const a = at('a');
@@ -253,7 +270,6 @@ describe('on two of the Dragon Master’s devices', () => {
     expect([swarm(bo.id), b.owed().length]).toEqual([0, 1]);
     wait(61_000);
     await b.settle();
-    // This has failed now and then on a busy machine, unpaid: the vault's own words say why.
     expect([swarm(bo.id), b.owed().length, b.problem()]).toEqual([2, 0, '']);
     // The first device hadn't heard, and tries as well.
     await at('a').settle();

@@ -3127,3 +3127,5 @@ After tending: every stall now reads the vault from the one shared ledger, where
 Before tending: once in a great while a winner was left unpaid in one of the garden's trials, and the trial said only that the purse was empty, not why. Written before the work.
 
 After tending: the trial now asks the vault what troubled it and writes that down beside the empty purse. Boundary, stated plainly: nothing is mended. The cause is still unknown, and the lantern only shows it the next time it happens.
+
+After the lantern was lit: it showed the cause on its first night. The ledger gives each sender one payment per place in their order. A win's place was the millisecond it was won, and taking the rest of the vault back took the millisecond it happened in, so when both fell in one millisecond the take-back sat in the winner's seat and the winner could never be paid. Take-backs now stand below zero, where no win ever stands. A trial holds the clock still to prove it. Boundary, stated plainly: a take-back that already took a winner's seat on someone's ledger before this stays there.
