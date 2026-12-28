@@ -365,9 +365,21 @@ jobs:
           echo "VERSION=$(node -p 'require("./built/package.json").version')" >> "$GITHUB_ENV"
 
       # A run that is started again later, to add a Mac file, must not put its files over those of a newer run.
+      # Whatever goes wrong while looking stops this one: it goes on without a look only where plainly nothing is published yet.
       - name: Check that nothing newer is published
         run: |
-          now=$(gh release download swarm-browser --pattern swarm-browser-desktop.json --output - 2> /dev/null | jq -r '.list | fromjson | .version | select(test("^[0-9]+\\.[0-9]+\\.[0-9]+$"))' || true)
+          set -o pipefail
+          if ! names=$(gh api "repos/$GH_REPO/releases/tags/swarm-browser" --jq '.assets[].name' 2> said.txt); then
+            cat said.txt
+            grep -q 'HTTP 404' said.txt || { echo "::error::Could not see what is published, so nothing is published."; exit 1; }
+            names=
+          fi
+          now=
+          if grep -qx swarm-browser-desktop.json <<< "$names"; then
+            now=$(gh release download swarm-browser --pattern swarm-browser-desktop.json --output - |
+              jq -er '.list | fromjson | .version | select(test("^[0-9]+\\.[0-9]+\\.[0-9]+$"))') ||
+              { echo "::error::Could not read the version that is published, so nothing is published."; exit 1; }
+          fi
           echo "Published now: ${now:-nothing}. This run: $VERSION."
           [ "$(printf '%s\n' "$now" "$VERSION" | sort -V | tail -n 1)" = "$VERSION" ] ||
             { echo "::error::Version $now is published already, which is newer than this one."; exit 1; }
