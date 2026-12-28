@@ -38,6 +38,9 @@ xargs -a "$work/libraries" cp -t "$work/engine/"
 for file in bios-256k.bin vgabios-virtio.bin vgabios-stdvga.bin kvmvapic.bin linuxboot_dma.bin efi-virtio.rom; do
   cp "/ucrt64/share/qemu/$file" "$work/engine/share/"
 done
+# The screen's door will not open without a table of keys, though the app sends the keys by where they sit, not by name.
+mkdir -p "$work/engine/share/keymaps"
+cp /ucrt64/share/qemu/keymaps/en-us "$work/engine/share/keymaps/"
 
 # Whose work this is. QEMU is under the GPL, version 2, and so are several of the libraries: their source is MSYS2's,
 # at the versions named here.
