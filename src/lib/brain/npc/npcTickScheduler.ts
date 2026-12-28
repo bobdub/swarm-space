@@ -39,6 +39,7 @@ import { PUB_SITE_ID } from './villagePub';
 import { tendVillageTab } from '@/lib/world/tradingStand/villageTab';
 import { DIG_SITE_PREFIX, STATION_SITE_PREFIX, villagePlan } from './villageSchedule';
 import { getEarthPoseTime } from '@/lib/brain/earth';
+import { SHARK_FOOD } from '@/lib/brain/sea/fishing';
 import { hash01 } from './npcIdentity';
 import { driveToResourceKind } from '@/lib/world/resourceTargeting';
 import { listWorkSites, tickRegrowth } from '@/lib/world/baseResources';
@@ -61,8 +62,9 @@ import { isNpcSceneActive } from './npcSceneGate';
 import { syncVillageRoster } from './villageRosterSync';
 import { homeFinished, homeProgress, stageMaterials } from './villageHomes';
 import { syncCraftYard, syncVillageHomes, syncVillageStand, _resetVillageHomesForTest } from './villageHomeBlocks';
-import { consume } from './npcChemistry';
+import { consume, deposit } from './npcChemistry';
 import { gardenAt } from './villageGarden';
+import { CAST_S, landShark } from './sharkCatch';
 
 export { retainNpcScene, isNpcSceneActive } from './npcSceneGate';
 
@@ -107,6 +109,8 @@ const CATCHUP_FACTOR = 0.5;
 const WORK_PERIOD_S = 6;
 /** npcId → last work slot, so work happens once per WORK_PERIOD_S. */
 const _lastWorkSlot = new Map<string, number>();
+/** npcId → when the last shark it put by was landed (ms), so each feeds it once. */
+const _lastShark = new Map<string, number>();
 
 /** Real walking speed (m/s) of `npc` along its routine. */
 export function npcWalkSpeed(npc: Npc): number {
@@ -210,6 +214,7 @@ function syncRoster(): void {
   syncVillageRoster(listNpcs()[0]?.anchorPeerId ?? 'self');
   const alive = new Set(listNpcs().map((n) => n.id));
   for (const id of _lastWorkSlot.keys()) if (!alive.has(id)) _lastWorkSlot.delete(id);
+  for (const id of _lastShark.keys()) if (!alive.has(id)) _lastShark.delete(id);
 }
 
 /** Candidate verbs for tie-breaking (top-K by utility). */
@@ -247,7 +252,7 @@ function tickOne(npc: Npc, dtSeconds: number, frame: TickFrame): void {
   // agrees on (deficits are per device, so they can't gate this). Picking it up
   // counts as gathering.
   const atPub = plan.siteId === PUB_SITE_ID;
-  const busy = atPub || UNINTERRUPTED_DRIVES.has(plan.drive);
+  const busy = atPub || plan.sharks !== null || UNINTERRUPTED_DRIVES.has(plan.drive);
   if (busy) releaseFetch(npc.id);
   const fetched = busy ? null : fetchTool(npc, owned, dtSeconds);
   if (fetched) {
@@ -258,6 +263,7 @@ function tickOne(npc: Npc, dtSeconds: number, frame: TickFrame): void {
       tz: fetched.tz,
       up: 0,
       atPub: false,
+      sharkNight: undefined,
       indoors: false,
     };
     updateNpc(moved);
@@ -284,6 +290,15 @@ function tickOne(npc: Npc, dtSeconds: number, frame: TickFrame): void {
   }
   const onSpot = nextTx === plan.tx && nextTz === plan.tz;
 
+  // Night fishing: a landed shark is told to everyone, and feeds this villager.
+  const fishing = plan.sharks !== null && plan.arrived && onSpot;
+  const shark = fishing ? landShark(npc, frame.seconds, speed) : null;
+  if (shark && _lastShark.get(npc.id) !== shark.ms) {
+    _lastShark.set(npc.id, shark.ms);
+    // Only when it happens: a page opened later in the night finds the shark, not another meal.
+    if (frame.seconds - shark.at < CAST_S) deposit(npc.id, 'food', SHARK_FOOD);
+  }
+
   // Wet work: once per WORK_PERIOD_S while standing on the block's spot.
   const kind = driveToResourceKind(picked);
   const slot = Math.floor(frame.seconds / WORK_PERIOD_S);
@@ -295,7 +310,9 @@ function tickOne(npc: Npc, dtSeconds: number, frame: TickFrame): void {
     _lastWorkSlot.set(npc.id, slot);
     // A drink or a meal at the pub needs no spring and no game.
     let contacted = !kind || atPub;
-    if (picked === 'build') {
+    if (plan.sharks !== null) {
+      contacted = true;
+    } else if (picked === 'build') {
       spendBuildMaterial(npc, frame.seconds);
       contacted = true;
     } else if (picked === 'grow') {
@@ -327,6 +344,7 @@ function tickOne(npc: Npc, dtSeconds: number, frame: TickFrame): void {
     tz: nextTz,
     up: plan.up,
     atPub,
+    sharkNight: fishing ? (shark ? 'landed' : 'fishing') : undefined,
     indoors,
   };
   updateNpc(stepped);
@@ -453,5 +471,6 @@ export function _resetTickSchedulerForTest(): void {
   _lastVanishSweepAt = 0;
   _lastHomeSyncAt = 0;
   _lastRosterSyncAt = 0;
+  _lastShark.clear();
   _resetVillageHomesForTest();
 }

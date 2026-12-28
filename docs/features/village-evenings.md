@@ -10,7 +10,8 @@ A village evening is about 25 minutes long and comes round every three and a hal
   counter each evening, and the next one the evening after.
 - **Four go out together.** They sit at the counter for a drink, move to the gaming table
   for a round, and go up the stairs to the arcade, where three play the house machines and
-  one looks on. The other three founders stay by the village circle. Villagers born later
+  one looks on. The other three founders stay by the village circle, and two of them then go
+  [fishing for sharks](villager-lives.md). Villagers born later
   come every other evening, to the pub table or the lounge upstairs.
 - **The community chest pays** (the vault of [the village's Trading Stand](village-stand.md)).
   No villager has a wallet. Each evening it can pay once for drinks at the bar, once for a

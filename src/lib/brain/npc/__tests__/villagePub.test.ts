@@ -141,7 +141,9 @@ describe('the evening', () => {
   it('is in bed after it', () => {
     for (const v of villagers) for (let day = DAY; day < DAY + 8; day++) {
       const p = villagePlan(v, villagerSeconds(v.name, day * 24 + 22.5), SPEED);
-      expect(p).toMatchObject({ drive: 'rest', arrived: true, up: 0 });
+      // Two who stayed away from the pub are on the beach (`nightFishing.test.ts`).
+      if (p.sharks !== null) expect(pubRole(v.name, day)).toBeNull();
+      else expect(p).toMatchObject({ drive: 'rest', arrived: true, up: 0 });
     }
   });
 });

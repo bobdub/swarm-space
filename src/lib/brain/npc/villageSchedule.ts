@@ -29,6 +29,10 @@
  * state. Some evenings it goes to the pub instead of the circle
  * (`villagePub.ts`).
  *
+ * At night two founders go down to the beach and fish for sharks
+ * (`nightFishing.ts`), on every pick. On Light and Base that is laid over the
+ * day `villageNeeds.ts` drew up (`shownDay`), which itself stays as it was.
+ *
  * That is the Light pick (Builder Panel → Options → Performance), and Base
  * and Game change two things. Both send villagers to water and trees that are
  * really there (`villageFeatures.ts`). Game also replaces the daily reset and
@@ -44,6 +48,7 @@
  * the front, so it never walks through a wall.
  */
 import {
+  EARTH_EPOCH_MS,
   GAME_DAY_SECONDS,
   SHARED_VILLAGE_ISLAND_ANCHOR,
   getEarthLocalSiteFrame,
@@ -57,6 +62,7 @@ import { listResourceSites, type ResourceKind } from '@/lib/world/baseResources'
 import { hash01 } from './npcIdentity';
 import { arrivalPoseSeconds, isVillageBorn } from './villageArrival';
 import { LifeRoll, type LifeState } from './villageLife';
+import { SHARK_NIGHTS_FROM_MS, SHARK_NIGHT_ENDS_H, beachSpot, sharkTurn } from './nightFishing';
 import { featureStand, nearestFeatures } from './villageFeatures';
 import { seedFromString } from './personalitySeed';
 import { INITIAL_NPCS } from './seedCommunity';
@@ -71,7 +77,7 @@ import {
 import { ISLAND_WEDGES, islandSpot, strollable } from './homeIsland';
 import type { NpcDrive, PersonalitySeed } from './npcTypes';
 import {
-  EVENING_CRAFT_H, EVENING_BUILD_H, NEED_STEP_H, NIGHT_REST_H,
+  BEDTIME_H, EVENING_CRAFT_H, EVENING_BUILD_H, NEED_STEP_H, NIGHT_REST_H,
   dayNeeds, segmentAt, workDrives, type Duty, type NeedSegment, type NeedState,
 } from './villageNeeds';
 
@@ -141,6 +147,8 @@ export interface VillagePlan {
   needs: NeedState;
   /** Its place at the pub while `siteId` is the pub's, or null. */
   pub: { role: PubRole; phase: number } | null;
+  /** Its place on the beach while it is out for sharks at night, or null. */
+  sharks: number | null;
   /** 1 well, 0 worn out. Always 1 outside Game. */
   health: number;
 }
@@ -411,8 +419,9 @@ function stopAt(name: string, seg: NeedSegment, day: number, hour: number): { st
 /** Where an activity leaves the villager: its spot, or the last stop of it. */
 function endSpot(name: string, day: VillagerDay, block: number, mode: BuilderRenderMode): Spot {
   const seg = day.segments[block];
+  const own = seg.block ?? block;
   const end = day.segments[block + 1]?.start ?? 24;
-  return spotFor(name, seg, day.day, block, stopAt(name, seg, day.day, end - NEED_STEP_H / 2).stop, mode);
+  return spotFor(name, seg, day.day, own, stopAt(name, seg, day.day, end - NEED_STEP_H / 2).stop, mode);
 }
 
 /** Its place at the pub during a stop of an activity, or null when it is not there. */
@@ -424,6 +433,7 @@ function pubPlace(name: string, seg: NeedSegment, day: number, stop: number): Vi
 
 function spotFor(name: string, seg: NeedSegment, day: number, block: number, stop: number, mode: BuilderRenderMode): Spot {
   const drive = seg.drive;
+  if (seg.sharks !== undefined) return beachSpot(name, seg.sharks);
   const pub = pubPlace(name, seg, day, stop);
   if (pub) return { ...pubSpot(pub.role, pub.phase), siteId: PUB_SITE_ID };
   if (drive === 'explore') return strollSpot(name, day, block, stop);
@@ -491,6 +501,7 @@ function lifeOf(villager: VillagerRef): { roll: LifeRoll; index: number } {
       INITIAL_NPCS.map((n) => ({ name: n.name, seed: seedFromString(n.baseString) })),
       Math.max(...INITIAL_NPCS.map((n) => settledFrom(n.name))),
       true,
+      sharkNightsFrom(),
     );
     return { roll: _founders, index };
   }
@@ -501,6 +512,11 @@ function lifeOf(villager: VillagerRef): { roll: LifeRoll; index: number } {
     _born.set(villager.name, roll);
   }
   return { roll, index: 0 };
+}
+
+/** Solar day of the first night anybody fishes for sharks. */
+function sharkNightsFrom(): number {
+  return Math.ceil(((SHARK_NIGHTS_FROM_MS - EARTH_EPOCH_MS) / 1000 - villageNoonSeconds()) / GAME_DAY_SECONDS + 0.5);
 }
 
 /** How a villager's evolving life stood when solar `day` began, or null before it had a home. */
@@ -547,6 +563,31 @@ export function villagerDay(villager: VillagerRef, day: number, mode: BuilderRen
     if (day >= roll.from) return roll.day(day).segments[index];
   }
   return dayNeeds(villager.name, villager.seed, day, dutiesOn(villager.name, day));
+}
+
+/** `name`'s place on the beach on the night of `day` on Light and Base, or null. */
+function sharkNight(name: string, day: number): number | null {
+  return day >= sharkNightsFrom() && homeDoneAt(name, day, EVENING_CRAFT_H) ? sharkTurn(name, day) : null;
+}
+
+/** The day as it is lived: `villagerDay`, with a night at the beach laid over the hours in bed. */
+function shownDay(villager: VillagerRef, day: number, mode: BuilderRenderMode): NeedSegment[] {
+  const drawn = villagerDay(villager, day, mode);
+  if (drawn[0].evolved) return drawn;
+  const before = sharkNight(villager.name, day - 1);
+  const tonight = sharkNight(villager.name, day);
+  if (before === null && tonight === null) return drawn;
+  let out = drawn.map((s, block) => ({ ...s, block }));
+  const beach = (start: number, sharks: number): (typeof out)[number] => {
+    const under = out[segmentAt(out, start)];
+    return { start, drive: 'fish', duty: false, needs: under.needs, sharks, block: under.block };
+  };
+  if (before !== null) {
+    const home = out[segmentAt(out, SHARK_NIGHT_ENDS_H)];
+    out = [beach(0, before), { ...home, start: SHARK_NIGHT_ENDS_H }, ...out.filter((s) => s.start > SHARK_NIGHT_ENDS_H)];
+  }
+  if (tonight !== null) out = [...out.filter((s) => s.start < BEDTIME_H), beach(BEDTIME_H, tonight)];
+  return out;
 }
 
 const samePoint = (a: PathPoint, b: PathPoint) => a.tx === b.tx && a.tz === b.tz && (a.up ?? 0) === (b.up ?? 0);
@@ -604,18 +645,19 @@ export function villagePlan(
 ): VillagePlan {
   const { name } = villager;
   const { day, hour } = villagerClock(name, seconds);
-  const today = villagerDay(villager, day, mode);
-  const block = segmentAt(today, hour);
-  const seg = today[block];
+  const today = shownDay(villager, day, mode);
+  const index = segmentAt(today, hour);
+  const seg = today[index];
+  const block = seg.block ?? index;
   const drive = seg.drive;
   // A stroll and an evening out are strings of stops, each reached from the one before.
   const { stop, from: since } = stopAt(name, seg, day, hour);
   const to = spotFor(name, seg, day, block, stop, mode);
 
   // Where it was before: the activity before this one, yesterday's last at midnight.
-  const prevDay = block === 0 ? day - 1 : day;
-  const before = block === 0 ? villagerDay(villager, prevDay, mode) : today;
-  const prevBlock = block === 0 ? before.length - 1 : block - 1;
+  const prevDay = index === 0 ? day - 1 : day;
+  const before = index === 0 ? shownDay(villager, prevDay, mode) : today;
+  const prevBlock = index === 0 ? before.length - 1 : index - 1;
   const from = since > seg.start
     ? spotFor(name, seg, day, block, stop - 1, mode)
     : endSpot(name, { day: prevDay, segments: before }, prevBlock, mode);
@@ -635,6 +677,7 @@ export function villagePlan(
     block,
     needs: seg.needs,
     pub: pubPlace(name, seg, day, stop),
+    sharks: seg.sharks ?? null,
     health: seg.health ?? 1,
   };
 }

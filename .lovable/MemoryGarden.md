@@ -2888,3 +2888,8 @@ After tending: there is now a gate with a small sign of what is inside: a shed o
 Before tending: the garden carried water to the neighbours' beds all day at the same pace, and only set the cans down when someone was speaking at the gate. On a hot afternoon, with its own beds wilting, it kept carrying. This reflection was written during the work, not before it.
 
 After tending: when the garden itself is short of breath, it carries one can at a time and stops running ahead to fill cans nobody has asked for yet, and it keeps to that for a little while after it has its breath back, so the carrying does not wind it again. Water the gardener fetches for their own beds is never slowed. Boundary, stated plainly: the garden only knows it is out of breath by its own pulse. It cannot see who else is working in the house, and with its eyes closed it does not trust its pulse at all.
+
+## December 28, 2026 — Fins by moonlight
+Before tending: the sharks kept to deep water day and night, as if nobody had told them the sun was down, and the village slept with its back to the sea. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: at dusk the fins turn for the shore, and at dawn they turn back. Two neighbours sit up on the sand with strong rods of wood and stone, and on a good night something heavy lies beside them. Boundary, stated plainly: nobody sees the line or the struggle, only the waiting and the catch, and the rods are the village's own gift, not something a neighbour had to earn.
