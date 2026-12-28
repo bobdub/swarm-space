@@ -5,16 +5,25 @@ command -v swarm-browser > /dev/null && exit 0
 set -euo pipefail
 from=https://github.com/bobdub/swarm-space/releases/download/swarm-browser
 show() { yad --title=SwarmOS --window-icon=swarmos --center --borders=16 --width=460 "$@"; }
+# The file for this processor.
+case $(uname -m) in
+  x86_64) file=Swarm-Browser.deb ;;
+  aarch64) file=Swarm-Browser-arm64.deb ;;
+  *)
+    show --image=dialog-error --button="Close:0" --text="SwarmOS needs Swarm Browser, which there is only for 64-bit Intel, AMD and ARM processors."
+    exit 1
+    ;;
+esac
 show --image=swarmos --button="Cancel:1" --button="Install:0" \
-  --text="SwarmOS needs Swarm Browser, which is not on this computer yet. It is 112 MB." || exit 1
+  --text="SwarmOS needs Swarm Browser, which is not on this computer yet. It is about 110 MB." || exit 1
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 chmod 755 "$work" # apt reads it as another user
 get() {
   curl -fsSL --retry 3 -o "$work/swarm-browser-desktop.json" "$from/swarm-browser-desktop.json" &&
-    curl -fsSL --retry 3 -o "$work/Swarm-Browser.deb" "$from/Swarm-Browser.deb" &&
-    /usr/lib/swarmos/verify-browser "$work/swarm-browser-desktop.json" "$work/Swarm-Browser.deb" /usr/share/swarmos/signing-key.pem &&
-    pkexec apt-get install -y "$work/Swarm-Browser.deb"
+    curl -fsSL --retry 3 -o "$work/$file" "$from/$file" &&
+    /usr/lib/swarmos/verify-browser "$work/swarm-browser-desktop.json" "$work/$file" /usr/share/swarmos/signing-key.pem &&
+    pkexec apt-get install -y "$work/$file"
 }
 get > "$work/log" 2>&1 | show --progress --pulsate --auto-close --no-buttons --text="Getting Swarm Browser..." || true
 command -v swarm-browser > /dev/null && exit 0
