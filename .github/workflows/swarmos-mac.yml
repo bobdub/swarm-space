@@ -1,0 +1,103 @@
+name: SwarmOS for Mac
+
+# Builds SwarmOS.dmg (os/mac/), the SwarmOS desktop over macOS for Apple's chips and Intel's in one app, and opens it on a
+# real Mac over the published Swarm Browser: used, put to sleep, restarted and closed (os/mac/test.sh). The file is kept
+# with the run for two weeks. On main, what passed is published on the release "swarmos", beside the image (swarmos.yml).
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'os/mac/**'
+      - 'os/files/usr/share/swarmos/background.jpg'
+      - '.github/workflows/swarmos-mac.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'os/mac/**'
+      - 'os/files/usr/share/swarmos/background.jpg'
+      - '.github/workflows/swarmos-mac.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: swarmos-mac-${{ github.event.pull_request.number || github.ref }}
+  # On main a run is left to finish: it may be publishing.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  mac:
+    name: Build and open SwarmOS.app
+    # One Mac with Apple's chip builds for both and tries both, Intel's through Rosetta: GitHub has too few Macs to wait for two.
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build
+        run: |
+          bash os/mac/build.sh os/dist/mac
+          shasum -a 256 os/dist/mac/SwarmOS.dmg
+
+      # Without it SwarmOS is tried all the same: a version of the browser may be published without a Mac file.
+      - name: Install the published Swarm Browser
+        run: |
+          from=https://github.com/bobdub/swarm-space/releases/download/swarm-browser
+          if ! curl -fsSL --retry 3 -o Swarm-Browser-arm64.dmg "$from/Swarm-Browser-arm64.dmg" || ! curl -fsSL --retry 3 -o SHA256SUMS.txt "$from/SHA256SUMS.txt"; then
+            echo "::warning::No Swarm Browser for the Mac is published: SwarmOS is tried without it."
+            exit 0
+          fi
+          hash=$(shasum -a 256 Swarm-Browser-arm64.dmg | cut -d' ' -f1)
+          grep -Eq "^$hash +\*?Swarm-Browser-arm64\.dmg$" SHA256SUMS.txt || { echo "::error::The download is cut short or changed"; exit 1; }
+          hdiutil attach Swarm-Browser-arm64.dmg -mountpoint /tmp/swarm-browser -nobrowse
+          cp -R "/tmp/swarm-browser/Swarm Browser.app" /Applications/
+          hdiutil detach /tmp/swarm-browser
+          /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "/Applications/Swarm Browser.app"
+
+      - name: Open it over macOS
+        timeout-minutes: 15
+        run: bash os/mac/test.sh os/dist/mac/SwarmOS.app os/dist/mac/test
+
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: swarmos-mac-test
+          path: os/dist/mac/test
+          if-no-files-found: ignore
+
+      - name: Keep the app
+        uses: actions/upload-artifact@v4
+        with:
+          name: SwarmOS-dmg
+          path: os/dist/mac/SwarmOS.dmg
+          retention-days: 14
+
+  publish:
+    name: Publish SwarmOS.dmg
+    needs: mac
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: swarmos-release
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: SwarmOS-dmg
+
+      # The notes of the release are written with the image (swarmos.yml).
+      - name: Put it on the release
+        run: |
+          sha256sum SwarmOS.dmg > SwarmOS.dmg.sha256
+          cat SwarmOS.dmg.sha256
+          gh release view swarmos > /dev/null 2>&1 ||
+            gh release create swarmos --title "SwarmOS" --notes "SwarmOS.dmg is the SwarmOS desktop on a Mac. Install Swarm Browser first." --latest=false
+          gh release upload swarmos --clobber SwarmOS.dmg SwarmOS.dmg.sha256

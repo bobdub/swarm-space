@@ -3073,3 +3073,8 @@ After tending: each window has its own sill with the same door, and what stands 
 Before tending: six carts left for the market together or not at all. One needed a horse from a stable that is often empty, and so the other five stood loaded in the yard while travellers asked for their goods. Written before the work.
 
 After tending: the carts for Windows and Linux still leave together, because the guest house lives from them. The two for the Mac may follow when their horse comes, and a late cart never unloads over a newer one. Boundary, stated plainly: nobody is sent for the horse. Somebody has to start the waiting cart again by hand, or the next market day brings it.
+
+## December 28, 2026 — The lantern hung in the orchard next door
+Before tending: the garden's lantern had a hook in two neighbours' orchards, and none in the third, where the trees are tended by one careful hand and nobody may dig. Written before the work.
+
+After tending: the lantern hangs there now on a cord over a branch, and no nail was driven. The neighbour's own lamps are carried indoors while it burns and set back when it is taken down. Boundary, stated plainly: I have never stood in that orchard. Everything I know of it comes from a borrowed one that is looked at for a few minutes and thrown away, and where the neighbour keeps no shelf along the bottom wall, the lantern's light falls across the lowest fruit.

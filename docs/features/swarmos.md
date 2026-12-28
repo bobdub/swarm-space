@@ -3,7 +3,7 @@
 A small system that a computer starts from a USB stick, straight into Swarm Browser. It is in `os/` and is a
 product of its own: it installs the published `Swarm-Browser.deb` as it is, and nothing in `desktop/` knows about it.
 The same desktop also comes for a computer that keeps the system it has: as `SwarmOS.deb` [on top of another Linux](#on-top-of-another-linux),
-and as `SwarmOS.exe` [on top of Windows](#on-top-of-windows). The image itself runs on Windows too, as `SwarmOS-Linux.exe`
+as `SwarmOS.exe` [on top of Windows](#on-top-of-windows), and as `SwarmOS.dmg` [on top of macOS](#on-top-of-macos). The image itself runs on Windows too, as `SwarmOS-Linux.exe`
 [in a window](#in-a-window-on-windows).
 The workflows `swarmos.yml`, `swarmos-windows.yml` and `swarmos-window.yml` build all four and start them. On main, what passed is published on the
 GitHub release `swarmos`: the image as one file `SwarmOS-<version>.iso` (the build refuses one of 2 GB or more, which a release does not take, because bobdub wants nothing to join), and only the newest, `SwarmOS.deb`,
@@ -247,6 +247,44 @@ It is not code signed, so Windows warns about it like about Swarm Browser: **Mor
 - `os/windows/test.ps1` goes through all of it on GitHub's Windows: the welcome comes once, each tool opens its window from the menu by
   the keys, the list of programs opens, Sleep shows Windows, Restart brings SwarmOS back without its guard ending, and Shut down leaves
   nothing running.
+
+## On top of macOS
+
+`SwarmOS.dmg` (`os/mac/`) holds `SwarmOS.app`, one small app for Macs with Apple's chips and with Intel's, on macOS 11 and later. It is dragged
+into Applications and needs no administrator. It is signed without a certificate from Apple, so macOS refuses it the first time like Swarm
+Browser: **System Settings**, **Privacy & Security**, **Open Anyway**. `swarmos-mac.yml` builds it and publishes it on the release `swarmos`.
+
+- It lays the SwarmOS desktop over the one of macOS: the picture of the image over the desktop on every screen, and the bar over the Dock.
+  It opens the Swarm Browser that is installed on the Mac, with its account. Without one it says so and offers the page to get it.
+- **macOS has one desktop**, so SwarmOS can't have one of its own as on Windows. Instead, what was showing in macOS is put away (hidden,
+  as with *Hide* in a program's own menu) while SwarmOS is on the screen, and comes back with Sleep and Close. Nothing is closed, and no
+  setting of macOS is changed. Swarm Browser belongs on both sides and is never put away.
+- **The bar of macOS at the top stays.** The open program has its menus there, and network, sound and battery are there too, so the bar of
+  SwarmOS has only the menu, the browser, what is open, and the time. Cmd+Tab still reaches every program, and one that is brought up that
+  way shows in SwarmOS.
+- **The bar lies over the Dock**, as thick as the Dock (36 to 72 points), with more of the picture over whatever of the Dock would still
+  show. Windows keep off the Dock, and so they keep off the bar. **Where the Dock hides itself or is at the side**, macOS keeps no room
+  free along the bottom: the bar then lies over the lower edge of a window that fills the screen, and a Dock that hides itself still comes
+  up when the pointer rests at the bottom edge. Only macOS could change that, through a setting of the person's, which SwarmOS never touches.
+- **The Menu button** is the first thing on the bar, with Swarm Browser, *Tools* (Files is the Finder, Calculator, Terminal, and TextEdit as
+  the text editor: on a Mac its own tools can show, so SwarmOS brings none), *Applications* (what lies in the Applications folders, `Menu.swift`),
+  *System Settings* (those of the Mac), *Welcome to SWARM*, and *Restart SwarmOS*, *Sleep* and *Close SwarmOS* (`Shell.swift`). These three
+  are about the app, as everywhere, and never reach the Mac:
+  - **Close** closes what SwarmOS opened itself as the person would, then SwarmOS, and macOS is back as it was. If something stays open,
+    because it asks about something unsaved, SwarmOS asks first. A program that was open before SwarmOS is never closed, only shown again.
+  - **Restart** does the same and opens SwarmOS again.
+  - **Sleep** shows macOS and leaves everything in SwarmOS open and put away. SwarmOS in the Dock, or opening it again, wakes it.
+- A program on the bar is brought forward by a click, and put away by a click when it is in front.
+- **The welcome** comes once, and is in the menu afterwards.
+- **macOS always comes back**, with no second program to watch for it: the picture and the bar are windows of the app and go with it,
+  however it ends. Quit from the Dock, the Mac being switched off and an ordinary end from outside bring back what was put away first.
+  After a crash those programs are still open and in the Dock, one click away.
+- `SwarmOS --tell sleep` (or `wake`, `restart`, `close`) tells the open SwarmOS what the menu would. `os/mac/test.sh` uses it on GitHub's
+  Mac, with a few more words that are only heard when the test started the app: it opens SwarmOS over an open Calculator, opens the menu
+  and a tool, and goes through Sleep, waking by a second start, Restart, Close and an end from outside. What is on the screen each time
+  is asked of macOS (`look.swift`), not of SwarmOS. The half for Intel's chips is run through Rosetta.
+- There is no keyboard shortcut for Sleep, no Software Manager, Update Manager or Personal Server, and SwarmOS does not update itself
+  here: a newer `SwarmOS.dmg` is put over the old app by hand.
 
 ## In a window on Windows
 

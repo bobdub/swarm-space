@@ -52,6 +52,13 @@ it("offers the OS app, and sends Windows to Swarm Browser first", () => {
 
   pick(/^OS(?! App)/);
   pick(/^OS App/);
+  pick(/^Mac/);
+  expect(links()).toEqual(expect.arrayContaining([`${OS}/SwarmOS.dmg`, `${OS}/SwarmOS.dmg.sha256`]));
+  fireEvent.click(screen.getByRole("link", { name: "Get Swarm Browser for Mac" }));
+  expect(links()).toContain(`${BROWSER}/Swarm-Browser-arm64.dmg`);
+
+  pick(/^OS(?! App)/);
+  pick(/^OS App/);
   pick(/^Linux/);
   expect(links()).toEqual(expect.arrayContaining([`${OS}/SwarmOS.deb`, `${OS}/SHA256SUMS.txt`]));
 });
