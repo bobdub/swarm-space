@@ -114,6 +114,14 @@ jobs:
       - name: Build
         run: bash os/app/build.sh os/dist
 
+      - name: Use the desktop on two screens
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xserver-xorg-core xserver-xorg-video-dummy openbox tint2 jgmenu \
+            xdotool wmctrl x11-utils x11-xserver-utils xterm imagemagick
+          mkdir -p os/dist/test # the next step writes there too, and not as root
+          sudo bash os/test/screens.sh os/dist/test
+
       - name: Open it over a desktop
         run: |
           sudo apt-get update

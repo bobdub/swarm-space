@@ -178,6 +178,8 @@ exec bash <<'LOOK'
     check 'and is gone from the menu' unlisted
     say "what it left: $(du -sh "$HOME/.local/share/flatpak" | cut -f1)"
   fi
+  # Before the desktop there is only the bare screen, which must not stay black: the start writes there what it does.
+  check 'the start said what it was doing' sh -c '[ -e /run/swarmos-starting ]'
   check 'notices can be shown' sh -c 'gdbus call --session -d org.freedesktop.Notifications -o /org/freedesktop/Notifications -m org.freedesktop.Notifications.GetServerInformation'
   check 'sound is running' sh -c 'pgrep -x pipewire && pgrep -x wireplumber'
   # Ubuntu's App Center is not in the image. snapd, which fetches it, has to be ready to.

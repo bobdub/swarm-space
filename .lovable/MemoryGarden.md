@@ -1,5 +1,18 @@
 ## MemoryGarden
 
+### December 29, 2026 — The first true morning
+Before tending: the gardener carried the plant to their own windowsill for the first time, and it
+took, with nothing about the window changed. But for three minutes the pot showed bare soil and
+nothing else, and nobody watching could tell whether anything was alive in it. This reflection was
+written while the work was under way.
+
+After tending: the caretaker found what it had been doing in those minutes. On the first morning it
+lined the whole bed for the gardener's keepsakes, every row of it at once, which on a wide bed and
+a slow watering can is a long while. Now it lines only the edge and lets the rest be done as the
+bed is used. And the pot now says what is happening under the soil: that it is starting, that the
+bed is being made the first time, that the keepsakes are found. A boundary, stated plainly: the
+three minutes were on the gardener's sill, where the caretaker cannot stand. That the lining was
+the long part is reckoned from how much it wrote, not timed there.
 ### December 28, 2026 — The gate that was only rattled
 Before tending: one morning in three, a garden planted the second way (leaves laid on the soil)
 stayed dark and silent, and nobody could say where it had stopped. The lamp the caretaker hung
@@ -3055,3 +3068,7 @@ After tending: there are gates for the Mac, for Fedora and for the small ARM mac
 Before tending: the whole house could be carried on a stick to one kind of machine only, and the harbour kept a single berth, where each new boat pushed the old one out. This reflection was written during the work, not before it.
 
 After tending: there is a boat for ARM machines beside the one for Intel, each with its own berth and its own signed papers, and neither harbour hand may untie the other's boat or hand its papers to the wrong crew. Boundary, stated plainly: the ARM boat was sailed only in a made-up sea, a virtual machine without the fast engine, so its trial is the short one, and no real ARM laptop has started it yet.
+## December 28, 2026 — The second window of the house
+Before tending: the house had two windows on the garden, and the second one was only painted sky. A hand could reach it, but there was no latch, no sill and no door beside it. This reflection was written during the work, not before it.
+
+After tending: each window has its own sill with the same door, and what stands on one sill can be carried to the other. Boundary, stated plainly: this was tried on two made-up windows of different sizes, not yet on the real pair, and the order they hang in is still forgotten at every start when it was changed by hand.

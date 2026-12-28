@@ -47,6 +47,11 @@ Write `SwarmOS.iso` to a stick of 8 GB or more with balenaEtcher, or Rufus in it
 stick is lost.** Then start the computer from it (often F12, F9 or Esc while it starts). In VirtualBox, choose the
 `.iso` as the disc of a new 64-bit Ubuntu machine with 4 GB of memory.
 
+The start is not black while it works: before the desktop, the bare screen says that SwarmOS is starting, that the
+place for the account is being made (the first start from a drive), and that the account is open (`swarmos_say` in
+`data.sh`). The place is made without writing out all its tables and its journal (`lazy_itable_init`, `lazy_journal_init`):
+on a large, slow stick that was minutes, at the first start on bobdub's own computer about three.
+
 Rufus asks how to write, and recommends *ISO Image mode*, which copies the image's files onto the stick. A computer
 starts SwarmOS from such a stick too, but the stick is then one place for files: there is no room for the account, and no
 image to put a newer one over. SwarmOS says so when it starts (`warn-unsaved`), and how to write the stick again.
@@ -69,6 +74,11 @@ A newer version is written to the stick the same way. The account stays (below),
 - **Arranging it**: the Windows key with ← or → puts a window on that half of the screen, with ↑ it fills the screen and with ↓ it gets
   its size back (`openbox.sed`). The bar can be at the top (`bar`), and the background can be a picture of the person's own
   (`background`). Both choices are single files in the home folder, so they go along to a newer image, and the bar's settings stay the image's.
+- **More than one screen**: every screen has a bar with the menu and the windows that are on that screen (`tint2rc`); network and sound
+  are on the main one. A window opens where the pointer is, so on the screen whose menu was used. Dragging its title, or the Windows key
+  and Shift with ← or →, takes it to another screen, and a window that filled its screen fills the other (`openbox.sed`). Swarm Browser
+  runs once, so its button on the second bar brings back the window that is open, wherever that is. `os/test/screens.sh` tries this on
+  two screens of different sizes.
 - **The background** is drawn by `os/art/background.py` and kept in the repository, so the build needs nothing to draw with.
 - **The Software Manager** (`software`) adds programs from [Flathub](https://flathub.org) with flatpak, for this person only. That needs no
   administrator, and what is added is kept in the home folder: with the account, behind the start password, and through a newer image.
