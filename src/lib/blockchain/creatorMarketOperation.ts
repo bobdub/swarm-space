@@ -3,6 +3,9 @@
  */
 const activeMarkets = new Set<string>();
 
+/** Whether an operation on this market is running on this device. */
+export const isCreatorMarketBusy = (tokenId: string): boolean => activeMarkets.has(tokenId);
+
 export async function withCreatorMarketOperation<T>(
   tokenId: string,
   action: () => Promise<T>,

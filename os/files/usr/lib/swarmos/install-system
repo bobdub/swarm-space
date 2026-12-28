@@ -13,6 +13,9 @@ export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 umask 022
 . /usr/lib/swarmos/data.sh
 from=$(cat /usr/share/swarmos/system-from)
+# Each kind of processor has a list of its own there (verify-system).
+list=swarmos.json
+[ "$(dpkg --print-architecture)" = amd64 ] || list=swarmos-$(dpkg --print-architecture).json
 store=/var/lib/swarmos/system
 [ -s /run/swarmos-part ] || exit 4
 exec 9> /run/swarmos-install-system.lock
@@ -24,7 +27,7 @@ trap 'exit 1' PIPE
 # What comes over the network is read by a program with no rights, and reaches the files through a pipe.
 fetch=(setpriv --reuid=nobody --regid=nogroup --clear-groups curl -fsSL --proto '=https,http' --connect-timeout 30 --speed-limit 1000 --speed-time 60)
 
-"${fetch[@]}" --max-time 120 "$from/swarmos.json" | head -c 100000 > "$work/swarmos.json"
+"${fetch[@]}" --max-time 120 "$from/$list" | head -c 100000 > "$work/swarmos.json"
 /usr/lib/swarmos/verify-system "$work/swarmos.json" /usr/share/swarmos/signing-key.pem > "$work/plan" 2> /dev/null
 read -r version size sum < "$work/plan"
 dpkg --compare-versions "$version" gt "$(. /etc/os-release && echo "$VERSION_ID")" || exit 2

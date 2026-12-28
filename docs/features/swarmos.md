@@ -8,9 +8,10 @@ file people get there: `SwarmOS.exe`, the whole SwarmOS [in a window](#in-a-wind
 The workflows `swarmos.yml`, `swarmos-windows.yml` and `swarmos-window.yml` build all four and start them. On main, what passed is published on the
 GitHub release `swarmos`: the image as one file `SwarmOS-<version>.iso` (the build refuses one of 2 GB or more, which a release does not take, because bobdub wants nothing to join), and only the newest, `SwarmOS.deb`,
 `SwarmOS.exe`, `SwarmOS-Overlay.exe`, `SwarmOS-Overlay-arm64.exe`, and the signed list `swarmos.json` that a SwarmOS in use reads to update itself. A pull request publishes nothing.
+The image also comes for 64-bit ARM computers, as `SwarmOS-<version>-arm64.iso` with a list of its own: see [On ARM computers](#on-arm-computers).
 People get them from `/download` (`src/pages/Download.tsx`). For Windows it offers `SwarmOS.exe`, because bobdub wants every
 download to be the same system: the same programs and the same layout as on the stick. `SwarmOS-Overlay-arm64.exe` is offered
-beside it, said to be only the desktop, since the image is not made for ARM yet. `SwarmOS-Overlay.exe` is on the release only. It links the image's release page, never the image, because
+beside it, said to be only the desktop, since the app does not start the image on Windows on ARM yet. `SwarmOS-Overlay.exe` is on the release only. It links the image's release page, never the image, because
 the file's name changes with every version.
 
 ## What is in it
@@ -203,6 +204,35 @@ A newer version is written to the stick the same way. The account stays (below),
 - With SwarmOS on a stick and on a disk there are two of the same image. Grub passes on which of them it was started from
   (`swarmos-from`), so that the right account is opened.
 
+## On ARM computers
+
+`os/build.sh` builds the image for the kind of processor it runs on. On a 64-bit ARM computer that is
+`SwarmOS-arm64.iso`: the same files, packages and desktop from Ubuntu's ARM archive, with the published
+`Swarm-Browser-arm64.deb` in it. What differs:
+
+- **It starts with UEFI only**, with Ubuntu's signed files for ARM, so Secure Boot can stay on. There is no BIOS on ARM.
+  The parts of the drive are in the same places as on Intel, so the account, the start password, *Install* and the
+  update are the same code.
+- **Where it starts**: in virtual machines on a Mac with Apple silicon (UTM, Parallels, VMware Fusion), and on ARM
+  servers and boards with UEFI. A Mac with Apple silicon does not start it by itself, and a Raspberry Pi only with UEFI
+  firmware added. Windows laptops with a Snapdragon processor often need a newer Linux than Ubuntu 24.04's, so it may
+  not start there. Qualcomm's firmware stays in this image for them, where the Intel one leaves it out.
+- **Its own list**: `swarmos-arm64.json` on the same release, made by `os/release.sh <image> <version> <folder> arm64`.
+  What we sign says `swarmos-arm64` in it where the Intel list says `swarmos`, and `verify-system` takes only the one
+  for the processor it runs on. So a SwarmOS for Intel can never be handed the ARM image as its newer version, whatever
+  the file is called and wherever it comes from, nor the other way round. A SwarmOS for Intel from before this refuses
+  the ARM list too, by that same word. The Update Manager and `install-system` ask for the list of their own kind, and
+  `install-browser` checks the browser under the name `Swarm-Browser-arm64.deb`, which is the name `verify-browser` then looks up in the browser's list.
+- **Its own workflow**, `swarmos-arm64.yml`, on GitHub's ARM runner. On main it publishes the image, the list and
+  `SHA256SUMS-arm64.txt`, and takes away only older ARM images. `swarmos.yml` takes away only older Intel images. Neither
+  touches the other's files, and one failing does not hold the other back.
+- **Its test is the short one.** GitHub's ARM runners have no KVM, so the virtual machine's processor is made up in
+  software and a start takes many times as long. `os/test/boot.sh` then does a first start (the whole look at the
+  desktop), a second with the password and Secure Boot, and the update. Writing a newer image over the stick, *Install*
+  and the stick of copied files are left to the Intel run, where the same code is started. `SWARMOS_TEST_WHOLE=1` runs
+  them on ARM too. A pull request runs the ARM workflow only when it changes what differs between the two (the paths at
+  the top of the workflow); on main every change to the image runs it.
+
 ## On top of another Linux
 
 `SwarmOS.deb` (`os/app/`) is SwarmOS without the system underneath, for Ubuntu, Debian and what is made from them.
@@ -244,7 +274,7 @@ sudo apt install ./SwarmOS.deb
 It is only the SwarmOS desktop: the programs and the files in it are those of Windows, and it has no Software Manager, Update Manager or
 programs of the image. Until 28 December 2026 this was the file named `SwarmOS.exe`. bobdub compared it with a friend's SwarmOS from a
 stick, found that the two were not the same system, and asked for `SwarmOS.exe` to run the image [in a window](#in-a-window-on-windows)
-instead. So this one got a name that says what it is, and is kept for Windows on ARM, where the image does not run yet. A copy of the old
+instead. So this one got a name that says what it is, and is kept for Windows on ARM, where `SwarmOS.exe` does not start the image yet. A copy of the old
 `SwarmOS.exe` that somebody has goes on working as it did: it never fetched a newer one by itself.
 It is not code signed, so Windows warns about it like about Swarm Browser: **More info**, then **Run anyway**.
 
@@ -299,8 +329,9 @@ programs to create with, the Software Manager, the Update Manager, and files of 
 folder it keeps things in still has that name, so that an account made with that one stays.
 
 - **For 64-bit Intel and AMD.** The image is made for those, and so is the virtual machine in the file. On Windows on ARM both would be
-  emulated, a processor inside a processor, which is too slow to use: there `/download` offers `SwarmOS-Overlay-arm64.exe`. An image for
-  ARM is being built apart from this. Once it is published, see whether the app can start that one on Windows on ARM.
+  emulated, a processor inside a processor, which is too slow to use: there `/download` offers `SwarmOS-Overlay-arm64.exe`. There is
+  an image for ARM now ([On ARM computers](#on-arm-computers)), which this app does not fetch or start. Whether it can, with a
+  virtual machine made for Windows on ARM, is still to be tried: then the overlay could leave `/download` there too.
 
 - **One file.** It carries the virtual machine (QEMU) inside and unpacks it at the first start. It is not code signed, so Windows warns:
   **More info**, then **Run anyway**. Everything it keeps is in one folder, `%LOCALAPPDATA%\SwarmOS-Linux`, and nothing else of Windows
@@ -386,7 +417,7 @@ folder it keeps things in still has that name, so that an account made with that
 On Ubuntu 24.04, with the packages from the workflow's first step:
 
 ```
-sudo bash os/build.sh            # os/dist/SwarmOS.iso
+sudo bash os/build.sh            # os/dist/SwarmOS.iso, or SwarmOS-arm64.iso on an ARM computer
 bash os/test/boot.sh os/dist/SwarmOS.iso
 bash os/app/build.sh             # os/dist/SwarmOS.deb
 bash os/app/test.sh os/dist/SwarmOS.deb   # installs it on this computer
