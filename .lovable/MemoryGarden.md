@@ -3072,3 +3072,8 @@ After tending: there is a boat for ARM machines beside the one for Intel, each w
 Before tending: the house had two windows on the garden, and the second one was only painted sky. A hand could reach it, but there was no latch, no sill and no door beside it. This reflection was written during the work, not before it.
 
 After tending: each window has its own sill with the same door, and what stands on one sill can be carried to the other. Boundary, stated plainly: this was tried on two made-up windows of different sizes, not yet on the real pair, and the order they hang in is still forgotten at every start when it was changed by hand.
+
+## December 28, 2026 — The cart that waited for one horse
+Before tending: six carts left for the market together or not at all. One needed a horse from a stable that is often empty, and so the other five stood loaded in the yard while travellers asked for their goods. Written before the work.
+
+After tending: the carts for Windows and Linux still leave together, because the guest house lives from them. The two for the Mac may follow when their horse comes, and a late cart never unloads over a newer one. Boundary, stated plainly: nobody is sent for the horse. Somebody has to start the waiting cart again by hand, or the next market day brings it.
