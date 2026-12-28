@@ -47,12 +47,17 @@ function isNewer(version, than) {
   return at !== -1 && a[at] > b[at]
 }
 
-/** The version and one file's hash from the text of a signed list. Throws when it is a list of something else. */
+/**
+ * The version and one file's hash from the text of a signed list. Null when the list is ours and has no such file:
+ * a version is published without a file whose build did not pass (desktop.yml), and is then not for this computer.
+ * Throws when it is a list of something else.
+ */
 function readList(text, file) {
   const { app, version, files } = JSON.parse(text)
-  const hash = files?.[file]
-  if (app !== 'desktop' || !/^\d+\.\d+\.\d+$/.test(version) || !/^[0-9a-f]{64}$/.test(hash)) throw new Error('Not a list of this app')
-  return { version, hash }
+  if (app !== 'desktop' || !/^\d+\.\d+\.\d+$/.test(version) || !files || typeof files !== 'object') throw new Error('Not a list of this app')
+  if (!Object.hasOwn(files, file)) return null
+  if (!/^[0-9a-f]{64}$/.test(files[file])) throw new Error('Not a list of this app')
+  return { version, hash: files[file] }
 }
 
 async function hashOf(file) {
@@ -159,7 +164,7 @@ class AppUpdate {
   /** The text of a signed list if it names something newer than this app. */
   newer(raw) {
     const list = readList(this.updates.open(raw), this.how.file)
-    return isNewer(list.version, this.version) ? list : null
+    return list && isNewer(list.version, this.version) ? list : null
   }
 
   tries(version) {
