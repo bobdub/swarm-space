@@ -18,9 +18,15 @@ mkdir -p "$work/engine/share" "$work/engine/licenses"
 programs=(qemu-system-x86_64.exe qemu-img.exe)
 loaded=(SDL3.dll)
 # Every library they need, and what those need. What Windows brings itself is not ours to carry.
-for file in "${programs[@]}" "${loaded[@]}"; do ntldd -R "$bin/$file"; done |
-  sed -n 's/^[[:space:]]*\([^ ]*\) => \(.*\) (0x[0-9a-fA-F]*)$/\2/p' | tr '\\' '/' | grep -i '/ucrt64/bin/' |
+for file in "${programs[@]}" "${loaded[@]}"; do ntldd -R "$bin/$file"; done | tr '\\' '/' > "$work/needed"
+sed -n 's/^[[:space:]]*\([^ ]*\) => \(.*\) (0x[0-9a-fA-F]*)$/\2/p' "$work/needed" | grep -i '/ucrt64/bin/' |
   while read -r library; do cygpath -u "$library"; done | sort -u > "$work/libraries"
+# A library found anywhere else than in MSYS2 or in Windows is one of this computer only, and would be missing on another.
+# Windows' own sets of functions (api-ms, ext-ms) have no file to find.
+if grep -v -i -E '/ucrt64/bin/|/windows/|^[[:space:]]*(api|ext)-ms-' "$work/needed" | sort -u | grep .; then
+  echo "These are needed and come from neither MSYS2 nor Windows." >&2
+  exit 1
+fi
 [ "$(wc -l < "$work/libraries")" -gt 20 ]
 for file in "${programs[@]}" "${loaded[@]}"; do echo "$bin/$file"; done >> "$work/libraries"
 sort -u -o "$work/libraries" "$work/libraries"

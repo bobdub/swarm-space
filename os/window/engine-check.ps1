@@ -9,7 +9,7 @@ using System;
 using System.Runtime.InteropServices;
 public static class Loader
 {
-    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)] public static extern IntPtr LoadLibrary(string name);
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)] public static extern IntPtr LoadLibraryEx(string name, IntPtr file, uint how);
     [DllImport("kernel32.dll")] public static extern uint SetErrorMode(uint mode);
 }
 '@
@@ -25,9 +25,10 @@ foreach ($program in 'qemu-system-x86_64.exe', 'qemu-img.exe') {
 }
 if ($failed) {
   foreach ($library in Get-ChildItem -Filter *.dll) {
-    if ([Loader]::LoadLibrary($library.FullName) -eq [IntPtr]::Zero) {
+    # 8: what it needs is looked for beside it, as for a program in this folder.
+    if ([Loader]::LoadLibraryEx($library.FullName, [IntPtr]::Zero, 8) -eq [IntPtr]::Zero) {
       Write-Host "does not load: $($library.Name), error $([Runtime.InteropServices.Marshal]::GetLastWin32Error())"
     }
   }
-  exit 1
+  [Environment]::Exit(1)
 }
