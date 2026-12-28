@@ -240,6 +240,14 @@ public static class Win
     }
 
     /// <summary>Windows only lets a program take the front right after a key was pressed.</summary>
+    /// <summary>The program whose window is in front, by its number.</summary>
+    public static int Front()
+    {
+        int process;
+        GetWindowThreadProcessId(GetForegroundWindow(), out process);
+        return process;
+    }
+
     public static bool Forward(IntPtr window)
     {
         Press(0x12); // Alt
@@ -504,10 +512,17 @@ function Open-SwarmOS {
     $guard.Refresh()
     if ($guard.HasExited) { throw "SwarmOS ended at once, with $($guard.ExitCode)" }
     $box = Box
-    if ((On-Screen) -ne 'SwarmOS' -and $box -and [Win]::Forward($box.Handle)) {
-      Picture 'question'
-      [Win]::Press(0x0D)
-      Start-Sleep 1
+    if ((On-Screen) -ne 'SwarmOS' -and $box) {
+      if ([Win]::Forward($box.Handle)) {
+        Picture 'question'
+        [Win]::Press(0x0D)
+        Start-Sleep 1
+      } elseif ((Get-Process -Id ([Win]::Front()) -ErrorAction SilentlyContinue).ProcessName -match '^(StartMenuExperienceHost|SearchHost)$') {
+        # A fresh Windows 11 opens its start menu by itself, and nothing gets in front of that. A person would close it: Escape.
+        Write-Host 'The start menu of Windows is open, and is closed'
+        [Win]::Press(0x1B)
+        Start-Sleep 1
+      }
     }
     (On-Screen) -eq 'SwarmOS'
   }
