@@ -2,9 +2,8 @@ name: SwarmOS
 
 # Builds the bootable image (os/), starts it as a USB stick with BIOS and with UEFI
 # and Secure Boot, has it update itself, installs it on a disk (os/test/boot.sh), and
-# keeps it with the run for two weeks. The other job does the same for SwarmOS.deb and
-# SwarmOS.rpm (os/app/), the desktop for a computer that keeps its own system: on Intel
-# and on ARM, in Ubuntu and in Fedora.
+# keeps it with the run for two weeks. The other job does the same for SwarmOS.deb
+# (os/app/), the desktop for a computer that keeps its own system, on Intel and on ARM.
 # The browser in it is the published one, unchanged (desktop.yml).
 #
 # On main, what passed is published on the release "swarmos", where a SwarmOS that is
@@ -106,13 +105,13 @@ jobs:
           retention-days: 14
 
   app:
-    name: Build and open SwarmOS.deb and SwarmOS.rpm (${{ matrix.name }})
+    name: Build and open SwarmOS.deb (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        # The packages hold scripts only. Those of the first are published, for every processor.
+        # The package holds scripts only. The one built on Intel is published, for every processor.
         include:
           - { name: Intel, os: ubuntu-24.04, suffix: '' }
           - { name: ARM, os: ubuntu-24.04-arm, suffix: -arm64 }
@@ -120,10 +119,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Build
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends rpm
-          bash os/app/build.sh os/dist
+        run: bash os/app/build.sh os/dist
 
       - name: Use the desktop on two screens
         run: |
@@ -135,33 +131,24 @@ jobs:
 
       - name: Open it over a desktop
         run: |
+          sudo apt-get update
           sudo apt-get install -y --no-install-recommends xvfb weston xdotool imagemagick openbox
           bash os/app/test.sh os/dist/SwarmOS.deb os/dist/test
-
-      - name: Open it over a desktop in Fedora
-        run: |
-          # Ubuntu keeps programs in a container from starting Chromium's sandbox. Fedora does not.
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          docker run --rm --init --privileged --shm-size=1g -v "$PWD:/swarm" fedora:latest \
-            bash /swarm/os/app/test-fedora.sh /swarm/os/dist/SwarmOS.rpm /swarm/os/dist/test-fedora
 
       - name: Keep the pictures
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: swarmos-app-test${{ matrix.suffix }}
-          path: os/dist/test*/*.png
+          path: os/dist/test/*.png
           if-no-files-found: ignore
 
-      - name: Keep the packages
+      - name: Keep the package
         if: matrix.suffix == ''
         uses: actions/upload-artifact@v4
         with:
-          name: SwarmOS-app
-          path: |
-            os/dist/SwarmOS.deb
-            os/dist/SwarmOS.rpm
-          if-no-files-found: error
+          name: SwarmOS-deb
+          path: os/dist/SwarmOS.deb
           retention-days: 14
 
   publish:
@@ -196,7 +183,7 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          name: SwarmOS-app
+          name: SwarmOS-deb
           path: built
 
       # A release takes no file over 2 GB, so a larger image goes there in parts.
@@ -207,7 +194,7 @@ jobs:
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           bash os/release.sh built/SwarmOS.iso "$VERSION" files
           rm built/SwarmOS.iso
-          mv built/SwarmOS.deb built/SwarmOS.rpm files/
+          mv built/SwarmOS.deb files/
           cat files/swarmos.list
 
       - name: Sign the list
@@ -220,7 +207,7 @@ jobs:
       - name: Checksums
         working-directory: files
         run: |
-          sha256sum SwarmOS-*.iso* SwarmOS.deb SwarmOS.rpm > SHA256SUMS.txt
+          sha256sum SwarmOS-*.iso* SwarmOS.deb > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
       - name: Write the release notes
@@ -232,13 +219,12 @@ jobs:
           | --- | --- |
           | A computer that starts SwarmOS from a USB stick, or has it installed | **SwarmOS-$VERSION.iso** |
           | The SwarmOS desktop on Ubuntu, Debian or Mint, which keep their own system | **SwarmOS.deb** |
-          | The same on Fedora | **SwarmOS.rpm** |
           | The whole SwarmOS in a window on Windows 10 or 11 | **SwarmOS-Linux.exe** |
           | Only the SwarmOS desktop on Windows 10 or 11, small, over the programs of Windows | **SwarmOS.exe** |
 
           **SwarmOS-$VERSION.iso:** write it to a USB stick of 8 GB or more with balenaEtcher, or with Rufus in its DD image mode, then start the computer from the stick. Everything on the stick is erased. The computer is 64-bit Intel or AMD.
 
-          **SwarmOS.deb** and **SwarmOS.rpm** are for 64-bit Intel, AMD and ARM alike, and get Swarm Browser at their first start. For the .rpm, open a terminal in the folder with the file and type `sudo dnf install ./SwarmOS.rpm`: Fedora's software center may refuse the file, because the package itself is not signed.
+          **SwarmOS.deb** is for 64-bit Intel, AMD and ARM alike, and gets Swarm Browser at its first start.
 
           **SwarmOS-Linux.exe:** runs as it is and fetches SwarmOS at its first start, about 2 GB. To be fast it needs a part of Windows named Windows Hypervisor Platform, which it offers to turn on: Windows then asks for an administrator and restarts once. It is not code signed either, so choose **More info**, then **Run anyway**.
 
@@ -261,7 +247,7 @@ jobs:
           else
             gh release create swarmos --title "SwarmOS" --notes-file notes.md --latest=false
           fi
-          gh release upload swarmos --clobber files/SwarmOS-*.iso* files/SwarmOS.deb files/SwarmOS.rpm files/SHA256SUMS.txt
+          gh release upload swarmos --clobber files/SwarmOS-*.iso* files/SwarmOS.deb files/SHA256SUMS.txt
           # Last, so that no SwarmOS reads a list whose parts are not there yet.
           gh release upload swarmos --clobber files/swarmos.json
           # bobdub asked for this: only the newest image is on the release, as one file. Every older one goes, and so

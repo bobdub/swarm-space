@@ -52,10 +52,8 @@ it("offers the OS app, and sends Windows to Swarm Browser first", () => {
 
   pick(/^OS(?! App)/);
   pick(/^OS App/);
-  pick(/^Linux \(\.deb\)/);
+  pick(/^Linux/);
   expect(links()).toEqual(expect.arrayContaining([`${OS}/SwarmOS.deb`, `${OS}/SHA256SUMS.txt`]));
-  pick(/^Linux \(\.rpm\)/);
-  expect(links()).toEqual(expect.arrayContaining([`${OS}/SwarmOS.rpm`, `${OS}/SHA256SUMS.txt`]));
 });
 
 it("sends the bootable image to its release page, never to a file whose name changes", () => {

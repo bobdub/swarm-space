@@ -1,8 +1,9 @@
 #!/bin/bash
 # Prints the version of a downloaded Swarm-Browser.deb if the signed list names exactly this file. Fails otherwise.
-# The file must have the name it has in the list, as Swarm-Browser-arm64.deb or Swarm-Browser.rpm.
+# The file is looked up in the list under the name it has, so it has to be saved under the name it is published
+# with: Swarm-Browser-arm64.deb is the browser for ARM computers.
 # The same check as desktop/src/updates.cjs and appUpdate.cjs, for the build and for updates.
-#   verify-browser <signed list> <file> <public key>
+#   verify-browser <signed list> <deb> <public key>
 # Without a file yet, it prints the version that a list we signed names (the Update Manager):
 #   verify-browser --list <signed list> <public key>
 set -euo pipefail
