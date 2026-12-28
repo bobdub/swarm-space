@@ -165,9 +165,28 @@ class TheSynapses(unittest.TestCase):
             self.assertIn("error", m.call({"op": "unpin", "id": "pressure.cpu", "axis": 1}, uid, 5))
         self.assertEqual(m.gate("x")["gate"], "defer")
 
+    def test_two_pressures_in_one_place_show_the_worse(self):
+        # pressure.cpu and pressure.heat hash to the same place. A cool sensor must not hide a busy processor.
+        self.assertEqual(u.site_of("pressure.cpu"), u.site_of("pressure.heat"))
+        for levels in ({"cpu": 1.0}, {"heat": 1.0}):
+            m, clock = manifold()
+            run(m, clock, 30)
+            run(m, clock, 5, levels)
+            self.assertEqual(m.gate("x")["field"], "defer", levels)
+            self.assertGreater(m.field.axes[1][u.site_of("pressure.cpu")], 0.95)
+
+    def test_root_holds_no_place_of_a_pressure(self):
+        m, clock = manifold()
+        run(m, clock, 5, {"cpu": 1.0})
+        twin = next(n for n in (f"fact.{i}" for i in range(100000)) if u.site_of(n) == u.site_of("pressure.cpu"))
+        self.assertEqual(m.call({"op": "pin", "id": twin, "axis": 1, "value": 0}, 0, 5), {"error": "taken"})
+        m.call({"op": "unpin", "id": twin, "axis": 1}, 0, 5)
+        self.assertEqual(m.field.pins[(1, u.site_of("pressure.cpu"))], 1.0)
+        self.assertTrue(m.call({"op": "pin", "id": twin, "axis": 0, "value": 0}, 0, 5)["ok"])
+
     def test_what_makes_no_sense_is_refused(self):
         m, _ = manifold()
-        for request in ({}, {"op": "fire"}, {"op": "fire", "id": "A B"}, {"op": "fire", "id": "x" * 65}, {"op": "fire", "id": "x", "axis": 3},
+        for request in ({}, {"op": "fire"}, {"op": "fire", "id": "A B"}, {"op": "fire", "id": "x" * 65}, {"op": "fire", "id": "x", "axis": 3}, {"op": "fire", "id": "x", "axis": 1.0}, {"op": "fire", "id": "x", "axis": True}, {"op": "gate", "id": "x", "axis": "1"},
                         {"op": "fire", "id": "x", "amp": "1"}, {"op": "fire", "id": "x", "amp": float("nan")}, {"op": "fire", "id": "x", "amp": True},
                         {"op": "run", "id": "x"}, {"op": "pin", "id": "x", "value": float("inf")}):
             self.assertIn("error", m.call(request, 0, 5), request)
@@ -216,7 +235,7 @@ class TheDoor(unittest.TestCase):
 
     def test_nonsense_on_the_wire_does_not_stop_it(self):
         import socket
-        for junk in (b"\x00\xff\n", b"[1,2]\n", b"{" * 5000, b'{"op":"fire","id":"x"}' * 100 + b"\n", b""):
+        for junk in (b"\x00\xff\n", b"[1,2]\n", b'{"op":"fire","id":"x","axis":1.0}\n', b'{"op":"fire","id":"x","amp":1' + b"0" * 400 + b"}\n", b'{"op":"pin","id":{},"value":[]}\n', b"{" * 5000, b'{"op":"fire","id":"x"}' * 100 + b"\n", b""):
             with socket.socket(socket.AF_UNIX) as link:
                 link.connect(self.door)
                 try:

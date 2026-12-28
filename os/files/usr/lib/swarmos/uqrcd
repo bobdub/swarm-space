@@ -179,6 +179,7 @@ class Manifold:
         self.links = {}  # (a, b) -> [weight, at]
         self.recent = []  # (at, id)
         self.pressure = {}  # sensor -> 0..1
+        self.held = {}  # site -> {sensor: level}: the places of the context axis that the pressures hold
         self.buckets = {}  # pid -> [tokens, at]
         self.dropped = 0
         self.gates = {"allow": 0, "throttle": 0, "defer": 0, "agree": 0, "asked": 0}
@@ -228,12 +229,16 @@ class Manifold:
         self.recent.append((at, name))
 
     def pin(self, name, axis, value):
+        """False when the place is a pressure's: what the computer is under is never held still by a name."""
+        if axis == 1 and site_of(name) in self.held:
+            return False
         s = self.synapse(name, axis)
         self.field.pins[(axis, s["site"])] = max(-BOUND, min(BOUND, value))
+        return True
 
     def unpin(self, name, axis):
         s = self.synapses.get(name)
-        if s:
+        if s and not (axis == 1 and s["site"] in self.held):
             self.field.pins.pop((axis, s["site"]), None)
 
     def sense(self, name, level):
@@ -243,7 +248,9 @@ class Manifold:
         self.pressure[name] = level
         s = self.synapse("pressure." + name, 1)
         s["last"] = self.now()
-        self.field.pins[(1, s["site"])] = level
+        # Two names can have one place (cpu and heat do). The place then shows the worse of them, never the last one read.
+        self.held.setdefault(s["site"], {})[name] = level
+        self.field.pins[(1, s["site"])] = max(self.held[s["site"]].values())
 
     def rule(self):
         worst = max(self.pressure.values(), default=0.0)
@@ -293,7 +300,7 @@ class Manifold:
             return self.state()
         name = request.get("id")
         axis = request.get("axis", 0)
-        if not isinstance(name, str) or not ID.match(name) or axis not in (0, 1, 2):
+        if not isinstance(name, str) or not ID.match(name) or type(axis) is not int or axis not in (0, 1, 2):
             return {"error": "name"}
         if name.startswith("pressure."):
             return {"error": "name"}
@@ -316,8 +323,7 @@ class Manifold:
             value = request.get("value", 0)
             if not isinstance(value, (int, float)) or isinstance(value, bool) or not math.isfinite(value):
                 return {"error": "value"}
-            self.pin(name, axis, float(value))
-            return {"ok": True}
+            return {"ok": True} if self.pin(name, axis, float(value)) else {"error": "taken"}
         return {"error": "op"}
 
 
@@ -454,6 +460,8 @@ def serve(path):
                     answer = manifold.call(request, entry[1], entry[2]) if isinstance(request, dict) else {"error": "op"}
                 except (ValueError, RecursionError):
                     answer = {"error": "json"}
+                except Exception:  # whatever a caller found to send, the manifold goes on
+                    answer = {"error": "call"}
                 try:
                     client.sendall(json.dumps(answer, separators=(",", ":")).encode() + b"\n")
                 except OSError:
