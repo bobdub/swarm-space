@@ -78,6 +78,7 @@ export function projectVariant(opts: {
   project: Pick<Project, 'id' | 'name'>;
   onLeave: () => void;
   activeRoomId?: string;
+  live?: LiveRoomView;
 }): BrainVariant {
   const projectRoomId = `brain-project-${opts.project.id}`;
   return {
@@ -88,6 +89,7 @@ export function projectVariant(opts: {
     title: opts.project.name,
     leaveLabel: 'Leave Universe',
     onLeave: opts.onLeave,
+    live: opts.live,
     capabilities: {
       portals: true,
       promoteToFeed: Boolean(opts.activeRoomId),

@@ -402,7 +402,8 @@ export function LivePostBoxBody({
           >
             {brainOpened && !immersiveOpen && <LiveBrainScene variant={liveVariant} />}
           </div>
-          {!smallBrain && <LiveStage room={room} stage={stage} className="h-full w-full" />}
+          {/* Put away, it draws nothing, so nobody goes on sending pictures to it. */}
+          {!smallBrain && !tucked && <LiveStage room={room} stage={stage} className="h-full w-full" />}
         </div>}
 
         {/* Remote audio is rendered globally by <PersistentAudioLayer/> in App.tsx. */}

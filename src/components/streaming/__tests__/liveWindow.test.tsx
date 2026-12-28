@@ -111,6 +111,19 @@ it('has one chat in the full-page Brain: this window, called on by its button', 
   expect(within(liveWindow()).getByRole('button', { name: 'Normal' })).toHaveAttribute('aria-pressed', 'true');
 });
 
+it('stops drawing a shared screen while the window is put away', () => {
+  world.linked = 1;
+  world.me = { id: 'ann', username: 'ann' };
+  world.presences = [{ peerId: 's', userId: 'streamer' }];
+  world.participants = [{ peerId: 's', username: 'streamer', stream: null, screenStream: pictures('screen'), isMuted: true, isVideoEnabled: false, joinedAt: now }];
+  open();
+  click('Brain');
+  click('Enter Brain as a player');
+  expect(screen.queryByTestId('av-main')).toBeNull();
+  click('Live chat');
+  expect(screen.getByTestId('av-main')).toBeInTheDocument();
+});
+
 it('offers a guest the screen share only when the host chose so', () => {
   world.me = { id: 'ann', username: 'ann' };
   open();
