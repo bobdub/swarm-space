@@ -36,6 +36,8 @@ import { fishIdOf, recordFishCaught } from '../nature/pondShoal';
 import { normalToSite } from '@/lib/world/structureFrame';
 import { WORLD_GRID_ORIGIN_ANCHOR } from '@/lib/world/buildGrid';
 import { getCrewRole } from './crew';
+import { getNorthFrame } from '../mapProjection';
+import { bearingTo, compassPoint } from '../navigation';
 import { castOrReel, getFishing, stopFishing, updateFishing, type NearShark } from './fishing';
 import { getFleet } from './fleet';
 import { readRodMix, rodHandling, type RodHandling } from './rodCraft';
@@ -89,9 +91,17 @@ export function heldRod(): RodHandling | null {
   return mix && rodHandling(mix);
 }
 
+/** The shark of the sea nearest `n`. A shark rod knows of one however far off, and which way it lies. */
+function seaShark(n: Vec3, t: number, now: number, rod: RodHandling | null): NearShark | null {
+  const hit = sharkNearest(n, t, now, rod?.forSharks ? Infinity : undefined);
+  if (!hit) return null;
+  const near = { id: hit.id, metres: hit.metres };
+  return rod?.forSharks ? { ...near, toward: compassPoint(bearingTo(getNorthFrame(n), hit.n).bearing) } : near;
+}
+
 /** The shark nearest a float at `n` over `depth` m: one of the sea's, or shark-kin in their own water. */
 export function sharkNearFloat(n: Vec3, depth: number, t: number, now = Date.now()): NearShark | null {
-  const sea = depth >= SHARK_LURE_DEPTH_M ? sharkNearest(n, t, now) : null;
+  const sea = depth >= SHARK_LURE_DEPTH_M ? seaShark(n, t, now, getFishing().rod) : null;
   const kin = nearestEvolvedShark(n);
   return kin && (!sea || kin.metres < sea.metres) ? kin : sea;
 }
@@ -101,9 +111,10 @@ export function sharkNearFloat(n: Vec3, depth: number, t: number, now = Date.now
  * drop its float. Shark-kin may be hooked too, but are never announced.
  */
 export function sharkAhead(selfId: string): NearShark | null {
-  const at = heldRod() ? castSpotFor(selfId) : null;
+  const rod = heldRod();
+  const at = rod ? castSpotFor(selfId) : null;
   if (!at || at.ok === false || at.spot.pond || at.spot.ashore) return null;
-  return at.spot.depth >= SHARK_LURE_DEPTH_M ? sharkNearest(at.spot.n, getEarthPoseTime(), Date.now()) : null;
+  return at.spot.depth >= SHARK_LURE_DEPTH_M ? seaShark(at.spot.n, getEarthPoseTime(), Date.now(), rod) : null;
 }
 
 /** Water at a spot: how deep, and whether it is the pond's. Null on dry land. */

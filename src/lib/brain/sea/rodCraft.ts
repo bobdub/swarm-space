@@ -12,6 +12,9 @@
  *   away, haul them in faster and forgive more bad strikes.
  * Each is the average over the materials used, by share, times how much
  * rod there is: a rod is at its full strength from `ROD_FULL_UNITS` units.
+ *
+ * A rod better for sharks than for fish is a shark rod: its big hook puts
+ * fish off, and its bait draws sharks from twice as far.
  */
 import type { LabMaterialId } from '@/lib/remix/labMaterials';
 
@@ -48,8 +51,14 @@ export const ROD_FULL_UNITS = 12;
 const SCRAP = 0.15;
 const MAX_UNITS = 999;
 
+/** How much longer a fish takes to try a shark rod's big hook, and how much farther its bait draws sharks. */
+export const SHARK_ROD_FISH_WAIT = 20;
+export const SHARK_ROD_REACH = 2;
+
 /** How a rod behaves on the water; the fishing engine (`fishing.ts`) reads this. */
 export interface RodHandling {
+  /** A shark rod: fish seldom bite, and it finds the nearest shark however far off. */
+  forSharks: boolean;
   /** Times the ordinary wait for a fish. */
   biteWait: number;
   /** Times the ordinary gold zone, and bad strikes before it is lost. */
@@ -89,16 +98,23 @@ export function rodRatings(mix: RodMix): RodRatings {
   return { fish: average('fish') * size, shark: average('shark') * size };
 }
 
+/** How far off (m) a bait draws sharks by its rod's shark rating alone. */
+export function sharkReach(shark: number): number {
+  return 20 + 35 * shark;
+}
+
 export function rodHandling(mix: RodMix): RodHandling {
   const { fish, shark } = rodRatings(mix);
+  const forSharks = shark > fish;
   return {
-    biteWait: 1.2 - 0.7 * fish,
+    forSharks,
+    biteWait: (1.2 - 0.7 * fish) * (forSharks ? SHARK_ROD_FISH_WAIT : 1),
     fishZone: 0.85 + 0.6 * fish,
     fishMisses: fish >= 0.7 ? 3 : 2,
     sharkZone: 0.7 + 0.8 * shark,
     sharkMisses: shark < 0.25 ? 1 : shark < 0.55 ? 2 : shark < 0.85 ? 3 : 4,
     sharkSweep: 0.8 + 0.6 * shark,
-    sharkRange: 20 + 35 * shark,
+    sharkRange: sharkReach(shark) * (forSharks ? SHARK_ROD_REACH : 1),
     sharkHaul: 5 + 10 * shark,
   };
 }

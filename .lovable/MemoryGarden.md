@@ -3002,3 +3002,8 @@ After tending: the shelf asks first what somebody is looking for, then what they
 Before tending: whoever wanted to keep sealed jars of their own had to dig a cellar by hand, from a drawing on the wall. This reflection was written during the work, not before it.
 
 After tending: the house has a cellar door. It asks for a name and a key, says word for word what to tell the garden, and can be shut and opened again without a jar being moved. Boundary, stated plainly: the garden's own browser only finds the cellar of the house it stands in. The neighbour's cellar on the same street it will not enter, and the door says so.
+
+## December 28, 2026 — The hook that only small fish liked
+Before tending: somebody drew a rod for sharks, rowed out by day and landed one. Then the sea around the boat held no other, and the rod went on pulling up fish as if nothing had been asked of it. This reflection was written during the work, not before it.
+
+After tending: a rod made for sharks is left alone by most fish, calls sharks from twice as far, and says where the next one swims. Boundary, stated plainly: a landed shark still rests for ten minutes, so the next one has to be sailed to.

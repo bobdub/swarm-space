@@ -491,7 +491,7 @@ function RodPanel({ composition }: { composition: LabComposition }) {
   const ratings = rodRatings(composition);
   const h = rodHandling(composition);
   const bars = [
-    { id: 'fish', label: 'Fish', value: ratings.fish, note: `Bites in ${Math.round(h.biteWait * 100)}% of the usual wait` },
+    { id: 'fish', label: 'Fish', value: ratings.fish, note: h.forSharks ? 'A shark rod: fish seldom bite' : `Bites in ${Math.round(h.biteWait * 100)}% of the usual wait` },
     { id: 'shark', label: 'Shark', value: ratings.shark, note: `Draws sharks from ${Math.round(h.sharkRange)} m · ${h.sharkMisses} ${h.sharkMisses === 1 ? 'miss' : 'misses'} lose it` },
   ];
   return (

@@ -112,6 +112,8 @@ export interface FishFight {
 export interface NearShark {
   id: string;
   metres: number;
+  /** Which way it lies from the float, as a compass point, when that helps to find it. */
+  toward?: string;
 }
 
 export interface FishingState {
@@ -137,6 +139,8 @@ export interface FishingState {
    */
   near: NearShark | null;
   interest: number;
+  /** The rod has looked for a shark since this cast. */
+  looked: boolean;
   /** The fight while a fish is on (phase 'fight'), else null. */
   fight: FishFight | null;
 }
@@ -152,7 +156,7 @@ export function meanBiteWait(depth: number, schoolNear = false): number {
   return BITE_WAIT_SHALLOW_S + (BITE_WAIT_DEEP_S - BITE_WAIT_SHALLOW_S) * u;
 }
 
-const state: FishingState = { phase: 'idle', since: 0, biteAt: Infinity, tooFast: false, catches: 0, on: 'fish', sharkId: null, sharkOnly: false, rod: null, near: null, interest: 0, fight: null };
+const state: FishingState = { phase: 'idle', since: 0, biteAt: Infinity, tooFast: false, catches: 0, on: 'fish', sharkId: null, sharkOnly: false, rod: null, near: null, interest: 0, looked: false, fight: null };
 let soughtAt = 0;
 let rng: () => number = Math.random;
 type Reward = (food: number, kind: CatchKind, sharkId: string | null) => void;
@@ -213,6 +217,7 @@ export function cast(t: number, depth: number, schoolNear = false, sharkId: stri
   state.rod = rod;
   state.near = null;
   state.interest = 0;
+  state.looked = false;
   soughtAt = t;
   state.sharkId = rod && !sharkOnly ? null : sharkId;
   state.sharkOnly = sharkOnly;
@@ -356,6 +361,7 @@ function drawShark(t: number, fast: boolean, seek: () => NearShark | null): bool
   // `near` stays as it was when the shark set off: how far it came.
   if (state.near && state.interest > 0 && !sharkStillThere(state.near.id)) state.interest = 0;
   if (state.interest <= 0) state.near = seek();
+  state.looked = true;
   const { near } = state;
   if (near && !fast && (state.interest > 0 || near.metres <= rod.sharkRange)) {
     const far = near.metres / rod.sharkRange;
@@ -420,6 +426,7 @@ export function _resetFishingForTest(): void {
   state.rod = null;
   state.near = null;
   state.interest = 0;
+  state.looked = false;
   soughtAt = 0;
   sharkStillThere = () => true;
   rng = Math.random;

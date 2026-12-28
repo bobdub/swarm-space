@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { getEarthPoseTime } from '@/lib/brain/earth';
 import {
-  BITE_WINDOW_S, getFishing, lineLeft, markerAt, sharkComing, subscribeFishing, type FishingState,
+  BITE_WINDOW_S, getFishing, lineLeft, markerAt, sharkComing, subscribeFishing, type FishingState, type NearShark,
 } from '@/lib/brain/sea/fishing';
 import { isEvolvedRef } from '@/lib/world/evolvedHarvest';
 
@@ -17,9 +17,9 @@ export function useFishing(): FishingState {
 }
 
 /** Where the nearest shark is, for someone with a Lab rod that reaches `range` m. */
-export function sharkLine(near: { metres: number }, range: number): string {
+export function sharkLine(near: Pick<NearShark, 'metres' | 'toward'>, range: number): string {
   const m = Math.round(near.metres);
-  return near.metres <= range ? `Shark ${m} m off · in reach` : `Shark ${m} m off · get within ${Math.floor(range)} m`;
+  return near.metres <= range ? `Shark ${m} m off · in reach` : `Shark ${m} m ${near.toward ?? 'off'} · get within ${Math.floor(range)} m`;
 }
 
 export function fishingLine(f: FishingState): string {
@@ -35,6 +35,8 @@ export function fishingLine(f: FishingState): string {
     if (f.tooFast) return 'Too fast · slow down';
     if (told && f.interest > 0) return `Shark coming · ${Math.ceil(sharkComing(f))} m`;
     if (f.rod && told) return sharkLine(told, f.rod.sharkRange);
+    // A look round finds a shark wherever the water is deep enough for one.
+    if (f.rod?.forSharks && !f.near && f.looked) return 'No sharks this shallow';
     return 'Waiting for a bite';
   }
   return 'Line ready';
