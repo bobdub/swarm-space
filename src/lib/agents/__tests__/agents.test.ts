@@ -25,7 +25,7 @@ const session = vi.hoisted(() => ({
 const mesh = vi.hoisted(() => ({
   getPhase: () => 'online', broadcastNewPost: vi.fn(), broadcastComment: vi.fn(), broadcastMentionAlert: vi.fn(),
 }));
-const chat = vi.hoisted(() => ({ sendRoomChatMessage: vi.fn(), lines: [] as object[] }));
+const chat = vi.hoisted(() => ({ sendRoomChatMessage: vi.fn(), lines: [] as object[], stopAsking: vi.fn() }));
 vi.mock('@/lib/auth', () => ({ getCurrentUser: () => session.user }));
 vi.mock('@/lib/p2p/swarmMesh.standalone', () => ({ getSwarmMeshStandalone: () => mesh }));
 vi.mock('@/lib/p2p/userCell', async (original) => ({
@@ -36,7 +36,7 @@ vi.mock('@/lib/streaming/webrtcSignalingBridge.standalone', async (original) => 
   sendRoomChatMessage: chat.sendRoomChatMessage,
   getRoomChatMessages: () => chat.lines,
   onRoomChatHistory: (fn: (room: string) => void) => { setTimeout(() => fn('brain-universe-shared')); return () => undefined; },
-  requestRoomChatHistory: () => () => undefined,
+  requestRoomChatHistory: () => chat.stopAsking,
 }));
 vi.mock('@/lib/p2p/identityProof', async (original) => ({
   ...(await original<typeof import('@/lib/p2p/identityProof')>()),
@@ -296,6 +296,8 @@ it('chats under a name that says whose bot it is', async () => {
   const { slot, made } = await paired();
   chat.lines = [{ id: 'l1', senderUserId: 'u', senderUsername: 'Ann', text: 'abc\u0001hi all', ts: 0 }];
   expect(await made.call({ op: 'chat', room: 'brain' })).toMatchObject({ ok: true, messages: [{ authorName: 'Ann', text: 'hi all' }] });
+  // Peers who connect later are still asked for what they hold.
+  expect(chat.stopAsking).not.toHaveBeenCalled();
   expect(await made.call({ op: 'say', room: 'brain', text: 'Hi Ann' })).toEqual({ ok: true });
   expect(chat.sendRoomChatMessage).toHaveBeenCalledWith('brain-universe-shared', expect.stringMatching(/Hi Ann$/), slot.id, 'Claude · Agent via @bob');
   expect(chatNameOf('n'.repeat(40), { id: 'x', name: 'c'.repeat(60) })).toHaveLength(80);

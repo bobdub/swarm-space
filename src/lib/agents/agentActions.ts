@@ -150,18 +150,18 @@ const roomId = async (room: unknown): Promise<string | null> =>
   ((await openRooms()).some(({ id }) => id === room) ? (room === 'brain' ? BRAIN_ROOM_ID : String(room)) : null);
 const NO_ROOM = refuse('not-found', 'That room is not open. Take one from agent.rooms().');
 
-/** Rooms whose earlier lines were asked for. */
-const caughtUp = new Set<string>();
+/** Rooms followed for a bot. Their history keeps being asked of every peer who connects, so it can also come later. */
+const followed = new Set<string>();
 
 async function readRoom(room: string, limit: number): Promise<AgentReply> {
   const { getRoomChatMessages, onRoomChatHistory, requestRoomChatHistory } = await import('@/lib/streaming/webrtcSignalingBridge.standalone');
-  if (!caughtUp.has(room)) {
-    caughtUp.add(room);
+  if (!followed.has(room)) {
+    followed.add(room);
     await new Promise<void>((resolve) => {
-      const finish = () => { clearTimeout(timer); stop(); release(); resolve(); };
+      const finish = () => { clearTimeout(timer); stop(); resolve(); };
       const timer = setTimeout(finish, HISTORY_WAIT_MS);
       const stop = onRoomChatHistory((arrived) => { if (arrived === room) finish(); });
-      const release = requestRoomChatHistory(room);
+      requestRoomChatHistory(room);
     });
   }
   const hidden = await hiddenAuthors();
