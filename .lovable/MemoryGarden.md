@@ -3088,3 +3088,8 @@ After tending: each window has its own sill with the same door, and what stands 
 Before tending: six carts left for the market together or not at all. One needed a horse from a stable that is often empty, and so the other five stood loaded in the yard while travellers asked for their goods. Written before the work.
 
 After tending: the carts for Windows and Linux still leave together, because the guest house lives from them. The two for the Mac may follow when their horse comes, and a late cart never unloads over a newer one. Boundary, stated plainly: nobody is sent for the horse. Somebody has to start the waiting cart again by hand, or the next market day brings it.
+
+## December 28, 2026 — Two words at every gate
+Before tending: each house of the garden had its own way to ask for news. One had a window with buttons, one waited to be carried in again by hand, and the newest house on the far hill had no way at all. This reflection was written during the work, not before it.
+
+After tending: at every gate the same two words are spoken. The first asks what is new and touches nothing. The second brings it in, and only what bears the garden's own seal and is newer than what stands there. Whoever names a stranger's parcel is turned away kindly. Boundary, stated plainly: the words were tried for real on the house that keeps its own ground, and brought the true browser in. In the house that travels on a stick only the asking and the finding were tried, and the list for the far hill is not written yet, so there the gate says that nothing is published.

@@ -184,6 +184,36 @@ A newer version is written to the stick the same way. The account stays (below),
 - With SwarmOS on a stick and on a disk there are two of the same image. Grub passes on which of them it was started from
   (`swarmos-from`), so that the right account is opened.
 
+## swarm-get: newer versions from the terminal
+
+The same two words on every SwarmOS that runs on Linux, the image and the packages alike (`os/files/usr/bin/swarm-get`):
+
+```
+sudo swarm-get update     # looks what is newer, and installs nothing
+sudo swarm-get upgrade    # installs what the last update found
+```
+
+- **Its software is SwarmOS itself and Swarm Browser**, from our releases on GitHub. It installs no program that somebody names:
+  `swarm-get install …` is refused. What a person added themselves is updated where they added it.
+- **It believes only our signature.** `update` asks for the signed lists and keeps those that carry it
+  (`/var/lib/swarmos/swarm-get`). `upgrade` checks them again, fetches a file only when the list names a newer version than
+  the one installed, and installs it only when it is exactly the file the list names. An older version that we signed once is
+  never put back. What comes over the network is read by a program without rights.
+- **It takes nothing from whoever starts it** but one of the two words: no file, no place and no version. It needs root, and
+  asks for it itself when `sudo` was left out. In the image that needs no password, as for the Update Manager
+  (`network.swarm-space.os.swarm-get`); on another Linux that system asks its own way.
+- **In the image** a newer SwarmOS comes from `swarmos.json` through `install-system`, and is put in place at the next start,
+  exactly as with the Update Manager. The browser goes through `install-browser`.
+- **On top of another Linux** the newer package comes from the signed list `swarmos-app.json` on the release `swarmos`
+  (`{"app":"swarmos-app","version":"YYYY.MM.DD.HHMM","files":{name: sha256}}`, made like the browser's list): `SwarmOS.deb`
+  where there is `apt-get`, `SwarmOS.rpm` or `SwarmOS-arm64.rpm` where there is `dnf`. It is installed with that system's own
+  program, which also brings what the package needs. Until that list is published, `update` says so and the browser is still
+  upgraded.
+- The place it asks is the release `swarmos` (`/usr/share/swarmos/system-from` in the image), and the browser's release beside it.
+- Tried by `os/test/swarm-get.sh` on the installed `SwarmOS.deb`, with a server and a key of its own: lists a stranger signed,
+  a list of ours for another app, a file other than the one named and an older version are all left alone. The image's test
+  asks `swarm-get` for its newer SwarmOS too (`os/test/look.sh`).
+
 ## On top of another Linux
 
 `SwarmOS.deb` (`os/app/`) is SwarmOS without the system underneath, for Ubuntu, Debian and what is made from them, 64-bit:

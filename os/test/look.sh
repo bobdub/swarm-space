@@ -126,6 +126,10 @@ exec bash <<'LOOK'
     fetch() { pkexec /usr/lib/swarmos/install-system > /tmp/fetched.said 2>&1 || { say "install-system said: $(tail -n 3 /tmp/fetched.said | tr '\n' ' ' | cut -c1-300)"; return 1; }; }
     check 'and fetches it' fetch
     check 'it lies ready for the next start' grep -q '^9999' /var/lib/swarmos/system/ready
+    # The same from the terminal. It asks for its rights itself, and finds the newer SwarmOS fetched already.
+    check 'swarm-get update finds it too' sh -c 'swarm-get update | grep "^SwarmOS .* 9999[0-9.]* is ready"'
+    check 'and swarm-get upgrade has it ready for the next start' sh -c 'swarm-get upgrade | grep "^SwarmOS 9999[0-9.]* is fetched and checked"'
+    check 'swarm-get installs nothing that somebody names' sh -c '! swarm-get install vim 2> /dev/null && ! swarm-get upgrade /tmp/unsigned.json 2> /dev/null'
     say "room left beside it: $(df --output=avail -BM "$HOME" | tail -1 | tr -d ' ')"
   else
     # Asked without need, it keeps nothing: what is published is not newer than this one, or there is none.
