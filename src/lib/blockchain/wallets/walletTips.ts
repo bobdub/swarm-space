@@ -238,6 +238,13 @@ export function startWalletTipSync(): () => void {
     // Creator-token tips that arrived inside a synced block land in holdings here too.
     await reconcileCreatorTokenTips(uid, ledger).catch(() => 0);
     await notifyReceivedTips(ledger, uid);
+    // A creator hears of the first purchase each new holder makes in their market.
+    const { getProfileToken } = await import("../storage");
+    const token = await getProfileToken(uid).catch(() => null);
+    if (token) {
+      const { notifyNewHolders } = await import("../creatorHolderNotices");
+      await notifyNewHolders(ledger, uid, token).catch(() => 0);
+    }
   };
   const replay = async () => {
     void notifyMine().catch(() => {});

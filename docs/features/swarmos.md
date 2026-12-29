@@ -12,8 +12,10 @@ GitHub release `swarmos`: the image as one file `SwarmOS-<version>.iso` (the bui
 The image also comes for 64-bit ARM computers, as `SwarmOS-<version>-arm64.iso` with a list of its own: see [On ARM computers](#on-arm-computers).
 People get them from `/download` (`src/pages/Download.tsx`). For Windows it offers `SwarmOS.exe`, because bobdub wants every
 download to be the same system: the same programs and the same layout as on the stick. `SwarmOS-Overlay-arm64.exe` is offered
-beside it, said to be only the desktop, since the app does not start the image on Windows on ARM yet. `SwarmOS-Overlay.exe` is on the release only. It links the image's release page, never the image, because
-the file's name changes with every version.
+beside it, said to be only the desktop, since the app does not start the image on Windows on ARM yet. `SwarmOS-Overlay.exe` is on the release only. For Bootable OS it asks for the processor and links the newest
+`SwarmOS-<version>.iso` (or `-arm64.iso`) itself, finding the name through GitHub's list of the release
+(`src/components/BootableDownload.tsx`), with the release page when GitHub can't be asked. It never links a plain
+`SwarmOS.iso`: no publishing step replaces one.
 
 ## What is in it
 
