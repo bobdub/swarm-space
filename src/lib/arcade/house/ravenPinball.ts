@@ -7,6 +7,10 @@ import { gamePage } from './shell';
  */
 export const html = gamePage({
   title: 'Raven Pinball', background: '#070b18', label: 'Raven Pinball: keep the ball in play with the two flippers',
+  pad: {
+    left: [{ label: 'Flip', code: 'ArrowLeft', name: 'Left flipper', wide: true }],
+    right: [{ label: 'Launch', code: 'Space', name: 'Hold, then let go, to launch the ball' }, { label: 'Flip', code: 'ArrowRight', name: 'Right flipper', wide: true }],
+  },
   script: `
 const W = 420, H = 730, R = 9, STEP = 1 / 480, PULL = 850, FASTEST = 1500, MIDDLE = 193;
 const mirror = (line) => line.map(([x, y]) => [2 * MIDDLE - x, y]);

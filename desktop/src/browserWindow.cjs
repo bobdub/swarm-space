@@ -3,9 +3,9 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const { app, BrowserWindow, WebContentsView, clipboard, dialog, shell } = require('electron')
-const { APP_ORIGIN, NEW_TAB, isAppUrl, toAppUrl, readAddress, showPlace, isSystemLink, opensHere, keepable, pageTitle } = require('./address.cjs')
+const { APP_ORIGIN, NEW_TAB, isAppUrl, toAppUrl, readAddress, showAddress, showPlace, isSystemLink, opensHere, keepable, pageTitle } = require('./address.cjs')
 const { Tabs, PageHistory } = require('./tabs.cjs')
-const { WebTabs, showsWeb } = require('./webTabs.cjs')
+const { WebTabs, showsWeb, newPrivate } = require('./webTabs.cjs')
 const { getLibrary } = require('./library.cjs')
 const { showContextMenu, showMainMenu } = require('./menus.cjs')
 const { staysOpen, stayedOpen } = require('./keepSharing.cjs')
@@ -46,7 +46,7 @@ const pathOf = (url) => toAppUrl(url)?.slice(APP_ORIGIN.length) ?? null
  * One window: our toolbar at the top or the bottom, and the page in a view of its own over the rest.
  * The toolbar is the only part with a line to this process; the page has none.
  *
- * Tabs share one running page (see tabs.cjs), because only one can hold the peers. Websites have their own (webTabs.cjs).
+ * Tabs share one running page (see tabs.cjs), because only one can hold the peers. Websites and private tabs have their own (webTabs.cjs).
  */
 class SwarmWindow {
   /** `saved` is what `getLibrary().savedTabs()` gave, to go on with instead of `url`. */
@@ -84,7 +84,7 @@ class SwarmWindow {
     this.tabs.active = this.tabs.all[saved?.active ?? 0]
     if (!showsWeb()) this.tabs.withoutWeb()
     /** The tab whose place SWARM's page is at. It is not the active one while a website is, and may be closed already. */
-    this.onPage = this.tabs.active.isWeb ? this.tabs.all.find((tab) => !tab.isWeb) ?? Tabs.lone('/') : this.tabs.active
+    this.onPage = this.tabs.active.hasOwnPage ? this.tabs.all.find((tab) => !tab.hasOwnPage) ?? Tabs.lone('/') : this.tabs.active
 
     // webviewTag: the app shows members' sites in one, on siteSandbox.cjs's terms.
     this.view = new WebContentsView({ webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: true } })
@@ -106,12 +106,15 @@ class SwarmWindow {
     connection.watch(this.page)
       .then(() => this.load(this.onPage.path))
       .catch((error) => { if (!this.page.isDestroyed()) console.error('The page did not open:', error.message) })
-    if (this.tabs.active.isWeb) this.web.show(this.tabs.active)
+    if (this.tabs.active.hasOwnPage) this.web.show(this.tabs.active)
     this.here.focus()
   }
 
-  /** The page on screen: a website's, or SWARM's. */
+  /** The page on screen: a website's or a private tab's, or SWARM's. */
   get here() { return this.web.page ?? this.page }
+
+  /** A private tab's page is this window's too, for what asks which window a page is in. */
+  holds(page) { byPage.set(page, this) }
 
   load(appPath) {
     return this.page.loadURL(`${APP_ORIGIN}${appPath}`).catch(() => {})
@@ -123,7 +126,7 @@ class SwarmWindow {
   showTab(tab) {
     if (!tab) return
     this.tabs.active = tab
-    if (tab.isWeb) {
+    if (tab.hasOwnPage) {
       this.web.show(tab)
     } else {
       this.web.hide()
@@ -154,7 +157,7 @@ class SwarmWindow {
   /** Back or Forward in this tab. */
   step(by) {
     const { active } = this.tabs
-    if (active.isWeb) {
+    if (active.hasOwnPage) {
       const { navigationHistory } = this.here
       if (navigationHistory.canGoToOffset(by)) navigationHistory.goToOffset(by)
       // Back from a website's first page is where the member came from.
@@ -165,9 +168,9 @@ class SwarmWindow {
     this.changed()
   }
 
-  /** `behind` leaves the tab in use on screen. */
-  openTab(place, { behind = false, from = null } = {}) {
-    const tab = this.tabs.add(place)
+  /** `behind` leaves the tab in use on screen. `private` names the private session it is to share. */
+  openTab(place, { behind = false, from = null, private: privately = null } = {}) {
+    const tab = this.tabs.add(place, { private: privately })
     if (!tab) return this.say('Too many tabs are open')
     tab.from = from
     if (behind) this.changed()
@@ -178,8 +181,8 @@ class SwarmWindow {
   openWeb(url, { behind = false } = {}) {
     if (!showsWeb() || !opensHere(url)) return this.openOutside(url)
     const { active } = this.tabs
-    if (active.isWeb && !behind) this.here.loadURL(url).catch(() => {})
-    else this.openTab(url, { behind, from: active })
+    if (active.hasOwnPage && !behind) this.here.loadURL(url).catch(() => {})
+    else this.openTab(url, { behind, from: active, private: active.private })
   }
 
   openOutside(url) {
@@ -191,6 +194,16 @@ class SwarmWindow {
   /** The slim page with a search, the newest pages and a way to begin one. */
   newTab() {
     this.openTab(NEW_TAB)
+  }
+
+  /**
+   * A tab that starts as nobody: SWARM finds no account in it, and it shares no cookies with any other tab. All of
+   * that is forgotten when it is closed. `place` is where it starts, the new tab's page if none is given.
+   */
+  newPrivateTab(place = NEW_TAB) {
+    if (!showsWeb()) return this.say('Private tabs need the safety layer that is missing here')
+    this.openTab(place, { private: newPrivate() })
+    this.say('Private tab: nothing in it is kept once it is closed')
   }
 
   /** Closing the last tab closes the window. */
@@ -249,8 +262,9 @@ class SwarmWindow {
       if (file && fs.existsSync(file)) shell.showItemInFolder(file)
       else this.say('That file is no longer there')
     } else if (this.panel && library[this.panel].some((row) => row.path === key)) {
-      if (behind && key.startsWith('/')) this.openTab(key, { behind })
-      else if (behind) this.openWeb(key, { behind })
+      // In a private tab a page of SWARM never gets a tab of its own: it would be an ordinary one, under the member's account.
+      if (behind && key.startsWith('/') && !this.tabs.active.private) this.openTab(key, { behind })
+      else if (behind && !key.startsWith('/')) this.openWeb(key, { behind })
       else this.open(key)
     }
   }
@@ -266,6 +280,9 @@ class SwarmWindow {
    */
   goOutOfSight() {
     this.hiding = true
+    // Nothing private goes on out of sight.
+    this.tabs.withoutPrivate()
+    if (!this.tabs.active.hasOwnPage) this.onPage = this.tabs.active
     this.web.end()
     void this.load('/sites')
   }
@@ -280,7 +297,7 @@ class SwarmWindow {
   comeBack() {
     this.hiding = false
     if (this.window.isDestroyed()) return
-    if (this.tabs.active.isWeb) this.web.show(this.tabs.active)
+    if (this.tabs.active.hasOwnPage) this.web.show(this.tabs.active)
     if (this.window.isMinimized()) this.window.restore()
     this.window.show()
     // A Mac says only later that it is shown.
@@ -313,6 +330,7 @@ class SwarmWindow {
       stop: () => this.here.stop(),
       home: () => this.open('/'),
       newtab: () => this.newTab(),
+      newprivate: () => this.newPrivateTab(),
       menu: () => showMainMenu(this),
       page: () => this.here.focus(),
       tab: (id) => this.showTab(this.tabs.find(id)),
@@ -338,17 +356,18 @@ class SwarmWindow {
     const { all, active } = this.tabs
     const { page: site } = this.web
     const at = site?.getURL()
-    this.window.setTitle(`${(site ?? this.page).getTitle() || pageTitle(active.path)} - Swarm Browser`)
+    this.window.setTitle(`${(active.isWeb ? site?.getTitle() : !site && this.page.getTitle()) || pageTitle(active.path)} - Swarm Browser`)
     this.window.webContents.send('toolbar:state', {
-      // Until a website is there, where it was asked to go.
-      address: showPlace(at || active.path),
+      // Until a website is there, where it was asked to go. A private tab may be at a page of SWARM.
+      address: at ? showAddress(at) || showPlace(at) : showPlace(active.path),
+      private: active.private !== null,
       canGoBack: site ? site.navigationHistory.canGoBack() || all.includes(active.from) : active.canGoBack,
       canGoForward: site ? site.navigationHistory.canGoForward() : active.canGoForward,
       loading: this.here.isLoadingMainFrame(),
       atBottom: barAtBottom(),
       note: this.note,
       update: getAppUpdate()?.ready ?? null,
-      tabs: all.map((tab) => ({ id: tab.id, title: this.web.pageOf(tab)?.getTitle() || pageTitle(tab.path), active: tab === active })),
+      tabs: all.map((tab) => ({ id: tab.id, title: (tab.isWeb && this.web.pageOf(tab)?.getTitle()) || pageTitle(tab.path), active: tab === active, private: tab.private !== null })),
       canStar: keepable(active.path) !== null,
       starred: library.isBookmarked(active.path),
       panel: this.panel && { name: this.panel, rows: library.rows(this.panel) }
@@ -436,6 +455,8 @@ class SwarmWindow {
   /** Opens a page of SWARM or a website in this tab, or in one of its own kind when this is the other. */
   open(place) {
     if (!place.startsWith('/')) return this.openWeb(place)
+    // A private tab stays private, whatever is opened in it.
+    if (this.tabs.active.private) return this.web.toSwarm(this.tabs.active, place)
     if (this.tabs.active.isWeb) {
       if (!this.tabs.all.includes(this.onPage)) return this.openTab(place)
       this.showTab(this.onPage)
@@ -556,7 +577,7 @@ class SwarmWindow {
       clearTimeout(this.bringTimer)
       // A view's page outlives a window that was destroyed outright.
       if (!this.page.isDestroyed()) this.page.close()
-      this.web.end()
+      this.web.forget()
     })
   }
 }
@@ -569,11 +590,12 @@ const everyWindow = (action) => BrowserWindow.getAllWindows().forEach((window) =
 whenBarMoves(() => everyWindow((swarm) => { swarm.layout(); swarm.tell() }))
 
 /** Shows bookmarks, history and downloads as they change, in every window, and follows what `ses` saves. */
-function connectLibrary(ses) {
+function connectLibrary(ses, { listed = true } = {}) {
   const library = getLibrary()
   library.onChange = () => everyWindow((swarm) => swarm.tell())
   ses.on('will-download', (_event, item, contents) => {
-    library.download(item)
+    // What a private tab saves is on the computer, but not on the list.
+    if (listed) library.download(item)
     item.once('done', () => everyWindow((swarm) => swarm.web.downloaded(contents)))
   })
 }

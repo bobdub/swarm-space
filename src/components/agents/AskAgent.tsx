@@ -1,12 +1,13 @@
 import { useId, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { ListedAgent } from '@/lib/agents/agentStore';
 import { HOTBOX_DEFAULT_MS, HOTBOX_DURATIONS } from '@/lib/hotbox/hotboxInvite';
 import { lendToAgent } from '@/lib/hotbox/hotboxStore';
+import { TASK_MAX } from '@/lib/hotbox/hotboxWire';
 
 interface AskAgentProps {
   /** The member's paired bots. */
@@ -42,8 +43,8 @@ export function AskAgent({ agents, draftId, onCreate }: AskAgentProps) {
     <section className="space-y-3" aria-label="Ask your bot">
       <div className="grid gap-3 sm:grid-cols-[1fr_9rem]">
         <div className="space-y-1">
-          <Label htmlFor={`${id}-ask`}>What to do (optional)</Label>
-          <Input id={`${id}-ask`} value={ask} maxLength={140} placeholder="Make the heading larger" onChange={(event) => setAsk(event.target.value)} />
+          <Label htmlFor={`${id}-ask`}>Tasks or ideas (optional)</Label>
+          <Textarea id={`${id}-ask`} value={ask} maxLength={TASK_MAX} rows={3} placeholder="Make the heading larger" onChange={(event) => setAsk(event.target.value)} />
         </div>
         <div className="space-y-1">
           <Label htmlFor={`${id}-time`}>For how long</Label>
@@ -60,6 +61,7 @@ export function AskAgent({ agents, draftId, onCreate }: AskAgentProps) {
           Send a request to {agent.name} to edit this page with them
         </Button>
       ))}
+      <p className="text-xs text-foreground/60">You can add more tasks and ideas afterwards, under “Who can edit this page”.</p>
       {problem && <p role="alert" className="text-sm text-destructive">{problem}</p>}
     </section>
   );

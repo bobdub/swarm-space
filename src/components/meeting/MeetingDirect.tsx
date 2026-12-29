@@ -90,7 +90,8 @@ export function MeetingChatPane({ direct, roomUnread, children }: {
   );
 }
 
-function Direct({ direct }: { direct: MeetingDirectState }) {
+/** The list of people to write to, or the thread with the one picked. */
+export function Direct({ direct }: { direct: MeetingDirectState }) {
   const { messenger, peers, picked, setPicked } = direct;
   const locked = useWalletManuallyLocked();
   if (locked) return <div className="h-full p-2"><DirectMessageUnlockGate /></div>;
