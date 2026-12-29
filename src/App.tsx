@@ -18,6 +18,7 @@ import CreditEventListener from "@/components/CreditEventListener";
 import { WalletTipService } from "@/components/wallet/WalletTipService";
 import { DBUpgradeOverlay } from "@/components/DBUpgradeOverlay";
 import { StorageFullBanner } from "@/components/StorageFullBanner";
+import { OtherTabBanner } from "@/components/OtherTabBanner";
 import { TokenRecoveryBoot } from "@/components/TokenRecoveryBoot";
 
 import { AutoMiningService } from "@/components/AutoMiningService";
@@ -99,6 +100,7 @@ const NeuralPage = lazy(() => import("./pages/Neural"));
 const VirtualHub = lazy(() => import("./pages/VirtualHub"));
 const BrainUniverse = lazy(() => import("./pages/BrainUniverse"));
 const BrainDev = lazy(() => import("./pages/BrainDev"));
+const Welcome = lazy(() => import("./pages/Welcome"));
 const Meeting = lazy(() => import("./pages/Meeting"));
 const OldMeetingLink = lazy(() => import("./pages/Meeting").then((m) => ({ default: m.OldMeetingLink })));
 const Roleplay = lazy(() => import("./pages/Roleplay"));
@@ -193,6 +195,7 @@ function AppContent() {
     <>
       <PreviewBanner />
       <StorageFullBanner />
+      <OtherTabBanner />
       <TokenRecoveryBoot />
       <NodeDashboardEventBridge />
       <MintMeMiningService />
@@ -262,6 +265,7 @@ function AppContent() {
 
             {/* Guarded routes — require login */}
             <Route element={<AuthGuard />}>
+              <Route path="/welcome" element={<Welcome />} />
               <Route path="/posts" element={<Posts />} />
               <Route path="/posts/:postId" element={<PostDetail />} />
               <Route path="/blog/:postId" element={<BlogDetail />} />

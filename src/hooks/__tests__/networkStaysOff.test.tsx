@@ -20,6 +20,8 @@ const mocks = vi.hoisted(() => {
     },
     onPeersChange: () => () => {},
     onLibraryChange: () => () => {},
+    onTabChange: () => () => {},
+    isInAnotherTab: () => false,
     getPeerDetails: () => [],
     getLibrary: () => [],
     connectToPeer: vi.fn(() => true),
@@ -247,6 +249,23 @@ describe('Disconnect', () => {
     await press(() => view.result.current.enable());
     expect(mesh.start).toHaveBeenCalledTimes(1);
     expect(stored()).toMatchObject({ enabled: true, turnedOffAt: null });
+  });
+
+  it('counts in every tab: one made in another tab turns this one off, and connecting there turns it on', async () => {
+    const view = await mount();
+    await act(async () => { await view.result.current.enable(); });
+    expect(view.result.current.isEnabled).toBe(true);
+    const fromOtherTab = async (state: object) => {
+      const newValue = JSON.stringify({ ...stored(), ...state });
+      localStorage.setItem('p2p-connection-state', newValue);
+      act(() => { window.dispatchEvent(new StorageEvent('storage', { key: 'p2p-connection-state', newValue })); });
+      await settle(3_000);
+    };
+    await fromOtherTab({ enabled: false, turnedOffAt: Date.now(), resumeAt: null });
+    expect(view.result.current.isEnabled).toBe(false);
+    expect(mesh.getPhase()).toBe('off');
+    await fromOtherTab({ enabled: true, turnedOffAt: null });
+    expect(view.result.current.isEnabled).toBe(true);
   });
 
   it('is not what logging out does', async () => {

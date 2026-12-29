@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -14,9 +14,11 @@ interface CreateProjectModalProps {
   onProjectCreated?: () => void;
   /** Open the new project's page after creating it. Default: true. */
   openAfterCreate?: boolean;
+  /** What opens it. Default: a New Project button. */
+  trigger?: ReactNode;
 }
 
-export function CreateProjectModal({ onProjectCreated, openAfterCreate = true }: CreateProjectModalProps) {
+export function CreateProjectModal({ onProjectCreated, openAfterCreate = true, trigger }: CreateProjectModalProps) {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -81,10 +83,12 @@ export function CreateProjectModal({ onProjectCreated, openAfterCreate = true }:
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button className="gap-2">
-          <Plus className="h-4 w-4" />
-          New Project
-        </Button>
+        {trigger ?? (
+          <Button className="gap-2">
+            <Plus className="h-4 w-4" />
+            New Project
+          </Button>
+        )}
       </DialogTrigger>
       <DialogContent className="sm:max-w-[500px] border-[hsla(174,59%,56%,0.25)] bg-[hsla(245,70%,8%,0.95)] backdrop-blur-xl">
         <DialogHeader>

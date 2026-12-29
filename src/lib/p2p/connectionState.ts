@@ -155,6 +155,15 @@ export function saveConnectionState(state: ConnectionState): void {
   notify(state);
 }
 
+// The choice belongs to the browser: one made in another tab counts here too.
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (event) => {
+    if (event.key !== STORAGE_KEY || event.newValue === null) return;
+    cached = null;
+    notify(loadConnectionState());
+  });
+}
+
 /**
  * Update partial fields and broadcast. Enabling the network ends a pause or Disconnect.
  */

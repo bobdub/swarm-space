@@ -27,6 +27,12 @@ export function isHomelessRedirect(path: string | null | undefined): boolean {
   return normalized === "/" || normalized === "/index" || normalized === "";
 }
 
+/** Where every new member lands: three first steps. A page they were on their way to comes first. */
+export const FIRST_STEPS = "/welcome";
+export function signupLanding(preferred?: string | null): string {
+  return preferred && !isHomelessRedirect(preferred) ? preferred : FIRST_STEPS;
+}
+
 export function resolvePostAuthTarget(
   user: UserMeta | null | undefined,
   preferred?: string | null,
