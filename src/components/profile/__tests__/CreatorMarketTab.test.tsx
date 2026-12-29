@@ -14,7 +14,7 @@ vi.mock("@/lib/blockchain/creatorVault", () => ({
   buyCreatorTokens: vi.fn(), closeCreatorMarket: vi.fn(), sellCreatorTokens: vi.fn(), withdrawCreatorEarnings: vi.fn(),
   getCreatorVault: async () => null,
   ladderState: () => ({ active: 0, ratio: 0, tiers: [] }),
-  priceAtSupply: () => 1,
+  vaultPrice: () => 1,
   quoteBuy: () => ({ cost: 0, perToken: 0 }),
   quoteSell: () => ({ proceeds: 0, capped: false, source: "none", tier: 0 }),
 }));

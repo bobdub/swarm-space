@@ -23,6 +23,7 @@ import {
   creatorMarketOf,
 } from "./creatorMarketLedger";
 import { computeTier, spendableReserve } from "./creatorVault";
+import { usesBackedPrice } from "./creatorPricing";
 import { isCreatorMarketBusy, withCreatorMarketOperation } from "./creatorMarketOperation";
 import { splitTopUp } from "./creatorVaultLiquidity";
 import { creatorTipTokenId } from "./wallets/creatorTokenTips";
@@ -40,6 +41,18 @@ const positive = (value: unknown): number => {
   const n = Number(value);
   return Number.isFinite(n) && n > 0 ? n : 0;
 };
+
+/** Layer named on a sell-back under the vault-backed price: both backing layers, in proportion. */
+export const BACKING_LAYER = "backing";
+
+/** What a payout of `amount` takes from the Buyback Reserve when it takes from both backing layers alike. */
+export function reserveShare(vault: Pick<CreatorVault, "buybackReserve" | "stabilityFloor">, amount: number): number {
+  const reserve = Math.max(0, vault.buybackReserve);
+  const floor = Math.max(0, vault.stabilityFloor);
+  if (!(reserve + floor > 0)) return 0;
+  // In proportion, and never more from either layer than it holds.
+  return round6(Math.min(reserve, Math.max((amount * reserve) / (reserve + floor), amount - floor)));
+}
 
 /** The fields of a vault record that the ledger decides. */
 export type LedgerVault = Pick<
@@ -96,10 +109,12 @@ export function vaultFromLedger(ledger: readonly SwarmTransaction[], tokenId: st
         vault.buybackReserve = round6(vault.buybackReserve - amount);
         vault.closed = true;
         vault.closedAt = tx.timestamp;
-      } else if (positive(m.tokens) && (layer === "reserve" || layer === "floor" || layer === "mixed")) {
+      } else if (positive(m.tokens) && (layer === "reserve" || layer === "floor" || layer === "mixed" || layer === BACKING_LAYER)) {
         // The layer comes from the payout itself, never from what the seller wrote beside it.
-        // A sell-back takes all the reserve it may before it touches the floor.
-        const fromReserve = layer === "reserve" ? amount
+        // Under the vault-backed price a sell takes from both layers alike; before
+        // it, all the reserve it may before it touches the floor.
+        const fromReserve = layer === BACKING_LAYER || usesBackedPrice(tx.timestamp) ? reserveShare(vault, amount)
+          : layer === "reserve" ? amount
           : layer === "floor" ? 0
           : round6(Math.min(amount, spendableReserve(vault)));
         const split = { fromReserve, fromFloor: round6(amount - fromReserve) };
@@ -130,6 +145,14 @@ export function vaultFromLedger(ledger: readonly SwarmTransaction[], tokenId: st
   if (layers.some((n) => !Number.isFinite(n) || n < -EPS) || (vault.communityForwarded ?? 0) > vault.communityContributed + EPS) explained = false;
   vault.buybackReserve = Math.max(0, vault.buybackReserve);
   vault.stabilityFloor = Math.max(0, vault.stabilityFloor);
+  if (market.orphaned > EPS) {
+    // Backing nobody's tokens stood for went to the creator when the market was bought into again.
+    const layered = vault.buybackReserve + vault.stabilityFloor;
+    const keep = layered > EPS ? Math.max(0, layered - market.orphaned) / layered : 0;
+    vault.buybackReserve = round6(vault.buybackReserve * keep);
+    vault.stabilityFloor = round6(vault.stabilityFloor * keep);
+    vault.creatorEarnings = round6(vault.creatorEarnings + market.orphaned);
+  }
   vault.creatorEarnings = Math.max(0, vault.creatorEarnings);
   vault.circulatingSupply = round6(Math.max(0, market.circulating));
   vault.currentTier = vault.closed ? 0 : computeTier(asRecord(vault, tokenId));

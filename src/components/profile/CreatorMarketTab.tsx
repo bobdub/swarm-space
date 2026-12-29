@@ -12,7 +12,7 @@ import {
   closeCreatorMarket,
   getCreatorVault,
   ladderState,
-  priceAtSupply,
+  vaultPrice,
   quoteBuy,
   quoteSell,
   sellCreatorTokens,
@@ -23,6 +23,8 @@ import { getProfileTokenHolding } from "@/lib/blockchain/profileTokenBalance";
 import { CreatorAirdrop } from "@/components/profile/CreatorAirdrop";
 import { CreatorBounties } from "@/components/profile/CreatorBounties";
 import { useToast } from "@/hooks/use-toast";
+import { usesBackedPrice } from "@/lib/blockchain/creatorPricing";
+import { networkNow } from "@/lib/time/networkClock";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { listPayAssets, listReceiveAssets, payWith, quotePay, quoteReceive, receiveIn, type AssetChoice, type AssetQuote } from "@/lib/blockchain/creatorMarketAssets";
 
@@ -112,7 +114,8 @@ export function CreatorMarketTab({ profileUserId, isOwnProfile, viewerId }: Prop
   const buyQuote = useMemo(() => quoteBuy(vault, buyN), [vault, buyN]);
   const sellQuote = useMemo(() => quoteSell(vault, sellN), [vault, sellN]);
   const ladder = useMemo(() => ladderState(vault), [vault]);
-  const currentPrice = priceAtSupply(vault?.circulatingSupply ?? 0);
+  const currentPrice = vaultPrice(vault);
+  const backed = usesBackedPrice(networkNow());
   const unlockedSupply = token?.supply ?? 0;
   const circulating = vault?.circulatingSupply ?? 0;
   const availableForSale = Math.max(0, unlockedSupply - circulating);
@@ -324,7 +327,13 @@ export function CreatorMarketTab({ profileUserId, isOwnProfile, viewerId }: Prop
         <StatCard icon={<TrendingUp className="h-4 w-4" />} label="You Hold" value={`${fmt(heldTokens, 2)} ${token.ticker}`} />
       </div>
 
-      {/* Ladder */}
+      {/* Ladder: only before the vault-backed price, which pays every sell in full from the backing. */}
+      {backed ? (
+        <p className="rounded-md border border-border bg-muted/30 p-4 text-xs text-foreground/70" data-testid="creator-backed-price-note">
+          One {token.ticker} is worth the SWARM backing it in the vault, shared over the tokens in circulation.
+          Buying and selling leave that price where it is. Adding liquidity raises it.
+        </p>
+      ) : (
       <div className="rounded-md border border-border bg-muted/30 p-6">
         <div className="mb-3 flex items-center justify-between">
           <div className="font-display uppercase tracking-[0.2em] text-foreground">Buyback Ladder</div>
@@ -355,6 +364,7 @@ export function CreatorMarketTab({ profileUserId, isOwnProfile, viewerId }: Prop
           })}
         </div>
       </div>
+      )}
 
       {/* Buy / Sell — open to everyone, including the creator */}
       {viewerId && !isClosed && (
@@ -446,7 +456,9 @@ export function CreatorMarketTab({ profileUserId, isOwnProfile, viewerId }: Prop
             {sellN > 0 && sellQuote.source !== "none" && (
               <div className="text-[10px] uppercase tracking-widest text-foreground/50">
                 Paid from{" "}
-                {sellQuote.source === "reserve"
+                {sellQuote.source === "backing"
+                  ? "the vault's backing"
+                  : sellQuote.source === "reserve"
                   ? `Ladder Tier ${sellQuote.tier}`
                   : sellQuote.source === "floor"
                     ? "Stability Floor"

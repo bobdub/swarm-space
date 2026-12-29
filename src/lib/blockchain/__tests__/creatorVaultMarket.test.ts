@@ -1,5 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
+// Before the vault-backed price began: these cases are about custody, on the curve they were written for.
+vi.mock("@/lib/time/networkClock", () => ({ networkNow: () => Date.parse("2026-11-01T00:00:00Z") }));
+
 const stores = new Map<string, Map<string, unknown>>();
 const s = (n: string) => {
   if (!stores.has(n)) stores.set(n, new Map());

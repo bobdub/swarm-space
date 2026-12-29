@@ -27,6 +27,7 @@ import { createBreather } from "@/lib/utils/breather";
 import { contradictsCheckpoint, holdsCheckpoint, NETWORK_CHECKPOINT, type ChainCheckpoint } from "./checkpoint";
 import { isProvenEntry, tokenIsThere } from "./ledgerRules";
 import { isCreditRelease, isKeylessPayout, payoutStands, recentReleases, type CreditRelease } from "./payoutRules";
+import { isStaleCreatorTrade } from "./creatorMarketLedger";
 import { unsignedEntryIds } from "./unsignedEntries";
 import { blockMayRecordWitnesses, latestCheckpoint, Participation, selectWitnesses, verifyWitnesses, witnessRoot } from "./witnesses";
 
@@ -1360,7 +1361,7 @@ export class SwarmChain {
       const checkSpends = blockChecksSpends(block);
       const checkEntries = blockRequiresProof(block);
       for (const tx of block.transactions) {
-        if (checkEntries && (seen.has(tx.id) || !await isProvenEntry(tx) || !tokenIsThere(accepted, tx))) return fail(tx);
+        if (checkEntries && (seen.has(tx.id) || !await isProvenEntry(tx) || !tokenIsThere(accepted, tx) || isStaleCreatorTrade(tx))) return fail(tx);
         if (checkEntries && isKeylessPayout(tx)) {
           const balance = balances.get(COMMUNITY_POOL) ?? 0;
           const terms = {

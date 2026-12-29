@@ -30,6 +30,9 @@ import { quoteSell } from "../creatorVault";
 import { creatorVaultBacking } from "../creatorVaultBacking";
 import { forgetLedgerReads, reconcileCreatorVaultUnlocked, vaultFromLedger } from "../creatorVaultLedger";
 
+/** These entries are stamped before the vault-backed price began, so the curve and the ladder still read them. */
+const BEFORE_BACKED_PRICE = Date.parse("2026-11-01T00:00:00Z");
+
 const TOKEN = "tok-1";
 const VAULT = `vault:creator:${TOKEN}`;
 const OWNER = "aaaaaaaaaaaaaaaa";
@@ -37,7 +40,7 @@ const BUYER = "bbbbbbbbbbbbbbbb";
 
 let n = 0;
 const entry = (type: string, from: string, to: string, amount: number, meta: Record<string, unknown> = {}, extra: Partial<SwarmTransaction> = {}): SwarmTransaction => ({
-  id: `tx-${++n}`, type, from, to, amount, timestamp: new Date(1_800_000_000_000 + n * 1000).toISOString(),
+  id: `tx-${++n}`, type, from, to, amount, timestamp: new Date(BEFORE_BACKED_PRICE + n * 1000).toISOString(),
   signature: "", publicKey: from, nonce: n, fee: 0, meta, ...extra,
 } as SwarmTransaction);
 
@@ -52,7 +55,7 @@ const buy = (who: string, circulating: number, tokens: number) => {
 };
 /** A sell-back as the seller's device writes it, priced from the vault the ledger shows so far. */
 const sell = (ledger: SwarmTransaction[], who: string, tokens: number) => {
-  const q = quoteSell({ tokenId: TOKEN, creatorUserId: OWNER, updatedAt: "", ...vaultFromLedger(ledger, TOKEN).vault }, tokens);
+  const q = quoteSell({ tokenId: TOKEN, creatorUserId: OWNER, updatedAt: "", ...vaultFromLedger(ledger, TOKEN).vault }, tokens, BEFORE_BACKED_PRICE);
   return [
     entry("token_transfer", VAULT, who, q.proceeds, { vaultCustody: true, direction: "release", tokenId: TOKEN, layer: q.source, tokens }),
     entry("creator_token_sell", OWNER, who, q.proceeds, { tokenId: TOKEN, tokens, fromReserve: q.fromReserve, fromFloor: q.fromFloor, source: q.source }),

@@ -5,7 +5,7 @@ import { tokenCurrency } from "./deposits/tokenNetworks";
 import { quoteNativeForSwarm, quoteSwarmForCreatorToken, quoteSwarmForNative, quoteVaultBuy, type MarketVaultState, type NativeVaultCoin } from "./marketVaultPricing";
 import { releaseMinedPoolSwarm } from "./creditWrapping";
 import { assertVaultCanRelease, confirmedTransactions, confirmedVaultTotals, localVaultTotals, sharedMarketVaultState, unminedVaultTransactions, vaultCredits, vaultTokenHeld, vaultTotalsOf, VAULT_CREDITS_CURRENCY } from "./poolLedger";
-import { getCreatorVault, priceAtSupply } from "./creatorVault";
+import { getCreatorVault, vaultPrice } from "./creatorVault";
 import { getProfileTokenHolding, transferProfileTokens } from "./profileTokenBalance";
 import { quoteCreatorTokenForSwarm } from "./marketVaultPricing";
 import { creatorMarketOf } from "./creatorMarketLedger";
@@ -16,7 +16,7 @@ import { networkNow } from "@/lib/time/networkClock";
 export async function getCreatorMarketRate(tokenId: string): Promise<number> {
   const vault = await getCreatorVault(tokenId);
   if (!vault || vault.closed || !Number.isFinite(vault.circulatingSupply)) throw new Error("Creator market rate is unavailable.");
-  return priceAtSupply(vault.circulatingSupply);
+  return vaultPrice(vault);
 }
 
 /** Transfer existing creator holdings into pool custody at the live profile spot. */

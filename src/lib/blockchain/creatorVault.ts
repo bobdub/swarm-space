@@ -25,7 +25,8 @@ import {
 import { emitCoinFill } from "./coin.bus";
 import { withCreatorMarketOperation } from "./creatorMarketOperation";
 import { creatorVaultBacking } from "./creatorVaultBacking";
-import { integratedBuyCost, priceAtSupply } from "./creatorPricing";
+import { backedBuyCost, backedPrice, backedSellProceeds, integratedBuyCost, priceAtSupply, usesBackedPrice } from "./creatorPricing";
+import { networkNow } from "@/lib/time/networkClock";
 import { CREATOR_EARNINGS_LAYER } from "./creatorMarketLedger";
 import { provenHolding } from "./provenHolding";
 
@@ -91,9 +92,23 @@ async function vaultFromSharedLedger(tokenId: string): Promise<CreatorVault | nu
 
 // ── Pricing ──────────────────────────────────────────────────────────
 
+/** SWARM backing the tokens out: the Buyback Reserve and the Stability Floor. */
+const backingOf = (vault: Pick<CreatorVault, "buybackReserve" | "stabilityFloor"> | null): number =>
+  Math.max(0, vault?.buybackReserve ?? 0) + Math.max(0, vault?.stabilityFloor ?? 0);
+
+/** What one token is worth at `now`: the curve before the fork, the vault's backing per token from it on. */
+export function vaultPrice(vault: CreatorVault | null, now: number = networkNow()): number {
+  const supply = vault?.circulatingSupply ?? 0;
+  return usesBackedPrice(now) ? backedPrice(backingOf(vault), supply) : priceAtSupply(supply);
+}
+
 /** Preview cost/price for a buy without side effects. */
-export function quoteBuy(vault: CreatorVault | null, tokens: number) {
+export function quoteBuy(vault: CreatorVault | null, tokens: number, now: number = networkNow()) {
   const s0 = vault?.circulatingSupply ?? 0;
+  if (usesBackedPrice(now)) {
+    const cost = backedBuyCost(vaultPrice(vault, now), tokens);
+    return { cost, perToken: tokens > 0 ? cost / tokens : backedBuyCost(vaultPrice(vault, now), 1), newSupply: s0 + tokens };
+  }
   const cost = integratedBuyCost(s0, tokens);
   const perToken = tokens > 0 ? cost / tokens : priceAtSupply(s0);
   return { cost, perToken, newSupply: s0 + tokens };
@@ -126,11 +141,23 @@ export function spendableReserve(vault: Pick<CreatorVault, "buybackReserve" | "t
 }
 
 /** Preview sell-back proceeds for `tokens`. */
-export function quoteSell(vault: CreatorVault | null, tokens: number) {
+export function quoteSell(vault: CreatorVault | null, tokens: number, now: number = networkNow()): {
+  proceeds: number; tier: number; capped: boolean; fromReserve: number; fromFloor: number;
+  source: "reserve" | "floor" | "mixed" | "backing" | "none";
+} {
   if (!vault || tokens <= 0) {
     return { proceeds: 0, tier: 0, capped: false, fromReserve: 0, fromFloor: 0, source: "none" as const };
   }
   const tier = computeTier(vault);
+  if (usesBackedPrice(now)) {
+    // The tokens' own share of the backing, taken from both layers alike.
+    const backing = backingOf(vault);
+    const proceeds = Math.min(backedSellProceeds(vaultPrice(vault, now), Math.min(tokens, vault.circulatingSupply)), Math.floor(backing * 1e6) / 1e6);
+    const reserve = Math.max(0, vault.buybackReserve);
+    const floor = Math.max(0, vault.stabilityFloor);
+    const fromReserve = backing > 0 ? round6(Math.min(reserve, Math.max((proceeds * reserve) / backing, proceeds - floor))) : 0;
+    return { proceeds, tier, capped: false, fromReserve, fromFloor: round6(proceeds - fromReserve), source: proceeds > 0 ? "backing" : "none" };
+  }
   const bondingPerToken = priceAtSupply(Math.max(0, vault.circulatingSupply - tokens));
   const bondingProceeds = bondingPerToken * tokens;
 
@@ -220,7 +247,13 @@ async function buyCreatorTokensUnlocked(params: {
     );
   }
 
-  const cost = integratedBuyCost(vault.circulatingSupply, tokens);
+  const cost = quoteBuy(vault, tokens).cost;
+  if (usesBackedPrice(networkNow()) && vault.circulatingSupply <= 1e-6 && backingOf(vault) > 1e-6) {
+    // Nobody holds a token, so what the layers still hold is nobody's backing: it is the creator's.
+    vault.creatorEarnings = round6(vault.creatorEarnings + backingOf(vault));
+    vault.buybackReserve = 0;
+    vault.stabilityFloor = 0;
+  }
 
   // Split deposit 40/40/15/5
   const buyback = round6(cost * CREATOR_VAULT_BUYBACK_SHARE);
