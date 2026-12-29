@@ -16,6 +16,7 @@ import http.client
 import importlib.machinery
 import importlib.util
 import json
+import math
 import os
 import socket
 import subprocess
@@ -115,17 +116,21 @@ class Governor:
         """Once in a while: what the gate says, and what follows for the speed."""
         said = self.gate()
         self.calm = self.calm + 1 if said not in SPEEDS else 0
-        now = self.client.ask("session-get", fields=["alt-speed-enabled", "alt-speed-down", "alt-speed-up"])
+        now = self.client.ask("session-get", fields=["alt-speed-enabled", "alt-speed-down", "alt-speed-up", "speed-limit-down", "speed-limit-down-enabled",
+                                                       "speed-limit-up", "speed-limit-up-enabled"])
         if self.held and not now["alt-speed-enabled"]:
             self.release(now, by_person=True)
         if said in SPEEDS:
-            if self.left or (not self.held and now["alt-speed-enabled"]) or self.held == said:
+            # Transmission's slower speeds take the place of the person's own limits, so they are never above those.
+            speeds = {f"alt-speed-{way}": min(SPEEDS[said][f"alt-speed-{way}"], now[f"speed-limit-{way}"] if now[f"speed-limit-{way}-enabled"] else math.inf)
+                      for way in ("down", "up")}
+            if self.left or (not self.held and now["alt-speed-enabled"]) or self.held == speeds:
                 return
             if not self.held:
                 keep(SLOWED, {k: now[k] for k in ("alt-speed-down", "alt-speed-up")})
                 self.fire("torrent.slow", 0, 0.15)
-            self.client.ask("session-set", **{"alt-speed-enabled": True, **SPEEDS[said]})
-            self.held = said
+            self.client.ask("session-set", **{"alt-speed-enabled": True, **speeds})
+            self.held = speeds
         elif self.calm >= CALM_LOOKS:
             self.left = False
             if self.held:

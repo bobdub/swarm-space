@@ -28,7 +28,8 @@ class Transmission:
     """What a Governor needs of it."""
 
     def __init__(self):
-        self.has = {"alt-speed-enabled": False, "alt-speed-down": 70, "alt-speed-up": 7}
+        self.has = {"alt-speed-enabled": False, "alt-speed-down": 70, "alt-speed-up": 7, "speed-limit-down": 100, "speed-limit-down-enabled": False,
+                    "speed-limit-up": 500, "speed-limit-up-enabled": True}
 
     def ask(self, method, **arguments):
         if method == "session-set":
@@ -57,6 +58,13 @@ class Speed(unittest.TestCase):
         self.assertEqual(self.look("allow"), (False, 70, 7))  # with the person's own slower speeds as they were
         self.assertFalse(os.path.exists(self.t.SLOWED))
         self.assertEqual(self.fired, [("torrent.slow", 0, 0.15), ("torrent.free", 0, 0.15)])
+
+    def test_it_is_never_faster_than_the_person_allows(self):
+        self.app.has.update({"speed-limit-down": 80, "speed-limit-down-enabled": True, "speed-limit-up": 20})
+        self.assertEqual(self.look("throttle"), (True, 80, 20))
+        self.app.has["speed-limit-up"] = 5  # changed while it is held down
+        self.assertEqual(self.look("throttle"), (True, 80, 5))
+        self.assertEqual(self.look("allow", 3), (False, 70, 7))
 
     def test_it_never_stops_anything(self):
         for speeds in self.t.SPEEDS.values():

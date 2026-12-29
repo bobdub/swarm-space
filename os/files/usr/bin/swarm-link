@@ -345,7 +345,10 @@ class Chat:
                 keep(self.path, "".join(json.dumps(m) + "\n" for m in before[1 - CHAT_KEPT:]) + now + "\n")
             else:
                 with open(os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600), "w") as file:
-                    file.write("\n" * bool(before) + now + "\n")
+                    # On a line of its own, also after one that broke off. An empty line is nothing.
+                    file.write("\n" + now + "\n")
+                    file.flush()
+                    os.fsync(file.fileno())  # the other computer is told that it is kept
             return True
 
     def turn(self, on):

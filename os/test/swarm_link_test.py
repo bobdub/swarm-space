@@ -453,11 +453,11 @@ class Messages(unittest.TestCase):
 
     def test_a_line_that_broke_off_spoils_no_other(self):
         self.on()
-        self.there.add("0" * 32, False, "one")
-        with open(self.there.path, "a") as file:
-            file.write('{"id": "1", "at": 1, "mi')
-        self.there.add("2" * 32, False, "two")
-        self.assertEqual(self.texts(self.there), [(False, "one"), (False, "two")])
+        for first in ("0", "1"):  # broken off at the very beginning, and later
+            with open(self.there.path, "a") as file:
+                file.write('{"id": "1", "at": 1, "mi')
+            self.there.add(first * 32, False, first)
+        self.assertEqual(self.texts(self.there), [(False, "0"), (False, "1")])
 
     def test_forgotten_with_the_computer(self):
         self.on()
