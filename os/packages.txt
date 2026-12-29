@@ -60,6 +60,7 @@ feh
 dunst
 yad
 xclip
+wmctrl
 arandr
 xss-lock
 xsecurelock

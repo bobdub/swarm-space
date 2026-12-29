@@ -160,3 +160,7 @@ WAYLAND_DISPLAY=swarmos-test swarmos &
 page_opens wayland
 menu_works wayland
 leaves_nothing wayland
+
+# Last, because it leaves a made-up Swarm Browser behind: newer versions from the terminal.
+echo "== swarm-get"
+sudo bash "$(dirname "$0")/../test/swarm-get.sh" "$(realpath "$1")"

@@ -225,6 +225,84 @@ A newer version is written to the stick the same way. The account stays (below),
 - With SwarmOS on a stick and on a disk there are two of the same image. Grub passes on which of them it was started from
   (`swarmos-from`), so that the right account is opened.
 
+## swarm-get: the terminal words
+
+bobdub's list of SWARM base terminal commands, the same on every SwarmOS that runs on Linux, the image and the packages
+alike (`os/files/usr/bin/swarm-get`; `swarm` is the same program under a shorter name):
+
+| Word | What it does |
+| --- | --- |
+| `sudo swarm-get update` | Asks our releases on GitHub what is newer, and installs nothing. |
+| `sudo swarm-get upgrade` | Shows our applications that are newer or new, asks Y/N, and installs them: Swarm Browser, the Personal Server and what we add. |
+| `sudo swarm-get dist-upgrade` | Shows the newer SwarmOS, what it fetches and the room it needs, asks Y/N, and installs it. |
+| `sudo swarm auto-remove` | Removes what is out of date and says how much that freed. Also `swarm-get auto-remove` and `autoremove`. |
+| `sudo swarm-get autoclean` | Shows everything open in SwarmOS, asks, closes it all as a person would, Swarm Browser too, clears caches and frees memory. |
+| `swarm-get status` | SwarmOS and the browser, what the last update found, memory, storage, load, network, clock, and what runs. No sudo. |
+| `sudo swarm-get repair` | Looks for missing or changed files in SwarmOS's own software, asks, and installs that version anew. |
+| `swarm-get moo` | Summons the SWARM Dragon. No sudo. |
+
+`swarm-UQRC` is a program of its own and not part of this file. `rollback`, the ninth word of the list, is left out for
+now, as bobdub asked on 29 December 2026: nothing here installs an older version.
+
+- **It asks before it changes anything.** `-y` says yes beforehand. Where nobody can answer (no terminal), it does nothing.
+- **It believes only our signature.** `update` keeps the signed lists that carry it (`/var/lib/swarmos/swarm-get`). Every
+  other word checks them again, fetches a file only when the list names a newer version than the one installed, and installs
+  it only when it is exactly the file the list names. What comes over the network is read by a program without rights.
+- **It takes nothing from whoever starts it** but one of its words and `-y`: no file, no place, no version, and no program
+  to install. It needs the administrator's password through `sudo`, in the image too; `status` and `moo` need nothing.
+- `repair` installs the version that is there anew, from our release, while the release still has that version.
+- **What is the same everywhere, and what is not.** Every word does the same on every SwarmOS. What differs is how a
+  newer SwarmOS arrives, and that windows are closed only on SwarmOS's own screen:
+
+| Word | In the image | `SwarmOS.deb` and `SwarmOS.rpm` |
+| --- | --- | --- |
+| `upgrade` | Swarm Browser, through `install-browser`, and our other apps. | Swarm Browser and our other apps, with `apt-get` or `dnf` on the file our list names. |
+| `dist-upgrade` | The image from `swarmos.json` (`swarmos-arm64.json` on ARM), through `install-system`, in place at the next start. | The package from the signed list `swarmos-app.json`. |
+| `auto-remove` | swarm-get's own leftovers, and a fetched SwarmOS that is no longer newer. | swarm-get's own leftovers. |
+| `autoclean` | Every window, Swarm Browser too, but the bar and the terminal it was typed in. | The same, and only when typed in a terminal inside SwarmOS: programs of the desktop underneath are never closed. |
+| `repair` | Swarm Browser and our other apps. | Swarm Browser, our other apps and the SwarmOS package. |
+
+- **The Ubuntu or Fedora underneath is left alone on every SwarmOS**, the image too, as bobdub asked on 29 December 2026, so
+  that all SwarmOS run the same. No word runs `apt` or `dnf` on anything but a file of ours that the signed list names: no
+  `autoremove`, no `clean`, no mending of the system's packages. Swarm Browser also updates itself; `upgrade` is the same
+  from the terminal, for it and for every app we build later.
+- `autoclean` clears thumbnails and Swarm Browser's cache folders (`Cache`, `Code Cache`, `GPUCache`) once the browser is
+  closed. The account beside them is never touched. Swarm Browser is opened again from the bar.
+- The packages' list is `swarmos-app.json` on the release `swarmos`
+  (`{"app":"swarmos-app","version":"YYYY.MM.DD.HHMM","files":{name: sha256}}`, made like the browser's list). Until it is
+  published, `update` says so.
+- The place it asks is the release `swarmos` (`/usr/share/swarmos/system-from` in the image), and the browser's release beside it.
+- Tried by `os/test/swarm-get.sh` on the installed package, with a server and a key of its own: every word, and that lists a
+  stranger signed, a list of ours for another app, a file other than the one named and an older version are all left alone. The image's test asks it too, with the administrator's password (`os/test/look.sh`).
+
+### Apps that arrive through upgrade
+
+A new app must not need a new image, as bobdub asked on 29 December 2026: `upgrade` installs the apps we build, the ones
+this computer never had too. A change to the shell or the system is separate and is `dist-upgrade`.
+
+- The apps are named by one signed list, `swarm-apps.json`, on a release of its own, `swarm-apps`, beside `swarmos` and
+  `swarm-browser`:
+  `{"app":"swarm-apps","apps":[{"package":"swarm-notes","name":"Swarm Notes","version":"1.0.0","file":"Swarm-Notes"}],"files":{"Swarm-Notes.deb":"<sha256>"}}`.
+  The files are `<file>.deb`, `<file>-arm64.deb`, `<file>.rpm` and `<file>-arm64.rpm`, as the browser's are.
+- A package is ours: its name is `swarm-` and a word. A list with one entry in another form is left alone as a whole. The
+  file must have the SHA-256 the list gives and be the package and version the list says.
+- **The Personal Server is the first such app**, as bobdub asked: the package `swarm-personal-server`
+  (`os/apps/personal-server/build.sh`), made of the same files as in the image (`os/files`). The image is built with this
+  package in it, so it is there from the first start and the system knows its version. A change to it needs a higher
+  number in `os/apps/personal-server/version`; a SwarmOS in use then gets it through `upgrade`, with no new image.
+- An entry with `"for": "image"` is for the bootable SwarmOS only. The Personal Server has it for now: on top of another
+  Linux its drive (`/run/media/<person>`), its windows and its place in the menu are not there yet, and `update` says so
+  plainly there.
+- The workflow `swarmos.yml` builds the apps, and on main lists them (`os/apps/release.sh`), signs the list
+  (`scripts/app-sign.sh`, in the job that installs no packages) and publishes both on the release `swarm-apps`, the list last.
+- In the image the checked file is kept in `/var/lib/swarmos/apps/<package>`, each with its own copy of the list that named it. A newer image has only the apps it was
+  built with, so `swarmos-apps.service` puts the kept ones back at the next start (`install-apps`, which checks them
+  again).
+- The image's test installs a Personal Server 9999.0.0 this way, from a release of its own with a key of its own
+  (`boot.sh`, `look.sh`): not unasked, then after a yes, and the server still holds its piece afterwards. Putting it back
+  after a newer image was tried by hand on Ubuntu only: the test's newer image trusts our real key again, so it rightly
+  leaves that made-up one alone.
+
 ## On ARM computers
 
 `os/build.sh` builds the image for the kind of processor it runs on. On a 64-bit ARM computer that is

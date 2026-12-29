@@ -1,0 +1,705 @@
+#!/bin/bash
+# swarm-get: the terminal words of SwarmOS, the same on every SwarmOS that runs on Linux. bobdub's list:
+#
+#   sudo swarm-get update         asks our releases on GitHub what is newer, and installs nothing
+#   sudo swarm-get upgrade        shows our applications that are newer or new (Swarm Browser and the apps we add), asks, and installs them
+#   sudo swarm-get dist-upgrade   shows the newer SwarmOS and what it needs, asks, and installs it
+#   sudo swarm-get auto-remove    removes what is out of date and of no use any more, and says what that freed
+#   sudo swarm-get autoclean      closes what is open in SwarmOS, Swarm Browser too, clears caches, and frees memory
+#   sudo swarm-get repair         looks for what is broken in SwarmOS's own software, and installs it anew
+#        swarm-get status         how the computer and SwarmOS are doing
+#        swarm-get moo            the SWARM Dragon
+#
+# -y says yes beforehand, where it asks. "swarm" is the same program (swarm auto-remove).
+#
+# Every SwarmOS runs the same, as bobdub asked: the words look after what we built, and leave the Ubuntu or Fedora
+# underneath alone, in the image as well as on top of another Linux. In the image a newer SwarmOS is fetched by
+# install-system and put in place at the next start. On top of another Linux it is the package (SwarmOS.deb, or
+# SwarmOS.rpm with the bar in it). Nothing here runs apt or dnf on anything but a file of ours.
+#
+# It runs as root for whoever sits at the computer, and takes nothing from them but one of the words above: no file, no
+# place and no version. It asks the places below itself and installs only what a list we signed names, of which the file
+# is as that list says. The place is not what it trusts. The signature is. Nothing here installs a program that somebody
+# names, and no older version than the one that is there.
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+umask 022
+
+usage() {
+  cat <<'WORDS'
+swarm-get looks after SwarmOS's own software, from our releases on GitHub.
+
+  sudo swarm-get update         look for newer versions
+  sudo swarm-get upgrade        install our newer and new applications
+  sudo swarm-get dist-upgrade   install the newer SwarmOS
+  sudo swarm-get auto-remove    remove what is out of date
+  sudo swarm-get autoclean      close what is open, Swarm Browser too, clear caches
+  sudo swarm-get repair         mend SwarmOS's own software
+       swarm-get status         how the computer and SwarmOS are doing
+       swarm-get moo
+
+It asks before it changes anything: -y says yes beforehand.
+It installs only what carries our signature, and no program that you name.
+WORDS
+}
+
+word= yes=
+for said in "$@"; do
+  case $said in
+    -y | --yes) yes=1 ;;
+    update | upgrade | dist-upgrade | autoclean | status | repair | moo) [ -z "$word" ] || { usage >&2; exit 2; }; word=$said ;;
+    auto-remove | autoremove) [ -z "$word" ] || { usage >&2; exit 2; }; word=auto-remove ;;
+    help | --help | -h) usage; exit 0 ;;
+    *) usage >&2; exit 2 ;;
+  esac
+done
+[ -n "$word" ] || { usage >&2; exit 2; }
+
+if [ $word = moo ]; then
+  cat <<'DRAGON'
+                 \||/
+                 |  @___oo
+       /\  /\   / (__,,,,|
+      ) /^\) ^\/ _)
+      )   /^\/   _)
+      )   _ /  / _)
+  /\  )/\/ ||  | )_)
+ <  >      |(,,) )__)
+  ||      /    \)___)\
+  | \____(      )___) )___
+   \______(_______;;; __;;;
+
+  The SWARM Dragon has been summoned. To Infinity and beyond!
+DRAGON
+  exit 0
+fi
+
+# Typed without sudo, the words that change something ask for the rights themselves.
+if [ $word != status ] && [ "$(id -u)" != 0 ]; then
+  if command -v sudo > /dev/null && [ -t 0 ]; then exec sudo /usr/bin/swarm-get "$word" ${yes:+-y}; fi
+  echo "This needs an administrator: sudo swarm-get $word" >&2
+  exit 1
+fi
+
+key=/usr/share/swarmos/signing-key.pem
+# The release "swarmos". The browser's release lies beside it. The image has the place in a file that only root writes.
+system_from=$(cat /usr/share/swarmos/system-from 2> /dev/null) || system_from=
+[ -n "$system_from" ] || system_from=https://github.com/bobdub/swarm-space/releases/download/swarmos
+browser_from=${system_from%/*}/swarm-browser
+# The release "swarm-apps": the other applications we build, which arrive through upgrade and need no new image.
+apps_from=${system_from%/*}/swarm-apps
+# What the last update found: the signed lists as they came. Every word that uses them checks their signature again.
+found=/var/lib/swarmos/swarm-get
+
+# Which SwarmOS this is, and what it has.
+if [ -x /usr/lib/swarmos/install-system ]; then
+  kind=image
+  packages=deb
+  system_here=$(. /etc/os-release && echo "${VERSION_ID:-}")
+elif command -v apt-get > /dev/null && command -v dpkg-query > /dev/null; then
+  kind=package
+  packages=deb
+  system_here=$(dpkg-query -W -f '${Version}' swarmos 2> /dev/null) || system_here=
+elif command -v dnf > /dev/null && command -v rpm > /dev/null; then
+  kind=package
+  packages=rpm
+  system_here=$(rpm -q --qf '%{VERSION}' swarmos 2> /dev/null) || system_here=
+else
+  echo "swarm-get installs with apt-get or dnf, and this computer has neither." >&2
+  exit 1
+fi
+if [ $packages = deb ]; then
+  browser_here=$(dpkg-query -W -f '${Version}' swarm-browser 2> /dev/null) || browser_here=
+else
+  browser_here=$(rpm -q --qf '%{VERSION}' swarm-browser 2> /dev/null) || browser_here=
+fi
+# The version of a package that is installed here, or nothing.
+version_here() {
+  if [ $packages = deb ]; then dpkg-query -W -f '${Version}' "$1" 2> /dev/null || true
+  elif rpm -q "$1" > /dev/null 2>&1; then rpm -q --qf '%{VERSION}' "$1"; fi
+}
+underneath=$(. /etc/os-release 2> /dev/null && echo "${PRETTY_NAME:-the system underneath}")
+# The files for this computer, under the names they are published with.
+case $(uname -m) in
+  x86_64) arch= ;;
+  aarch64) arch=-arm64 ;;
+  *) echo "SwarmOS is for 64-bit Intel, AMD and ARM processors." >&2; exit 1 ;;
+esac
+browser_file=Swarm-Browser$arch.$packages
+# SwarmOS.deb holds scripts only and is for every processor. The .rpm has the bar in it, which is a program.
+if [ $packages = deb ]; then system_file=SwarmOS.deb; else system_file=SwarmOS$arch.rpm; fi
+# The image has a list for each kind of processor, and verify-system takes only the one for its own.
+if [ $kind = image ]; then system_list=swarmos$arch.json; else system_list=swarmos-app.json; fi
+
+if [ "$(id -u)" = 0 ]; then
+  exec 9> /run/swarm-get.lock
+  if ! flock -n 9; then
+    echo "swarm-get is running already." >&2
+    exit 1
+  fi
+  work=$(mktemp -d /run/swarm-get.XXXXXX)
+else
+  work=$(mktemp -d)
+fi
+trap 'rm -rf "$work"' EXIT
+
+# What comes over the network is read by a program with no rights, and reaches the files through a pipe.
+nobodys=nogroup
+getent group nogroup > /dev/null || nobodys=nobody
+fetch=(setpriv --reuid=nobody --regid=$nobodys --clear-groups curl -fsSL --proto '=https,http' --connect-timeout 30 --speed-limit 1000 --speed-time 60)
+
+# newer <a> <b>: a is a later version than b. An empty b is no version at all.
+newer() {
+  [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -n 1)" = "$1" ]
+}
+
+# signed <file> <app>: prints the list in a file if we signed it and it is that app's. Fails otherwise.
+signed() {
+  local at=$work/signed
+  rm -rf "$at" && mkdir "$at"
+  jq -ej .list "$1" > "$at/list" 2> /dev/null || return 1
+  jq -ej .signature "$1" 2> /dev/null | base64 -d > "$at/signature" 2> /dev/null || return 1
+  openssl dgst -sha256 -verify "$key" -signature "$at/signature" "$at/list" > /dev/null 2>&1 || return 1
+  jq -ec --arg app "$2" 'select(type == "object" and .app == $app)' "$at/list" 2> /dev/null
+}
+
+# The newest version a signed list names, in the form that app's versions have.
+browser_newest() { signed "$1" desktop | jq -er '.version | select(type == "string" and test("^[0-9]+\\.[0-9]+\\.[0-9]+$"))'; }
+package_newest() { signed "$1" swarmos-app | jq -er '.version | select(type == "string" and test("^[0-9]{4}\\.[0-9]{2}\\.[0-9]{2}\\.[0-9]{4}$"))'; }
+# The image's list has its parts in it, which verify-system looks over. Prints the version and the size.
+image_newest() { /usr/lib/swarmos/verify-system "$1" "$key" 2> /dev/null | head -n 1 | cut -d' ' -f1,2 | grep -E '^[0-9.]+ [0-9]+$'; }
+# apps <file>: the applications that a signed list names, one a line: package, version, file, name. Each is a package
+# of ours, "swarm-" and a name, in the file "<file>.deb", "<file>-arm64.deb", "<file>.rpm" or "<file>-arm64.rpm", whose
+# SHA-256 the list gives under "files". An entry with "for": "image" is for the bootable SwarmOS only, and is left out
+# on top of another Linux; with "elsewhere" as the second word, only those are printed. One entry that is not in this
+# form, and the whole list is left alone. The same form is read by /usr/lib/swarmos/install-apps.
+apps() {
+  signed "$1" swarm-apps | jq -r --arg kind "$kind" --arg which "${2:-here}" '
+    if (.apps | type) == "array" and (.apps | length) <= 50 and all(.apps[]; type == "object"
+      and (.package | type == "string" and length <= 40 and test("^swarm-[a-z0-9]+(-[a-z0-9]+)*$") and . != "swarm-browser")
+      and (.version | type == "string" and test("^[0-9]+(\\.[0-9]+){1,3}$"))
+      and (.file | type == "string" and length <= 40 and test("^[A-Za-z0-9]+(-[A-Za-z0-9]+)*$"))
+      and (.name | type == "string" and length <= 30 and test("^[A-Za-z0-9]+( [A-Za-z0-9]+)*$"))
+      and (.for == null or .for == "image"))
+    then .apps[] | select(((.for // $kind) == $kind) == ($which == "here")) | [.package, .version, .file, .name] | join("\t") else error("not in our form") end' 2> /dev/null
+}
+system_newest() { if [ $kind = image ]; then image_newest "$1"; else package_newest "$1"; fi; }
+
+say() { printf '%-15s %-17s %s\n' "$1" "${2:-not installed}" "$3"; }
+megabytes() { echo $((($1 + 500000) / 1000000)); }
+# The bytes that are free where a folder lies.
+room() { df --output=avail -B1 "$1" 2> /dev/null | tail -n 1 | tr -d ' ' | grep . || echo 0; }
+
+# confirm <question>: yes or no from whoever typed the word. With nobody there to answer, it is no.
+confirm() {
+  local answer
+  [ -z "$yes" ] || return 0
+  if [ ! -t 0 ]; then
+    echo "Nobody is here to answer, so nothing is done. Add -y to say yes beforehand."
+    return 1
+  fi
+  read -r -p "$1 [y/N] " answer || return 1
+  [[ $answer == [yY]* ]]
+}
+
+# ---- update
+
+# look <name> <the word that installs it> <place> <list> <reader> <here>: asks for a list, keeps it if we signed it,
+# and says what it found. Sets missed when nobody answered or the answer is not to be believed.
+look() {
+  local name=$1 with=$2 from=$3 list=$4 reader=$5 here=$6 newest code=0
+  rm -f "$found/$list"
+  "${fetch[@]}" --retry 2 --max-time 120 "$from/$list" 2> /dev/null | head -c 100000 > "$work/$list" || code=${PIPESTATUS[0]}
+  if [ "$code" = 22 ]; then
+    say "$name" "$here" "Nothing is published for it yet"
+  elif [ "$code" != 0 ]; then
+    say "$name" "$here" "Nobody answered. Is the network connected?"
+    missed=1
+  elif ! newest=$($reader "$work/$list"); then
+    say "$name" "$here" "The answer does not carry our signature, so it is left alone"
+    missed=1
+  else
+    install -m 644 "$work/$list" "$found/$list"
+    newest=${newest%% *}
+    if newer "$newest" "$here"; then
+      say "$name" "$here" "$newest is ready: sudo swarm-get $with"
+    else
+      say "$name" "$here" "This is the newest"
+    fi
+  fi
+}
+
+# The other applications: one list for all of them. One that is not installed yet is ready as well.
+look_apps() {
+  local list=swarm-apps.json code=0 lines package version file name here
+  rm -f "$found/$list"
+  "${fetch[@]}" --retry 2 --max-time 120 "$apps_from/$list" 2> /dev/null | head -c 100000 > "$work/$list" || code=${PIPESTATUS[0]}
+  if [ "$code" = 22 ]; then
+    say "Other apps" "none" "Nothing is published for them yet"
+  elif [ "$code" != 0 ]; then
+    say "Other apps" "?" "Nobody answered. Is the network connected?"
+    missed=1
+  elif ! lines=$(apps "$work/$list"); then
+    say "Other apps" "?" "The answer does not carry our signature, so it is left alone"
+    missed=1
+  else
+    install -m 644 "$work/$list" "$found/$list"
+    while IFS=$'\t' read -r package version file name; do
+      [ -n "$package" ] || continue
+      here=$(version_here "$package")
+      if newer "$version" "$here"; then say "$name" "$here" "$version is ready: sudo swarm-get upgrade"
+      else say "$name" "$here" "This is the newest"; fi
+    done <<< "$lines"
+    while IFS=$'\t' read -r package version file name; do
+      [ -z "$package" ] || say "$name" "-" "For the bootable SwarmOS only, for now"
+    done <<< "$(apps "$work/$list" elsewhere)"
+  fi
+}
+
+update() {
+  missed=
+  mkdir -p "$found"
+  look "SwarmOS" dist-upgrade "$system_from" "$system_list" system_newest "$system_here"
+  look "Swarm Browser" upgrade "$browser_from" swarm-browser-desktop.json browser_newest "$browser_here"
+  look_apps
+  [ -z "$missed" ]
+}
+
+# ---- fetching and installing
+
+# size_of <address>: what the place says the file's size is, in bytes. Only to tell the person: nothing relies on it.
+size_of() {
+  local size
+  # One byte of it is asked for, and the answer names the whole size. A release does not answer the question alone.
+  size=$("${fetch[@]}" --max-time 30 -r 0-0 -D - -o /dev/null "$1" 2> /dev/null | tr -d '\r' |
+    awk 'tolower($1) == "content-range:" { sub(/.*\//, "", $3); size = $3 } END { print size }') || size=
+  [[ $size =~ ^[0-9]+$ ]] || size=0
+  echo "$size"
+}
+# large <bytes>: a size in words.
+large() {
+  if [ "$1" = 0 ]; then echo "an unknown size"
+  elif [ "$1" -lt 1000000 ]; then echo "under 1 MB"
+  else echo "$(megabytes "$1") MB"; fi
+}
+
+# get <place> <file> <signed list of its app>: fetches a file into $work/files, and keeps it only if it is exactly what
+# the list names. The folder is readable, because apt reads the file as another user. Nobody else can write there.
+get() {
+  local from=$1 file=$2 list=$3 hash
+  hash=$(jq -er --arg file "$file" '.files[$file] | select(type == "string" and test("^[0-9a-f]{64}$"))' <<< "$list") || {
+    echo "Our list names no $file, so nothing is installed."
+    return 1
+  }
+  mkdir -p "$work/files"
+  chmod 755 "$work" "$work/files"
+  echo "Fetching $file"
+  "${fetch[@]}" --retry 2 "$from/$file" | head -c 2000000000 > "$work/files/$file" || {
+    echo "$file could not be fetched. Is the network connected?"
+    return 1
+  }
+  if ! printf '%s  %s\n' "$hash" "$work/files/$file" | sha256sum --check --strict --quiet > /dev/null 2>&1; then
+    rm -f "$work/files/$file"
+    echo "$file is not the file our list names, so it is not installed. If a newer version was just published, type: sudo swarm-get update"
+    return 1
+  fi
+}
+
+# put <file> [again]: installs a file that was checked against our list, with the system's own program for packages.
+# "again" installs the version that is there anew (repair).
+put() {
+  if [ $packages = deb ]; then
+    DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 install -y ${2:+--reinstall} "$1"
+  elif [ -n "${2:-}" ]; then
+    dnf reinstall -y "$1"
+  else
+    dnf install -y "$1"
+  fi
+}
+
+# ---- upgrade: the applications
+
+upgrade_browser() {
+  local list=$1 newest=$2
+  get "$browser_from" "$browser_file" "$list" || return 1
+  if [ $kind = image ]; then
+    # install-browser checks it once more, and keeps it for when a newer image has an older browser in it.
+    cp "$found/swarm-browser-desktop.json" "$work/files/"
+    /usr/lib/swarmos/install-browser "$work/files/$browser_file" > /dev/null
+  else
+    put "$work/files/$browser_file" > /dev/null
+  fi || {
+    echo "Swarm Browser $newest could not be installed. The one you have stays as it is."
+    return 1
+  }
+  echo "Swarm Browser $newest is installed. You get it when the browser is opened the next time."
+}
+
+# upgrade_app <signed list> <package> <version> <file> <name>
+upgrade_app() {
+  local list=$1 package=$2 version=$3 file=$4$arch.$packages name=$5 is
+  get "$apps_from" "$file" "$list" || return 1
+  # The file is the one our list names. It also has to be the package the list says it is.
+  if [ $packages = deb ]; then is="$(dpkg-deb -f "$work/files/$file" Package) $(dpkg-deb -f "$work/files/$file" Version)"
+  else is=$(rpm -qp --nosignature --qf '%{NAME} %{VERSION}' "$work/files/$file" 2> /dev/null); fi
+  if [ "$is" != "$package $version" ]; then
+    echo "$file is not $name $version, so it is not installed."
+    return 1
+  fi
+  put "$work/files/$file" > /dev/null || {
+    echo "$name $version could not be installed."
+    return 1
+  }
+  if [ $kind = image ]; then
+    # Kept for when a newer image is written, which has only the applications it was built with (swarmos-apps.service).
+    # Each has a folder with its own copy of the list: another app may still be the version an older list names.
+    local kept=/var/lib/swarmos/apps/$package
+    rm -rf "$kept.new"
+    mkdir -p "$kept.new"
+    install -m 600 "$work/files/$file" "$found/swarm-apps.json" "$kept.new/"
+    rm -rf "$kept"
+    mv "$kept.new" "$kept"
+  fi
+  echo "$name $version is installed."
+}
+
+upgrade() {
+  local list newest= apps_list= lines line package version file name here failed= wanted=()
+  if [ ! -e "$found/swarm-browser-desktop.json" ] && [ ! -e "$found/swarm-apps.json" ]; then
+    echo "Nothing is known yet. Look first with: sudo swarm-get update"
+    return 1
+  fi
+  if ! list=$(signed "$found/swarm-browser-desktop.json" desktop) || ! newest=$(browser_newest "$found/swarm-browser-desktop.json") ||
+    ! newer "$newest" "$browser_here"; then
+    newest=
+  fi
+  if [ -e "$found/swarm-apps.json" ] && apps_list=$(signed "$found/swarm-apps.json" swarm-apps) && lines=$(apps "$found/swarm-apps.json"); then
+    while IFS=$'\t' read -r package version file name; do
+      [ -n "$package" ] || continue
+      here=$(version_here "$package")
+      ! newer "$version" "$here" || wanted+=("$package"$'\t'"$version"$'\t'"$file"$'\t'"$name"$'\t'"$here")
+    done <<< "$lines"
+  fi
+  if [ -z "$newest" ] && [ ${#wanted[@]} = 0 ]; then
+    echo "Every application is the newest that the last update found."
+    echo "The programs of $underneath are left alone, here as on every SwarmOS."
+    return 0
+  fi
+  echo "Applications:"
+  [ -z "$newest" ] || echo "  Swarm Browser  ${browser_here:-not installed} -> $newest  ($(large "$(size_of "$browser_from/$browser_file")") to fetch)"
+  for line in "${wanted[@]}"; do
+    IFS=$'\t' read -r package version file name here <<< "$line"
+    echo "  $name  ${here:-new} -> $version  ($(large "$(size_of "$apps_from/$file$arch.$packages")") to fetch)"
+  done
+  confirm "Install?" || { echo "Nothing was installed."; return 0; }
+  [ -z "$newest" ] || upgrade_browser "$list" "$newest" || failed=1
+  for line in "${wanted[@]}"; do
+    IFS=$'\t' read -r package version file name here <<< "$line"
+    upgrade_app "$apps_list" "$package" "$version" "$file" "$name" || failed=1
+  done
+  [ -z "$failed" ]
+}
+
+# ---- dist-upgrade: SwarmOS itself
+
+dist_upgrade_package() {
+  local list newest size
+  if ! list=$(signed "$found/swarmos-app.json" swarmos-app) || ! newest=$(package_newest "$found/swarmos-app.json") ||
+    ! newer "$newest" "$system_here"; then
+    echo "This SwarmOS is the newest that the last update found."
+    echo "$underneath underneath is left alone, here as on every SwarmOS."
+    return 0
+  fi
+  size=$(size_of "$system_from/$system_file")
+  echo "SwarmOS  ${system_here:-not installed} -> $newest"
+  echo "  What changed: https://github.com/bobdub/swarm-space/releases/tag/swarmos"
+  echo "  To fetch: $(large "$size"). Free on this computer: $(megabytes "$(room /usr)") MB."
+  echo "  It is the SwarmOS desktop only. $underneath underneath is left alone."
+  confirm "Install it?" || { echo "Nothing was installed."; return 0; }
+  get "$system_from" "$system_file" "$list" || return 1
+  put "$work/files/$system_file" > /dev/null || {
+    echo "SwarmOS $newest could not be installed. The one you have stays as it is."
+    return 1
+  }
+  echo "SwarmOS $newest is installed. You get it when SwarmOS is opened the next time."
+}
+
+# install-system asks for the list itself and takes only a newer image we signed. It says how far it is in numbers.
+dist_upgrade_image() {
+  local newest size codes
+  if ! read -r newest size < <(image_newest "$found/$system_list") || ! newer "$newest" "$system_here"; then
+    echo "This SwarmOS is the newest that the last update found."
+    return 0
+  fi
+  echo "SwarmOS  $system_here -> $newest"
+  echo "  What changed: https://github.com/bobdub/swarm-space/releases/tag/swarmos"
+  echo "  To fetch: $(megabytes "$size") MB, into your account. It needs $(($(megabytes "$size") + 256)) MB free there until it is in place."
+  echo "  Free in your account: $(megabytes "$(room /var/lib/swarmos)") MB. Memory free: $(awk '/^MemAvailable/ { print int($2 / 1000) }' /proc/meminfo) MB."
+  echo "  It is put in place when SwarmOS starts the next time, which takes a few minutes. Your account stays."
+  confirm "Fetch it?" || { echo "Nothing was fetched."; return 0; }
+  set +e
+  /usr/lib/swarmos/install-system 2> /dev/null | while read -r percent; do printf '\r%s%% ' "$percent"; done
+  codes=("${PIPESTATUS[@]}")
+  set -e
+  echo
+  case ${codes[0]} in
+    0) echo "SwarmOS $newest is fetched and checked. Restart to put it in place. The computer has to stay on meanwhile." ;;
+    2) echo "This SwarmOS is the newest." ;;
+    3) echo "Your account has too little room for SwarmOS $newest. Take something away, such as a program you added, then try again."; return 1 ;;
+    4) echo "SwarmOS saves nothing this time, so it has nowhere to keep its newer version. Start it with your account, then try again."; return 1 ;;
+    *) echo "SwarmOS $newest could not be fetched. Nothing has changed, and what was fetched so far is kept for the next try."; return 1 ;;
+  esac
+}
+
+dist-upgrade() {
+  if [ ! -e "$found/$system_list" ]; then
+    echo "Nothing is known of a newer SwarmOS. Look first with: sudo swarm-get update"
+    return 1
+  fi
+  if [ $kind = image ]; then dist_upgrade_image; else dist_upgrade_package; fi
+}
+
+# ---- auto-remove: what is out of date
+
+auto-remove() {
+  local before after version file gone=() lines=()
+  before=$(($(room /) + $(room /var/lib/swarmos)))
+  # What an earlier swarm-get left behind when it was cut off.
+  while IFS= read -r file; do
+    gone+=("$file")
+    lines+=("$file, left behind by a swarm-get that was cut off")
+  done < <(find /run -maxdepth 1 -name 'swarm-get.??????' ! -path "$work" 2> /dev/null)
+  # A list that is not ours any more is of no use.
+  for file in swarm-browser-desktop.json:desktop swarmos-app.json:swarmos-app swarm-apps.json:swarm-apps; do
+    [ -e "$found/${file%%:*}" ] && ! signed "$found/${file%%:*}" "${file##*:}" > /dev/null || continue
+    gone+=("$found/${file%%:*}")
+    lines+=("a kept list that does not carry our signature: ${file%%:*}")
+  done
+  if [ $kind = image ]; then
+    # A SwarmOS that was fetched and is not newer than this one: it was put in place, or never will be.
+    # install-system has one of the two files, never both.
+    version=
+    for file in /var/lib/swarmos/system/ready /var/lib/swarmos/system/fetching; do
+      [ ! -e "$file" ] || version=$(head -n 1 "$file" | cut -d' ' -f1)
+    done
+    if [ -n "$version" ] && ! newer "$version" "$system_here"; then
+      gone+=(/var/lib/swarmos/system)
+      lines+=("the fetched SwarmOS $version, which is not newer than this one")
+    fi
+  fi
+  echo "The packages of $underneath are left alone, here as on every SwarmOS."
+  if [ ${#gone[@]} = 0 ]; then
+    echo "Nothing is out of date."
+  else
+    echo "Out of date:"
+    printf '  %s\n' "${lines[@]}"
+    confirm "Remove it?" || { echo "Nothing was removed."; return 0; }
+    rm -rf -- "${gone[@]}"
+  fi
+  after=$(($(room /) + $(room /var/lib/swarmos)))
+  [ "$after" -gt "$before" ] || after=$before
+  echo "Freed: $(megabytes $((after - before))) MB."
+}
+
+# ---- autoclean: open programs, caches and memory
+
+# The person who typed sudo, and their screen. sudo tells, and whoever can make sudo tell otherwise is root already.
+person() {
+  uid=${SUDO_UID:-}
+  [[ $uid =~ ^[0-9]+$ ]] && [ "$uid" != 0 ] && name=$(id -un "$uid" 2> /dev/null) || return 1
+  gid=$(id -g "$uid")
+  home=$(getent passwd "$uid" | cut -d: -f6)
+  [ -d "$home" ]
+}
+as_person() {
+  setpriv --reuid="$uid" --regid="$gid" --init-groups env -i PATH="$PATH" HOME="$home" USER="$name" \
+    DISPLAY="${DISPLAY:-}" XAUTHORITY="${XAUTHORITY:-$home/.Xauthority}" "$@"
+}
+# here <process>: whether a program was started on the screen this terminal is on.
+here() {
+  local screen
+  screen=$(tr '\0' '\n' < "/proc/$1/environ" 2> /dev/null | sed -n 's/^DISPLAY=//p' | head -n 1) || return 1
+  [ -n "$screen" ] && [ "${screen%.*}" = "${DISPLAY%.*}" ]
+}
+# Whether this terminal is in SwarmOS. In the image everything is. On top of another Linux only what runs on SwarmOS's
+# own screen is, and the programs of the desktop underneath are never closed: that screen has SwarmOS's own keys
+# (bin/swarmos), or is the one SwarmOS was started on at the login (xsessions/swarmos.desktop).
+in_swarmos() {
+  local id
+  [ -n "${DISPLAY:-}" ] || return 1
+  [ $kind != image ] && [ "${XAUTHORITY:-}" != "/run/user/$uid/swarmos/keys" ] || return 0
+  for id in $(pgrep -u "$uid" -f '^[^ ]*sh /usr/lib/swarmos/desktop login$'); do
+    ! here "$id" || return 0
+  done
+  return 1
+}
+# The open windows that are closed: everything, Swarm Browser too, but the bar, the menu and the terminal this was
+# typed in. Prints the window and its title.
+closable() {
+  local mine=" " at=$$ window desktop pid class title
+  while [ "${at:-0}" -gt 1 ]; do
+    mine+="$at "
+    at=$(awk '{ print $4 }' "/proc/$at/stat" 2> /dev/null) || break
+  done
+  as_person wmctrl -lxp 2> /dev/null | while read -r window desktop pid class _ title; do
+    [ "$desktop" != -1 ] && [[ $mine != *" $pid "* ]] || continue
+    case ${class,,} in tint2.* | jgmenu.* | xephyr.* | *.xwayland) continue ;; esac
+    printf '%s %s\n' "$window" "${title:-$class}"
+  done
+}
+
+# Swarm Browser's own processes of this person, without the helpers it starts.
+browser_open() {
+  local id
+  for id in $(pgrep -u "$uid" -x swarm-browser); do
+    tr '\0' ' ' < "/proc/$id/cmdline" 2> /dev/null | grep -q -- ' --type=' || echo "$id"
+  done
+}
+# Those of them to close. In the image that is every one. On top of another Linux the browser may be open on the desktop
+# underneath, which is not SwarmOS's to close: only one that was started on SwarmOS's own screen counts.
+browser_here_open() {
+  local id
+  for id in $(browser_open); do
+    [ $kind != image ] && ! here "$id" || echo "$id"
+  done
+}
+
+autoclean() {
+  local windows= open= memory storage window known=1 question="Clear the caches?"
+  person || known=
+  if [ -z "$known" ]; then
+    echo "It is not known who sits here, so no program is closed and only swarm-get's own files are cleared."
+  elif ! in_swarmos; then
+    echo "This terminal is not inside SwarmOS, so no program is closed: what runs on $underneath is not SwarmOS's to close."
+  else
+    windows=$(closable) || windows=
+    open=$(browser_here_open) || open=
+    if [ -z "$windows$open" ]; then
+      echo "Nothing is open that could be closed."
+    else
+      echo "Open in SwarmOS:"
+      [ -z "$windows" ] || cut -d' ' -f2- <<< "$windows" | sed 's/^/  /'
+      [ -n "$windows" ] || echo "  Swarm Browser"
+      question="Close them all, Swarm Browser too, and clear the caches? They ask first if something is not saved."
+    fi
+  fi
+  confirm "$question" || { echo "Nothing was closed or cleared."; return 0; }
+  memory=$(awk '/^MemAvailable/ { print $2 * 1000 }' /proc/meminfo)
+  storage=$(room /)
+  if [ -n "$windows$open" ]; then
+    for window in $(cut -d' ' -f1 <<< "$windows"); do as_person wmctrl -ic "$window" || true; done
+    # The browser as the person would close it: it puts everything away first.
+    # shellcheck disable=SC2046 # one number each
+    [ -z "$(browser_here_open)" ] || kill $(browser_here_open) 2> /dev/null || true
+    for _ in $(seq 75); do [ -n "$(closable)$(browser_here_open)" ] || break; sleep 0.2; done
+    [ -z "$(closable)" ] || echo "Still open, perhaps with a question for you: $(closable | cut -d' ' -f2- | paste -sd, -)"
+  fi
+  if [ -n "$known" ]; then
+    # Caches only, which every program makes anew. The account lies beside them and is never touched.
+    as_person rm -rf "$home/.cache/thumbnails"
+    if [ -n "$(browser_open)" ]; then
+      echo "Swarm Browser is still open, so its cache stays."
+    else
+      as_person rm -rf "$home/.config/Swarm Browser/Cache" "$home/.config/Swarm Browser/Code Cache" "$home/.config/Swarm Browser/GPUCache"
+    fi
+  fi
+  rm -rf "$found/files"
+  # Memory the system holds only to be faster the next time.
+  sync
+  { echo 3 > /proc/sys/vm/drop_caches; } 2> /dev/null || true
+  memory=$(($(awk '/^MemAvailable/ { print $2 * 1000 }' /proc/meminfo) - memory))
+  storage=$(($(room /) - storage))
+  [ "$memory" -gt 0 ] || memory=0
+  [ "$storage" -gt 0 ] || storage=0
+  echo "Freed: $(megabytes "$memory") MB of memory and $(megabytes "$storage") MB of storage."
+}
+
+# ---- repair: SwarmOS's own software
+
+# changed <package>: the files of an installed package that are missing or not as the package has them. Settings that
+# somebody changed on purpose do not count.
+changed() {
+  # Not settings, which are the person's to change, and not the manuals and notes: the image is built without them.
+  if [ $packages = deb ]; then dpkg --verify "$1" 2> /dev/null | grep -v '^.\{9\} c ' || true
+  else rpm -V "$1" 2> /dev/null | grep -v '^.\{9\}  *c ' || true; fi | grep -v ' /usr/share/\(doc\|man\)/' || true
+}
+
+# mend <name> <package> <here> <file name> <list's app> <saved list> <place>: installs the version that is there anew
+# from our release, when files of it are broken and the release still has that version.
+mend() {
+  local name=$1 package=$2 here=$3 file=$4 list_app=$5 saved=$6 from=$7 listed=${8:-} broken list
+  [ -n "$here" ] || { say "$name" "" "Not installed, so there is nothing to mend"; return 0; }
+  broken=$(changed "$package")
+  if [ -z "$broken" ]; then
+    say "$name" "$here" "Every file is as it was installed"
+    return 0
+  fi
+  say "$name" "$here" "$(grep -c . <<< "$broken") files are missing or changed:"
+  head -n 5 <<< "$broken" | sed 's/^/  /'
+  if list=$(signed "$saved" "$list_app") && [ "${listed:-$(jq -r .version <<< "$list")}" = "$here" ]; then
+    confirm "Fetch $name $here and install it anew?" || return 0
+    get "$from" "$file" "$list" || return 1
+  else
+    echo "  Version $here is not the one our release has now. Look with: sudo swarm-get update"
+    echo "  A newer version replaces every file of it."
+    return 1
+  fi
+  put "$work/files/$file" again > /dev/null || { echo "$name could not be installed anew."; return 1; }
+  echo "$name $here is installed anew."
+}
+
+repair() {
+  local failed= package version file name
+  mend "Swarm Browser" swarm-browser "$browser_here" "$browser_file" desktop "$found/swarm-browser-desktop.json" "$browser_from" || failed=1
+  while IFS=$'\t' read -r package version file name; do
+    [ -n "$package" ] && [ -n "$(version_here "$package")" ] || continue
+    mend "$name" "$package" "$(version_here "$package")" "$file$arch.$packages" swarm-apps "$found/swarm-apps.json" "$apps_from" "$version" || failed=1
+  done <<< "$(apps "$found/swarm-apps.json" 2> /dev/null || true)"
+  if [ $kind = package ]; then
+    mend "SwarmOS" swarmos "$system_here" "$system_file" swarmos-app "$found/swarmos-app.json" "$system_from" || failed=1
+  else
+    echo "The image itself is checked when it is written. A newer one replaces all of it: sudo swarm-get dist-upgrade"
+  fi
+  echo "The packages of $underneath are left alone, here as on every SwarmOS."
+  [ -z "$failed" ]
+}
+
+# ---- status
+
+status() {
+  local newest looked line package version file name here
+  if [ $kind = image ]; then say "SwarmOS" "$system_here" "the whole system, started from its image"
+  else say "SwarmOS" "$system_here" "the desktop, on top of $underneath"; fi
+  say "Swarm Browser" "$browser_here" "$(pgrep -x swarm-browser > /dev/null && echo "open" || echo "closed")"
+  while IFS=$'\t' read -r package version file name; do
+    here=$(version_here "$package")
+    [ -z "$here" ] || say "$name" "$here" "an app from sudo swarm-get upgrade"
+  done <<< "$(apps "$found/swarm-apps.json" 2> /dev/null || true)"
+  echo
+  if [ -e "$found/$system_list" ] || [ -e "$found/swarm-browser-desktop.json" ]; then
+    looked=$(date -r "$(ls -t "$found"/*.json | head -n 1)" '+%Y-%m-%d %H:%M')
+    line="looked on $looked:"
+    if newest=$(system_newest "$found/$system_list" 2> /dev/null) && newer "${newest%% *}" "$system_here"; then line+=" SwarmOS ${newest%% *} is ready (sudo swarm-get dist-upgrade)."; fi
+    if newest=$(browser_newest "$found/swarm-browser-desktop.json" 2> /dev/null) && newer "$newest" "$browser_here"; then line+=" Swarm Browser $newest is ready (sudo swarm-get upgrade)."; fi
+    while IFS=$'\t' read -r package version file name; do
+      [ -z "$package" ] || ! newer "$version" "$(version_here "$package")" || line+=" $name $version is ready (sudo swarm-get upgrade)."
+    done <<< "$(apps "$found/swarm-apps.json" 2> /dev/null || true)"
+    [[ $line == *ready* ]] || line+=" everything is the newest."
+  else
+    line="never looked. Look with: sudo swarm-get update"
+  fi
+  echo "Updates         $line"
+  echo
+  awk '/^MemTotal/ { total = $2 } /^MemAvailable/ { free = $2 } END { printf "Memory          %d MB of %d MB free\n", free / 1000, total / 1000 }' /proc/meminfo
+  echo "Storage         $(megabytes "$(room /)") MB free$([ $kind != image ] || echo ", $(megabytes "$(room "$HOME")") MB in your account")"
+  echo "Load            $(cut -d' ' -f1-3 /proc/loadavg) on $(nproc) processors, running since $(uptime -s 2> /dev/null || echo "an unknown time")"
+  echo "Network         $(ip route show default 2> /dev/null | grep -q . && echo "connected" || echo "not connected")"
+  echo "Clock           $([ "$(timedatectl show -p NTPSynchronized --value 2> /dev/null)" = yes ] && echo "set by the network" || echo "not set by the network")"
+  echo "                What SWARM itself has synchronized is shown in Swarm Browser."
+  echo
+  echo "Running, by the memory they hold:"
+  ps -eo rss=,comm= --sort=-rss 2> /dev/null | awk '{ sum[$2] += $1 } END { for (name in sum) printf "%d %s\n", sum[name], name }' | sort -rn | head -n 6 |
+    awk '{ printf "  %-22s %d MB\n", $2, $1 / 1000 }'
+}
+
+$word
