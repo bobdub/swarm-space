@@ -8,7 +8,8 @@ ExecStart=/usr/bin/swarm-link run
 Restart=on-failure
 RestartSec=10
 Nice=10
-CPUQuota=10%
+# Only a file that the person takes needs more than a trace of this.
+CPUQuota=50%
 MemoryMax=96M
 NoNewPrivileges=yes
 

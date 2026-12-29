@@ -5,13 +5,17 @@
     swarm-link pair             shows a code, and waits five minutes for a computer that is given it
     swarm-link join <code>      on that other computer
     swarm-link remove <name>    forgets a computer
+    swarm-link send <name> <file>   sends it a file, if the person there takes it
     swarm-link on | off         both are the person's: it is off until the first computer is paired
     swarm-link --json           the linked computers as JSON
     swarm-link run              what systemd starts (swarmos-uqrc-link.service)
 
 What a linked computer is told is `status` below and nothing else: this computer's name, calm, raised or severe, its
-Q_Score, and whether it has room for shared work. Never the lattice, a synapse, a program, a window or a file. What it says
-in return is shown, and does nothing: it can't start, slow or stop anything here, and the gate never hears of it.
+Q_Score, and whether it has room for shared work. Never the lattice, a synapse, a program or a window. What it says in return
+is shown, and does nothing: it can't start, slow or stop anything here, and the gate never hears of it.
+
+A file goes only when the person here sends that file, and is kept only when the person there says yes to it, each time. It
+lands in the Downloads folder under a name that nothing else has, can't be run as a program, and is never opened by itself.
 
 Who may know. Each computer has a key of its own. Pairing exchanges the certificates of both, proven with the code, which is
 never sent. After that they speak TLS 1.3 and each takes only the certificates it was paired with. On the network a computer
@@ -33,11 +37,13 @@ import re
 import secrets
 import socket
 import ssl
+import stat
 import struct
 import subprocess
 import sys
 import threading
 import time
+import unicodedata
 
 sys.dont_write_bytecode = True
 GROUP = "239.255.77.25"
@@ -53,6 +59,10 @@ MAX_LINE = 4096
 BEACON_SECONDS = 10
 LOST_SECONDS = 45
 PAIR_SECONDS = 300
+ASK_SECONDS = 120  # so long the question about a file stays open
+QUIET_SECONDS = 30  # so long after a no the same computer can't ask again
+STALL_SECONDS = 30  # a transfer in which nothing moves for so long is over
+SPARE = 512 << 20  # what a file leaves free on the drive
 STRESS = ("calm", "raised", "severe")
 NO_CHECK_TIME = 0x200000  # X509_V_FLAG_NO_CHECK_TIME
 
@@ -163,6 +173,90 @@ def line_from(link, until):
             raise OSError("no line")
         said += piece
     return said
+
+
+# ── Files ───────────────────────────────────────────────────────────────────────────────────────────────────────────
+def file_name(name):
+    """The name of a file from another computer: no folder, nothing hidden, no sign that turns the words around it."""
+    if not isinstance(name, str):
+        return None
+    name = "".join(c for c in re.split(r"[/\\]", name)[-1] if unicodedata.category(c)[0] != "C" and unicodedata.category(c) not in ("Zl", "Zp"))
+    stem, dot, end = name.strip().lstrip(". ").rpartition(".")
+    if not stem or len(end) > 16:
+        stem, dot, end = stem + dot + end, "", ""
+    while len((stem + dot + end).encode()) > 200:
+        stem = stem[:-1]
+    return stem + dot + end or "file"
+
+
+def downloads():
+    folder = os.environ.get("SWARM_LINK_DOWNLOADS")
+    if not folder:
+        try:
+            folder = subprocess.run(["xdg-user-dir", "DOWNLOAD"], capture_output=True, text=True, timeout=5).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            folder = ""
+        if not os.path.isabs(folder) or os.path.realpath(folder) == os.path.realpath(os.path.expanduser("~")):
+            folder = os.path.expanduser("~/Downloads")
+    os.makedirs(folder, exist_ok=True)
+    return folder
+
+
+def receive(link, folder, name, size):
+    """Takes exactly so many bytes and keeps them as a file that was not there before. What comes short leaves nothing."""
+    part = os.path.join(folder, f".swarm-link-{secrets.token_hex(8)}.part")
+    try:
+        with open(os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as file:
+            left = size
+            while left:
+                link.settimeout(STALL_SECONDS)
+                piece = link.recv(min(left, 65536))
+                if not piece:
+                    raise OSError("the file ended early")
+                file.write(piece)
+                left -= len(piece)
+            file.flush()
+            os.fsync(file.fileno())
+        stem, end = os.path.splitext(name)
+        for number in range(1, 1000):
+            path = os.path.join(folder, name if number == 1 else f"{stem} ({number}){end}")
+            try:
+                os.link(part, path)  # never over another file
+                return path
+            except FileExistsError:
+                continue
+        raise OSError("there are too many files of that name")
+    finally:
+        if os.path.exists(part):
+            os.remove(part)
+
+
+def sweep():
+    """Removes what a transfer left when this program was stopped in the middle of it. Nothing is under way when it starts."""
+    folder = downloads()
+    for entry in os.listdir(folder):
+        if re.fullmatch(r"\.swarm-link-[0-9a-f]{16}\.part", entry):
+            os.remove(os.path.join(folder, entry))
+
+
+def window(kind, about, wait):
+    """Opens a window of uqrc-link on the desktop, in a unit of its own: this one is kept small. What it is about goes in a
+    file, because systemd reads signs such as % and $ in what it is told to start."""
+    keep(os.path.join(RUN, kind), json.dumps(about))
+    try:
+        return subprocess.run(["systemd-run", "--user", "--quiet", "--collect", "-E", f"SWARM_LINK_RUN={RUN}", *(["--wait", "-p", f"RuntimeMaxSec={ASK_SECONDS + 10}"] if wait else []),
+                               "/usr/lib/swarmos/uqrc-link", f"--{kind}"], capture_output=True, timeout=ASK_SECONDS + 20).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def person(name, file, size):
+    """Whether the person here takes the file. Only a yes is one: no window, no answer and no desktop are a no."""
+    return window("offer", {"from": name, "file": file, "size": size, "seconds": ASK_SECONDS}, True)
+
+
+def tell_person(name, file, path):
+    window("arrived", {"from": name, "file": file, "path": path}, False)
 
 
 # ── The network ─────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -353,8 +447,10 @@ def called(key, nonce, who):
 
 
 class Link:
-    def __init__(self, state, fire):
-        self.state, self.fire = state, fire
+    def __init__(self, state, fire, person=person, tell_person=tell_person):
+        self.state, self.fire, self.person, self.tell_person = state, fire, person, tell_person
+        self.taking = threading.Lock()  # one file at a time, so one question at a time
+        self.quiet = {}  # mark -> until when it may not offer another
         self.me = mark(own()[2])
         self.seen = {}  # mark -> what it said last, and when
         self.asked = {}  # mark -> when it was asked last
@@ -373,12 +469,47 @@ class Link:
                 with guard(ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER), [p["certificate"] for p in known.values()]).wrap_socket(link, server_side=True) as safe:
                     if mark(safe.getpeercert(True)) not in known:
                         return
-                    if json.loads(line_from(safe, time.monotonic() + 5)) == {"ask": "status"}:
+                    asked = json.loads(line_from(safe, time.monotonic() + 5))
+                    if asked == {"ask": "status"}:
                         safe.sendall(json.dumps(status(self.state())).encode() + b"\n")
+                    elif isinstance(asked, dict) and asked.get("ask") == "file":
+                        who = mark(safe.getpeercert(True))
+                        self.offered(safe, who, known[who]["name"], asked)
         except (OSError, ValueError, RecursionError):
             pass
         finally:
             self.room.release()
+
+    def offered(self, safe, who, sender, asked):
+        """Another computer has a file for the person here."""
+        def say(**words):
+            safe.settimeout(STALL_SECONDS)
+            safe.sendall(json.dumps(words).encode() + b"\n")
+
+        name, size = file_name(asked.get("name")), asked.get("size")
+        if name is None or type(size) is not int or size < 0:
+            return
+        if time.monotonic() < self.quiet.get(who, 0) or not self.taking.acquire(blocking=False):
+            return say(answer="busy")
+        try:
+            folder = downloads()
+            room = os.statvfs(folder)
+            if size > room.f_bavail * room.f_frsize - SPARE:
+                return say(answer="full")
+            if not self.person(sender, name, size) or who not in peers():
+                self.quiet[who] = time.monotonic() + QUIET_SECONDS
+                return say(answer="no")
+            try:
+                say(answer="yes")
+                path = receive(safe, folder, name, size)
+            except OSError:
+                self.tell_person(sender, name, None)
+                raise
+            self.fire("link.file", 0, 0.15)
+            self.tell_person(sender, name, path)
+            say(answer="kept")
+        finally:
+            self.taking.release()
 
     def ask(self, who, peer, address, port):
         try:
@@ -397,7 +528,7 @@ class Link:
             self.room.release()
         with self.lock:
             new = who not in self.seen
-            self.seen[who] = {**said, "at": time.monotonic()}
+            self.seen[who] = {**said, "at": time.monotonic(), "address": address, "port": port}
         if new:
             self.fire("link.seen", 0, 0.15)
         self.tell()
@@ -443,6 +574,10 @@ class Link:
 
     def run(self):
         self.tell()
+        try:
+            sweep()
+        except OSError:
+            pass  # no Downloads folder to look in: the link is there all the same
         call = Call()
         with socket.socket() as door:
             door.bind(("0.0.0.0", 0))
@@ -484,14 +619,18 @@ def turn_on():
         service("restart")
 
 
-def linked():
+def seen_now():
+    if not running() and not os.environ.get("SWARM_LINK_HOME"):
+        return {}
     try:
         with open(os.path.join(RUN, "seen")) as file:
-            seen = json.load(file)
+            return json.load(file)
     except (OSError, ValueError):
-        seen = {}
-    if not running() and not os.environ.get("SWARM_LINK_HOME"):
-        seen = {}
+        return {}
+
+
+def linked():
+    seen = seen_now()
     return [{"id": who, "name": peer["name"], "here": who in seen, **{k: seen.get(who, {}).get(k) for k in ("stress", "q", "room", "ms")}}
             for who, peer in peers().items()]
 
@@ -511,11 +650,70 @@ def show():
     return "\n".join(lines)
 
 
-def remove(name):
+def the_one(name):
     found = [who for who, peer in peers().items() if name in (who, peer["name"])]
     if len(found) != 1:
         raise SystemExit("No computer of that name is linked." if not found else "Several have that name. Use the id that swarm-link --json shows.")
-    os.remove(os.path.join(HOME, "computers", found[0]))
+    return found[0]
+
+
+def send(name, path, say=print):
+    who = the_one(name)
+    peer, there = peers()[who], seen_now().get(who)
+    name = peer["name"]
+    if not there:
+        raise SystemExit(f"{name} is not seen now. Is it on, and on the same network?")
+    try:
+        # Without waiting, because a pipe would never open.
+        opened = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+    except OSError as error:
+        raise SystemExit(f"That file can't be read: {error.strerror}.")
+    about = os.fstat(opened)
+    if not stat.S_ISREG(about.st_mode):
+        os.close(opened)
+        raise SystemExit("Only a file can be sent. Pack a folder into one first.")
+    with open(opened, "rb") as file:
+        size, shown = about.st_size, file_name(os.path.basename(os.path.abspath(path)))
+        try:
+            with socket.create_connection((there["address"], there["port"]), timeout=5) as link:
+                with guard(ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT), [peer["certificate"]]).wrap_socket(link) as safe:
+                    if mark(safe.getpeercert(True)) != who:
+                        raise OSError("another computer")
+                    safe.sendall(json.dumps({"ask": "file", "name": shown, "size": size}).encode() + b"\n")
+                    say(f"Waiting until somebody at {name} takes {shown}.")
+
+                    def answer(seconds):
+                        said = json.loads(line_from(safe, time.monotonic() + seconds))
+                        return said.get("answer") if isinstance(said, dict) else None
+
+                    try:
+                        first = answer(ASK_SECONDS + 60)
+                    except (OSError, ValueError, RecursionError):
+                        raise SystemExit(f"{name} gave no answer. Its SwarmOS may be too old to take files.")
+                    if first != "yes":
+                        raise SystemExit({"no": f"{name} did not take it.", "busy": f"{name} can't be asked just now. Try again in a minute.",
+                                          "full": f"There is not enough room for it on {name}."}.get(first, f"{name} gave no answer."))
+                    say("Sending.")
+                    left, tenth = size, 0
+                    while left:
+                        piece = file.read(min(left, 65536))
+                        if not piece:
+                            raise SystemExit("The file got shorter while it was sent, so it was not kept there.")
+                        safe.settimeout(STALL_SECONDS)
+                        safe.sendall(piece)
+                        left -= len(piece)
+                        if (done := 10 * (size - left) // size) > tenth:
+                            tenth = done
+                            say(f"{10 * tenth}%")
+                    if answer(300) != "kept":
+                        raise OSError("not kept")
+        except (OSError, ValueError, RecursionError):
+            raise SystemExit(f"The link with {name} broke, so {shown} did not arrive.")
+    say(f"{name} has {shown}.")
+
+
+def remove(name):
+    os.remove(os.path.join(HOME, "computers", the_one(name)))
     if not peers():
         service("disable", "--now")
 
@@ -535,6 +733,8 @@ def main(words):
             turn_on()
         case ["remove", name]:
             remove(name)
+        case ["send", name, path]:
+            send(name, path, say)
         case ["on"]:
             if not peers():
                 raise SystemExit("No computer is linked yet. swarm-link pair shows a code to link one.")

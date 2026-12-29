@@ -3217,6 +3217,11 @@ Before tending: the cloth under the floor ended at the garden wall, and no house
 
 After tending: two houses that whisper the same word to each other may tie one thin thread. Along it runs only a name, a mood, a number and whether there is a free chair. Boundary, stated plainly: the thread pulls on nothing, a stranger in the lane sees that a thread is there but not where it leads, and it was tied between two make-believe houses, not yet between two real ones.
 
+## December 30, 2026 — A parcel along the thread
+Before tending: the gardener said do something, and the next thing on their own list was handing a file from house to house. Written during the work, not before it.
+
+After tending: a parcel goes along the thread only when one house sends it and the other opens the door, every time. It is set down inside with its lid on, never on top of something else. Boundary, stated plainly: nobody looks inside the parcel for harm, a dropped one starts over from the beginning, and it too has only been carried between two make-believe houses.
+
 ## December 29, 2026 — Making good on the promise
 Before tending: the gardener chose how a stall already short is recovered: its keeper pays in what never arrived. Written before the work.
 

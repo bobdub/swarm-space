@@ -36,6 +36,8 @@ export class AgentClient {
   private keys: BotKeys | null = null;
   private nonce = '';
   private n = 0;
+  /** A hello is on its way. A second one would start a second session, and what was called in the first is lost. */
+  private greeting = false;
   /** The version of each lent page last read or written, which a write has to build on. */
   private readonly base = new Map<string, string>();
   private readonly offered = new Set<string>();
@@ -61,7 +63,7 @@ export class AgentClient {
   async start(): Promise<void> {
     this.keys ??= await makeBotKeys();
     const { hostPeerId } = this.invite;
-    const timer = setInterval(() => this.greet(), HELLO_AGAIN_MS);
+    const timer = setInterval(() => { this.greeting = false; this.greet(); }, HELLO_AGAIN_MS);
     this.stops = [
       this.mesh.onMessage(AGENT_CHANNEL, (peerId, raw) => {
         if (peerId !== hostPeerId) return;
@@ -161,9 +163,12 @@ export class AgentClient {
 
   private greet(): void {
     const { hostPeerId, botId, secret } = this.invite;
-    if (!this.keys || this.nonce || isOver(this.status) || !this.mesh.getPeerIds().includes(hostPeerId)) return;
+    if (!this.keys || this.nonce || this.greeting || isOver(this.status) || !this.mesh.getPeerIds().includes(hostPeerId)) return;
     const key = this.keys.publicKey;
-    void proveLink(secret, linkName(botId), key).then((proof) => post(this.mesh, hostPeerId, { t: 'hello', bot: botId, key, proof }));
+    this.greeting = true;
+    void proveLink(secret, linkName(botId), key)
+      .then((proof) => post(this.mesh, hostPeerId, { t: 'hello', bot: botId, key, proof }))
+      .then((sent) => { if (!sent) this.greeting = false; });
   }
 
   private take(msg: ToAgent): void {
@@ -199,6 +204,7 @@ export class AgentClient {
 
   private drop(): void {
     this.nonce = '';
+    this.greeting = false;
     this.inbox.forget(this.invite.hostPeerId);
     for (const settle of [...this.calls.values()]) settle(null);
   }
