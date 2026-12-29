@@ -83,6 +83,17 @@ jobs:
           shopt -s nullglob
           for picture in os/dist/test/*.ppm; do convert "$picture" "${picture%.ppm}.png"; done
 
+      # What was on the screen when a start got stuck or asked for the password, for whoever reads this log:
+      # `base64 -d` turns the lines of one picture back into its PNG.
+      - name: Write the pictures of a failed start into the log
+        if: failure()
+        run: |
+          shopt -s nullglob
+          for picture in os/dist/test/*-stuck.png os/dist/test/*-password.png; do
+            convert "$picture" -colors 16 -strip /tmp/picture.png
+            base64 -w 4000 /tmp/picture.png | sed "s/^/picture $(basename "$picture" .png) /"
+          done
+
       - name: Keep the pictures and logs
         if: always()
         uses: actions/upload-artifact@v4

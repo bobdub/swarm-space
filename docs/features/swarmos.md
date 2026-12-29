@@ -220,6 +220,9 @@ A newer version is written to the stick the same way. The account stays (below),
   servers and boards with UEFI. A Mac with Apple silicon does not start it by itself, and a Raspberry Pi only with UEFI
   firmware added. Windows laptops with a Snapdragon processor often need a newer Linux than Ubuntu 24.04's, so it may
   not start there. Qualcomm's firmware stays in this image for them, where the Intel one leaves it out.
+- **The question for the start password needs a screen driver in the early start.** ARM virtual machines often have
+  virtio-gpu as their only screen, and its firmware hands Linux nothing to draw on. So `virtio-gpu` is in the initramfs
+  (`os/files/etc/initramfs-tools/hooks/swarmos`), in both images. Without it the question waited unseen on a black screen.
 - **Its own list**: `swarmos-arm64.json` on the same release, made by `os/release.sh <image> <version> <folder> arm64`.
   What we sign says `swarmos-arm64` in it where the Intel list says `swarmos`, and `verify-system` takes only the one
   for the processor it runs on. So a SwarmOS for Intel can never be handed the ARM image as its newer version, whatever

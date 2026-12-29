@@ -3142,3 +3142,8 @@ After the lantern was lit: it showed the cause on its first night. The ledger gi
 Before tending: two travellers sometimes spoke at the same breath on entering a room, and the politer one took back its words. After that its window stayed dark: the other's face came down the path, was received at the door, and was shown to nobody. About one entry in three went so. Written during the work, not before it.
 
 After tending: the host no longer says its greeting twice, so the breaths rarely cross, and a window that took back its words and then stays dark over a face that has arrived is rebuilt once, by itself. Boundary, stated plainly: the darkness itself is the browser's and was not mended, only walked around; the rebuilt window costs a moment of sound, and this was tried with made-up cameras on one machine, sixteen entries, not yet between real houses.
+
+## December 29, 2026 — A question asked in the dark
+Before tending: the ARM boat left harbour well the first time, and the second time sat still at the quay. It was asking for its password, but on a screen that had no lamp yet, so nobody could see the question, not even the test that types the answer.
+
+After tending: the lamp for that kind of screen is lit before the question is asked. Boundary, stated plainly: this was reasoned from what the stuck machine showed, a black screen and an idle processor, and is proven only when the run on GitHub starts the image a second time and gets in.
