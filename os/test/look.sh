@@ -43,6 +43,12 @@ exec bash <<'LOOK'
     check 'the set-up comes all the same' within 180 welcome
     picture copied
     pkill -f '^yad --title=Nothing is saved'
+    # What the Update Manager's button opens: the same reason, with a way to save the SWARM account.
+    /usr/lib/swarmos/warn-unsaved --help-me &
+    helps() { pgrep -af '^yad --title=Nothing is saved' | grep 'copying' | grep -q 'Save my SWARM account'; }
+    check 'the Update Manager can say why, and what helps' within 30 helps
+    picture copied-help
+    pkill -f '^yad --title=Nothing is saved'
     pkill -f '^yad --title=Welcome to SWARM'
     page() { titles | grep -q 'Imagination.* - Swarm Browser'; }
     check 'and so does the browser' within 480 page

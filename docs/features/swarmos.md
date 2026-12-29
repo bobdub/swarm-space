@@ -159,6 +159,12 @@ A newer version is written to the stick the same way. The account stays (below),
   writing a newer image to the stick by hand, so the account stays for the same reason. It takes a few minutes and says so on the
   screen. It needs the image's size plus 256 MB free in the account until then, and an account at all: a start that saves nothing
   can't do it.
+- **At a start that saves nothing** the Update Manager says so, and that this is about the drive and not the SWARM account. Its button
+  *Why, and what helps* opens `warn-unsaved --help-me`: the reason (the start password was left out, *save nothing this time* was
+  chosen, the stick was made by copying files, the saved place is damaged, or there is none), what helps, a button to the
+  Recovery Link in Swarm Browser, and *Restart* where a restart helps, which asks first. The link alone is not enough: another device
+  has to be signed in with it before the computer is switched off, because a device must hold the account's vault. No button can make a
+  place to save while SwarmOS runs, as it is opened before the system starts.
 - **If the power fails while it writes**, the drive no longer starts. Write the image to it from another computer, as the first
   time: the account is still there. There is no second copy of the system to fall back on, because the 3 GB before the account
   hold one image.
@@ -179,7 +185,8 @@ A newer version is written to the stick the same way. The account stays (below),
 - So writing an image does **not** erase an account. *Erase the saved account* in the start menu does.
 - `build.sh` refuses an image of more than 2.9 GB, which could run over the account. Never move the place at 3 GB.
 - Sticks made with the image of 28 December 2026 kept the account right behind the image. A newer image erases it, that once.
-- From a disc or in a virtual machine there is no such room. SwarmOS then says that nothing is saved.
+- From a disc or in a virtual machine there is no such room. SwarmOS then says that nothing is saved, and the set-up says so
+  again before a SWARM account is made.
 - Only the drive it was started from is used for this, never one that happens to have the same name.
 
 ## The password and the administrator

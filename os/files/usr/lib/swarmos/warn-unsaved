@@ -1,27 +1,68 @@
 #!/bin/sh
-# Says so when nothing is kept (data.sh).
+# Says so when nothing is kept (data.sh), why, and what helps. It comes by itself at such a start. With --help-me the Update
+# Manager opens it, and it has buttons then: to save the SWARM account on another device, and to restart where that helps.
 [ -e /run/swarmos-part ] && exit 0
-grep -qw nopersistent /proc/cmdline && exit 0 # chosen in the start menu
-# The lines are broken here: left to itself such a window gets far too tall for its words.
-say() {
-  exec yad --title="Nothing is saved" --window-icon=dialog-warning --image=dialog-warning --center --on-top \
-    --fixed --borders=16 --button="I understand:0" --text="$(printf '%s\n' "$1" | fold -s -w 64)"
-}
-case "$(cat /run/swarmos-unsaved 2> /dev/null)" in
-  locked) say "SwarmOS started without the password, so your account stays locked, safe and unchanged.
+helping=
+[ "${1:-}" != --help-me ] || helping=1
+chosen=
+if grep -qw nopersistent /proc/cmdline; then # chosen in the start menu
+  [ -n "$helping" ] || exit 0
+  chosen=1
+fi
 
-Whatever you do now is gone when this computer is switched off. To get to your account, restart and type the password." ;;
-  damaged) say "SwarmOS could not open the place where your data is kept. Restart once and see if it comes back.
-
-If it does not, the start menu can erase it, and you can bring your account back with its Recovery Link. Until then, whatever you do is gone when this computer is switched off." ;;
-esac
 # A stick that a program made by copying the image's files onto it, which Rufus does unless told otherwise. SwarmOS starts
 # from it, but the stick is then one whole place for files, with no room for the account and no image to put a newer one over.
-case "$(findmnt -no FSTYPE /cdrom 2> /dev/null)" in
-  vfat | exfat | ntfs* | fuseblk) say "This stick was made by copying SwarmOS's files onto it, so SwarmOS has no place on it to keep your data and can't update itself. Your account, settings and downloads are gone when this computer is switched off.
+kind=$(cat /run/swarmos-unsaved 2> /dev/null)
+if [ -n "$chosen" ]; then kind=chosen
+elif [ -z "$kind" ]; then
+  case "$(findmnt -no FSTYPE /cdrom 2> /dev/null)" in vfat | exfat | ntfs* | fuseblk) kind=copied ;; esac
+fi
 
-To keep them, write the image to the stick once more, as a whole: with balenaEtcher, or with Rufus and its choice \"DD Image mode\". If you make an account here, save its Recovery Link somewhere else before you switch off." ;;
+restart=
+case $kind in
+  chosen)
+    restart=1
+    words="SwarmOS was started with \"save nothing this time\", so your saved space on the drive was left closed. Whatever you do now is gone when this computer is switched off.
+
+To save things and to update SwarmOS, restart and choose the first line of the start menu, \"SwarmOS\"." ;;
+  locked)
+    restart=1
+    words="SwarmOS started without the password, so your saved space on the drive stays locked, safe and unchanged.
+
+Whatever you do now is gone when this computer is switched off. To get to what you saved, restart and type the password." ;;
+  damaged)
+    restart=1
+    words="SwarmOS could not open the place where your data is kept. Restart once and see if it comes back.
+
+If it does not, the start menu can erase it, and you can bring your SWARM account back with its Recovery Link. Until then, whatever you do is gone when this computer is switched off." ;;
+  copied)
+    words="This stick was made by copying SwarmOS's files onto it, so SwarmOS has no place on it to keep your data and can't update itself. Your SWARM account, settings and downloads are gone when this computer is switched off.
+
+To keep them, write the image to the stick once more, as a whole: with balenaEtcher, or with Rufus and its choice \"DD Image mode\". That erases the stick." ;;
+  *)
+    words="SwarmOS found no place to keep your data. Your SWARM account, settings and downloads are gone when this computer is switched off.
+
+To keep them, start SwarmOS from a USB stick of 8 GB or more." ;;
 esac
-say "SwarmOS found no place to keep your data. Your account, settings and downloads are gone when this computer is switched off.
+# The link alone brings nothing back: another device has to hold the account's vault (src/lib/backup/vaultCustody.ts).
+words="$words
 
-To keep them, start SwarmOS from a USB stick of 8 GB or more. If you make an account here, save its Recovery Link somewhere else before you switch off."
+If you make a SWARM account here, open its Recovery Link on another device of yours and sign in there before you switch this computer off. The link is in Swarm Browser under Settings, Security."
+
+# The lines are broken here: left to itself such a window gets far too tall for its words.
+show() {
+  yad --title="Nothing is saved" --window-icon=dialog-warning --image=dialog-warning --center --on-top \
+    --fixed --borders=16 --text="$(printf '%s\n' "$1" | fold -s -w 64)" "$2" "$3" ${4:+"$4"}
+}
+if [ -z "$helping" ]; then
+  exec yad --title="Nothing is saved" --window-icon=dialog-warning --image=dialog-warning --center --on-top \
+    --fixed --borders=16 --button="I understand:0" --text="$(printf '%s\n' "$words" | fold -s -w 64)"
+fi
+show "$words" --button="Close:1" --button="Save my SWARM account:2" ${restart:+--button=Restart:3}
+case $? in
+  2) swarm-browser "swarm://home/settings?tab=security" > /dev/null 2>&1 & ;;
+  3)
+    show "Restart now? Everything from this start is lost: files, settings, and a SWARM account made here that is not signed in on another device." \
+      --button="Cancel:1" --button="Restart now:0" && exec systemctl reboot ;;
+esac
+exit 0

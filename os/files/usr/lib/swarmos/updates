@@ -72,7 +72,7 @@ It is put in place when SwarmOS starts the next time. That takes a few minutes, 
     0) restart "$version" ;;
     2) tell dialog-information "This SwarmOS is the newest." ;;
     3) tell dialog-error "Your account has too little room for SwarmOS $version: it needs $((megabytes + 256)) MB free until it is in place. Take something away, such as a program you added, then try again." ;;
-    4) tell dialog-error "SwarmOS saves nothing this time, so it has nowhere to keep its newer version. Start it with your account, then try again." ;;
+    4) /usr/lib/swarmos/warn-unsaved --help-me ;;
     *) tell dialog-error "SwarmOS $version could not be fetched. Nothing has changed, and what was fetched so far is kept for the next try." ;;
   esac
 }
@@ -112,11 +112,17 @@ while :; do
   elif [ -z "$system_newest" ]; then system="The answer does not carry our signature, so it is left alone"
   elif ! dpkg --compare-versions "$system_newest" gt "${system_here:-0}"; then system="This is the newest"
   elif [ "$(cut -d' ' -f1 /var/lib/swarmos/system/ready 2> /dev/null)" = "$system_newest" ]; then system="$system_newest is fetched. Restart to put it in place"; system_do=restart; ready=1
-  elif [ ! -s /run/swarmos-part ]; then system="$system_newest is there. It needs your account, and nothing is saved this time"
+  elif [ ! -s /run/swarmos-part ]; then system="$system_newest is there, but there is nowhere to keep it"
   else system="$system_newest is ready"; system_do=fetch; ready=1; fi
   if [ -n "$ready" ]; then buttons=(--button="Close:1" --button="Look again:2" --button="Update:0"); else buttons=(--button="Look again:2" --button="Close:1"); fi
+  about="A newer SwarmOS is fetched here too, and put in place when it starts the next time. Your account stays."
+  # Not the SWARM account is missing then, but the place on the drive. warn-unsaved knows why, and what helps.
+  if [ ! -s /run/swarmos-part ]; then
+    about="<b>SwarmOS saves nothing this time</b>, so it can't update itself. This is about the drive, not your SWARM account."
+    buttons=(--button="Why, and what helps:3" "${buttons[@]}")
+  fi
   window --list --no-selection --width=640 --height=300 "${buttons[@]}" --column=" " --column="Here" --column="News" \
-    --text="A newer SwarmOS is fetched here too, and put in place when it starts the next time. Your account stays." \
+    --text="$about" \
     "SwarmOS" "$system_here" "$system" \
     "Swarm Browser" "${here:-not installed}" "$browser" \
     "Programs you added" "" "$programs" > /dev/null
@@ -131,6 +137,7 @@ while :; do
       esac
       ;;
     2) ;;
+    3) /usr/lib/swarmos/warn-unsaved --help-me ;;
     *) exit 0 ;;
   esac
 done
