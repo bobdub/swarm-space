@@ -111,8 +111,23 @@ describe('between players', () => {
     }
   });
 
+  it('two villagers given one name apart: the earlier keeps it and the other gets a new one, alike everywhere', () => {
+    const [a, b] = bornHere(NOW).map((v) => v.name);
+    const all = [{ villager: a, name: 'River', namedAt: NOW - 90 }, { villager: a, name: 'Lantern', namedAt: NOW - 50 }, { villager: b, name: 'River', namedAt: NOW - 50 }];
+    for (const order of [all, [...all].reverse()]) {
+      _resetVillagerNamesForTest();
+      for (const r of order) mergeVillagerName(r, NOW);
+      expect([villagerLabel(a), villagerLabel(b)]).toEqual(['River', b]);
+      nameTheUnnamed(NOW);
+      expect(villagerLabel(a)).toBe('River');
+      expect([b, 'River']).not.toContain(villagerLabel(b));
+      const called = livingNames(NOW).map((r) => r.name);
+      expect(new Set(called).size).toBe(bornHere(NOW).length);
+    }
+  });
+
   it('refuses names for founders, strangers and the unborn, and times that cannot be true', () => {
-    for (const bad of [{ ...rec('Ember', NOW), villager: 'Aria' }, { ...rec('Ember', NOW), villager: 'ZZ-apc0' }, rec('Ember', 0), rec('Ember', NOW + 3_600_000), rec('two words', NOW), null, 'x']) {
+    for (const bad of [{ ...rec('Ember', NOW), villager: 'Aria' }, { ...rec('Ember', NOW), villager: 'ZZ-apc0' }, rec('Ember', 0), rec('Ember', NOW + 3_600_000), rec('two words', NOW), rec('Aria', NOW), null, 'x']) {
       expect(mergeVillagerName(bad, NOW)).toBe(false);
     }
   });

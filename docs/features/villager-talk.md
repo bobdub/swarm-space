@@ -19,8 +19,8 @@ For each villager and account:
 The eight founders have names of their own. A villager born here has a birth name such as `AC-aphc`, which its id, looks, home and routine come from, so that never changes. Beside it, it gets a word the network has learned (`villagerNaming.ts`), such as "Horizon". There is no list of names.
 
 - **Which words**: the things talked about in the sentences the language learner keeps, the word that ends "the rusty lantern" or "my garden". Very plain ones, such as "thing", are passed over. Words with a capital inside a sentence are left out, since most are people's names, and so are addresses and unkind words. 3 to 9 letters.
-- **Which villager gets which**: a word from sentences its character is drawn to, or one heard more often, is likelier. Words people used come before those in the lines Infinity starts out with. No two get the same word on one device.
-- **The same for everybody**: each device has learned different words, so connected players are asked first, on the channel `npc:names`. Between two names given apart the earliest wins, so a name picked offline can change once when others are met. Names are kept while the villager lives.
+- **Which villager gets which**: a word from sentences its character is drawn to, or one heard more often, is likelier. Words people used come before those in the lines Infinity starts out with. No two get the same word.
+- **The same for everybody**: each device has learned different words, so connected players are asked first, on the channel `npc:names`. Between two names given apart the earliest wins, and when two villagers were given the same one the earlier keeps it and the other gets a new word. So a name picked offline can change once when others are met. Names are kept while the villager lives.
 - With nothing fitting learned yet it goes by its birth name, and a name is looked for again every half minute.
 
 ## First words

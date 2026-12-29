@@ -22,7 +22,7 @@ import type { PersonalitySeed } from './npcTypes';
 import { hash01 } from './npcIdentity';
 import { INITIAL_NPCS } from './seedCommunity';
 import { likingFor, wordsIn } from './talk/traitWords';
-import { bornHere, isEarlierName, isVillagerName, livingNames, mergeVillagerName, type VillagerName } from './villagerNames';
+import { bornHere, isVillagerName, livingNames, mergeVillagerName, nameRecords, type VillagerName } from './villagerNames';
 
 /** What the sender calls the villagers. `ask`: tell me if you know more. */
 export interface VillagerNamesMessage { type: 'villager-names'; names: VillagerName[]; ask: boolean }
@@ -35,8 +35,8 @@ export const FIRST_CHECK_MS = 45_000;
 export const ANSWER_WAIT_MS = 4_000;
 /** Names are compared with other players' this often. */
 const COMPARE_MS = 5 * 60_000;
-/** The most names one message is read for: more than can live here. */
-const MAX_NAMES = 32;
+/** The most records one message is read for: more than are kept. */
+const MAX_NAMES = 128;
 
 /** "the", "my"…: what comes after is somebody's or something. */
 const BEFORE_A_THING = new Set('the a an my your our their his her its this that every each'.split(' '));
@@ -108,7 +108,7 @@ let comparedAt = -Infinity;
 
 function tell(now: number): void {
   comparedAt = Date.now();
-  broadcast?.({ type: 'villager-names', names: livingNames(now), ask: true });
+  broadcast?.({ type: 'villager-names', names: nameRecords(now), ask: true });
 }
 
 function unnamed(now: number) {
@@ -140,10 +140,8 @@ export function acceptVillagerNames(payload: unknown, reply: (msg: VillagerNames
   const theirs = msg.names.slice(0, MAX_NAMES);
   for (const record of theirs) mergeVillagerName(record, now);
   if (msg.ask !== true) return;
-  const news = livingNames(now).filter((ours) => {
-    const same = theirs.find((r) => r?.villager === ours.villager);
-    return !same || isEarlierName(ours, same);
-  });
+  const news = nameRecords(now).filter((ours) =>
+    !theirs.some((r) => r?.villager === ours.villager && r.name === ours.name && r.namedAt <= ours.namedAt));
   if (news.length) reply({ type: 'villager-names', names: news, ask: false });
 }
 
