@@ -4,11 +4,12 @@
  * Everything can be done two ways: with the fields and buttons, or from a
  * script through `window.hotbox`. Both go through the same `HotBoxBot`.
  */
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Loader2 } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { BotCode } from '@/components/hotbox/BotCode';
 import { BotPageEditor } from '@/components/hotbox/BotPageEditor';
+import { BotTasks } from '@/components/hotbox/BotTasks';
 import { TopNavigationBar } from '@/components/TopNavigationBar';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -17,7 +18,7 @@ import { useAuthReady } from '@/hooks/useAuthReady';
 import { HotBoxBot, type BotStatus } from '@/lib/hotbox/hotboxBot';
 import { parseHotBoxInvite, type HotBoxInvite } from '@/lib/hotbox/hotboxInvite';
 import { hotBoxMesh } from '@/lib/hotbox/hotboxMesh';
-import type { Changes } from '@/lib/hotbox/hotboxWire';
+import type { BotTask, Changes } from '@/lib/hotbox/hotboxWire';
 import { getBrainInviteState, retryBrainInvite, subscribeBrainInvite } from '@/lib/p2p/brainInvite';
 import { loadOrCreateNodeId } from '@/lib/p2p/nodeIdentity';
 import { ensureGuestIdentity } from '@/lib/preview/guestMode';
@@ -34,6 +35,9 @@ const HELP = {
   request: "await hotbox.request('Your name') asks the owner, and resolves once they answer",
   read: 'await hotbox.read() gives { page: { title, html, css, js }, version }',
   write: "await hotbox.write({ html }, 'What I changed') saves the parts given over what you last read",
+  tasks: 'await hotbox.tasks() gives { tasks: [{ id, text, done }] }: what the owner wants done',
+  nextTask: 'await hotbox.nextTask() waits for the next task the owner writes, and gives { task: { id, text } }',
+  done: "await hotbox.done(taskId, 'What I did') tells the owner a task is done",
   status: 'hotbox.status() says connecting, new, waiting, approved, taken, unknown, declined, revoked or expired',
 };
 
@@ -76,6 +80,9 @@ function BotDesk({ invite }: { invite: HotBoxInvite }) {
       request: (name: string) => made.request(name),
       read: () => made.read(),
       write: (changes: Changes, note?: string) => made.write(changes, note),
+      tasks: () => made.tasks(),
+      nextTask: () => made.nextTask(),
+      done: (task: string, note?: string) => made.done(task, note),
     };
     const page = window as unknown as { hotbox?: typeof api };
     page.hotbox = api;
@@ -110,6 +117,7 @@ function Desk({ bot }: { bot: HotBoxBot }) {
       </p>
       {closed && <Notice title={closed[0]} text={closed[1]} />}
       {status === 'new' && <Ask bot={bot} />}
+      {everApproved && !closed && <Tasks bot={bot} online={status === 'approved'} />}
       {everApproved && !closed && <BotPageEditor page={bot} previewId={`hotbox:${bot.invite.shareId}`} online={status === 'approved'} />}
       <details className="text-sm text-foreground/70">
         <summary className="cursor-pointer">From a script</summary>
@@ -117,6 +125,19 @@ function Desk({ bot }: { bot: HotBoxBot }) {
       </details>
     </>
   );
+}
+
+/** The owner's tasks, read again whenever they change. */
+function Tasks({ bot, online }: { bot: HotBoxBot; online: boolean }) {
+  const told = useSyncExternalStore(bot.subscribe, bot.getTasksTold);
+  const [tasks, setTasks] = useState<BotTask[] | null>(null);
+  const load = useCallback(async () => {
+    const got = await bot.tasks();
+    // An owner on an older release has no tasks to give.
+    if (got.ok) setTasks(got.tasks);
+  }, [bot]);
+  useEffect(() => { if (online) void load(); }, [online, told, load]);
+  return tasks && <BotTasks tasks={tasks} online={online} onDone={(task) => bot.done(task)} />;
 }
 
 function Ask({ bot }: { bot: HotBoxBot }) {

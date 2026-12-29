@@ -11,7 +11,7 @@ Part of [Swarm Browser](swarm-browser.md), and it works on the ordinary website 
 - **Page type.** A page is given out in full, or hosted from your device so that its rules stay with you: see [Hosted pages and Page Vaults](hosted-pages.md).
 - **Drafts** save as you type and follow your account to your other devices, with their files. Other accounts in the browser don't see them, and a guest's drafts stay on this device. See [Your other devices](#your-other-devices).
 - **Publishing** needs an account. A guest who makes one from the editor brings the open draft along.
-- **Seeing it live.** Publishing opens the real page beside the editor: a tab on the web, a window in Swarm Browser, the sandboxed screen on Android. If a view already shows it, that view moves on to the new version instead. A browser may block the tab, so the message has an Open page button.
+- **Seeing it live.** Publishing happens in the tab you are in and opens nothing: no new tab on the web, no new window in Swarm Browser or SwarmOS. The message has an Open page button, which shows the real page in that same tab (the sandboxed screen on Android); Back returns to the editor and your saved draft. A view that already shows the page moves on to the new version by itself.
 - **Address.** It follows the title until you write your own, and is fixed once published.
 - **Another device.** A newer published version replaces a draft only if that draft has no unpublished changes; otherwise you choose.
 - **HotBox Share** lets a coding bot edit the draft for a while: see [HotBox Shares](hotbox-shares.md).

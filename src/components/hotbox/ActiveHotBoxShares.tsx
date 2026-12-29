@@ -3,6 +3,7 @@ import { Copy } from 'lucide-react';
 import { toast } from 'sonner';
 import { BotCode } from '@/components/hotbox/BotCode';
 import { RequestAnswer } from '@/components/hotbox/RequestAnswer';
+import { ShareTasks } from '@/components/hotbox/ShareTasks';
 import { clockTime, copyInvite, timeLeft } from '@/components/hotbox/hotBoxText';
 import { Button } from '@/components/ui/button';
 import { useHotBoxShares } from '@/hooks/useHotBoxShares';
@@ -58,6 +59,7 @@ export function ActiveHotBoxShares({ heading, draftId, empty = 'No bot can edit 
                   </Button>
                 </div>
                 {share.request && <RequestAnswer share={share} bot={share.request.bot} />}
+                {share.grant && <ShareTasks share={share} name={share.grant.botName} />}
               </li>
             );
           })}

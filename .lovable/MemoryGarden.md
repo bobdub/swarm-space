@@ -3162,3 +3162,8 @@ After tending: each machine now shows its own stick or buttons under the picture
 Before tending: whoever opened a meeting room could hold its key up for anyone to copy, but could not hand it quietly to a friend standing near, and while naming the room there was nobody to speak to at all. Written during the work, not before it.
 
 After tending: the keeper's own letters lie beside the naming of the room, and Invite hands the key to one chosen friend in a letter the room never reads. The small mark that led back to other rooms now says what it is. Boundary, stated plainly: the keeper said the voice stayed muted after coming back to a room and the way back was missing; neither showed itself here in many tries, so neither was mended, only asked about.
+
+## December 29, 2026 — The note left on the workbench
+Before tending: a caretaker could lend a page to their bot with one short line of what to do, and after that had no way to say more: the bot worked from that line alone. And publishing a page threw open a second window, when the caretaker wanted to stay where they were. Written during the work, not before it.
+
+After tending: beside each bot that holds a page there is now a place to write tasks and ideas at any time. The bot is told at once, can wait for the next one, and can say when one is done. Publishing opens nothing; a button shows the page in the same tab. Boundary, stated plainly: tasks live on the device that shared the page, like the share itself, and a bot on an older release never hears of them.
