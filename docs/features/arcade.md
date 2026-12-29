@@ -15,6 +15,13 @@ copies. The same screens are at `/arcade`, and `/arcade/<game>` is the link to s
   machine asks for the next. A coin costs 0.1 SWARM or the same in Credits at the
   Market's rate, in lots of 1, 5 or 10, and what is paid goes into the Market Vault.
   Members' games take no coins: their authors set their own price.
+- On a phone or tablet every game has **controls on the screen**. The house's
+  machines draw their own under the picture: a stick for Honey Chase, move, turn
+  and drop buttons for Cargo Drop, two flippers and a launch button for Raven
+  Pinball. Swiping and tapping the picture still work. A member's game that reads
+  the keyboard gets a stick for the arrow keys (or W, A, S and D) and two buttons,
+  A for Space and B for Enter; one that doesn't gets only a small **Show controls**
+  button. **Hide controls** puts them away.
 - The desk, or an empty cabinet, opens **Add your game**: an HTML file with its
   scripts, pictures and sounds (or a folder), a draft from the site editor, or,
   for a free game, a page you published. A hosted page with a Page Vault works too.
@@ -32,6 +39,9 @@ copies. The same screens are at `/arcade`, and `/arcade/<game>` is the link to s
 - With everything inside, a game can be about 1.5 MB. It runs in the same sandbox
   as a site: no network, no WebAssembly, nothing saved between visits. A script that
   imports other files has to be built into a single one first.
+- The controls on a member's game press keys, and can only guess which: a game
+  that wants other keys than the arrows, W A S D, Space and Enter is not helped.
+  A hosted page with a Page Vault gets none.
 - A buyer has the game's files. Nothing stops them from passing those on.
 - A free game can't be called back. Players keep the copies they have.
 - Sales and unused codes stay on the author's device and do not follow the account
@@ -56,6 +66,7 @@ copies. The same screens are at `/arcade`, and `/arcade/<game>` is the link to s
 | Giving copies out, fetching one | `arcadeHost.ts`, `copyLink.ts`, on direct links only |
 | Files into one page, the cabinet's picture | `gameFile.ts` |
 | House games | `src/lib/arcade/house/`, each inside the page `shell.ts` makes |
+| Controls on the screen | `src/lib/arcade/touchPad.ts`: part of the game's page, inside its sandbox, added when a game is opened and never stored or hashed with it |
 | Coins | `src/lib/arcade/coins.ts`, paid through `src/lib/blockchain/vaultSale.ts`; the slot is `CoinGame.tsx` |
 | Screens | `src/components/arcade/`, `src/pages/Arcade.tsx` |
 

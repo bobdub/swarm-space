@@ -1,10 +1,10 @@
-/** Reserving the lounge screen: whose it is, and paying for a quarter of an hour or more of your own. */
+/** Reserving the lounge screen: whose it is, who is next, and paying for a quarter of an hour or more of your own, now or as the next spot. */
 import { useEffect, useState } from 'react';
 import { Lock } from 'lucide-react';
 import type { VaultCurrency, VaultPrice } from '@/lib/blockchain/vaultSale';
 import { getCurrentUser } from '@/lib/auth';
 import { reservePubScreen } from '@/lib/pub/pubScreenStore';
-import { minutesLeft, QUARTER_PACKS, reservationPrice, reserveProblem, useScreenHolder, waitingSlot } from '@/lib/pub/screenReservations';
+import { comingSlots, minutesLeft, nextSpot, QUARTER_PACKS, reservationPrice, reserveProblem, useScreenHolder, waitingSlot } from '@/lib/pub/screenReservations';
 import { canUseMemberFeatures, guestSignupHref } from '@/lib/preview/guestAccess';
 
 const PRICE_MS = 60_000;
@@ -15,11 +15,17 @@ export function ScreenReserve({ username }: { username: string }) {
   const me = getCurrentUser();
   const mine = !!holder && holder.ownerId === me?.id;
   const waiting = mine ? null : waitingSlot(me?.id);
+  /** Whoever comes first after the one who has it now, the viewer included. */
+  const next = holder ? comingSlots()[0] : undefined;
+  const nextIsMe = !!next && next.ownerId === me?.id;
+  /** Time paid for now begins here: later than now while the screen is taken. */
+  const begins = nextSpot();
+  const queued = !!holder && begins > holder.until;
   const [quarters, setQuarters] = useState<number>(QUARTER_PACKS[0]);
   const [price, setPrice] = useState<{ quarters: number; is: VaultPrice } | null>(null);
   const [paying, setPaying] = useState<VaultCurrency | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
-  const open = canUseMemberFeatures(me) && (!holder || mine);
+  const open = canUseMemberFeatures(me);
 
   useEffect(() => {
     if (!open) return;
@@ -49,10 +55,12 @@ export function ScreenReserve({ username }: { username: string }) {
           <span className="min-w-0 break-words">{mine ? `The screen is yours for ${minutesLeft(holder.until)}` : `Reserved by ${holder.name} for ${minutesLeft(holder.until)}`}</span>
         </p>
       )}
-      {waiting && <p className="text-xs">Somebody paid a moment before you. Your time begins in {minutesLeft(waiting.from)}.</p>}
+      {next && !nextIsMe && <p className="text-xs">Next: {next.name}, in {minutesLeft(next.from)}.</p>}
+      {waiting && <p role="status" className="text-xs font-semibold text-amber-200">{nextIsMe || !next ? 'You have the next spot.' : 'You have a spot after that.'} Your time begins in {minutesLeft(waiting.from)}.</p>}
       {open && (
         <>
-          <p className="text-xs font-semibold">{mine ? 'Add more time' : 'Reserve the screen, so only you can change it'}</p>
+          <p className="text-xs font-semibold">{mine ? 'Add more time' : waiting ? 'Add more time to your spot' : holder ? 'Reserve the next spot' : 'Reserve the screen, so only you can change it'}</p>
+          {(mine ? queued : !!holder) && <p className="text-xs">{mine ? 'Somebody has the spot after yours, so more time' : 'Your time'} begins in {minutesLeft(begins)}, when the time already paid for is over.</p>}
           <div className="flex gap-1.5">
             {QUARTER_PACKS.map((n) => (
               <button
@@ -74,7 +82,7 @@ export function ScreenReserve({ username }: { username: string }) {
           <p className="text-xs text-muted-foreground">What you pay goes into the Market Vault and can't be turned back.</p>
         </>
       )}
-      {!holder && !open && <p className="text-xs"><a className="text-amber-200 underline underline-offset-4" href={guestSignupHref('/brain')}>Sign up or sign in</a> to reserve the screen.</p>}
+      {!open && <p className="text-xs"><a className="text-amber-200 underline underline-offset-4" href={guestSignupHref('/brain')}>Sign up or sign in</a> to reserve the {holder ? 'next spot' : 'screen'}.</p>}
       {said && <p role="alert" className="text-xs text-rose-300">{said}</p>}
     </section>
   );
