@@ -176,7 +176,9 @@ describe("every trade the app makes is one peers accept", () => {
       expect(price).toBeCloseTo(1 + bytes / 1_073_741_824, 3);
       const orderId = await sealed.buySealedCoin(ben.userId, saleId, price);
       await expect(sealed.buySealedCoin(ben.userId, saleId, price)).rejects.toThrow("already paid");
+      expect((await sealed.getSealedCoinView(ben.userId)).buying).toEqual(new Set([saleId]));
       await settles();
+      expect((await sealed.getSealedCoinView(ben.userId)).buying.size).toBe(0);
       // Nothing is handed over before the coin is released.
       await sealed.onSealedCoinMessage("peer-ann", { t: "want", saleId });
       expect(sent).toEqual([]);
@@ -217,6 +219,8 @@ describe("every trade the app makes is one peers accept", () => {
       expect(sealedCoinHistory(await coins(), ben.userId)).toMatchObject([{ held: true, bytes, entries: 1 }]);
       await step(ann);
       expect(sealedCoinHistory(await coins(), ann.userId)).toEqual([]);
+      const told = (await getAll<{ userId: string; title: string }>("notifications")).filter((n) => n.userId === ann.userId).map((n) => n.title);
+      expect(told.sort()).toEqual(["You were paid for your sealed coin", "Your sealed coin was bought"]);
       expect(chain.getPendingTransactions()).toEqual([]);
     });
 

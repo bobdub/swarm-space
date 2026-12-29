@@ -192,6 +192,8 @@ function chainKind(tx: SwarmTransaction): HistoryKind {
     case "creator_token_sell":
     case "coin_market_confirm_payment":
     case "coin_market_settle":
+    case "coin_market_list":
+    case "coin_market_cancel":
       return "exchange";
     case "pool_donate":
     case "coin_deploy":
@@ -225,6 +227,9 @@ const CHAIN_LABELS: Record<string, string> = {
   profile_token_deploy: "Creator token deploy",
   creator_token_buy: "Creator token buy",
   creator_token_sell: "Creator token sell",
+  coin_market_list: "SWARM locked for a sale",
+  coin_market_settle: "Sale settled",
+  coin_market_cancel: "SWARM returned from a sale",
 };
 
 /** Tokens set aside for a bounty, an airdrop or a drop, and paid out of there. */
@@ -232,7 +237,15 @@ const HOLD_LABELS: Record<HoldStep, string> = {
   lock: "Tokens locked", pay: "Bounty or airdrop", claim: "Drop picked up", reclaim: "Locked tokens returned",
 };
 
+/** A sealed coin changing hands, and the SWARM paid for one (`sealedCoinLedger.ts`). */
+const SEALED_SALE_LABELS: Record<string, Record<string, string>> = {
+  "sealed-coin": { coin_market_list: "Sealed coin put on sale", coin_market_settle: "Sealed coin bought", coin_market_cancel: "Sealed coin taken off sale" },
+  "sealed-coin-order": { coin_market_list: "SWARM locked for a sealed coin", coin_market_settle: "Sealed coin sold", coin_market_cancel: "SWARM returned for a sealed coin" },
+};
+
 function chainLabel(tx: SwarmTransaction, direction: HistoryDirection): string {
+  const sealed = SEALED_SALE_LABELS[String(tx.meta?.kind)]?.[tx.type];
+  if (sealed) return sealed;
   const step = holdStepOf(tx);
   if (step === "pay" && tx.meta?.holdOwner) return tx.meta.holdPage ? "Page reward" : tx.meta.intent === "tip" ? "Roleplay gift" : "Roleplay reward";
   if (step) return HOLD_LABELS[step];

@@ -26,6 +26,22 @@ describe("unified transaction history", () => {
     ]);
   });
 
+  it("names both sides of a sealed coin sale, and the coin's weight", () => {
+    const sale = { kind: "sealed-coin", tier: "rare" }, order = { kind: "sealed-coin-order" };
+    const history = buildUnifiedHistory({
+      userId: me,
+      credits: [],
+      chain: [
+        chainTx({ id: "a", type: "coin_market_list", to: "market_escrow:A", amount: 1, meta: sale }),
+        chainTx({ id: "b", type: "coin_market_settle", from: "market_escrow:B", to: me, amount: 1.2, timestamp: "2026-11-17T10:00:00Z", meta: order }),
+      ],
+    });
+    expect(history.map((e) => [e.label, e.kind, e.legs[0].direction, e.legs[0].weight])).toEqual([
+      ["Sealed coin put on sale", "exchange", "out", "Rare"],
+      ["Sealed coin sold", "exchange", "in", "Hollow"],
+    ]);
+  });
+
   it("uses the same kinds for tips, transfers, deposits and rewards across assets", () => {
     const history = buildUnifiedHistory({
       userId: me,

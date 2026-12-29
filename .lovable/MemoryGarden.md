@@ -3308,3 +3308,9 @@ After tending: every sealed coin has a weight. Its data is the least it can weig
 Before tending: the gardener said a full coin that is spent stays on the shelf until someone takes it home, and that its keeper is paid then.
 
 After tending: a sealed coin can be put on the Market's shelf at a price read from its weight. The coin is locked, the buyer's SWARM is locked beside it, and the seller is paid when the coin has arrived and is what the label said. Every peer checks both locks, so neither side can walk off with both. Boundary, stated plainly: this opens on 5 January with the other rules; the seller's device must be awake to hand the coin over; what is handed over is the engraving, with pointers to its files, and a copy may stay behind; if the parcel never arrives, only the seller can send the buyer's SWARM back.
+
+
+## December 30, 2026 — The first coin over the counter
+Before tending: the shelf for full coins had been tried by its rules, never by two people. So two made-up neighbours met on a private path, and one sold the other a small film.
+
+After tending: the coin arrived, the seller was paid, the coin was sold on, and a sale whose keeper had gone home finished when they came back. What was missing was only words: the counter now says a purchase is waiting for its block, the wallet's book names each step of a sale, a seller hears when they are paid, and a coin says what is engraved on it. Boundary, stated plainly: this was one 6 MB film between two browsers on one machine; a long road and a heavy coin are still to be walked.
