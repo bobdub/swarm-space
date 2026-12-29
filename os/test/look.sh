@@ -1,8 +1,6 @@
 # Runs inside SwarmOS as its user, once the desktop is there. Reports to boot.sh, which listens at 10.0.2.100.
 exec bash <<'LOOK'
   nm-online -q -t 120
-  # Nobody touches this computer while the test runs, and a screen that went dark and locked could not be looked at.
-  xset s off -dpms
   exec 3> /dev/tcp/10.0.2.100/7
   say() { echo "swarmos-test: $*" >&3; }
   check() { local name=$1; shift; if "$@" > /dev/null 2>&1; then say "ok   $name"; else say "FAIL $name"; fi; }
@@ -21,6 +19,9 @@ exec bash <<'LOOK'
   # Whether a window has these words in its name.
   shown() { for id in $(xprop -root _NET_CLIENT_LIST | grep -o '0x[0-9a-f]*'); do xprop -id "$id" _NET_WM_NAME; done | grep -q "$@"; }
   say "$(. /etc/os-release; echo "$PRETTY_NAME")"
+  # Nobody touches this computer while the test runs, and a screen that went dark and locked could not be looked at.
+  dark_after() { xset q | grep -Eq "timeout: +$1 " && xset q | grep -Eq "Standby: $1 +Suspend: $1 +Off: $1$"; }
+  check 'the screen does not go dark by itself' within 60 dark_after 0
   if grep -qw swarmos-install /proc/cmdline; then
     disk=$(lsblk -dnro NAME,SIZE | sed -n 's/ 9G$//p')
     installer() { titles | grep -q 'Install SwarmOS'; }
@@ -310,6 +311,9 @@ exec bash <<'LOOK'
   check 'a zip opens in the archive manager' opener application/zip xarchiver.desktop
   check 'a song opens in the player' opener audio/mpeg mpv.desktop
   check 'a picture opens in the image viewer' opener image/jpeg gpicview.desktop
+  check 'a time for the screen to go dark can be chosen' sh -c '/usr/lib/swarmos/screen-off 30 && xset q | grep -Eq "timeout: +1800 "'
+  check 'but not anything' sh -c '! /usr/lib/swarmos/screen-off 5x'
+  check 'and never again' sh -c '/usr/lib/swarmos/screen-off 0 && xset q | grep -Eq "timeout: +0 "'
   check 'the screen is watched, to lock it after sleep and when it goes dark' pgrep -x xss-lock
   check 'sudo and pkexec give the user nothing unasked' sh -c '! sudo -n true && ! pkexec --disable-internal-agent true'
   # The browser's Update button: a file we did not sign is refused, whatever it is.

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { History } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { getSealedCoinHistory, type SealedCoinRecord } from "@/lib/blockchain/sealedCoins";
-import { ENGRAVING_MB } from "@/lib/blockchain/engravingTiers";
+import { coinWeight } from "@/lib/blockchain/coinWeight";
 
 export function SealedCoinsHistory({ userId }: { userId: string }) {
   const [rows, setRows] = useState<SealedCoinRecord[]>([]);
@@ -32,7 +32,7 @@ export function SealedCoinsHistory({ userId }: { userId: string }) {
                 <Badge variant="secondary" className="capitalize">{r.tier}</Badge>
               </div>
               <div className="mt-1 flex flex-wrap justify-between gap-2 text-muted-foreground tabular-nums">
-                <span>{(r.bytes / ENGRAVING_MB).toFixed(2)} MB · {r.entries} entries</span>
+                <span>Weight {coinWeight(r.bytes).toFixed(2)} MB · {r.entries} entries</span>
                 <span>{r.sealedAt ? new Date(r.sealedAt).toLocaleString() : "—"}</span>
               </div>
               {r.merkleRoot && <p className="mt-1 truncate font-mono text-muted-foreground">{r.merkleRoot}</p>}
