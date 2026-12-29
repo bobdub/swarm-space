@@ -3128,6 +3128,13 @@ Before tending: each stall at the token market kept its own book of the vault, a
 
 After tending: every stall now reads the vault from the one shared ledger, where each coin in and out was already written, so the books agree by themselves. Boundary, stated plainly: a market opened before coins were kept in the vault has no such trail, and its book stays as its stall wrote it. And a trade is seen elsewhere only once the ledger has carried it there, which took about a minute between two made-up stalls.
 
+## December 28, 2026 — The lantern at the vault door
+Before tending: once in a great while a winner was left unpaid in one of the garden's trials, and the trial said only that the purse was empty, not why. Written before the work.
+
+After tending: the trial now asks the vault what troubled it and writes that down beside the empty purse. Boundary, stated plainly: nothing is mended. The cause is still unknown, and the lantern only shows it the next time it happens.
+
+After the lantern was lit: it showed the cause on its first night. The ledger gives each sender one payment per place in their order. A win's place was the millisecond it was won, and taking the rest of the vault back took the millisecond it happened in, so when both fell in one millisecond the take-back sat in the winner's seat and the winner could never be paid. Take-backs now stand below zero, where no win ever stands. A trial holds the clock still to prove it. Boundary, stated plainly: a take-back that already took a winner's seat on someone's ledger before this stays there.
+
 ## December 29, 2026 — The face that arrived and was not seen
 Before tending: two travellers sometimes spoke at the same breath on entering a room, and the politer one took back its words. After that its window stayed dark: the other's face came down the path, was received at the door, and was shown to nobody. About one entry in three went so. Written during the work, not before it.
 
