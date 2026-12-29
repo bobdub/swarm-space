@@ -150,6 +150,78 @@ describe("every trade the app makes is one peers accept", () => {
     await settles();
   });
 
+  it("a creator token bought with another asset and sold for one, through the SWARM Market", async () => {
+    const assets = await import("../creatorMarketAssets");
+    const { getAvailableTokenBalance } = await import("../deposits/customTokens");
+    as(ben);
+    const { token } = await deployProfileToken({ userId: ben.userId, name: "Ben", ticker: "BEN", paymentAsset: "swarm" });
+    await settles();
+    as(ann);
+    // Dreams is in her wallet's list, as asset discovery leaves it.
+    localStorage.setItem(`swarm-custom-tokens:${ann.userId}`, JSON.stringify([{ address: CONTRACT, symbol: "DREAMS", decimals: 12 }]));
+    expect((await assets.listPayAssets(ann.userId, token.tokenId)).map((a) => a.key)).toContain(`token:${CONTRACT}`);
+    // Two tokens at the opening supply cost a little over 0.4 SWARM; Ann pays it in Dreams.
+    const cost = vaults.quoteBuy(await vaults.getCreatorVault(token.tokenId), 2).cost;
+    const quote = await assets.quotePay(ann.userId, { kind: "token", ref: CONTRACT }, cost);
+    expect(quote.error).toBeNull();
+    const swarmBefore = chain.getBalance(ann.userId);
+    const paid = await assets.payWith(ann.userId, { kind: "token", ref: CONTRACT }, cost);
+    expect(paid).toBeCloseTo(quote.amount, 6);
+    await vaults.buyCreatorTokens({ buyerId: ann.userId, tokenId: token.tokenId, tokens: 2 });
+    await settles();
+    expect(getAvailableTokenBalance(ann.userId, CONTRACT)).toBeCloseTo(1000 - paid, 6);
+    // The swap covered the purchase: her SWARM is where it was, give or take the rounding.
+    expect(chain.getBalance(ann.userId) - swarmBefore).toBeGreaterThanOrEqual(0);
+    expect(chain.getBalance(ann.userId) - swarmBefore).toBeLessThan(0.001);
+    expect(creatorMarketOf(ledger(), token.tokenId).held(ann.userId)).toBeCloseTo(2, 6);
+
+    expect((await assets.listReceiveAssets(ann.userId, token.tokenId)).map((a) => a.key)).toContain(`token:${CONTRACT}`);
+    const { proceeds } = await vaults.sellCreatorTokens({ sellerId: ann.userId, tokenId: token.tokenId, tokens: 1 });
+    const offered = await assets.quoteReceive(ann.userId, { kind: "token", ref: CONTRACT }, proceeds);
+    expect(offered.error).toBeNull();
+    const dreamsBefore = getAvailableTokenBalance(ann.userId, CONTRACT);
+    expect(await assets.receiveIn(ann.userId, { kind: "token", ref: CONTRACT }, proceeds)).toBeCloseTo(offered.amount, 6);
+    await settles();
+    expect(getAvailableTokenBalance(ann.userId, CONTRACT) - dreamsBefore).toBeCloseTo(offered.amount, 6);
+    expect(creatorMarketOf(ledger(), token.tokenId).held(ann.userId)).toBeCloseTo(1, 6);
+  });
+
+  it("a creator token bought with Credits and with another creator token, and sold for Credits", async () => {
+    const assets = await import("../creatorMarketAssets");
+    const { token: annToken } = await deployProfileToken({ userId: ann.userId, name: "Ann", ticker: "ANN", paymentAsset: "swarm" });
+    as(ben);
+    const { token: benToken } = await deployProfileToken({ userId: ben.userId, name: "Ben", ticker: "BEN", paymentAsset: "swarm" });
+    await settles();
+    // Ben pays for ANN with the BEN he opened his own market with.
+    const pays = (await assets.listPayAssets(ben.userId, annToken.tokenId)).map((a) => a.key);
+    expect(pays).toContain(`creator:${benToken.tokenId}`);
+    expect(pays).not.toContain(`creator:${annToken.tokenId}`);
+    const cost = vaults.quoteBuy(await vaults.getCreatorVault(annToken.tokenId), 3).cost;
+    const inBen = await assets.quotePay(ben.userId, { kind: "creator", tokenId: benToken.tokenId }, cost);
+    expect(inBen.error).toBeNull();
+    await assets.payWith(ben.userId, { kind: "creator", tokenId: benToken.tokenId }, cost);
+    await vaults.buyCreatorTokens({ buyerId: ben.userId, tokenId: annToken.tokenId, tokens: 3 });
+    await settles();
+    expect(creatorMarketOf(ledger(), annToken.tokenId).held(ben.userId)).toBeCloseTo(3, 6);
+    expect(creatorMarketOf(ledger(), benToken.tokenId).held(ben.userId)).toBeCloseTo(100 - inBen.amount, 6);
+
+    // And with Credits, then sells one back for Credits.
+    await credits(ben, 10_000);
+    const again = vaults.quoteBuy(await vaults.getCreatorVault(annToken.tokenId), 2).cost;
+    const inCredits = await assets.quotePay(ben.userId, { kind: "credits" }, again);
+    expect(inCredits.error).toBeNull();
+    expect(await assets.payWith(ben.userId, { kind: "credits" }, again)).toBe(inCredits.amount);
+    await vaults.buyCreatorTokens({ buyerId: ben.userId, tokenId: annToken.tokenId, tokens: 2 });
+    await settles();
+    expect(await getCreditBalance(ben.userId)).toBe(10_000 - inCredits.amount);
+    const { proceeds } = await vaults.sellCreatorTokens({ sellerId: ben.userId, tokenId: annToken.tokenId, tokens: 1 });
+    const offered = await assets.quoteReceive(ben.userId, { kind: "credits" }, proceeds);
+    expect(offered.error).toBeNull();
+    expect(await assets.receiveIn(ben.userId, { kind: "credits" }, proceeds)).toBe(offered.amount);
+    await settles();
+    expect(creatorMarketOf(ledger(), annToken.tokenId).held(ben.userId)).toBeCloseTo(4, 6);
+  });
+
   it("a creator market launched with Credits", async () => {
     await credits(ann, 100_000);
     await deployProfileToken({ userId: ann.userId, name: "Ann", ticker: "ANN", paymentAsset: "credits" });

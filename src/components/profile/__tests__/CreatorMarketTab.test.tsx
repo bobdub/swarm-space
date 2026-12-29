@@ -18,6 +18,9 @@ vi.mock("@/lib/blockchain/creatorVault", () => ({
   quoteBuy: () => ({ cost: 0, perToken: 0 }),
   quoteSell: () => ({ proceeds: 0, capped: false, source: "none", tier: 0 }),
 }));
+vi.mock("@/lib/blockchain/creatorMarketAssets", () => ({
+  listPayAssets: async () => [], listReceiveAssets: async () => [], payWith: vi.fn(), receiveIn: vi.fn(), quotePay: vi.fn(), quoteReceive: vi.fn(),
+}));
 vi.mock("@/components/profile/CreatorAirdrop", () => ({ CreatorAirdrop: () => null }));
 vi.mock("@/components/profile/CreatorBounties", () => ({ CreatorBounties: () => null }));
 
