@@ -13,6 +13,10 @@
  * Weighted Coin Reputation Bonus:
  *  - Total weight ≥ 50 → passes even with 0 peers (Solo Creator mode)
  *  - Total weight ≥ 20 → extends lastBlockAge tolerance from 60s to 120s
+ *
+ * Swaps (`activeOnly`) take neither the bonus nor a session that only just
+ * ended: the Whitepaper asks for mining now, or a block of one's own on the
+ * chain in the last 60 seconds.
  */
 
 import { getMiningSession } from './storage';
@@ -91,11 +95,27 @@ function readMeshMineHealthMetadata(userId: string): { peerCount: number; mining
   };
 }
 
+/** Whether this member produced a block on the chain within the tolerance. */
+async function minedJustNow(userId: string): Promise<boolean> {
+  try {
+    const { getSwarmChain } = await import('./chain');
+    const { networkNow } = await import('@/lib/time/networkClock');
+    const chain = getSwarmChain();
+    await chain.whenReady();
+    const since = networkNow() - PEER_STALE_THRESHOLD_MINING;
+    const blocks = chain.getChain();
+    for (let i = blocks.length - 1; i >= 0 && Date.parse(blocks[i].timestamp) >= since; i--) {
+      if (blocks[i].miner === userId) return true;
+    }
+  } catch { /* no chain, no block */ }
+  return false;
+}
+
 /**
  * Validates that the current node meets mineHealth requirements
  * for economic operations (swaps, deployments, wraps).
  */
-export async function validateMineHealth(userId: string): Promise<MineHealthResult> {
+export async function validateMineHealth(userId: string, options: { activeOnly?: boolean } = {}): Promise<MineHealthResult> {
   const session = await getMiningSession(userId);
 
   const sessionMiningActive = !!session && session.status === 'active';
@@ -108,6 +128,17 @@ export async function validateMineHealth(userId: string): Promise<MineHealthResu
   const meshMetadata = readMeshMineHealthMetadata(userId);
   const miningActive = sessionMiningActive || meshMetadata.miningActive;
   const peerCount = meshMetadata.fresh ? meshMetadata.peerCount : 0;
+
+  if (options.activeOnly) {
+    // What the mesh runtime says now outranks a stored session, which a closed tab leaves marked active.
+    const mining = meshMetadata.fresh ? meshMetadata.miningActive : sessionMiningActive;
+    const healthy = mining || (peerCount > 0 && await minedJustNow(userId));
+    return {
+      healthy, peerCount, miningActive: mining, lastBlockAge, weightedCoinBonus: 0,
+      ...(healthy ? {} : { reason: 'Start mining in your wallet, then try again.' }),
+      meshHealthScore: meshMetadata.meshHealthScore, meshMetadataFresh: meshMetadata.fresh,
+    };
+  }
 
   // ── Weighted Coin Reputation Bonus ──
   const weightedCoinBonus = await getWeightedCoinBonus(userId);

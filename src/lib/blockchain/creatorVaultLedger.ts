@@ -17,8 +17,10 @@
 import { get, put } from "../store";
 import { networkIso } from "@/lib/time/networkStamp";
 import {
+  COMMUNITY_LAYER,
   CREATOR_CURRENCY_PREFIX,
   CREATOR_EARNINGS_LAYER,
+  CREATOR_PURCHASE_ID,
   CREATOR_VAULT_PREFIX,
   creatorMarketOf,
   OPENING_CREDITS_ID,
@@ -108,7 +110,7 @@ export function vaultFromLedger(ledger: readonly SwarmTransaction[], tokenId: st
       const layer = m.layer;
       if (layer === CREATOR_EARNINGS_LAYER) {
         vault.creatorEarnings = round6(vault.creatorEarnings - amount);
-      } else if (layer === "community") {
+      } else if (layer === COMMUNITY_LAYER) {
         vault.communityForwarded = round6((vault.communityForwarded ?? 0) + amount);
       } else if (layer === "market-close-dissolve") {
         vault.buybackReserve = round6(vault.buybackReserve - amount);
@@ -269,10 +271,56 @@ export async function settleOpeningCredits(creatorId: string, tokenId: string): 
       reason: "SWARM for the Credits this Creator Token was deployed with",
       creditsLocked: Math.ceil(creditsDue * CREDIT_TO_SWARM_RATIO), openingId: id,
     });
+    await passOnCommunityShare(tokenId, creatorId);
     await reconcileCreatorVaultUnlocked(tokenId);
     if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("creator-vault-update", { detail: { tokenId, source: "credits-settled" } }));
     return creditsDue;
   });
+}
+
+/**
+ * Pass the community's 5% of a vault's deposits on to the community pool, where
+ * the pool's own figures already count it. A purchase passes on its own share,
+ * tied to the purchase; anywhere else all that is still in the vault goes, so
+ * shares that older versions left there follow. What can't go now stays in the
+ * vault for the next time. Returns what was passed on. Call inside the market's
+ * operation guard, once the entries of the deposit itself are written.
+ */
+export async function passOnCommunityShare(tokenId: string, creatorUserId: string, own?: {
+  /** This deposit's share and the operation it belongs to. */
+  purchase?: { share: number; operationId: string };
+  operationId?: string;
+  /** Share of SWARM the pool itself paid in for Credits: the pool's figures count it when it comes back. */
+  fromPool?: number;
+}): Promise<number> {
+  try {
+    const all = await readLedger(tokenId);
+    if (!all) return 0;
+    // Purchases still waiting pass on their own, from the device that made them.
+    const { getSwarmChain } = await import("./chain");
+    const waiting = new Set(own?.purchase ? [] : getSwarmChain().getPendingTransactions()
+      .filter((tx) => String(tx.meta?.operationId ?? "").startsWith(CREATOR_PURCHASE_ID)).map((tx) => tx.id));
+    const { vault, explained } = vaultFromLedger(all.filter((tx) => !waiting.has(tx.id)), tokenId);
+    if (!explained) return 0;
+    const passedOn = vault.communityForwarded ?? 0;
+    const left = round6(vault.communityContributed - passedOn);
+    const amount = own?.purchase ? Math.min(own.purchase.share, left) : left;
+    if (!(amount > EPS)) return 0;
+    const operationId = own?.purchase?.operationId ?? own?.operationId;
+    const { releaseFromCreatorVault } = await import("./creatorVaultCustody");
+    await releaseFromCreatorVault({
+      tokenId, creatorUserId, toId: COMMUNITY_POOL, amount, layer: COMMUNITY_LAYER,
+      reason: `Community share of vault deposits (${tokenId})`,
+      ...(operationId ? { operationId } : {}),
+      ...(own?.fromPool ? { poolContribution: Math.min(amount, own.fromPool) } : {}),
+      // Two devices that see the same vault pass the same share on once.
+      ...(own?.purchase ? {} : { onceId: `creator-community:${tokenId}:${Math.round(passedOn * 1e6)}` }),
+    });
+    return amount;
+  } catch (err) {
+    console.warn("[CreatorVault] The community share stays in the vault for now:", err);
+    return 0;
+  }
 }
 
 /**
@@ -299,6 +347,7 @@ export async function payOpeningDue(creatorId: string, tokenId: string): Promise
       // From two devices at once it is still one payment.
       onceId: `${OPENING_SWARM_ID}${tokenId}`,
     });
+    await passOnCommunityShare(tokenId, creatorId);
     await reconcileCreatorVaultUnlocked(tokenId);
     if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("creator-vault-update", { detail: { tokenId } }));
     return openingDue;

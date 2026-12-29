@@ -104,7 +104,7 @@ export async function processWrapQueue(): Promise<void> {
  * Execute a wrap request
  */
 async function executeWrap(request: WrapRequest): Promise<void> {
-  const { deductCredits } = await import("../credits");
+  const { payCreditsForSwarm } = await import("./creditTrades");
   await assertRoomForCredits(request.swarmAmount);
 
   // Pool must already hold mined SWARM — nothing is ever minted for a wrap.
@@ -113,13 +113,10 @@ async function executeWrap(request: WrapRequest): Promise<void> {
     throw new Error("Community pool has not mined enough SWARM yet");
   }
 
-  await deductCredits(request.userId, request.creditAmount, `Locked ${request.creditAmount} credits → ${request.swarmAmount} SWARM`);
-
-  await releaseMinedPoolSwarm({
-    to: request.userId,
-    amount: request.swarmAmount,
-    creditsLocked: request.creditAmount,
-    reason: `Wrapped ${request.creditAmount} credits → ${request.swarmAmount} SWARM`,
+  await payCreditsForSwarm({
+    id: `wrap:${request.id}`, userId: request.userId, credits: request.creditAmount,
+    label: `Locked ${request.creditAmount} credits → ${request.swarmAmount} SWARM`,
+    release: { to: request.userId, amount: request.swarmAmount, reason: `Wrapped ${request.creditAmount} credits → ${request.swarmAmount} SWARM` },
   });
 
   request.status = "completed";

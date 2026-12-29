@@ -4,6 +4,7 @@ import type { SwarmTransaction } from "./types";
 import { tokenCurrency } from "./deposits/tokenNetworks";
 import { quoteNativeForSwarm, quoteSwarmForCreatorToken, quoteSwarmForNative, quoteVaultBuy, type MarketVaultState, type NativeVaultCoin } from "./marketVaultPricing";
 import { releaseMinedPoolSwarm } from "./creditWrapping";
+import { payCreditsForSwarm, settleCreditTrades } from "./creditTrades";
 import { assertVaultCanRelease, confirmedTransactions, confirmedVaultTotals, localVaultTotals, sharedMarketVaultState, unminedVaultTransactions, vaultCredits, vaultTokenHeld, vaultTotalsOf, VAULT_CREDITS_CURRENCY } from "./poolLedger";
 import { getCreatorVault, tokensForWorth, tokensWorth, vaultPrice } from "./creatorVault";
 import { getProfileTokenHolding, transferProfileTokens } from "./profileTokenBalance";
@@ -90,7 +91,7 @@ export async function swapCreatorTokenForSwarm(userId: string, tokenId: string, 
 /** Why this member can't swap at the SWARM Market now, or null. The Whitepaper's rule: to swap, you must be mining. */
 export async function swapGateProblem(userId: string): Promise<string | null> {
   const { validateMineHealth } = await import("./mineHealthValidator");
-  const health = await validateMineHealth(userId);
+  const health = await validateMineHealth(userId, { activeOnly: true });
   return health.healthy ? null : `To swap at the SWARM Market you must be mining. ${health.reason ?? ""}`.trim();
 }
 
@@ -122,24 +123,41 @@ export async function getUnminedVaultTradeCount(): Promise<number> {
   return unminedVaultTransactions(await readyChain()).length;
 }
 
+/**
+ * Queue the payout of a trade whose payment is already queued here. If it can't
+ * be, the payment is taken back, so a trade never leaves only one side behind.
+ */
+async function payoutOrTakeBack(paymentId: string, payoutId: string, payout: () => Promise<void>): Promise<void> {
+  try {
+    await payout();
+  } catch (error) {
+    const chain = await readyChain();
+    if (chain.hasTransaction(payoutId)) return;
+    chain.withdrawPending(paymentId);
+    throw error;
+  }
+}
+
 /** Buy SWARM from the community-pool vault with Credits. Never mints; the 40% floor is never released. */
 export async function buySwarmFromVault(userId: string, swarm: number) {
   await assertMaySwap(userId);
   return withCreatorMarketOperation("swarm-market-vault", async () => {
-    const { getCreditBalance, deductCredits } = await import("../credits");
+    await settleCreditTrades(userId).catch(() => {});
+    const { getCreditBalance } = await import("../credits");
     const [state, credits] = await Promise.all([getMarketVaultState(), getCreditBalance(userId)]);
     const quote = quoteVaultBuy(state, swarm, credits);
     if (quote.error) throw new Error(quote.error);
     const chain = await readyChain();
     assertVaultCanRelease(chain, state, quote.swarm);
     assertCreditReleaseRoom(chain, quote.swarm, networkNow());
-    await deductCredits(userId, quote.credits, `Market Vault: ${quote.credits} credits → ${quote.swarm} SWARM`);
-    await releaseMinedPoolSwarm({
-      to: userId,
-      amount: quote.swarm,
-      creditsLocked: quote.credits,
-      reason: `Market Vault buy: ${quote.swarm} SWARM for ${quote.credits} credits`,
-      meta: { marketVault: true, operationId: crypto.randomUUID(), direction: "vault-buy", tradeLeg: "payout", paidAmount: quote.credits, paidAsset: "Credits", receivedAsset: "SWARM" },
+    const operationId = crypto.randomUUID();
+    await payCreditsForSwarm({
+      id: `${operationId}:payout`, userId, credits: quote.credits,
+      label: `Market Vault: ${quote.credits} credits → ${quote.swarm} SWARM`,
+      release: {
+        to: userId, amount: quote.swarm, reason: `Market Vault buy: ${quote.swarm} SWARM for ${quote.credits} credits`,
+        meta: { marketVault: true, operationId, direction: "vault-buy", tradeLeg: "payout", paidAmount: quote.credits, paidAsset: "Credits", receivedAsset: "SWARM" },
+      },
     });
     return quote;
   });
@@ -162,16 +180,16 @@ async function spendableVaultTokenHeld(contract: string): Promise<number> {
   return Math.min(vaultTokenHeld(confirmedVaultTotals(chain), currency), vaultTokenHeld(localVaultTotals(chain), currency));
 }
 
-async function addTokenTransfer(from: string, to: string, amount: number, contract: string, direction: string, meta: Record<string, unknown> = {}) {
+async function addTokenTransfer(from: string, to: string, amount: number, contract: string, direction: string, meta: Record<string, unknown> = {}, id?: string): Promise<string> {
   const { getSwarmChain } = await import("./chain");
   const { generateTransactionId } = await import("./crypto");
   const { tokenCurrency } = await import("./deposits/customTokens");
   const { recordEntry } = await import("./memberSignature");
-  await recordEntry(getSwarmChain(), {
-    id: generateTransactionId(), type: "custom_token_transfer", from, to, amount,
+  return (await recordEntry(getSwarmChain(), {
+    id: id ?? generateTransactionId(), type: "custom_token_transfer", from, to, amount,
     timestamp: networkIso(), signature: "", publicKey: from, nonce: Date.now(), fee: 0,
     meta: { currency: tokenCurrency(contract), marketVault: true, direction, ...meta },
-  });
+  })).id;
 }
 
 export { VAULT_CREDITS_CURRENCY };
@@ -196,12 +214,12 @@ async function signedVaultDonation(from: string, amount: number, currency: strin
 }
 
 /** On-ledger record of Credits entering or leaving the vault's Credits reserve. Moves no SWARM. */
-async function addCreditRecord(from: string, to: string, credits: number, direction: string, meta: Record<string, unknown> = {}) {
+async function addCreditRecord(from: string, to: string, credits: number, direction: string, meta: Record<string, unknown> = {}, id?: string) {
   const { getSwarmChain } = await import("./chain");
   const { generateTransactionId } = await import("./crypto");
   const { recordEntry } = await import("./memberSignature");
   await recordEntry(getSwarmChain(), {
-    id: generateTransactionId(), type: "custom_token_transfer", from, to, amount: credits,
+    id: id ?? generateTransactionId(), type: "custom_token_transfer", from, to, amount: credits,
     timestamp: networkIso(), signature: "", publicKey: from, nonce: Date.now(), fee: 0,
     meta: { currency: VAULT_CREDITS_CURRENCY, marketVault: true, direction, ...meta },
   });
@@ -238,8 +256,10 @@ export async function sellSwarmForCredits(userId: string, swarm: number) {
     const q = quoteSwarmForCredits(reserve, swarm, mine);
     if (q.error) throw new Error(q.error);
     const operationId = crypto.randomUUID();
-    await transferSwarm({ from: userId, to: POOL, amount: swarm, meta: { marketVault: true, direction: "vault-sell", operationId, tradeLeg: "payment" } });
-    await addCreditRecord(POOL, userId, q.out, "vault-sell", { operationId, tradeLeg: "payout", paidAmount: swarm, paidAsset: "SWARM", receivedAsset: "Credits" });
+    const payoutId = `${operationId}:payout`;
+    const payment = await transferSwarm({ from: userId, to: POOL, amount: swarm, meta: { marketVault: true, direction: "vault-sell", operationId, tradeLeg: "payment" } });
+    await payoutOrTakeBack(payment.id, payoutId, () =>
+      addCreditRecord(POOL, userId, q.out, "vault-sell", { operationId, tradeLeg: "payout", paidAmount: swarm, paidAsset: "SWARM", receivedAsset: "Credits" }, payoutId));
     const { awardVaultCredits } = await import("../credits");
     await awardVaultCredits(userId, q.out, `Market Vault: sold ${swarm} SWARM for ${q.out} credits`);
     const { derivePoolFromChain } = await import("./storage");
@@ -295,9 +315,10 @@ export async function swapTokenForSwarm(userId: string, contract: string, amount
     if (q.error) throw new Error(q.error);
     assertVaultCanRelease(await readyChain(), state, q.out);
     const operationId = crypto.randomUUID();
-    await addTokenTransfer(userId, POOL, amount, c, "vault-buy", { operationId, tradeLeg: "payment" });
-    await releaseMinedPoolSwarm({ to: userId, amount: q.out, creditsLocked: 0, reason: `Market Vault swap: ${amount} token → ${q.out} SWARM`,
-      meta: { marketVault: true, operationId, direction: "vault-buy", tradeLeg: "payout", paidAmount: amount, paidAsset: tokenCurrency(c), receivedAsset: "SWARM" } });
+    const payoutId = `${operationId}:payout`;
+    const payment = await addTokenTransfer(userId, POOL, amount, c, "vault-buy", { operationId, tradeLeg: "payment" });
+    await payoutOrTakeBack(payment, payoutId, () => releaseMinedPoolSwarm({ to: userId, amount: q.out, creditsLocked: 0, transactionId: payoutId, reason: `Market Vault swap: ${amount} token → ${q.out} SWARM`,
+      meta: { marketVault: true, operationId, direction: "vault-buy", tradeLeg: "payout", paidAmount: amount, paidAsset: tokenCurrency(c), receivedAsset: "SWARM" } }));
     return q;
   });
 }
@@ -313,8 +334,11 @@ export async function swapSwarmForToken(userId: string, contract: string, swarm:
     const q = quoteSwarmForToken(state, held, swarm, mine);
     if (q.error) throw new Error(q.error);
     const operationId = crypto.randomUUID();
-    await transferSwarm({ from: userId, to: POOL, amount: swarm, meta: { marketVault: true, direction: "vault-sell", operationId, tradeLeg: "payment" } });
-    await addTokenTransfer(POOL, userId, q.out, c, "vault-sell", { operationId, tradeLeg: "payout", paidAmount: swarm, paidAsset: "SWARM", receivedAsset: tokenCurrency(c) });
+    const payoutId = `${operationId}:payout`;
+    const payment = await transferSwarm({ from: userId, to: POOL, amount: swarm, meta: { marketVault: true, direction: "vault-sell", operationId, tradeLeg: "payment" } });
+    await payoutOrTakeBack(payment.id, payoutId, async () => {
+      await addTokenTransfer(POOL, userId, q.out, c, "vault-sell", { operationId, tradeLeg: "payout", paidAmount: swarm, paidAsset: "SWARM", receivedAsset: tokenCurrency(c) }, payoutId);
+    });
     const { derivePoolFromChain } = await import("./storage");
     await derivePoolFromChain().catch(() => {});
     return q;
@@ -449,13 +473,15 @@ export async function swapSwarmForCreatorToken(userId: string, tokenId: string, 
     const q = quoteSwarmForCreatorToken(rate, Math.min(token?.held ?? 0, vaultTokenHeld(localVaultTotals(chain), currency)), swarm, mine);
     if (q.error || !token) throw new Error(q.error ?? "The vault holds none of this token yet.");
     const operationId = crypto.randomUUID();
-    await transferSwarm({ from: userId, to: POOL, amount: swarm, meta: { marketVault: true, direction: "vault-sell", operationId, tradeLeg: "payment" } });
+    const payoutId = `${operationId}:payout`;
+    const payment = await transferSwarm({ from: userId, to: POOL, amount: swarm, meta: { marketVault: true, direction: "vault-sell", operationId, tradeLeg: "payment" } });
     const { recordEntry } = await import("./memberSignature");
-    const payout = await recordEntry(chain, {
-      id: `${operationId}:payout`, type: "custom_token_transfer", from: POOL, to: userId, amount: q.out, tokenId,
+    let payout = payment;
+    await payoutOrTakeBack(payment.id, payoutId, async () => { payout = await recordEntry(chain, {
+      id: payoutId, type: "custom_token_transfer", from: POOL, to: userId, amount: q.out, tokenId,
       timestamp: networkIso(), signature: "", publicKey: POOL, nonce: Date.now(), fee: 0,
       meta: { currency, marketVault: true, direction: "vault-sell", operationId, tradeLeg: "payout", paidAmount: swarm, paidAsset: "SWARM", receivedAsset: token.ticker },
-    } as SwarmTransaction);
+    } as SwarmTransaction); });
     const { addProfileTokens } = await import("./profileTokenBalance");
     await addProfileTokens({ userId, tokenId, ticker: token.ticker, creatorUserId: token.creatorUserId, amount: q.out });
     const { derivePoolFromChain } = await import("./storage");

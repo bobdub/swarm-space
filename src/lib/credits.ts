@@ -2,7 +2,7 @@
 import { networkScoped } from "@/lib/blockchain/network";
 import { networkNow } from "@/lib/time/networkClock";
 import { epochDay, networkIso } from "@/lib/time/networkStamp";
-import { get, put, getAll } from "./store";
+import { get, openDB, put, getAll } from "./store";
 import { CreditTransaction, CreditBalance, User, Post } from "@/types";
 import { recordPostCredit } from "./postMetrics";
 import { getCurrentUser } from "./auth";
@@ -394,6 +394,59 @@ export async function getCreditBalanceRecord(userId: string): Promise<CreditBala
     await put("creditBalances", balance);
   }
   return balance;
+}
+
+const refundIdOf = (chargeId: string) => `${chargeId}:refund`;
+
+/** What became of a payment made with `chargeCredits`. */
+export async function creditChargeState(userId: string, id: string): Promise<"none" | "charged" | "refunded"> {
+  const [charge, refund] = await Promise.all([get<CreditTransaction>("creditTransactions", id), get<CreditTransaction>("creditTransactions", refundIdOf(id))]);
+  return !charge || charge.fromUserId !== userId ? "none" : refund ? "refunded" : "charged";
+}
+
+/** Write a balance and the entry that explains it together: after a crash either both are there or neither. */
+async function writeCharge(balance: CreditBalance, entry: CreditTransaction): Promise<void> {
+  const db = await openDB();
+  balance.lastUpdated = networkIso();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(["creditBalances", "creditTransactions"], "readwrite");
+    tx.objectStore("creditBalances").put(balance);
+    tx.objectStore("creditTransactions").put(entry);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+  });
+}
+
+/** Take Credits for a trade known by `id`, so that it can be found again and given back once. */
+export async function chargeCredits(userId: string, amount: number, reason: string, id: string): Promise<void> {
+  if (!Number.isFinite(amount) || amount <= 0) throw new Error("Invalid Credits amount");
+  await withCreditLock(userId, async () => {
+    const balance = { ...await getCreditBalanceRecord(userId) };
+    const available = spendableCredits(balance);
+    if (available < amount) throw new Error(`Insufficient credits. Required: ${amount}, Available: ${available}`);
+    addToBalance(balance, -amount);
+    balance.totalSpent += amount;
+    await writeCharge(balance, { id, fromUserId: userId, toUserId: "system", amount, type: "transfer", createdAt: networkIso(), meta: { description: reason } });
+  });
+}
+
+/** Give a charge back in full, once however often it is asked. They were the member's already, so they don't wait for the mesh. */
+export async function refundCharge(userId: string, id: string): Promise<boolean> {
+  const refunded = await withCreditLock(userId, async () => {
+    if (await creditChargeState(userId, id) !== "charged") return null;
+    const charge = await get<CreditTransaction>("creditTransactions", id);
+    if (!charge) return null;
+    const balance = { ...await getCreditBalanceRecord(userId) };
+    addToBalance(balance, charge.amount);
+    balance.totalSpent = Math.max(0, balance.totalSpent - charge.amount);
+    const entry: CreditTransaction = { id: refundIdOf(id), fromUserId: "system", toUserId: userId, amount: charge.amount, type: "transfer", createdAt: networkIso(),
+      meta: { description: "Returned: the trade did not go through" } };
+    await writeCharge(balance, entry);
+    return entry;
+  });
+  if (refunded && typeof window !== "undefined") window.dispatchEvent(new CustomEvent("credit-transaction", { detail: refunded }));
+  return !!refunded;
 }
 
 /**
@@ -1028,7 +1081,7 @@ function broadcastCreditTransferToMesh(transaction: CreditTransaction): void {
     import("@/lib/p2p/creditGossip").then(({ publishCreditTransfer }) => {
       publishCreditTransfer(transaction);
     }).catch(() => {});
-  } catch {}
+  } catch { /* storage may be unavailable */ }
 
   try {
     import("@/lib/p2p/builderMode.standalone-archived").then(({ getStandaloneBuilderMode }) => {
@@ -1038,14 +1091,14 @@ function broadcastCreditTransferToMesh(transaction: CreditTransaction): void {
         console.log("[credits] Broadcast transfer via Builder Mode");
       }
     }).catch(() => {});
-  } catch {}
+  } catch { /* storage may be unavailable */ }
 
   // Also use BroadcastChannel for same-origin tabs
   try {
     const bc = new BroadcastChannel(networkScoped("swarm-credit-transfers"));
     bc.postMessage(payload);
     bc.close();
-  } catch {}
+  } catch { /* storage may be unavailable */ }
 }
 
 export async function transferCredits(toUserId: string, amount: number, options?: TransferOptions): Promise<void> {

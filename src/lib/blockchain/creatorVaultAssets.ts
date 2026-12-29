@@ -64,8 +64,18 @@ async function depositUnlocked(params: {
     // Past the day's limit the Credits stay staged, and wrap with a later deposit.
     if (wraps > 0) await assertRoomForCredits(wraps).catch(() => { wraps = 0; });
     if (wraps > 0) {
+      // Saved as staged first: a release that fails, or a tab that closes, leaves them in the vault to wrap later.
+      await saveCreatorVault({ ...vault, stagedCredits: staged } as StagedVault);
+      const wrapId = `credit-wrap:${crypto.randomUUID()}`;
+      try {
+        await releaseMinedPoolSwarm({ to: vaultAddress, amount: wraps, creditsLocked: wraps * CREDIT_TO_SWARM_RATIO, transactionId: wrapId, reason: `Wrapped ${wraps * CREDIT_TO_SWARM_RATIO} vault credits → ${wraps} SWARM` });
+      } catch (error) {
+        const { getSwarmChain } = await import("./chain");
+        if (!getSwarmChain().hasTransaction(wrapId)) { console.warn("[CreatorVault] Credits stay staged:", error); wraps = 0; }
+      }
+    }
+    if (wraps > 0) {
       const { splitTopUp } = await import("./creatorVaultLiquidity");
-      await releaseMinedPoolSwarm({ to: vaultAddress, amount: wraps, creditsLocked: wraps * CREDIT_TO_SWARM_RATIO, reason: `Wrapped ${wraps * CREDIT_TO_SWARM_RATIO} vault credits → ${wraps} SWARM` });
       const split = splitTopUp(wraps);
       vault.buybackReserve = round6(vault.buybackReserve + split.buyback);
       vault.stabilityFloor = round6(vault.stabilityFloor + split.stability);
@@ -73,6 +83,8 @@ async function depositUnlocked(params: {
       vault.communityContributed = round6(vault.communityContributed + split.community);
       vault.totalDeposited = round6(vault.totalDeposited + wraps);
       vault.currentTier = computeTier(vault);
+      const { passOnCommunityShare } = await import("./creatorVaultLedger");
+      vault.communityForwarded = round6((vault.communityForwarded ?? 0) + await passOnCommunityShare(tokenId, vault.creatorUserId, { fromPool: split.community }));
       staged = round6(staged - wraps * CREDIT_TO_SWARM_RATIO);
       liquid = wraps;
       const coin = await ensureCreatorVaultCoin(tokenId, vault.creatorUserId);
