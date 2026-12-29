@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { getProfileToken } from "@/lib/blockchain/storage";
 import { creatorVaultAddress } from "@/lib/blockchain/creatorVaultCustody";
 import { creatorVaultBacking } from "@/lib/blockchain/creatorVaultBacking";
-import { reconcileCreatorVault } from "@/lib/blockchain/creatorVaultLedger";
+import { openingDueOf, payOpeningDue, reconcileCreatorVault } from "@/lib/blockchain/creatorVaultLedger";
 import type { CreatorToken, CreatorVault } from "@/lib/blockchain/types";
 import {
   buyCreatorTokens,
@@ -47,6 +47,8 @@ export function CreatorMarketTab({ profileUserId, isOwnProfile, viewerId }: Prop
   const [vault, setVault] = useState<CreatorVault | null>(null);
   const [swarm, setSwarm] = useState(0);
   const [custody, setCustody] = useState(0);
+  /** SWARM of the opening price this vault never got. */
+  const [openingDue, setOpeningDue] = useState(0);
   const refreshVersion = useRef(0);
   const [heldTokens, setHeldTokens] = useState(0);
   const [ownerHeld, setOwnerHeld] = useState(0);
@@ -84,6 +86,7 @@ export function CreatorMarketTab({ profileUserId, isOwnProfile, viewerId }: Prop
     setSwarm(balance); setCustody(held);
     // Take up trades made on other devices; a change announces itself and comes back here.
     if (t) void reconcileCreatorVault(t.tokenId);
+    if (t) void openingDueOf(t.tokenId).catch(() => 0).then((due) => { if (version === refreshVersion.current) setOpeningDue(due); });
     if (t && viewerId) {
       const [pay, receive] = await Promise.all([
         listPayAssets(viewerId, t.tokenId).catch(() => []), listReceiveAssets(viewerId, t.tokenId).catch(() => []),
@@ -200,6 +203,21 @@ export function CreatorMarketTab({ profileUserId, isOwnProfile, viewerId }: Prop
     }
   };
 
+  const handlePayOpening = async () => {
+    if (!viewerId || !token || !isCreator) return;
+    if (!window.confirm(`Pay ${fmt(openingDue)} SWARM from your wallet into the ${token.ticker} vault? It is split over the vault's layers and can't be taken back.`)) return;
+    setBusy(true);
+    try {
+      const paid = await payOpeningDue(viewerId, token.tokenId);
+      toast({ title: "Vault completed", description: `${fmt(paid)} SWARM is in the ${token.ticker} vault. Your opening tokens count again.` });
+      await refresh();
+    } catch (err) {
+      toast({ title: "Payment failed", description: (err as Error).message, variant: "destructive" });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleWithdraw = async () => {
     if (!viewerId || !token || !isCreator || !withdrawValid) return;
     const amt = withdrawN;
@@ -263,6 +281,19 @@ export function CreatorMarketTab({ profileUserId, isOwnProfile, viewerId }: Prop
       <div className="border-b border-border pb-4 text-sm text-muted-foreground">
         Settlement: SWARM · Held in Coin Vault: <span className="font-mono text-foreground">{fmt(custody)} SWARM</span>
         {!vault && <p className="mt-2">No vault record yet. A purchase starts a funded vault; viewing this profile does not create one.</p>}
+        {openingDue > 0 && !isClosed && (
+          <div className="mt-2 space-y-2" data-testid="creator-opening-due">
+            <p>
+              {fmt(openingDue)} SWARM of this token's deployment never reached the vault. The market counts only what the vault holds,
+              and the opening tokens can't be sold until it is paid in.
+            </p>
+            {isCreator && (
+              <Button size="sm" onClick={handlePayOpening} disabled={busy || swarm < openingDue}>
+                {swarm < openingDue ? `You need ${fmt(openingDue)} SWARM to complete it` : `Pay in the missing ${fmt(openingDue)} SWARM`}
+              </Button>
+            )}
+          </div>
+        )}
         {vault && !backing.backed && <p className="mt-2 text-destructive">Recorded layers exceed held SWARM by {fmt(backing.shortfall)}. Sell-backs, earnings claims and closure are unavailable until the vault is reconciled. Sync your wallet before retrying.</p>}
       </div>
       {isClosed && (

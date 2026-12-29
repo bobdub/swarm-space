@@ -54,6 +54,10 @@ export interface CreatorMarket {
   orphaned: number;
   /** The vault-backed price of one token now. */
   price: number;
+  /** Opening tokens whose price never reached the vault. They count for nobody until it does. */
+  openingUnpaid: number;
+  /** SWARM the creator still has to pay in for them to count. */
+  openingDue: number;
   held(member: string): number;
 }
 
@@ -80,6 +84,8 @@ export function creatorMarketOf(ledger: Iterable<SwarmTransaction>, tokenId: str
   };
   const market = { creator: null as string | null, circulating: 0, deposited: 0, earningsPaid: 0, buybacksPaid: 0, backing: 0, orphaned: 0 };
   let seedDue = 0;
+  /** Who has the opening tokens while their price is unpaid: they may have been passed on, and count where they are once it is. */
+  const owed = new Map<string, number>();
   /** SWARM released into the vault for the creator's Credits. */
   let fromCredits = 0;
 
@@ -89,10 +95,22 @@ export function creatorMarketOf(ledger: Iterable<SwarmTransaction>, tokenId: str
     give(who, -moved);
     return moved;
   };
+  const pass = (from: string, to: string, n: number) => {
+    const moved = take(from, n);
+    give(to, moved);
+    const unpaid = Math.min(n - moved, owed.get(from) ?? 0);
+    if (unpaid <= 0) return;
+    owed.set(from, (owed.get(from) ?? 0) - unpaid);
+    owed.set(to, (owed.get(to) ?? 0) + unpaid);
+  };
+  const openingDue = (): number => {
+    if (!market.creator || !seedDue) return 0;
+    const paid = (unspent.get(market.creator) ?? []).reduce((sum, p) => sum + p.amount, fromCredits);
+    return Math.max(0, round6(CREATOR_TOKEN_SWARM_DEPLOY_COST - paid));
+  };
   const seed = () => {
-    if (!market.creator || !seedDue) return;
+    if (!market.creator || !seedDue || openingDue() > EPS) return;
     const payments = unspent.get(market.creator) ?? [];
-    if (payments.reduce((sum, p) => sum + p.amount, fromCredits) + EPS < CREATOR_TOKEN_SWARM_DEPLOY_COST) return;
     // The opening price is used up here, so it can't also pay for a purchase.
     let due = CREATOR_TOKEN_SWARM_DEPLOY_COST - fromCredits;
     unspent.set(market.creator, payments.flatMap((p) => {
@@ -100,7 +118,8 @@ export function creatorMarketOf(ledger: Iterable<SwarmTransaction>, tokenId: str
       due -= used;
       return p.amount - used > EPS ? [{ ...p, amount: p.amount - used }] : [];
     }));
-    give(market.creator, seedDue);
+    for (const [who, n] of owed) give(who, n);
+    owed.clear();
     market.circulating += seedDue;
     seedDue = 0;
   };
@@ -112,6 +131,7 @@ export function creatorMarketOf(ledger: Iterable<SwarmTransaction>, tokenId: str
       if (tx.tokenId !== tokenId || market.creator) continue;
       market.creator = tx.from;
       seedDue = Math.min(amount, CREATOR_TOKEN_INITIAL_CREATOR_SEED);
+      owed.set(market.creator, seedDue);
       seed();
     } else if ((tx.type === "token_transfer" || tx.type === "credit_lock") && tx.to === vault) {
       market.deposited += amount;
@@ -155,12 +175,12 @@ export function creatorMarketOf(ledger: Iterable<SwarmTransaction>, tokenId: str
       give(tx.from, bought);
       market.circulating += bought;
     } else if (tx.type === "custom_token_transfer" && m.currency === currency) {
-      give(tx.to, take(tx.from, amount));
+      pass(tx.from, tx.to, amount);
     } else if (tx.type === "wallet_tip") {
       const move = creatorTipMove(tx);
-      if (move?.tokenId === tokenId) give(move.to, take(move.from, move.amount));
+      if (move?.tokenId === tokenId) pass(move.from, move.to, move.amount);
     }
   }
   market.backing = Math.max(0, market.backing - unsettled());
-  return { ...market, price: backedPrice(market.backing, market.circulating), held: (member) => held.get(member) ?? 0 };
+  return { ...market, openingUnpaid: seedDue, openingDue: openingDue(), price: backedPrice(market.backing, market.circulating), held: (member) => held.get(member) ?? 0 };
 }

@@ -29,7 +29,6 @@ import { splitTopUp } from "./creatorVaultLiquidity";
 import { creatorTipTokenId } from "./wallets/creatorTokenTips";
 import {
   CREATOR_TOKEN_INITIAL_CREATOR_SEED,
-  CREATOR_TOKEN_SWARM_DEPLOY_COST,
   type CreatorVault,
   type SwarmTransaction,
 } from "./types";
@@ -68,6 +67,8 @@ export interface LedgerVaultView {
   vault: LedgerVault;
   /** False when the ledger can't account for the whole vault: keep the device's record. */
   explained: boolean;
+  /** SWARM the creator has still to pay in before their opening tokens count. */
+  openingDue: number;
 }
 
 /** Work a vault's layers out from the ledger. Pure: every device gets the same answer. */
@@ -79,10 +80,10 @@ export function vaultFromLedger(ledger: readonly SwarmTransaction[], tokenId: st
     communityForwarded: 0, totalDeposited: 0, lifetimeBuybacks: 0, circulatingSupply: 0, currentTier: 0,
   };
   let explained = market.creator !== null;
-  let openingPaid = 0;
   let opened = false;
   /** Tokens out as every entry states them, to hold against what the ledger can prove. */
   let stated = 0;
+  let openingTokens = 0;
 
   for (const tx of ledger) {
     const amount = positive(tx.amount);
@@ -96,8 +97,6 @@ export function vaultFromLedger(ledger: readonly SwarmTransaction[], tokenId: st
       vault.creatorEarnings = round6(vault.creatorEarnings + split.creator);
       vault.communityContributed = round6(vault.communityContributed + split.community);
       vault.totalDeposited = round6(vault.totalDeposited + amount);
-      // Only what was in the vault when the market opened can have been its opening price.
-      if (!opened && (tx.type === "credit_lock" || tx.from === market.creator)) openingPaid += amount;
     } else if (tx.type === "token_transfer" && tx.from === address) {
       if (!amount) continue;
       const layer = m.layer;
@@ -127,7 +126,8 @@ export function vaultFromLedger(ledger: readonly SwarmTransaction[], tokenId: st
       }
     } else if (tx.type === "profile_token_deploy" && tx.tokenId === tokenId && !opened) {
       opened = true;
-      stated += Math.min(amount, CREATOR_TOKEN_INITIAL_CREATOR_SEED);
+      openingTokens = Math.min(amount, CREATOR_TOKEN_INITIAL_CREATOR_SEED);
+      stated += openingTokens;
     } else if (tx.type === "creator_token_buy" && m.tokenId === tokenId && m.liquidityTopUp !== true) {
       stated += positive(m.tokens);
     } else if (tx.type === "creator_token_earnings_withdraw" && m.tokenId === tokenId && m.closed === true && tx.from === market.creator) {
@@ -136,11 +136,12 @@ export function vaultFromLedger(ledger: readonly SwarmTransaction[], tokenId: st
     }
   }
 
-  // A market opened before coin custody never put its opening price in the vault,
-  // so the ledger counts none of its opening tokens. Its record stays the device's.
-  if (openingPaid + EPS < CREATOR_TOKEN_SWARM_DEPLOY_COST) explained = false;
-  // A purchase or opening the ledger holds no payment for was settled on some device alone.
-  if (Math.abs(stated - market.circulating) > 1e-4) explained = false;
+  // An opening whose price never reached the vault is understood: its layers are what
+  // the vault holds and its opening tokens wait until the creator pays (`openingDue`).
+  // An opening that names no tokens is not one this code can read.
+  if (!openingTokens) explained = false;
+  // A purchase the ledger holds no payment for was settled on some device alone.
+  if (Math.abs(stated - market.openingUnpaid - market.circulating) > 1e-4) explained = false;
   // The layers back what the ledger says they back, settled before they are held
   // to account: backing nobody's tokens stood for went to the creator when the
   // market was bought into again, and a creator may since have withdrawn it; a
@@ -158,7 +159,7 @@ export function vaultFromLedger(ledger: readonly SwarmTransaction[], tokenId: st
   vault.circulatingSupply = round6(Math.max(0, market.circulating));
   vault.currentTier = vault.closed ? 0 : computeTier(asRecord(vault, tokenId));
   if (!vault.communityForwarded) delete vault.communityForwarded;
-  return { creator: market.creator, vault, explained };
+  return { creator: market.creator, vault, explained, openingDue: explained && !vault.closed ? market.openingDue : 0 };
 }
 
 function asRecord(vault: LedgerVault, tokenId: string): CreatorVault {
@@ -218,6 +219,41 @@ async function readLedger(tokenId: string): Promise<SwarmTransaction[] | null> {
   } catch {
     return null;
   }
+}
+
+/** SWARM of the opening price that never reached this vault, or 0 when it did or the ledger can't tell. */
+export async function openingDueOf(tokenId: string): Promise<number> {
+  const ledger = await readLedger(tokenId);
+  return ledger ? vaultFromLedger(ledger, tokenId).openingDue : 0;
+}
+
+/**
+ * The creator pays in the part of the opening price their vault never got
+ * (bobdub's choice, 29 December 2026: the creator completes it, not the pool).
+ * It is split over the layers like any deposit, and the opening tokens count
+ * from then on, wherever they have been passed to since.
+ */
+export async function payOpeningDue(creatorId: string, tokenId: string): Promise<number> {
+  return withCreatorMarketOperation(tokenId, async () => {
+    const ledger = await readLedger(tokenId);
+    if (!ledger) throw new Error("The ledger can't be read right now. Nothing was charged.");
+    const { creator, openingDue } = vaultFromLedger(ledger, tokenId);
+    if (creator !== creatorId) throw new Error("Only the creator can complete this payment.");
+    if (openingDue <= EPS) throw new Error("This vault already has its opening SWARM. Nothing was charged.");
+    const { getSwarmBalance } = await import("./token");
+    const balance = await getSwarmBalance(creatorId);
+    if (balance < openingDue) throw new Error(`Insufficient SWARM. Have ${balance.toFixed(4)}, need ${openingDue.toFixed(4)}. Nothing was charged.`);
+    const { lockIntoCreatorVault } = await import("./creatorVaultCustody");
+    await lockIntoCreatorVault({
+      fromId: creatorId, tokenId, creatorUserId: creatorId, amount: openingDue, split: splitTopUp(openingDue),
+      reason: "Creator Token opening price, completed",
+      // From two devices at once it is still one payment.
+      onceId: `creator-opening:${tokenId}`,
+    });
+    await reconcileCreatorVaultUnlocked(tokenId);
+    if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("creator-vault-update", { detail: { tokenId } }));
+    return openingDue;
+  });
 }
 
 /**

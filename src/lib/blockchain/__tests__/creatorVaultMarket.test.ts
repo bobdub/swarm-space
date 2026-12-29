@@ -33,7 +33,7 @@ vi.mock("../token", () => ({
 }));
 
 vi.mock("../chain", () => ({
-  getSwarmChain: () => ({ addTransaction: () => true, whenReady: async () => {} }),
+  getSwarmChain: () => ({ addTransaction: () => true, whenReady: async () => {}, getChain: () => [], getPendingTransactions: () => [] }),
 }));
 
 const holdings = new Map<string, { userId: string; tokenId: string; ticker: string; creatorUserId: string; amount: number; lastUpdated: string }>();

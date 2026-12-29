@@ -98,6 +98,8 @@ export async function lockIntoCreatorVault(params: {
   creditsLocked?: number;
   /** Ties this payment to the entry it pays for, so the ledger takes both or neither. */
   operationId?: string;
+  /** For a payment made once per account: see `transferSwarm`. */
+  onceId?: string;
 }): Promise<void> {
   const { fromId, tokenId, creatorUserId, amount, split, reason } = params;
   if (!(amount > 0) || !Number.isFinite(amount)) throw new Error("Amount must be > 0");
@@ -119,6 +121,7 @@ export async function lockIntoCreatorVault(params: {
       to: creatorVaultAddress(tokenId),
       amount,
       meta: { vaultCustody: true, direction: "lock", tokenId, split, reason, ...(params.operationId ? { operationId: params.operationId } : {}) },
+      ...(params.onceId ? { onceId: params.onceId } : {}),
     });
   }
 

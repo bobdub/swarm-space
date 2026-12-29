@@ -134,17 +134,23 @@ describe("a creator vault worked out from the ledger", () => {
     expect(vaultFromLedger(ledger, TOKEN).vault.buybackReserve).toBe(40);
   });
 
-  it("does not claim to explain a market opened before coin custody, or a payout it doesn't know", () => {
+  it("counts only what the vault holds when the opening price never reached it, until the creator pays it in", () => {
     const legacy = [entry("profile_token_deploy", OWNER, OWNER, 100, {}, { tokenId: TOKEN }), ...buy(BUYER, 100, 5)];
-    expect(vaultFromLedger(legacy, TOKEN).explained).toBe(false);
+    const short = vaultFromLedger(legacy, TOKEN);
+    expect(short).toMatchObject({ explained: true, openingDue: 100 });
+    expect(short.vault).toMatchObject({ circulatingSupply: 5 });
+    expect(short.vault.totalDeposited).toBeCloseTo(integratedBuyCost(100, 5), 6);
+    const paid = vaultFromLedger([...legacy, lock(OWNER, 100)], TOKEN);
+    expect(paid).toMatchObject({ explained: true, openingDue: 0 });
+    expect(paid.vault).toMatchObject({ circulatingSupply: 105 });
+  });
+
+  it("does not claim to explain a payout it doesn't know, or a purchase nobody paid for", () => {
     const odd = [...opening(), entry("token_transfer", VAULT, BUYER, 1, { layer: "something-new" })];
     expect(vaultFromLedger(odd, TOKEN).explained).toBe(false);
     expect(vaultFromLedger([], TOKEN).explained).toBe(false);
 
-    // A later top-up of the opening price doesn't make an old market's history whole.
-    const toppedUp = [...legacy, lock(OWNER, 100), entry("creator_token_buy", OWNER, OWNER, 100, { tokenId: TOKEN, liquidityTopUp: true })];
-    expect(vaultFromLedger(toppedUp, TOKEN).explained).toBe(false);
-    // Nor does a purchase the ledger holds no payment for.
+    // A purchase the ledger holds no payment for was settled on some device alone.
     const unpaid = [...opening(), entry("creator_token_buy", BUYER, OWNER, 1, { tokenId: TOKEN, tokens: 5 })];
     expect(vaultFromLedger(unpaid, TOKEN).explained).toBe(false);
   });
@@ -195,7 +201,8 @@ describe("bringing a device's vault record in line", () => {
     expect(await reconcileCreatorVaultUnlocked(TOKEN)).toBe(same);
 
     const legacy = record({ circulatingSupply: 100, buybackReserve: 7 });
-    mined = [entry("profile_token_deploy", OWNER, OWNER, 100, {}, { tokenId: TOKEN })];
+    // A purchase the ledger holds no payment for: settled on some device alone.
+    mined = [...opening(), entry("creator_token_buy", BUYER, OWNER, 1, { tokenId: TOKEN, tokens: 5 })];
     s("creatorVaults").set(TOKEN, legacy);
     expect(await reconcileCreatorVaultUnlocked(TOKEN)).toBe(legacy);
 

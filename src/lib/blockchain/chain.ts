@@ -1058,6 +1058,14 @@ export class SwarmChain {
       if (typeof operation === "string" && operation) {
         for (let i = kept.length - 1; i >= 0; i--) if (kept[i].meta?.operationId === operation) kept.splice(i, 1);
       }
+      // A creator token's deployment and its price wait, or go, together: never one mined without the other.
+      const deployment = problem.tx.meta?.operationId;
+      if (typeof deployment === "string" && deployment.startsWith("creator-deploy:")) {
+        for (let i = kept.length - 1; i >= 0; i--) {
+          const mate = kept[i];
+          if (mate.meta?.operationId === deployment && (mate.from === problem.tx.from || mate.from === COMMUNITY_POOL)) kept.splice(i, 1);
+        }
+      }
       // A vault trade the vault can't honour (its coins or the price moved on) is called off whole.
       if (isNativeVaultPayment(problem.tx) || isNativeVaultPayout(problem.tx)) { unfundable.push(problem.tx); continue; }
       if (!problem.unfundable || !isCheckedSwarmSpend(problem.tx)) continue;
@@ -1068,11 +1076,6 @@ export class SwarmChain {
         .reduce((sum, tx) => sum + Math.max(0, this.applyTransactionToBalance(tx, spender)), 0);
       if (problem.shortfall > waiting + 1e-9) {
         unfundable.push(problem.tx);
-        // What it was paying for goes with it: a creator token's deployment must not be mined without its price.
-        const paidFor = problem.tx.meta?.operationId;
-        if (typeof paidFor === "string" && paidFor) {
-          for (let i = kept.length - 1; i >= 0; i--) if (kept[i].meta?.operationId === paidFor) kept.splice(i, 1);
-        }
       }
     }
     return { kept, unfundable };

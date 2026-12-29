@@ -29,7 +29,8 @@ const { getProfileToken } = await import("../storage");
 const { getProfileTokenHolding } = await import("../profileTokenBalance");
 const vaults = await import("../creatorVault");
 const { creatorVaultBacking } = await import("../creatorVaultBacking");
-const { vaultFromLedger } = await import("../creatorVaultLedger");
+const { vaultFromLedger, reconcileCreatorVault, openingDueOf, payOpeningDue } = await import("../creatorVaultLedger");
+const { creatorMarketOf } = await import("../creatorMarketLedger");
 const { deployProfileToken } = await import("../profileToken");
 
 type Chain = InstanceType<typeof SwarmChain>;
@@ -139,5 +140,61 @@ describe("a creator token's deployment and the SWARM in its vault", () => {
     // She was not charged: the 50 SWARM she has left is still hers.
     expect(chain.getSpendableBalance(ann.userId)).toBe(50);
     expect((await getAll<{ id: string; title: string }>("notifications")).map((n) => n.title)).toEqual(["ANN was not deployed"]);
+  });
+
+  /** $OTHR as bobdub's screenshot showed it: deployed on the ledger, the price never in the vault, the record claiming both. */
+  async function shortMarket() {
+    const { token } = await deployProfileToken({ userId: ann.userId, name: "Otto", ticker: "OTHR", paymentAsset: "swarm" });
+    const payment = chain.getPendingTransactions().find((tx) => tx.type === "token_transfer")!;
+    chain.withdrawPending(payment.id);
+    await mine();
+    as(ben);
+    await vaults.buyCreatorTokens({ buyerId: ben.userId, tokenId: token.tokenId, tokens: 10 });
+    await mine();
+    return token;
+  }
+  const reopened = async (tokenId: string) => { await reconcileCreatorVault(tokenId); return state(tokenId); };
+
+  it("a vault already short counts what it holds, lets buyers sell, and is whole once the creator pays", async () => {
+    const token = await shortMarket();
+    const { tokenId } = token;
+    const now = await reopened(tokenId);
+    expect(now).toMatchObject({ backed: true, explained: true });
+    expect(now.layers).toBeCloseTo(now.held, 6);
+    expect((await vaults.getCreatorVault(tokenId))?.circulatingSupply).toBeCloseTo(10, 6);
+    expect(await openingDueOf(tokenId)).toBe(100);
+
+    // The buyer can sell; the creator can't sell opening tokens out of the buyer's backing.
+    const { proceeds } = await vaults.sellCreatorTokens({ sellerId: ben.userId, tokenId, tokens: 4 });
+    expect(proceeds).toBeGreaterThan(0);
+    as(ann);
+    await expect(vaults.sellCreatorTokens({ sellerId: ann.userId, tokenId, tokens: 1 })).rejects.toThrow(/ledger shows 0/);
+
+    await expect(payOpeningDue(ben.userId, tokenId)).rejects.toThrow(/Only the creator/);
+    const before = chain.getSpendableBalance(ann.userId);
+    expect(await payOpeningDue(ann.userId, tokenId)).toBe(100);
+    await expect(payOpeningDue(ann.userId, tokenId)).rejects.toThrow(/already has/);
+    await mine();
+    expect(chain.getSpendableBalance(ann.userId)).toBeCloseTo(before - 100, 6);
+    expect(await openingDueOf(tokenId)).toBe(0);
+    const whole = await reopened(tokenId);
+    expect(whole).toMatchObject({ backed: true, explained: true });
+    expect((await vaults.getCreatorVault(tokenId))?.circulatingSupply).toBeCloseTo(106, 6);
+    expect(creatorMarketOf(ledger(), tokenId).held(ann.userId)).toBe(100);
+    expect((await vaults.sellCreatorTokens({ sellerId: ann.userId, tokenId, tokens: 1 })).proceeds).toBeGreaterThan(0);
+  });
+
+  it("opening tokens passed on before the price is paid count where they are once it is", () => {
+    const at = new Date(f.now).toISOString();
+    const T = "tok-9", vault = `vault:creator:${T}`;
+    const moved = [
+      entry({ type: "profile_token_deploy", from: ann.userId, to: ann.userId, tokenId: T, amount: 100, timestamp: at }),
+      entry({ type: "custom_token_transfer", from: ann.userId, to: ben.userId, amount: 24, meta: { currency: `CREATOR:${T}` }, timestamp: at }),
+    ];
+    expect(creatorMarketOf(moved, T)).toMatchObject({ circulating: 0, openingUnpaid: 100, openingDue: 100 });
+    expect(creatorMarketOf(moved, T).held(ben.userId)).toBe(0);
+    const paid = creatorMarketOf([...moved, entry({ from: ann.userId, to: vault, amount: 100, timestamp: at })], T);
+    expect(paid).toMatchObject({ circulating: 100, openingUnpaid: 0, openingDue: 0 });
+    expect([paid.held(ann.userId), paid.held(ben.userId)]).toEqual([76, 24]);
   });
 });

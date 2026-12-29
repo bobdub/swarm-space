@@ -3197,3 +3197,8 @@ After tending: from 5 January a token is worth its vault's backing over the toke
 Before tending: the gardener showed a stall whose book claimed a hundred SWARM its vault never held, and asked that an opening follow the layers and land. Written before the work.
 
 After tending: traced on a real chain. Paid in SWARM or in Credits, the price lands and the book matches the ledger. But when the SWARM had been spent on another device first, the chain let the payment go and the stall stayed open on the device, book and opening tokens and all. Now the opening and its payment travel as one: if the payment is let go, the opening goes with it, the device takes back what it wrote, Credits are returned, and the keeper is told. Boundary, stated plainly: this stops new ones. Stalls already standing on a missing payment are not repaired here; that waits for the gardener's choice.
+
+## December 29, 2026 — Making good on the promise
+Before tending: the gardener chose how a stall already short is recovered: its keeper pays in what never arrived. Written before the work.
+
+After tending: a short stall's book now says what its vault holds, so buyers can sell again. The keeper's page offers to pay in the missing SWARM; it goes over the layers like any deposit, once, even from two devices, and the opening tokens count again wherever they have been handed on to. Until then nobody can sell those tokens out of the buyers' backing. Boundary, stated plainly: a keeper who paid in Credits that never became SWARM is asked for SWARM too, and a stall with purchases the ledger holds no payment for stays as it was.
