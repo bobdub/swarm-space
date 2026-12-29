@@ -17,7 +17,7 @@ import { useGameStream } from '@/hooks/useGameStream';
 import { useMeetingCall } from '@/hooks/useMeetingCall';
 import { useRoleplayTable } from '@/hooks/useRoleplayTable';
 import type { UserMeta } from '@/lib/auth';
-import { setSwitchWarning } from '@/lib/channels/channelStore';
+import { closeChannel, setSwitchWarning } from '@/lib/channels/channelStore';
 import { getSwarmMeshStandalone } from '@/lib/p2p/swarmMesh.standalone';
 import { canUseMemberFeatures, isGuestUser } from '@/lib/preview/guestAccess';
 import { DM_STYLE, SKILLS, type Character, type Skill } from '@/lib/roleplay/character';
@@ -108,7 +108,7 @@ export function RoleplayGame({ user, roomId, selfPeerId, character, startWithMic
   const goBack = useRef<() => void>(() => undefined);
   goBack.current = () => { call.leave(); onLeave(); };
   /** A Dragon Master who leaves a running game saves it for the players, and the table closes. Before the call ends, or nobody hears it. */
-  const saveOnLeaving = () => { if (table.closeTable()) keepInCoin(false); };
+  const saveOnLeaving = () => { if (table.closeTable()) { keepInCoin(false); closeChannel(roomId); } };
   lastWord.current = saveOnLeaving;
   const endsForAll = isDm && phase === 'live';
   useEffect(() => {
