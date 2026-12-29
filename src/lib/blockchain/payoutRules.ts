@@ -8,7 +8,6 @@
  * Pure over the ledger so far, so every peer decides alike. That the SWARM or
  * token is there to move is checked in chain.ts.
  */
-import { priceAtSupply } from "./creatorPricing";
 import { CREATOR_CURRENCY_PREFIX, CREATOR_EARNINGS_LAYER, CREATOR_VAULT_PREFIX, creatorMarketOf, PAYOUT_SLIPPAGE } from "./creatorMarketLedger";
 import { tokenRefFromCurrency } from "./deposits/tokenNetworks";
 import { blockRequiresProof, COMMUNITY_POOL, isMemberAddress } from "./issuance";
@@ -16,7 +15,7 @@ import { isKeylessAccount } from "./ledgerRules";
 import { MARKET_VAULT_FLOOR_SHARE, MARKET_VAULT_MAX_TRADE_SHARE, TOKEN_VIRTUAL_RESERVE } from "./marketVaultPricing";
 import { isNativeVaultPayment, isNativeVaultPayout, isNativeVaultSale } from "./nativeVaultTrades";
 import { sharedPoolBalance, vaultCredits, vaultTokenHeld, vaultTotalsOf, VAULT_CREDITS_CURRENCY, type VaultLedgerSource } from "./poolLedger";
-import { CREATOR_VAULT_BUYBACK_SHARE, CREATOR_VAULT_CREATOR_SHARE, CREATOR_VAULT_STABILITY_SHARE, CREDIT_TO_SWARM_RATIO, type SwarmBlock, type SwarmTransaction } from "./types";
+import { CREATOR_VAULT_CREATOR_SHARE, CREDIT_TO_SWARM_RATIO, type SwarmBlock, type SwarmTransaction } from "./types";
 import { standPayoutStands } from "@/lib/world/tradingStand/standPayouts";
 import { STAND_ADDRESS_PREFIX } from "@/lib/world/tradingStand/standTotals";
 import { chestSpendStands, VILLAGE_CHEST_ADDRESS } from "@/lib/world/tradingStand/villageChest";
@@ -114,7 +113,7 @@ function creatorTokensPaid(ledger: readonly SwarmTransaction[], payment: SwarmTr
   if (!currency.startsWith(CREATOR_CURRENCY_PREFIX)) return null;
   const market = creatorMarketOf(ledger.slice(0, ledger.indexOf(payment)), currency.slice(CREATOR_CURRENCY_PREFIX.length));
   if (!market.creator || market.held(payment.from) + EPS < Number(payment.amount)) return null;
-  return { rate: priceAtSupply(market.circulating) };
+  return { rate: market.price };
 }
 
 function marketVaultPayoutStands(tx: SwarmTransaction, c: PayoutContext): boolean {
@@ -167,7 +166,7 @@ function marketVaultPayoutStands(tx: SwarmTransaction, c: PayoutContext): boolea
   if (!currency.startsWith(CREATOR_CURRENCY_PREFIX)) return false;
   const market = creatorMarketOf(c.ledger, currency.slice(CREATOR_CURRENCY_PREFIX.length));
   return !!market.creator && market.held(COMMUNITY_POOL) + EPS >= amount
-    && amount <= paid / priceAtSupply(market.circulating) * PAYOUT_SLIPPAGE;
+    && amount <= paid / market.price * PAYOUT_SLIPPAGE;
 }
 
 function creatorVaultPayoutStands(tx: SwarmTransaction, c: PayoutContext): boolean {
@@ -179,12 +178,12 @@ function creatorVaultPayoutStands(tx: SwarmTransaction, c: PayoutContext): boole
   if (tx.to === COMMUNITY_POOL) return c.signer === market.creator;
   if (tx.to !== c.signer) return false;
   if (tx.meta?.layer === CREATOR_EARNINGS_LAYER) {
-    return c.signer === market.creator && market.earningsPaid + amount <= market.deposited * CREATOR_VAULT_CREATOR_SHARE + 1e-4;
+    return c.signer === market.creator && market.earningsPaid + amount <= market.deposited * CREATOR_VAULT_CREATOR_SHARE + market.orphaned + 1e-4;
   }
   const tokens = Number(tx.meta?.tokens);
   if (!(tokens > 0) || market.held(tx.to) + EPS < tokens) return false;
-  return amount <= priceAtSupply(market.circulating - tokens) * tokens * PAYOUT_SLIPPAGE
-    && market.buybacksPaid + amount <= market.deposited * (CREATOR_VAULT_BUYBACK_SHARE + CREATOR_VAULT_STABILITY_SHARE) + 1e-4;
+  // The tokens' own share of the backing and no more: a dearer payout would come out of other holders' tokens.
+  return amount <= market.price * tokens * (1 + 1e-9) + EPS && amount <= market.backing + EPS;
 }
 
 function saleEscrowPayoutStands(tx: SwarmTransaction, c: PayoutContext): boolean {

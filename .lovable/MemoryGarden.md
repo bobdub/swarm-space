@@ -3182,3 +3182,23 @@ After tending: Swarm Browser now walks the miner down to the cellar itself, thro
 Before tending: a door that sent a visitor back a whole street when they only declined a coat; a lamp that said it was lit after the house had put it out; a table still listed after its keeper had closed it; and a sign that named a switch without offering it. Written during the work, not before it.
 
 After tending: the door leads back where the visitor came from, the lamp says what it is, the closed table is off the list, and the remote carries the switch. Boundary, stated plainly: these were checked by tests only, not walked through in a real Brain this time, to spare the week's allowance.
+
+## December 29, 2026 — Paying at the stall with whatever is in the purse
+Before tending: the gardener asked that a stall take any coin in the purse, and pay out in a chosen one, with prices that work like the main market's and no price kept per coin. Written before the work.
+
+After tending: a first try had each stall weigh foreign coin against its own small till, by the main market's rule. Worked through, a thousand Dreams bought three hundredths of a token at a new stall, so that path was set aside. Now the stall has two pickers, Pay with and Receive. The other coin is changed at the SWARM Market itself, at its price, and the SWARM goes into or comes out of the stall's vault as in any trade. Nothing new is written on the ledger, so older devices agree. Boundary, stated plainly: it is two steps, and if the second cannot be made the gardener is left holding the SWARM of the first and is told so; what can be received is what the SWARM Market holds, not the stall's own vault.
+
+## December 29, 2026 — What a stall's token is worth
+Before tending: the gardener wrote down how a stall's token should be valued: by what the stall's vault holds, shared over the tokens out, and chose that for every stall from a set day, with trades leaving the price alone. Written before the work.
+
+After tending: from 5 January a token is worth its vault's backing over the tokens in circulation. Ten SWARM paid in backs ten tokens at 0.8 and the price stays 0.8; selling them pays the same back; twenty SWARM of added liquidity lifts it. The old curve still reads the entries written under it. Two things found on the way and closed: a purchase stamped with an old date would have been counted on the cheap curve, so a block after the day refuses it; and backing left in a stall nobody holds a token of would have gone to the first new buyer, so it goes to the stall's keeper instead. Boundary, stated plainly: other coins kept in a vault still add nothing to the price, and the Pay with and Receive pickers still change coin at the SWARM Market. Those are the next piece, not this one.
+
+## December 29, 2026 — A stall opened on a promise
+Before tending: the gardener showed a stall whose book claimed a hundred SWARM its vault never held, and asked that an opening follow the layers and land. Written before the work.
+
+After tending: traced on a real chain. Paid in SWARM or in Credits, the price lands and the book matches the ledger. But when the SWARM had been spent on another device first, the chain let the payment go and the stall stayed open on the device, book and opening tokens and all. Now the opening and its payment travel as one: if the payment is let go, the opening goes with it, the device takes back what it wrote, Credits are returned, and the keeper is told. Boundary, stated plainly: this stops new ones. Stalls already standing on a missing payment are not repaired here; that waits for the gardener's choice.
+
+## December 29, 2026 — Making good on the promise
+Before tending: the gardener chose how a stall already short is recovered: its keeper pays in what never arrived. Written before the work.
+
+After tending: a short stall's book now says what its vault holds, so buyers can sell again. The keeper's page offers to pay in the missing SWARM; it goes over the layers like any deposit, once, even from two devices, and the opening tokens count again wherever they have been handed on to. Until then nobody can sell those tokens out of the buyers' backing. Boundary, stated plainly: a keeper who paid in Credits that never became SWARM is asked for SWARM too, and a stall with purchases the ledger holds no payment for stays as it was.

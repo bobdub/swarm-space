@@ -27,6 +27,7 @@ import { createBreather } from "@/lib/utils/breather";
 import { contradictsCheckpoint, holdsCheckpoint, NETWORK_CHECKPOINT, type ChainCheckpoint } from "./checkpoint";
 import { isProvenEntry, tokenIsThere } from "./ledgerRules";
 import { isCreditRelease, isKeylessPayout, payoutStands, recentReleases, type CreditRelease } from "./payoutRules";
+import { isStaleCreatorTrade } from "./creatorMarketLedger";
 import { unsignedEntryIds } from "./unsignedEntries";
 import { blockMayRecordWitnesses, latestCheckpoint, Participation, selectWitnesses, verifyWitnesses, witnessRoot } from "./witnesses";
 
@@ -1057,6 +1058,14 @@ export class SwarmChain {
       if (typeof operation === "string" && operation) {
         for (let i = kept.length - 1; i >= 0; i--) if (kept[i].meta?.operationId === operation) kept.splice(i, 1);
       }
+      // A creator token's deployment and its price wait, or go, together: never one mined without the other.
+      const deployment = problem.tx.meta?.operationId;
+      if (typeof deployment === "string" && deployment.startsWith("creator-deploy:")) {
+        for (let i = kept.length - 1; i >= 0; i--) {
+          const mate = kept[i];
+          if (mate.meta?.operationId === deployment && (mate.from === problem.tx.from || mate.from === COMMUNITY_POOL)) kept.splice(i, 1);
+        }
+      }
       // A vault trade the vault can't honour (its coins or the price moved on) is called off whole.
       if (isNativeVaultPayment(problem.tx) || isNativeVaultPayout(problem.tx)) { unfundable.push(problem.tx); continue; }
       if (!problem.unfundable || !isCheckedSwarmSpend(problem.tx)) continue;
@@ -1065,7 +1074,9 @@ export class SwarmChain {
       const spender = problem.tx.from;
       const waiting = transactions.filter((tx) => !kept.includes(tx) && tx.from !== spender)
         .reduce((sum, tx) => sum + Math.max(0, this.applyTransactionToBalance(tx, spender)), 0);
-      if (problem.shortfall > waiting + 1e-9) unfundable.push(problem.tx);
+      if (problem.shortfall > waiting + 1e-9) {
+        unfundable.push(problem.tx);
+      }
     }
     return { kept, unfundable };
   }
@@ -1360,7 +1371,7 @@ export class SwarmChain {
       const checkSpends = blockChecksSpends(block);
       const checkEntries = blockRequiresProof(block);
       for (const tx of block.transactions) {
-        if (checkEntries && (seen.has(tx.id) || !await isProvenEntry(tx) || !tokenIsThere(accepted, tx))) return fail(tx);
+        if (checkEntries && (seen.has(tx.id) || !await isProvenEntry(tx) || !tokenIsThere(accepted, tx) || isStaleCreatorTrade(tx))) return fail(tx);
         if (checkEntries && isKeylessPayout(tx)) {
           const balance = balances.get(COMMUNITY_POOL) ?? 0;
           const terms = {
