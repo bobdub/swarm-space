@@ -31,6 +31,7 @@ import {
   MEDIA_COIN_PASS_MAX_BYTES,
   type MeshTransportAdapter,
   type MediaCoinManifest,
+  type MediaCoinRoute,
 } from "./mediaCoin.standalone";
 import {
   mediaCoinContentStore,
@@ -145,15 +146,21 @@ export function startMediaCoinRuntime(transport: MeshTransportAdapter): void {
   void hydrateRefusedMediaCoins();
   const engine = getMediaCoinEngine(transport, { store: mediaCoinContentStore, isRefused: isMediaCoinRefused });
   engine.start();
-  const note = (manifest: MediaCoinManifest, hops: number, fromPeerId?: string) =>
-    recordMediaCoinSighting(manifest, { hops, supporter: manifest.supporter, fromPeerId }).catch((err) => {
+  const note = (manifest: MediaCoinManifest, route: MediaCoinRoute, fromPeerId?: string) =>
+    recordMediaCoinSighting(manifest, { hops: route.hops.length - 1, supporter: manifest.supporter, fromPeerId, travel: route.travel }).catch((err) => {
       console.warn("[mediaCoinRuntime] could not note coin", err);
     });
-  unsubs.push(engine.onUnpack((u) => note(u.manifest, u.route.hops.length - 1, u.fromPeerId)));
-  unsubs.push(engine.onAlreadyHeld((h) => note(h.manifest, h.route.hops.length - 1, h.fromPeerId)));
+  unsubs.push(engine.onUnpack((u) => note(u.manifest, u.route, u.fromPeerId)));
+  unsubs.push(engine.onAlreadyHeld((h) => note(h.manifest, h.route, h.fromPeerId)));
   unsubs.push(engine.onRelayed((r) => { void recordMediaCoinDelivery(r.manifest, r).catch(() => {}); }));
   unsubs.push(engine.onLoopComplete((l) => {
-    void getMediaCoinContent(l.merkleRoot).then((rec) => rec && recordMediaCoinDelivery({ ...rec.manifest, coinId: l.coinId }, { returned: true })).catch(() => {});
+    void getMediaCoinContent(l.merkleRoot).then(async (rec) => {
+      if (!rec) return;
+      const manifest = { ...rec.manifest, coinId: l.coinId };
+      await recordMediaCoinDelivery(manifest, { returned: true });
+      // It comes home with the time its journey took.
+      if (l.route.travel) await recordMediaCoinSighting(manifest, { hops: 0, travel: l.route.travel });
+    }).catch(() => {});
   }));
   void refreshMediaCoinContents();
   void recoverInterruptedReservations().catch(() => 0);

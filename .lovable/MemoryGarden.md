@@ -3267,3 +3267,9 @@ After tending: each purchase now lifts the price and each sale lowers it, along 
 Before tending: an outside reader checked the stalls and found four loose boards. A keeper could pass more to the common pool than its share, a token could outgrow its ten thousand, a purchase that failed halfway kept the buyer's Credits, and someone who had just put down the shovel could still swap.
 
 After tending: every peer now holds a vault to its layers and a token to its limit. A Credits purchase that can't be finished gives the Credits back once, and one cut short by a closed tab is finished later, never paid twice. The gardener said the mathematics of the layers mattered more than any gate, and was right: the community's twentieth was counted in the pool but stayed behind in the vaults, except on top-ups. Now it goes with every payment. To swap is to dig now, or to have a block on the chain within the last minute. Old and new copies were set side by side: they read the same history up to 5 January and part ways at the first sale after it. Boundary, stated plainly: Credits and digging can still only be seen on one's own device, and the Trading Stands' Credits trades were not reworked.
+
+
+## December 30, 2026 — What a coin weighs
+Before tending: the gardener said a hollow coin crosses the garden in seconds and a full one takes its time, and asked for a real number: the data as the least, the journey as what moves it, and a limit to how far.
+
+After tending: every sealed coin has a weight. Its data is the least it can weigh. Each receiver times the coin that arrives whole, and the average travels on with it, adding at most a fifth. The limit comes from the gardener's own test, 200 MB in ten to fifteen minutes. Boundary, stated plainly: a time is what a device says of itself, so it is shown and nobody is paid by it; a coin engraved on one device has not travelled yet and weighs its data; the stalls do not buy by weight yet.

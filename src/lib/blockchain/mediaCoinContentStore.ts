@@ -18,6 +18,7 @@ import {
   type MediaCoinChunkStore,
   type MediaCoinManifest,
 } from "./mediaCoin.standalone";
+import type { CoinTravel } from "./coinWeight";
 
 export interface MediaCoinSupporter {
   coinId: string;
@@ -59,6 +60,8 @@ export interface MediaCoinContentRecord {
   supporters: MediaCoinSupporter[];
   /** Most hops any coin carrying this content was seen to make. */
   hops: number;
+  /** Timed hand-overs of the coin that brought the most of them (see `coinWeight.ts`). */
+  travel?: CoinTravel;
   /** True when this device minted it. */
   createdBySelf?: boolean;
   /**
@@ -259,7 +262,7 @@ export async function getMediaCoinContent(merkleRoot: string): Promise<MediaCoin
 /** Note a coin seen carrying this content, its hops, and (for Support Coins) its supporter. */
 export async function recordMediaCoinSighting(
   manifest: MediaCoinManifest,
-  sighting: { hops: number; supporter?: { id: string; name?: string }; fromPeerId?: string },
+  sighting: { hops: number; supporter?: { id: string; name?: string }; fromPeerId?: string; travel?: CoinTravel },
 ): Promise<void> {
   const now = Date.now();
   await updateRecord(manifest.merkleRoot, (rec) => {
@@ -276,6 +279,7 @@ export async function recordMediaCoinSighting(
       carriers: mergeCarrier(rec, manifest, { fromPeerId: sighting.fromPeerId }),
       supporters,
       hops: Math.max(rec.hops, Math.max(0, sighting.hops)),
+      ...(sighting.travel && sighting.travel.n >= (rec.travel?.n ?? 0) ? { travel: sighting.travel } : {}),
       postId: rec.postId ?? manifest.postId,
       updatedAt: now,
     };

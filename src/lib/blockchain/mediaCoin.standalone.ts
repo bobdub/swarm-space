@@ -33,6 +33,7 @@
  */
 
 import { MEDIA_COIN_PASS_MAX_BYTES } from "@/lib/media/meshUploadLimits";
+import { addHandover, readTravel, type CoinTravel } from "./coinWeight";
 
 export { MEDIA_COIN_PASS_MAX_BYTES };
 
@@ -112,6 +113,8 @@ export interface MediaCoinRoute {
   hops: string[];
   /** Hand-offs left before the coin heads home. */
   ttl: number;
+  /** How long this coin took to arrive, averaged over the holders that timed it. */
+  travel?: CoinTravel;
 }
 
 /** A coin whose content arrived whole and verified. */
@@ -480,6 +483,8 @@ interface Incoming {
   route: MediaCoinRoute;
   received: Set<number>;
   finalizing: boolean;
+  /** When the first chunk was asked for. Unset for a pass that resumes: part of its time is unknown. */
+  startedAt?: number;
 }
 
 type SendOutcome = "done" | "refused" | "failed";
@@ -852,7 +857,7 @@ export class MediaCoinEngine {
       return;
     }
     const local = this.transport.localPeerId;
-    const nextRoute: MediaCoinRoute = { creatorId: route.creatorId, hops: [...route.hops, local], ttl: Math.max(0, route.ttl - 1) };
+    const nextRoute: MediaCoinRoute = { creatorId: route.creatorId, hops: [...route.hops, local], ttl: Math.max(0, route.ttl - 1), travel: readTravel(route.travel, route.hops.length - 1) };
 
     // Home again: the loop is complete.
     if (local === route.creatorId && route.hops.length > 1) {
@@ -891,6 +896,7 @@ export class MediaCoinEngine {
     const entry: Incoming = {
       offerId: offer.offerId, coinId, from: peerId, manifest, route,
       received: new Set(have.filter((i) => i >= 0 && i < manifest.totalChunks)), finalizing: false,
+      startedAt: have.length ? undefined : performance.now(),
     };
     this.incoming.set(offer.offerId, entry);
     while (this.incoming.size > MAX_INCOMING) {
@@ -949,10 +955,13 @@ export class MediaCoinEngine {
       return;
     }
     await this.store.putManifest(manifest, true);
+    // Arrived whole and put together: this is one hand-over, timed.
+    const known = readTravel(entry.route.travel, entry.route.hops.length - 1);
+    const travel = entry.startedAt === undefined ? known : addHandover(known, manifest.totalSize, (performance.now() - entry.startedAt) / 1000);
     this.markPassed(`${coinId}|${entry.route.hops.join(",")}`);
     void this.send(from, "coin-pass-done", coinId, { offerId: entry.offerId, ok: true });
     const local = this.transport.localPeerId;
-    const route: MediaCoinRoute = { creatorId: entry.route.creatorId, hops: [...entry.route.hops, local], ttl: Math.max(0, entry.route.ttl - 1) };
+    const route: MediaCoinRoute = { creatorId: entry.route.creatorId, hops: [...entry.route.hops, local], ttl: Math.max(0, entry.route.ttl - 1), travel };
     this.coins.set(coinId, manifest);
     const unpacked: MediaCoinUnpacked = { manifest, route, fromPeerId: from, readBytes: () => this.readBytes(root) };
     for (const cb of this.unpackListeners) {

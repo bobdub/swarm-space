@@ -151,6 +151,21 @@ describe("mediaCoinRuntime courier mode", () => {
     expect(sent.some((m) => m.type === "coin-pass")).toBe(false);
   });
 
+  it("a coin that comes home brings the time its journey took", async () => {
+    coin("hollow-1");
+    const ref = await publish("file-a", new Uint8Array(300_000).map((_, i) => i % 199), "post-1");
+    let deliver: ((peer: string, payload: unknown) => void) | undefined;
+    startMediaCoinRuntime({ ...transport([]), onMessage: (_c, handler) => { deliver = handler; return () => {}; } });
+    const { manifest } = (await getMediaCoinContent(ref.merkleRoot))!;
+    const home = (travel: unknown) => deliver!("peer-bob", { type: "coin-pass-offer", coinId: "hollow-1", msgId: crypto.randomUUID(), payload: {
+      offerId: crypto.randomUUID(), merkleRoot: ref.merkleRoot, size: ref.size, isSupport: false, manifest,
+      route: { creatorId: "peer-me", hops: ["peer-me", "peer-cat", "peer-bob"], ttl: 3, travel },
+    } });
+    home({ n: 2, pace: 4 });
+    await vi.waitFor(async () => expect((await getMediaCoinContent(ref.merkleRoot))?.travel).toEqual({ n: 2, pace: 4 }));
+    expect((await getMediaCoinContent(ref.merkleRoot))?.carriers?.[0]).toMatchObject({ returned: true });
+  });
+
   it("the publisher refuses content that is not encrypted or not held", async () => {
     const plain = await mintMediaCoinContent(mediaCoinSourceOf(attachedFile("plain", new Uint8Array(500).fill(9))), "user-alice", mediaCoinContentStore, { encrypt: false });
     const plainRef = { merkleRoot: plain.merkleRoot, name: "plain.mp4", mime: "video/mp4", size: 500 };
