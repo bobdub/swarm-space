@@ -460,31 +460,32 @@ async function sellCreatorTokensUnlocked(params: {
 /**
  * Sales the ledger called off because another trade came first: the SWARM never
  * left the vault, so the seller gets the tokens back on this device, and is
- * told. Returns the sales undone.
+ * told. The seller need not be the member signed in now: the sale is dropped only
+ * once, so an account that signed out meanwhile is put right here too. An entry
+ * learned from a peer finds no holding on this device. Returns the sales undone.
  */
 export async function undoRefusedSales(dropped: readonly SwarmTransaction[]): Promise<number> {
   const { isCreatorSellBack } = await import("./payoutRules");
-  const { getCurrentUser } = await import("../auth");
-  const me = getCurrentUser()?.id;
   let undone = 0;
   for (const sale of dropped) {
-    if (!me || sale.to !== me || !isCreatorSellBack(sale)) continue;
+    if (!isCreatorSellBack(sale)) continue;
+    const seller = sale.to;
     const tokenId = String(sale.meta?.tokenId ?? "");
     const tokens = Number(sale.meta?.tokens);
-    const holding = await getProfileTokenHolding(me, tokenId);
+    const holding = await getProfileTokenHolding(seller, tokenId);
     if (!holding) continue;
-    await addProfileTokens({ userId: me, tokenId, ticker: holding.ticker, creatorUserId: holding.creatorUserId, amount: tokens });
+    await addProfileTokens({ userId: seller, tokenId, ticker: holding.ticker, creatorUserId: holding.creatorUserId, amount: tokens });
     undone++;
     try {
       const { reconcileCreatorVault } = await import("./creatorVaultLedger");
       await reconcileCreatorVault(tokenId);
       await put("notifications", {
-        id: `creator-sale-undone:${sale.id}`, userId: me, type: "wallet_deposit", triggeredBy: me, triggeredByName: holding.ticker.slice(0, 16),
+        id: `creator-sale-undone:${sale.id}`, userId: seller, type: "wallet_deposit", triggeredBy: seller, triggeredByName: holding.ticker.slice(0, 16),
         title: `Your sale of ${tokens} ${holding.ticker.slice(0, 16)} did not go through`,
         content: "Another trade came first and lowered the price, so the sale was called off. The tokens are back in your wallet. You can sell them at the new price.",
         link: "/wallet", linkLabel: "Open my wallet", read: false, createdAt: nowIso(),
       });
-      if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("notifications-updated", { detail: { userId: me } }));
+      if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("notifications-updated", { detail: { userId: seller } }));
     } catch { /* the notice is best-effort */ }
     if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("creator-vault-update", { detail: { tokenId, source: "sale-undone" } }));
   }
