@@ -472,7 +472,11 @@ auto-remove() {
   done
   if [ $kind = image ]; then
     # A SwarmOS that was fetched and is not newer than this one: it was put in place, or never will be.
-    version=$(cat /var/lib/swarmos/system/ready /var/lib/swarmos/system/fetching 2> /dev/null | head -n 1 | cut -d' ' -f1) || version=
+    # install-system has one of the two files, never both.
+    version=
+    for file in /var/lib/swarmos/system/ready /var/lib/swarmos/system/fetching; do
+      [ ! -e "$file" ] || version=$(head -n 1 "$file" | cut -d' ' -f1)
+    done
     if [ -n "$version" ] && ! newer "$version" "$system_here"; then
       gone+=(/var/lib/swarmos/system)
       lines+=("the fetched SwarmOS $version, which is not newer than this one")
