@@ -313,14 +313,32 @@ class Pieces:
     def lacks(self, piece):
         return not os.path.exists(self.path(piece)) and not os.path.exists(os.path.join(self.dropped, piece))
 
+    def alone(self):
+        """A lock that the server takes too (Store.alone), for looking and then doing. It is held until it is closed."""
+        os.makedirs(os.path.dirname(self.dropped), mode=0o700, exist_ok=True)
+        lock = open(os.path.join(os.path.dirname(self.dropped), ".lock"), "wb")
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return lock
+
     def take(self, link, piece, size):
-        """Keeps a piece that is the one with that hash. The server itself removes a .new- that was left behind."""
+        """Keeps a piece that is the one with that hash, and says whether there was room. The server itself removes a .new-
+        that was left behind."""
         folder = os.path.dirname(self.path(piece))
         try:
             os.mkdir(folder, 0o700)
         except FileExistsError:
             pass
-        fresh, beside = tempfile.mkstemp(prefix=".new-", dir=folder)
+        with self.alone():
+            if size > shutil.disk_usage(self.folder).free - SPARE:
+                return False
+            fresh, beside = tempfile.mkstemp(prefix=".new-", dir=folder)
+            try:
+                if size:
+                    os.posix_fallocate(fresh, 0, size)  # so that nobody else counts on the same room
+            except BaseException:
+                os.close(fresh)
+                os.remove(beside)
+                raise
         try:
             found = hashlib.sha256()
             with os.fdopen(fresh, "wb") as file:
@@ -333,11 +351,10 @@ class Pieces:
                 os.fsync(file.fileno())
             if found.hexdigest() != piece:
                 raise OSError("this is not the piece with that hash")
-            os.makedirs(os.path.dirname(self.dropped), mode=0o700, exist_ok=True)
-            with open(os.path.join(os.path.dirname(self.dropped), ".lock"), "wb") as lock:
-                fcntl.flock(lock, fcntl.LOCK_EX)  # the server deletes nothing between the look and the keeping
+            with self.alone():  # the server deletes nothing between the look and the keeping
                 if self.lacks(piece):
                     os.replace(beside, self.path(piece))
+            return True
         finally:
             if os.path.exists(beside):
                 os.remove(beside)
@@ -419,9 +436,8 @@ def fetch(link, pieces, still):
             continue  # deleted there meanwhile
         if not 0 <= size <= LARGEST_PIECE:
             raise OSError("no piece is so large")
-        if size > shutil.disk_usage(pieces.folder).free - SPARE:
+        if not pieces.take(link, piece, size):
             return came, "full"
-        pieces.take(link, piece, size)
         came += 1
     return came, "more" if len(missing) == ONE_ROUND else "done"
 

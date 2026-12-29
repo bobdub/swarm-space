@@ -453,10 +453,11 @@ class Servers(unittest.TestCase):
         """The server deletes at the worst moment: when swarm-link is about to look and to keep it."""
         name = self.put(self.at_a, b"x")
         near, far = socket.socketpair()
-        pieces, taking = self.b.Pieces(), None
+        pieces = self.b.Pieces()
+        taking = threading.Thread(target=pieces.take, args=(near, name, 1), daemon=True)
+        taking.start()
+        self.assertTrue(eventually(lambda: any(files for _, _, files in os.walk(self.at_b.folder))))
         with self.at_b.alone():
-            taking = threading.Thread(target=pieces.take, args=(near, name, 1), daemon=True)
-            taking.start()
             far.sendall(b"x")
             taking.join(0.5)
             self.assertTrue(taking.is_alive())  # waits for the server
@@ -486,6 +487,18 @@ class Servers(unittest.TestCase):
         self.b.SPARE = 1 << 80
         self.assertEqual(self.round(), "full")
         self.assertEqual(list(self.b.Pieces()), [])
+
+    def test_two_pieces_do_not_count_on_the_same_room(self):
+        """The room of a piece is taken before it has come, so that another sees it."""
+        size, pieces, (near, far) = 20 << 20, self.b.Pieces(), socket.socketpair()
+        content = os.urandom(size)
+        coming = threading.Thread(target=pieces.take, args=(near, hashlib.sha256(content).hexdigest(), size), daemon=True)
+        coming.start()
+        new = lambda: [os.path.join(where, f) for where, _, files in os.walk(self.at_b.folder) for f in files]
+        self.assertTrue(eventually(lambda: new() and os.stat(new()[0]).st_blocks * 512 >= size))
+        far.sendall(content)
+        coming.join(60)
+        self.assertEqual(list(pieces), [hashlib.sha256(content).hexdigest()])
 
     def test_only_pieces_are_given(self):
         near, far = socket.socketpair()

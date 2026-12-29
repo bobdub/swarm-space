@@ -174,14 +174,23 @@ class Store:
         """Whether there was room. One at a time, so that several together can't take what is spare."""
         path = self.path(name)
         with self.writing:
-            if len(body) > self.room():
-                return False
             # Only this one folder, and never those above it: without the drive a piece has no place to go.
             try:
                 os.mkdir(os.path.dirname(path))
             except FileExistsError:
                 pass
-            fresh, beside = tempfile.mkstemp(prefix='.new-', dir=os.path.dirname(path))
+            # Its place is taken at once, so that swarm-link does not count on the same room.
+            with self.alone():
+                if len(body) > self.room():
+                    return False
+                fresh, beside = tempfile.mkstemp(prefix='.new-', dir=os.path.dirname(path))
+                try:
+                    if body:
+                        os.posix_fallocate(fresh, 0, len(body))
+                except BaseException:
+                    os.close(fresh)
+                    os.unlink(beside)
+                    raise
             try:
                 with os.fdopen(fresh, 'wb') as file:
                     file.write(body)
