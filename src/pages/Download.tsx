@@ -1,9 +1,9 @@
-import type { ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { AppWindow, ArrowLeft, Download as DownloadIcon, ExternalLink, Laptop, Monitor, Smartphone, Terminal, Usb, type LucideIcon } from "lucide-react";
+import { AppWindow, ArrowLeft, Cpu, Laptop, Monitor, Smartphone, Terminal, Usb, type LucideIcon } from "lucide-react";
 import { TopNavigationBar } from "@/components/TopNavigationBar";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { BootableDownload, OS, OS_PAGE, type Processor } from "@/components/BootableDownload";
+import { SoftwareCard, type Software as Details } from "@/components/SoftwareCard";
 import { cn } from "@/lib/utils";
 import { version } from "../../desktop/package.json";
 import { version as androidVersion } from "../../mobile/package.json";
@@ -13,9 +13,6 @@ const line = (full: string) => full.split(".").slice(0, 2).join(".");
 
 /** Two fixed releases. desktop.yml and android.yml refresh the first, swarmos.yml, swarmos-window.yml and swarmos-windows.yml the second. */
 const BROWSER = "https://github.com/bobdub/swarm-space/releases/download/swarm-browser";
-const OS = "https://github.com/bobdub/swarm-space/releases/download/swarmos";
-/** The image has its version in its name and comes in parts when it is large, so only this page can be linked. */
-const OS_PAGE = "https://github.com/bobdub/swarm-space/releases/tag/swarmos";
 
 interface Option {
   id: string;
@@ -24,19 +21,7 @@ interface Option {
   hint: string;
 }
 
-interface Software extends Option {
-  title: string;
-  version: ReactNode;
-  /** What to have or know before downloading. */
-  before?: ReactNode;
-  action: { label: string; href: string; page?: boolean };
-  others?: { label: string; href: string }[];
-  /** Which of the files to take. */
-  choice?: ReactNode;
-  steps: ReactNode[];
-  note?: ReactNode;
-  checksums: { label: string; href: string };
-}
+type Software = Option & Details;
 
 const unsigned = (
   <>Windows will say it does not know the publisher, because the app is not signed yet. Choose <strong>More info</strong>, then <strong>Run anyway</strong>.</>
@@ -258,25 +243,10 @@ const OS_APPS: Software[] = [
   },
 ];
 
-const BOOTABLE: Software = {
-  ...KINDS[1],
-  title: "Bootable SwarmOS",
-  version: osVersion,
-  before: (
-    <>
-      <strong>You need a USB stick of 8 GB or more, and everything on it is erased.</strong> Take a larger one if you want to
-      add programs. The computer has to be 64-bit Intel or AMD, or 64-bit ARM that starts with UEFI.
-    </>
-  ),
-  action: { label: "Open the release page", href: OS_PAGE, page: true },
-  steps: [
-    <>On the release page, under <strong>Assets</strong>, download the file that starts with <strong>SwarmOS-</strong> and ends in <strong>.iso</strong>. For a computer with an ARM processor, take the one that ends in <strong>-arm64.iso</strong>. For every other computer, take the one without arm64 in its name.</>,
-    <>If there are files ending in <strong>.iso.00</strong> and <strong>.iso.01</strong> instead, the image comes in parts. Download them all, then join them with the line that the release page gives for your computer.</>,
-    <>Write the image to the stick with <a className="text-primary underline" href="https://etcher.balena.io" target="_blank" rel="noopener noreferrer">balenaEtcher</a>, or with <a className="text-primary underline" href="https://rufus.ie" target="_blank" rel="noopener noreferrer">Rufus</a>. When Rufus asks, choose <strong>DD Image mode</strong>: a stick written in ISO mode can't keep your account.</>,
-    "Restart the computer with the stick in it, and choose the stick to start from. The key for that is often F12, F9 or Esc, pressed while the computer starts.",
-  ],
-  checksums: { label: "SHA256SUMS.txt", href: `${OS}/SHA256SUMS.txt` },
-};
+const MACHINES: (Option & { id: Processor })[] = [
+  { id: "intel", icon: Cpu, label: "Intel or AMD", hint: "Nearly every PC and laptop, whether it runs Windows, Ubuntu, Mint, Debian or another Linux" },
+  { id: "arm", icon: Cpu, label: "ARM", hint: "Virtual machines on Apple silicon Macs, and ARM boards and servers" },
+];
 
 /** The system this page is open on, where the browser tells. It can't tell one Linux from another. */
 const thisSystem = ({ userAgent, maxTouchPoints }: Navigator) => {
@@ -322,35 +292,6 @@ function Picker({ step, question, options, picked, onPick }: {
   );
 }
 
-function SoftwareCard({ software: { title, version, before, action, others, choice, steps, note, checksums } }: { software: Software }) {
-  const Icon = action.page ? ExternalLink : DownloadIcon;
-  return (
-    <Card role="region" aria-label={title} className="p-6 space-y-4 bg-card border-border/40">
-      <div className="space-y-1">
-        <h2 className="text-xl font-bold text-foreground">{title}</h2>
-        <p className="text-sm text-muted-foreground">{version}</p>
-      </div>
-      {before && <p className="rounded-lg border border-primary/30 bg-primary/10 p-3 text-sm text-foreground leading-relaxed">{before}</p>}
-      <div className="flex flex-wrap items-center gap-3">
-        <Button asChild>
-          <a href={action.href} {...(action.page && { target: "_blank", rel: "noopener noreferrer" })}>
-            <Icon className="w-4 h-4 mr-2" /> {action.label}
-          </a>
-        </Button>
-        {others?.map(({ label, href }) => <Button key={href} asChild variant="outline"><a href={href}>{label}</a></Button>)}
-      </div>
-      {choice && <p className="text-sm text-muted-foreground">{choice}</p>}
-      <ol className="list-decimal pl-5 space-y-2 text-sm text-foreground/80 leading-relaxed">
-        {steps.map((step, i) => <li key={i}>{step}</li>)}
-      </ol>
-      {note && <p className="text-sm text-muted-foreground">{note}</p>}
-      <p className="text-sm text-muted-foreground">
-        To check a download, compare it with <a className="text-primary underline" href={checksums.href}>{checksums.label}</a>.
-      </p>
-    </Card>
-  );
-}
-
 export default function Download() {
   const navigate = useNavigate();
   // The choices are in the address, so a link can lead straight to one of them.
@@ -359,10 +300,12 @@ export default function Download() {
 
   const what = WHAT.find(({ id }) => id === params.get("what"))?.id;
   const kind = what === "os" ? KINDS.find(({ id }) => id === params.get("kind"))?.id : undefined;
-  const systems = what === "browser" ? BROWSERS : kind === "app" ? OS_APPS : null;
+  const apps = what === "browser" ? BROWSERS : kind === "app" ? OS_APPS : null;
+  const systems: Option[] | null = kind === "bootable" ? MACHINES : apps;
   const wanted = params.get("system") ?? thisSystem(navigator);
   const system = systems?.find(({ id }) => id === wanted);
-  const software = kind === "bootable" ? BOOTABLE : system;
+  const software = apps?.find(({ id }) => id === wanted);
+  const processor = kind === "bootable" ? MACHINES.find(({ id }) => id === wanted)?.id : undefined;
 
   return (
     <div className="min-h-screen bg-background">
@@ -383,13 +326,14 @@ export default function Download() {
         {systems && (
           <Picker
             step={kind ? 3 : 2}
-            question="Which system do you have?"
+            question={kind === "bootable" ? "Which computer will it start?" : "Which system do you have?"}
             options={systems}
             picked={system?.id}
             onPick={(id) => pick({ ...(kind ? { what: "os", kind } : { what: "browser" }), system: id })}
           />
         )}
         {software && <SoftwareCard software={software} />}
+        {processor && <BootableDownload processor={processor} />}
 
         <section className="space-y-3 text-sm text-foreground/80 leading-relaxed">
           {software && what === "browser" && (
@@ -414,7 +358,7 @@ export default function Download() {
           {software && kind === "app" && system?.id !== "windows" && (
             <p><strong>Your account:</strong> SwarmOS uses the one that Swarm Browser has on that computer.</p>
           )}
-          {software && kind === "bootable" && (
+          {processor && (
             <p>
               <strong>Your account:</strong> it is kept on the stick. To use yours there, open your Recovery Link in SwarmOS, or
               restore a backup.
