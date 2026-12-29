@@ -191,8 +191,18 @@ uefi=("${secure[@]}"
 # The first start is with BIOS where the image has one.
 if [ "$first" = bios ]; then start bios; else start "$first" "${uefi[@]}"; fi
 cp "$out/later" "$out/tmpfiles.extra"
-start uefi "${uefi[@]}"
+# This start has a second stick beside SwarmOS's own, as a person plugs one in for their files (look.sh).
+truncate -s 64M "$out/other.img"
+mkfs.vfat -n SWARMTEST "$out/other.img" > /dev/null
+echo hello > "$out/hello.txt"
+mcopy -i "$out/other.img" "$out/hello.txt" ::
+# It has USB sockets of its own. In the four of the first set it would take the place of the ARM computer's keyboard, which
+# then sits behind a made-up hub and types nothing: the password could not be entered, and the start never went on.
+start uefi "${uefi[@]}" -drive "if=none,id=other,format=raw,file=$out/other.img" \
+  -device qemu-xhci,id=sockets -device usb-storage,bus=sockets.0,drive=other,removable=on
 kept uefi
+grep -aq '^swarmos-test: ok   and written' "$out/uefi.log" || { echo "The second stick was not opened."; exit 1; }
+rm -f "$out/other.img" "$out/hello.txt"
 grep -aq '^swarmos-test: ok   secure boot' "$out/uefi.log" || { echo "Secure Boot was off."; exit 1; }
 
 if [ -n "$whole" ]; then
