@@ -3143,6 +3143,11 @@ Before tending: two travellers sometimes spoke at the same breath on entering a 
 
 After tending: the host no longer says its greeting twice, so the breaths rarely cross, and a window that took back its words and then stays dark over a face that has arrived is rebuilt once, by itself. Boundary, stated plainly: the darkness itself is the browser's and was not mended, only walked around; the rebuilt window costs a moment of sound, and this was tried with made-up cameras on one machine, sixteen entries, not yet between real houses.
 
+## December 29, 2026 — A room with no memory
+Before tending: the house has one door, and whoever comes through it is the keeper. A guest who wanted to try the house under another name had to borrow a stranger's house to do it. Written before the work.
+
+After tending: beside the keeper's door there is now a room that remembers nobody. Whoever steps in is a stranger with a name of their own, the keeper's rooms go on as they were, and when the room is left it is swept bare. Boundary, stated plainly: it was walked through in the real house on one machine, where the stranger had a different name on the mesh, but two of them were never seen meeting over a real network; the phone's house has no such room yet; and the room hides nobody's street address.
+
 ## December 29, 2026 — The stall with a blank sign
 Before tending: the gardener walked their own market and found the stall sign blank until they blinked, the till's label vague, a water trough named in merchant's words, and no bell when a new neighbour bought. Written before the work.
 
@@ -3152,6 +3157,11 @@ After tending: the stall sign now says it is still being read instead of saying 
 Before tending: the three machines upstairs listened for keys, and for strokes on the glass that nobody was told about, so a traveller with only a thumb stood before them and nothing answered. And the big screen next door could be taken only when it stood free: whoever came second could do nothing but wait and hope. Written during the work, not before it.
 
 After tending: each machine now shows its own stick or buttons under the picture wherever a finger is the pointer, a neighbour's machine that listens for keys is lent a stick and two buttons, and the one who comes second can pay for the spot after the one who has the screen. Boundary, stated plainly: the buttons were pressed by a made-up finger in a made-up phone, not yet by a thumb on a real one; a neighbour's machine that wants other keys is not helped; and the price of the screen is as it was.
+
+## December 29, 2026 — The door that could only be shouted through
+Before tending: whoever opened a meeting room could hold its key up for anyone to copy, but could not hand it quietly to a friend standing near, and while naming the room there was nobody to speak to at all. Written during the work, not before it.
+
+After tending: the keeper's own letters lie beside the naming of the room, and Invite hands the key to one chosen friend in a letter the room never reads. The small mark that led back to other rooms now says what it is. Boundary, stated plainly: the keeper said the voice stayed muted after coming back to a room and the way back was missing; neither showed itself here in many tries, so neither was mended, only asked about.
 
 ## December 29, 2026 — The note left on the workbench
 Before tending: a caretaker could lend a page to their bot with one short line of what to do, and after that had no way to say more: the bot worked from that line alone. And publishing a page threw open a second window, when the caretaker wanted to stay where they were. Written during the work, not before it.

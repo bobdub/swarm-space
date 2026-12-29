@@ -126,6 +126,30 @@ test('a step into a page loaded separately goes through the router', () => {
   assert.equal(page.steps, false)
 })
 
+test('a private tab is kept nowhere', () => {
+  const tabs = new Tabs()
+  const home = tabs.add('/')
+  const site = tabs.add('https://a.example/')
+  const hidden = tabs.add('/wallet', { private: 'private-1' })
+  const beside = tabs.add('https://b.example/', { private: 'private-1' })
+  assert.deepEqual([home, site, hidden, beside].map((tab) => [tab.private, tab.hasOwnPage, tab.isWeb]),
+    [[null, false, false], [null, true, true], ['private-1', true, false], ['private-1', true, true]])
+  tabs.active = hidden
+  assert.deepEqual(tabs.save((at) => at), { paths: ['/', 'https://a.example/'], active: 0 }, 'not for the next start')
+  tabs.remove(beside)
+  assert.equal(tabs.reopen(), null, 'and not to reopen')
+  tabs.withoutPrivate()
+  assert.deepEqual(tabs.all, [home, site])
+  assert.equal(tabs.active, home)
+  tabs.add('/new-tab', { private: 'private-2' })
+  tabs.withoutWeb()
+  assert.deepEqual(tabs.all, [home], 'where websites are not shown, private tabs are not either')
+  const only = new Tabs()
+  only.add('/new-tab', { private: 'private-3' })
+  only.withoutPrivate()
+  assert.deepEqual(only.all.map((tab) => [tab.path, tab.private]), [['/', null]], 'a window is never left without a tab')
+})
+
 test('a closed tab leaves for the one it came from', () => {
   const tabs = new Tabs()
   const first = tabs.add('/')

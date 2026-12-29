@@ -58,6 +58,8 @@ interface MeetingPanelProps {
   roomId: string;
   path: string;
   inviteUrl: string;
+  /** The invite button, when the call has more than a link to copy. */
+  invite?: ReactNode;
   call: ReturnType<typeof useMeetingCall>;
   members: MeetingMember[];
   unread: number;
@@ -101,7 +103,7 @@ export function MeetingPanel(props: MeetingPanelProps) {
 
 const FACES = 6;
 
-function Card({ view, title, roomId, path, inviteUrl, call, members, unread, chatLabel, hostHere, chat, people, onLeave }: MeetingPanelProps & { chatLabel: string }) {
+function Card({ view, title, roomId, path, inviteUrl, invite, call, members, unread, chatLabel, hostHere, chat, people, onLeave }: MeetingPanelProps & { chatLabel: string }) {
   const navigate = useNavigate();
   const top = useCallBarTop();
   const { tab, setTab } = view;
@@ -150,7 +152,7 @@ function Card({ view, title, roomId, path, inviteUrl, call, members, unread, cha
           ))}
           {extra > 0 && <li className="flex h-7 items-center text-xs text-foreground/60">+{extra}</li>}
         </ul>
-        <CopyLinkButton url={inviteUrl} label="Invite" />
+        {invite ?? <CopyLinkButton url={inviteUrl} label="Invite" />}
       </div>
 
       {tab && (

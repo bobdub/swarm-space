@@ -4,7 +4,6 @@ import { ArrowLeft, MessageSquare, Mic, MicOff, MonitorUp, MonitorX, PhoneOff, U
 import { AvStage } from '@/components/av/AvStage';
 import { CallControl } from '@/components/av/CallControl';
 import { ChannelMenu } from '@/components/channels/ChannelMenu';
-import { CopyLinkButton } from '@/components/av/CopyLinkButton';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/useAuth';
 import { useMeetingCall } from '@/hooks/useMeetingCall';
@@ -17,6 +16,7 @@ import { MEETING_EXIT_PATH, meetingPath, meetingUrl, type MeetingAddress } from 
 import { HostStatus } from './MeetingEntry';
 import { MeetingChat, useMeetingMessages, useUnreadChat } from './MeetingChat';
 import { MeetingChatPane, useMeetingDirect } from './MeetingDirect';
+import { MeetingInvite } from './MeetingInvite';
 import { MeetingPanel, useMeetingPanel, type MeetingTab } from './MeetingPanel';
 import { MeetingPeople, type HostControls, type MeetingMember } from './MeetingPeople';
 import { publicOrigin } from '@/lib/routing/publicOrigin';
@@ -84,6 +84,7 @@ function Room({ address, roomId, title, isHost, startWithMic, away, onLeave, use
   );
   const peopleList = <MeetingPeople members={members} host={host} />;
 
+  const invite = <MeetingInvite title={title} url={meetingUrl(publicOrigin(), address)} direct={direct} />;
   if (away) {
     return (
       <MeetingPanel
@@ -92,6 +93,7 @@ function Room({ address, roomId, title, isHost, startWithMic, away, onLeave, use
         roomId={roomId}
         path={meetingPath(address)}
         inviteUrl={meetingUrl(publicOrigin(), address)}
+        invite={invite}
         call={call}
         members={members}
         unread={unread}
@@ -111,9 +113,9 @@ function Room({ address, roomId, title, isHost, startWithMic, away, onLeave, use
         </Button>
         <div className="flex min-w-0 flex-1 items-center gap-1">
           <h1 className="truncate text-base font-semibold">{title}</h1>
-          <ChannelMenu current={roomId} />
+          <ChannelMenu current={roomId} label="Channels" />
         </div>
-        <CopyLinkButton url={meetingUrl(publicOrigin(), address)} />
+        {invite}
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col gap-2 px-2 md:flex-row">
