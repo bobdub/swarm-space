@@ -12,10 +12,12 @@ import { get, put } from "@/lib/store";
 import { isReadElsewhere } from "@/lib/noticeReads";
 import { roarForNotification } from "@/lib/notificationRoar";
 import { CREATOR_CURRENCY_PREFIX } from "./creatorMarketLedger";
+import { networkScoped } from "./network";
 import { creatorTipMove } from "./wallets/creatorTokenTips";
 import type { SwarmTransaction } from "./types";
 
-const SINCE_KEY = (uid: string) => `swarm-holder-notices-since:${uid}`;
+/** Per chain: each has its own ledger, so each begins its own notices. */
+const SINCE_KEY = (uid: string) => networkScoped(`swarm-holder-notices-since:${uid}`);
 export const holderNoticeId = (txId: string) => `creator-holder:${txId}`;
 
 function readSince(uid: string, now: number): number {
