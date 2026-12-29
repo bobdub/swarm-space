@@ -1,5 +1,8 @@
 ## MemoryGarden
 
+### December 29, 2026 — The shelf with two jars of the same name
+Before tending: the traveller who asks for the bootable seed is sent to a whole barn and told to find it. A jar at the door carries the plain name, but it was filled earlier than the newest harvest and nobody refills it. Written before the work.
+
 ### December 28, 2026 — A cellar with a door of its own
 Before tending: the gardener opened the little cellar the caretaker had dug, and it said nothing, and
 when opened again it filled itself in. There was no door to see from the garden, either. This
