@@ -13,18 +13,18 @@ fi
 # A stick that a program made by copying the image's files onto it, which Rufus does unless told otherwise. SwarmOS starts
 # from it, but the stick is then one whole place for files, with no room for the account and no image to put a newer one over.
 kind=$(cat /run/swarmos-unsaved 2> /dev/null)
-if [ -n "$chosen" ]; then kind=chosen
-elif [ -z "$kind" ]; then
-  case "$(findmnt -no FSTYPE /cdrom 2> /dev/null)" in vfat | exfat | ntfs* | fuseblk) kind=copied ;; esac
+if [ -z "$kind" ]; then
+  # Before what was chosen: from such a stick no other line of the start menu saves anything either.
+  case "$(findmnt -no FSTYPE /cdrom 2> /dev/null)" in vfat | exfat | ntfs* | fuseblk) kind=copied ;; *) kind=${chosen:+chosen} ;; esac
 fi
 
 restart=
 case $kind in
   chosen)
     restart=1
-    words="SwarmOS was started with \"save nothing this time\", so your saved space on the drive was left closed. Whatever you do now is gone when this computer is switched off.
+    words="SwarmOS was started with \"save nothing this time\", so it did not look for your saved space. Whatever you do now is gone when this computer is switched off.
 
-To save things and to update SwarmOS, restart and choose the first line of the start menu, \"SwarmOS\"." ;;
+To save things and to update SwarmOS, restart and choose the first line of the start menu, \"SwarmOS\". That works from a USB stick of 8 GB or more, or from the computer's own disk, not from a disc." ;;
   locked)
     restart=1
     words="SwarmOS started without the password, so your saved space on the drive stays locked, safe and unchanged.
