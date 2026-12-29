@@ -59,6 +59,13 @@ class Speed(unittest.TestCase):
         self.assertFalse(os.path.exists(self.t.SLOWED))
         self.assertEqual(self.fired, [("torrent.slow", 0, 0.15), ("torrent.free", 0, 0.15)])
 
+    def test_slower_speeds_that_the_person_changes_meanwhile_stay(self):
+        self.look("defer")
+        self.app.has["alt-speed-down"] = 30
+        self.assertEqual(self.look("defer"), (True, 30, 10))
+        self.assertEqual(self.look("throttle"), (True, 30, 10))
+        self.assertEqual(self.look("allow", 3), (False, 30, 7))
+
     def test_it_is_never_faster_than_the_person_allows(self):
         self.app.has.update({"speed-limit-down": 80, "speed-limit-down-enabled": True, "speed-limit-up": 20})
         self.assertEqual(self.look("throttle"), (True, 80, 20))
@@ -106,10 +113,10 @@ class Settings(unittest.TestCase):
 
     def test_it_does_not_stay_slow_after_it_ended_slow(self):
         self.t.keep(self.t.SETTINGS, {"alt-speed-enabled": True, "alt-speed-down": 100, "alt-speed-up": 10})
-        self.t.keep(self.t.SLOWED, {"alt-speed-down": 70, "alt-speed-up": 7})
+        self.t.keep(self.t.SLOWED, {"before": {"alt-speed-down": 70, "alt-speed-up": 7}, "held": {"alt-speed-down": 100, "alt-speed-up": 15}})
         for _ in range(2):
             self.t.prepare("/somewhere")
-            self.assertEqual({k: v for k, v in self.now().items() if k.startswith("alt")}, {"alt-speed-enabled": False, "alt-speed-down": 70, "alt-speed-up": 7})
+            self.assertEqual({k: v for k, v in self.now().items() if k.startswith("alt")}, {"alt-speed-enabled": False, "alt-speed-down": 70, "alt-speed-up": 10})  # the second changed by hand
 
     def test_settings_that_can_not_be_read_are_made_anew(self):
         self.t.keep(self.t.SETTINGS, [])

@@ -29,7 +29,7 @@ UQRC = os.environ.get("SWARM_TORRENTS_UQRC") or "/usr/bin/uqrc"
 PROGRAM = os.environ.get("SWARM_TORRENTS_PROGRAM") or "/usr/bin/transmission-gtk"
 DOOR = os.path.join(RUN, "door")
 SETTINGS = os.path.join(HOME, "settings.json")
-SLOWED = os.path.join(HOME, "slowed")  # there while this program holds the speed down, with the person's own slower speeds
+SLOWED = os.path.join(HOME, "slowed")  # there while this program holds the speed down: to what, and what the person's own slower speeds were
 LOOK_SECONDS = 10
 CALM_LOOKS = 3  # so many times in a row the gate has to allow before the speed is given back
 SPEEDS = {"throttle": {"alt-speed-down": 500, "alt-speed-up": 50}, "defer": {"alt-speed-down": 100, "alt-speed-up": 10}}  # KB/s
@@ -66,11 +66,17 @@ def keep(path, content):
     os.replace(path + ".new", path)
 
 
+def own_speeds(now):
+    """The person's slower speeds: as they were before this program put others in their place, or as the person changed them since."""
+    slowed = read(SLOWED)
+    return {k: now[k] if now.get(k, held) != held else slowed["before"][k] for k, held in slowed.get("held", {}).items()}
+
+
 def prepare(downloads):
     """Transmission's settings before it starts."""
     now = read(SETTINGS) or {**FIRST, "download-dir": downloads}
     if os.path.exists(SLOWED):  # it ended while it was held down
-        now.update({**read(SLOWED), "alt-speed-enabled": False})
+        now.update({**own_speeds(now), "alt-speed-enabled": False})
         os.remove(SLOWED)
     keep(SETTINGS, {**now, **ALWAYS})
     os.makedirs(RUN, mode=0o700, exist_ok=True)
@@ -127,8 +133,13 @@ class Governor:
             if self.left or (not self.held and now["alt-speed-enabled"]) or self.held == speeds:
                 return
             if not self.held:
-                keep(SLOWED, {k: now[k] for k in ("alt-speed-down", "alt-speed-up")})
+                before = {k: now[k] for k in speeds}
                 self.fire("torrent.slow", 0, 0.15)
+            elif any(now[k] != self.held[k] for k in speeds):
+                return  # the person chose how slow it is
+            else:
+                before = read(SLOWED)["before"]
+            keep(SLOWED, {"before": before, "held": speeds})
             self.client.ask("session-set", **{"alt-speed-enabled": True, **speeds})
             self.held = speeds
         elif self.calm >= CALM_LOOKS:
@@ -138,7 +149,7 @@ class Governor:
                 self.fire("torrent.free", 0, 0.15)
 
     def release(self, now, by_person=False):
-        self.client.ask("session-set", **{**read(SLOWED), "alt-speed-enabled": False})
+        self.client.ask("session-set", **{**own_speeds(now), "alt-speed-enabled": False})
         os.remove(SLOWED)
         self.held, self.left = None, by_person
 
