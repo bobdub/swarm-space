@@ -11,7 +11,7 @@ import { INITIAL_NPCS } from '../seedCommunity';
 const mind = vi.hoisted(() => ({ learner: null as unknown }));
 vi.mock('@/lib/p2p/sharedNeuralEngine', () => ({ getSharedNeuralEngine: () => ({ getDualLearning: () => ({ languageLearner: mind.learner }) }) }));
 
-import { _resetVillagerNamesForTest, bornHere, isVillagerName, livingNames, mergeVillagerName, villagerLabel } from '../villagerNames';
+import { _resetVillagerNamesForTest, bornHere, isVillagerName, livingNames, MAX_PER_VILLAGER, mergeVillagerName, nameRecords, villagerLabel } from '../villagerNames';
 import {
   _resetVillagerNamingForTest, acceptVillagerNames, ANSWER_WAIT_MS, attachVillagerNames, CHECK_MS, FIRST_CHECK_MS, learnedThings, nameTheUnnamed,
   pickName, startVillagerNaming, type VillagerNamesMessage,
@@ -124,6 +124,20 @@ describe('between players', () => {
       const called = livingNames(NOW).map((r) => r.name);
       expect(new Set(called).size).toBe(bornHere(NOW).length);
     }
+  });
+
+  it('a villager whose names all went to others still gets one of its own', () => {
+    const [target, ...others] = bornHere(NOW).map((v) => v.name);
+    const lost = others.map((_, i) => `Lost${'abcdefghijklmnop'[i]}`);
+    others.forEach((villager, i) => mergeVillagerName({ villager, name: lost[i], namedAt: NOW - 100 }, NOW));
+    lost.forEach((name, i) => mergeVillagerName({ villager: target, name, namedAt: NOW - 50 + i }, NOW));
+    expect(villagerLabel(target)).toBe(target);
+    nameTheUnnamed(NOW);
+    expect([target, ...lost]).not.toContain(villagerLabel(target));
+    // However many are claimed for it, one is left: the others can't hold them all.
+    for (let i = 0; i < 26 * 2; i++) mergeVillagerName({ villager: target, name: `More${'abcdefghijklmnopqrstuvwxyz'[i % 26]}${'ab'[i % 2]}`, namedAt: NOW - 90 }, NOW);
+    expect(villagerLabel(target)).not.toBe(target);
+    expect(nameRecords(NOW).filter((r) => r.villager === target)).toHaveLength(MAX_PER_VILLAGER);
   });
 
   it('refuses names for founders, strangers and the unborn, and times that cannot be true', () => {

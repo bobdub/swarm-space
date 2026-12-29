@@ -20,6 +20,7 @@ import { useSyncExternalStore } from 'react';
 import { arrivalMs, isVillageBorn } from './villageArrival';
 import { villagersAt } from './villageRoster';
 import { INITIAL_NPCS } from './seedCommunity';
+import { NPC_CAP } from './npcTypes';
 
 export interface VillagerName {
   /** Its birth name (`Npc.name`). */
@@ -34,8 +35,12 @@ const KEY = 'brain-villager-names-v1';
 /** Names stamped further ahead than this are refused. */
 const FUTURE_SLACK_MS = 5 * 60_000;
 
-/** The earliest records kept for one villager. Normally there are one or two. */
-const MAX_PER_VILLAGER = 6;
+/**
+ * The earliest records kept for one villager; normally there are one or two.
+ * As many names as villagers can live here, so the others can never hold them
+ * all and one is always left for it.
+ */
+export const MAX_PER_VILLAGER = NPC_CAP;
 const FOUNDER_NAMES = new Set(INITIAL_NPCS.map((n) => n.name));
 
 /** Not something to call anybody. Matched at the start of a word, so its other forms go too. */
