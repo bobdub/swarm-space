@@ -957,8 +957,18 @@ describe("payouts nobody owes are refused", () => {
     as(ann);
     await vaults.closeCreatorMarket({ creatorId: ann.userId, tokenId });
     expect(await accepts(await signed(ben, { from: `vault:creator:${tokenId}`, to: ben.userId, amount: his, meta: { vaultCustody: true, direction: "release", tokenId, layer: "backing", tokens: 20 } as never }))).toBe(true);
-    await vi.waitFor(() => expect(chain.getPendingTransactions().map((t) => t.type)).toEqual(["creator_token_earnings_withdraw"]));
+    // The market closes again by itself, with the reserve that is left, and nothing of the first closing stays.
+    await vi.waitFor(() => expect(chain.getPendingTransactions().map((t) => t.type)).toEqual(["token_transfer", "creator_token_earnings_withdraw"]));
+    const { vaultFromLedger } = await import("../creatorVaultLedger");
+    const left = vaultFromLedger(ledger(), tokenId).vault;
+    expect(left.closed).toBeFalsy();
     await settles();
+    const closed = vaultFromLedger(ledger(), tokenId);
+    expect(closed).toMatchObject({ explained: true, vault: { closed: true } });
+    expect(closed.vault.buybackReserve).toBeCloseTo(0, 5);
+    expect(ledger().filter((t) => t.meta?.layer === "market-close-dissolve").map((t) => t.amount)).toEqual([expect.closeTo(left.buybackReserve, 5)]);
+    expect(ledger().filter((t) => t.meta?.closed === true)).toHaveLength(1);
+    expect((await vaults.getCreatorVault(tokenId))?.closed).toBe(true);
   });
 
   it("a creator token past its 10,000: the payment is refused, the buyer keeps the SWARM and the tokens on screen go", async () => {

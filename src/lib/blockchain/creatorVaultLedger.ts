@@ -139,6 +139,8 @@ export function vaultFromLedger(ledger: readonly SwarmTransaction[], tokenId: st
     } else if (tx.type === "creator_token_buy" && m.tokenId === tokenId && m.liquidityTopUp !== true) {
       stated += positive(m.tokens);
     } else if (tx.type === "creator_token_earnings_withdraw" && m.tokenId === tokenId && m.closed === true && tx.from === market.creator) {
+      // A note tied to its payout closes nothing until that payout is on the ledger.
+      if (m.operationId && positive(m.dissolved) && !vault.closed) continue;
       vault.closed = true;
       vault.closedAt = vault.closedAt ?? tx.timestamp;
     }

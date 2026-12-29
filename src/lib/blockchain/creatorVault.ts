@@ -542,9 +542,13 @@ export async function undoRefusedTrades(dropped: readonly SwarmTransaction[]): P
   const unfinished = dropped.flatMap((tx) => runningTrades.get(String(tx.meta?.operationId ?? "")) ?? []);
   for (const running of unfinished) running.refused = true;
   await Promise.all(unfinished.map((running) => running.done));
-  const { isCreatorSellBack } = await import("./payoutRules");
+  const { isCreatorSellBack, isMarketCloseDissolve } = await import("./payoutRules");
   let undone = 0;
   for (const trade of dropped) {
+    if (isMarketCloseDissolve(trade)) {
+      if (takeTradeMade(trade.meta?.operationId)) { await closeAgain(String(trade.meta?.tokenId ?? "")); undone++; }
+      continue;
+    }
     const sold = isCreatorSellBack(trade);
     if (!sold && !isCreatorPurchase(trade)) continue;
     const member = sold ? trade.to : trade.from;
@@ -571,6 +575,38 @@ export async function undoRefusedTrades(dropped: readonly SwarmTransaction[]): P
     if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("creator-vault-update", { detail: { tokenId, source: "trade-undone" } }));
   }
   return undone;
+}
+
+/** A sell-back came before the closing payout and took from the reserve: the market is open still, and closes again with what is left. */
+async function closeAgain(tokenId: string): Promise<void> {
+  const stored = await getCreatorVault(tokenId);
+  if (!stored) return;
+  const creatorId = stored.creatorUserId;
+  const token = await getProfileToken(creatorId);
+  const reason = token?.closureReason;
+  if (token?.tokenId === tokenId) {
+    delete token.closedAt;
+    delete token.closureReason;
+    const { saveProfileToken } = await import("./storage");
+    await saveProfileToken(token);
+  }
+  const { reconcileCreatorVault } = await import("./creatorVaultLedger");
+  await reconcileCreatorVault(tokenId);
+  try {
+    await closeCreatorMarket({ creatorId, tokenId, reason });
+  } catch (err) {
+    console.warn("[CreatorVault] The market is open again; it could not be closed just now:", err);
+    try {
+      const ticker = (token?.ticker ?? "token").slice(0, 16);
+      await put("notifications", {
+        id: `creator-close-undone:${tokenId}`, userId: creatorId, type: "wallet_deposit", triggeredBy: creatorId, triggeredByName: ticker,
+        title: `Your ${ticker} market is still open`,
+        content: "Someone sold tokens just before it closed, so the closing was called off. Open your market and close it again.",
+        link: "/wallet", linkLabel: "Open my wallet", read: false, createdAt: nowIso(),
+      });
+    } catch { /* the notice is best-effort */ }
+  }
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("creator-vault-update", { detail: { tokenId, source: "trade-undone" } }));
 }
 
 if (typeof window !== "undefined") {
@@ -661,57 +697,67 @@ async function closeCreatorMarketUnlocked(params: {
   const { creatorPoolPayoutLimit, MARKET_CLOSE_LAYER } = await import("./payoutRules");
   const chainLedger = proofRequiredNow() ? await ledgerNow() : null;
   const dissolved = round6(chainLedger ? Math.min(vault.buybackReserve, creatorPoolPayoutLimit(chainLedger, tokenId, MARKET_CLOSE_LAYER)) : vault.buybackReserve);
-  if (dissolved > 0) {
-    const { releaseFromCreatorVault } = await import("./creatorVaultCustody");
-    await releaseFromCreatorVault({
-      tokenId, creatorUserId: creatorId, toId: "community-pool",
-      amount: dissolved, layer: MARKET_CLOSE_LAYER,
-      reason: `Market closed — buyback reserve dissolved (${tokenId})`,
-    });
-  }
-  vault.buybackReserve = 0;
-  vault.closed = true;
-  vault.closedAt = nowIso();
-  vault.currentTier = 0;
-  await saveCreatorVault(vault);
-
-  if (dissolved > 0) {
-    try {
-      const { getRewardPool, saveRewardPool } = await import("./storage");
-      let pool = await getRewardPool();
-      if (!pool) {
-        pool = { id: "global", balance: 0, totalContributed: 0, lastUpdated: nowIso(), contributors: {} };
-      }
-      if (!pool.contributors) pool.contributors = {};
-      pool.balance = round6(pool.balance + dissolved);
-      pool.totalContributed = round6(pool.totalContributed + dissolved);
-      pool.contributors[creatorId] = round6((pool.contributors[creatorId] || 0) + dissolved);
-      pool.lastUpdated = nowIso();
-      await saveRewardPool(pool);
-    } catch (err) {
-      console.warn("[CreatorVault] Pool dissolve deposit failed:", err);
-    }
-  }
-
-  // Mark the token record itself as closed.
+  const operationId = `creator-close:${crypto.randomUUID()}`;
+  const running = tradeRunning(operationId);
   try {
-    const token = await getProfileToken(creatorId);
-    if (token && token.tokenId === tokenId) {
-      token.closedAt = vault.closedAt;
-      token.closureReason = reason ?? "creator_closed";
-      const { saveProfileToken } = await import("./storage");
-      await saveProfileToken(token);
+    if (dissolved > 0) {
+      const { releaseFromCreatorVault } = await import("./creatorVaultCustody");
+      await releaseFromCreatorVault({
+        tokenId, creatorUserId: creatorId, toId: "community-pool",
+        amount: dissolved, layer: MARKET_CLOSE_LAYER,
+        // Shared with the note that closes the market below: a payout called off leaves no note behind.
+        operationId,
+        reason: `Market closed — buyback reserve dissolved (${tokenId})`,
+      });
     }
-  } catch (err) {
-    console.warn("[CreatorVault] Token close flag failed:", err);
-  }
+    vault.buybackReserve = 0;
+    vault.closed = true;
+    vault.closedAt = nowIso();
+    vault.currentTier = 0;
+    await saveCreatorVault(vault);
 
-  await recordVaultTx("creator_token_earnings_withdraw", creatorId, creatorId, 0, {
-    tokenId,
-    closed: true,
-    dissolved,
-    reason: reason ?? "creator_closed",
-  });
+    if (dissolved > 0) {
+      try {
+        const { getRewardPool, saveRewardPool } = await import("./storage");
+        let pool = await getRewardPool();
+        if (!pool) {
+          pool = { id: "global", balance: 0, totalContributed: 0, lastUpdated: nowIso(), contributors: {} };
+        }
+        if (!pool.contributors) pool.contributors = {};
+        pool.balance = round6(pool.balance + dissolved);
+        pool.totalContributed = round6(pool.totalContributed + dissolved);
+        pool.contributors[creatorId] = round6((pool.contributors[creatorId] || 0) + dissolved);
+        pool.lastUpdated = nowIso();
+        await saveRewardPool(pool);
+      } catch (err) {
+        console.warn("[CreatorVault] Pool dissolve deposit failed:", err);
+      }
+    }
+
+    // Mark the token record itself as closed.
+    try {
+      const token = await getProfileToken(creatorId);
+      if (token && token.tokenId === tokenId) {
+        token.closedAt = vault.closedAt;
+        token.closureReason = reason ?? "creator_closed";
+        const { saveProfileToken } = await import("./storage");
+        await saveProfileToken(token);
+      }
+    } catch (err) {
+      console.warn("[CreatorVault] Token close flag failed:", err);
+    }
+
+    noteTradeMade(operationId);
+    if (!running.refused) await recordVaultTx("creator_token_earnings_withdraw", creatorId, creatorId, 0, {
+      operationId,
+      tokenId,
+      closed: true,
+      dissolved,
+      reason: reason ?? "creator_closed",
+    });
+  } finally {
+    running.finish();
+  }
 
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent("creator-vault-update", { detail: { tokenId } }));
