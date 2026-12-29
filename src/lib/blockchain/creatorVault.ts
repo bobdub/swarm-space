@@ -24,6 +24,7 @@ import {
 } from "./profileTokenBalance";
 import { emitCoinFill } from "./coin.bus";
 import { withCreatorMarketOperation } from "./creatorMarketOperation";
+import { networkScoped } from "@/lib/blockchain/network";
 import { creatorVaultBacking } from "./creatorVaultBacking";
 import { backedBuyCost, backedPrice, backedSellProceeds, backedTokensWorth, integratedBuyCost, priceAtSupply, usesBackedPrice, type TokenBacking } from "./creatorPricing";
 import { networkNow } from "@/lib/time/networkClock";
@@ -432,6 +433,7 @@ async function sellCreatorTokensUnlocked(params: {
   holding.amount = round6(holding.amount - tokens);
   holding.lastUpdated = nowIso();
   await saveProfileTokenHolding(holding);
+  noteSaleMade(operationId);
 
   await recordVaultTx("creator_token_sell", vault.creatorUserId, sellerId, proceeds, {
     tokenId,
@@ -458,11 +460,41 @@ async function sellCreatorTokensUnlocked(params: {
 }
 
 /**
+ * Sales that took tokens from a holding on this device, newest last. A sale is
+ * given back only against its entry here, and once: peers' pending sales and
+ * copies of their holdings are on this device too, and a dropped entry can be
+ * announced again.
+ */
+const SALES_MADE_KEY = networkScoped("creator-sales-made");
+const SALES_REMEMBERED = 200;
+
+function salesMade(): string[] {
+  try {
+    const stored: unknown = JSON.parse(localStorage.getItem(SALES_MADE_KEY) ?? "[]");
+    return Array.isArray(stored) ? stored.filter((id): id is string => typeof id === "string") : [];
+  } catch { return []; }
+}
+
+function noteSaleMade(operationId: string): void {
+  try { localStorage.setItem(SALES_MADE_KEY, JSON.stringify([...salesMade(), operationId].slice(-SALES_REMEMBERED))); }
+  catch { /* storage is full or blocked: a called-off sale can't be given back here */ }
+}
+
+/** Whether this device made the sale and hasn't given it back yet; it counts as given back from here on. */
+function takeSaleMade(operationId: unknown): boolean {
+  const open = salesMade();
+  if (typeof operationId !== "string" || !open.includes(operationId)) return false;
+  try { localStorage.setItem(SALES_MADE_KEY, JSON.stringify(open.filter((id) => id !== operationId))); }
+  catch { return false; }
+  return true;
+}
+
+/**
  * Sales the ledger called off because another trade came first: the SWARM never
- * left the vault, so the seller gets the tokens back on this device, and is
- * told. The seller need not be the member signed in now: the sale is dropped only
- * once, so an account that signed out meanwhile is put right here too. An entry
- * learned from a peer finds no holding on this device. Returns the sales undone.
+ * left the vault, so the seller gets the tokens back on the device that sold
+ * them, and is told. The seller need not be the member signed in now: the sale
+ * is dropped only once, so an account that signed out meanwhile is put right
+ * too. Returns the sales undone.
  */
 export async function undoRefusedSales(dropped: readonly SwarmTransaction[]): Promise<number> {
   const { isCreatorSellBack } = await import("./payoutRules");
@@ -473,7 +505,7 @@ export async function undoRefusedSales(dropped: readonly SwarmTransaction[]): Pr
     const tokenId = String(sale.meta?.tokenId ?? "");
     const tokens = Number(sale.meta?.tokens);
     const holding = await getProfileTokenHolding(seller, tokenId);
-    if (!holding) continue;
+    if (!holding || !takeSaleMade(sale.meta?.operationId)) continue;
     await addProfileTokens({ userId: seller, tokenId, ticker: holding.ticker, creatorUserId: holding.creatorUserId, amount: tokens });
     undone++;
     try {

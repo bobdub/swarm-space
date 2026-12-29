@@ -93,7 +93,7 @@ export function backedSellProceeds(market: TokenBacking, tokens: number): number
 /** Tokens that take `swarm` out of the backing, or null when all of them take less. */
 export function backedTokensWorth(market: TokenBacking, swarm: number): number | null {
   if (!(swarm > 0)) return 0;
-  if (!(market.circulating > NO_TOKENS) || !(swarm < market.backing)) return null;
+  if (!(market.circulating > NO_TOKENS) || !(swarm <= market.backing)) return null;
   const share = swarm / market.backing;
   return (market.circulating * share) / (1 + Math.sqrt(1 - share));
 }

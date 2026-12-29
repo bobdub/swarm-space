@@ -415,6 +415,7 @@ describe("every trade the app makes is one peers accept", () => {
     await settles();
     const swarm = chain.getBalance(ben.userId);
     const { proceeds } = await vaults.sellCreatorTokens({ sellerId: ben.userId, tokenId, tokens: 10 });
+    const his = chain.getPendingTransactions();
     // Ann's sale, made on her device, is mined by a peer first, after Ben signed out of this one and Ann in.
     as(ann);
     const before = creatorMarketOf(ledger(), tokenId);
@@ -424,6 +425,10 @@ describe("every trade the app makes is one peers accept", () => {
     await vi.waitFor(async () => expect((await getProfileTokenHolding(ben.userId, tokenId))?.amount).toBeCloseTo(20, 6));
     expect(chain.getPendingTransactions()).toEqual([]);
     expect(chain.getBalance(ben.userId)).toBeCloseTo(swarm, 6);
+    // Announced again by a peer that lags behind, or made on another device: this one gives nothing back.
+    expect(await vaults.undoRefusedSales(his)).toBe(0);
+    expect(await vaults.undoRefusedSales(his.map((tx) => ({ ...tx, meta: { ...tx.meta, operationId: "creator-sell:elsewhere" } })))).toBe(0);
+    expect((await getProfileTokenHolding(ben.userId, tokenId))?.amount).toBeCloseTo(20, 6);
     // Signed in again, he can sell at the price that sale left.
     as(ben);
     const again = await vaults.sellCreatorTokens({ sellerId: ben.userId, tokenId, tokens: 10 });

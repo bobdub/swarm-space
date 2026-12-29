@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import type { SwarmTransaction } from "../types";
-import { backedBuyCost, backedSellProceeds, CREATOR_BACKED_PRICE_CUTOFF_MS } from "../creatorPricing";
+import { backedBuyCost, backedSellProceeds, backedTokensWorth, CREATOR_BACKED_PRICE_CUTOFF_MS } from "../creatorPricing";
 import { creatorMarketOf, isStaleCreatorTrade } from "../creatorMarketLedger";
 import { vaultFromLedger } from "../creatorVaultLedger";
 import { quoteBuy, quoteSell } from "../creatorVault";
@@ -83,6 +83,13 @@ describe("the vault-backed price", () => {
       expect(real(ledger)).toBeGreaterThanOrEqual(0);
     }
     expect(real(ledger)).toBeLessThan(1e-4);
+  });
+
+  it("says how many tokens fetch an amount, up to all of them for the whole backing", () => {
+    const market = { backing: 80, circulating: 100 };
+    expect(backedTokensWorth(market, backedSellProceeds(market, 10))).toBeCloseTo(10, 5);
+    expect(backedTokensWorth(market, 80)).toBe(100);
+    expect(backedTokensWorth(market, 80.000001)).toBeNull();
   });
 
   it("rises when liquidity is added, and mints nothing for it", () => {
