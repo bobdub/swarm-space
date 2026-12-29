@@ -443,7 +443,7 @@ export default function Wallet() {
             <TabsTrigger value="mining" className="shrink-0 px-3">Mining</TabsTrigger>
             <TabsTrigger value="creator-token" className="shrink-0 px-3">Creator</TabsTrigger>
             <TabsTrigger value="coins" className="shrink-0 px-3">Chain</TabsTrigger>
-            <TabsTrigger value="market" className="shrink-0 px-3">Market</TabsTrigger>
+            <TabsTrigger value="market" className="shrink-0 px-3">SWARM Market</TabsTrigger>
           </TabsList>
 
           {/* ── Assets ────────────────────────────────────────────── */}
@@ -734,7 +734,7 @@ export default function Wallet() {
             <CoinDeploymentPanel />
           </TabsContent>
 
-          {/* ── Market ────────────────────────────────────────────── */}
+          {/* ── SWARM Market ────────────────────────────────────────────── */}
           <TabsContent value="market">
             <CoinMarketTab />
           </TabsContent>
