@@ -104,6 +104,8 @@ export async function listReceiveAssets(userId: string, exceptTokenId: string): 
 export async function quotePay(userId: string, asset: MarketAsset, swarm: number): Promise<AssetQuote & { rate?: number }> {
   if (!(swarm > 0)) return { amount: 0, error: "Enter how many tokens to buy." };
   const m = await market();
+  const closed = await m.swapGateProblem(userId);
+  if (closed) return { amount: 0, error: closed };
   const state = await m.getMarketVaultState();
   const { liquid } = marketVaultLayers(state);
   if (asset.kind === "credits") {
@@ -163,6 +165,8 @@ export async function payWith(userId: string, asset: MarketAsset, swarm: number)
 export async function quoteSwap(userId: string, asset: Exclude<MarketAsset, { kind: "credits" }>, amount: number): Promise<AssetQuote & { rate?: number }> {
   if (!(amount > 0)) return { amount: 0, error: "Enter an amount." };
   const m = await market();
+  const closed = await m.swapGateProblem(userId);
+  if (closed) return { amount: 0, error: closed };
   const state = await m.getMarketVaultState();
   if (asset.kind === "token") {
     const { getAvailableTokenBalance } = await import("./deposits/customTokens");
@@ -215,6 +219,8 @@ export async function addLiquidityWith(params: {
 export async function quoteReceive(userId: string, asset: MarketAsset, swarm: number): Promise<AssetQuote & { rate?: number }> {
   if (!(swarm > 0)) return { amount: 0, error: "Enter how many tokens to sell." };
   const m = await market();
+  const closed = await m.swapGateProblem(userId);
+  if (closed) return { amount: 0, error: closed };
   // The SWARM is the sale's own proceeds, so the member has it by then.
   if (asset.kind === "credits") {
     const quote = quoteSwarmForCredits(await m.getVaultCreditReserve(), swarm, swarm);

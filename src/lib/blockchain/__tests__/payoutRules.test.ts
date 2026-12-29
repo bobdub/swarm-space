@@ -80,6 +80,8 @@ const accepts = async (...txs: Tx[]) => { f.now += 30_000; return chain.appendPe
 
 let chain: Chain, ann: Member, ben: Member, miner: Member;
 const as = (m: Member) => { f.user = { id: m.userId, publicKey: m.publicKey }; f.key = m.privateKey; };
+/** What the mesh runtime says of this device; Market swaps need it to be mining. */
+const mining = (miningActive: boolean) => Object.assign(window, { __swarmMeshState: { miningActive, connectedPeers: 1, updatedAt: Date.now() } });
 /** Mine what is waiting; every entry of the trade must have been taken. */
 async function settles() {
   f.now += 30_000;
@@ -92,6 +94,7 @@ const credits = (m: Member, n: number) => put("creditBalances", { userId: m.user
 /** 10,000 SWARM in the pool (6,000 liquid) and 1,000 for each member, with 200 tokens and 5,000 Credits in the vault. */
 beforeEach(async () => {
   localStorage.clear();
+  mining(true);
   f.now += 10 * DAY;
   [ann, ben, miner] = await Promise.all([newMember(), newMember(), newMember()]);
   const { openDB } = await import("../../store");
@@ -126,6 +129,34 @@ describe("every trade the app makes is one peers accept", () => {
     await market.swapTokenForSwarm(ann.userId, CONTRACT, 500);
     await settles();
     await market.swapSwarmForToken(ann.userId, CONTRACT, 100);
+    await settles();
+  });
+
+  it("no swap at the SWARM Market while the member isn't mining, and nothing is taken", async () => {
+    const assets = await import("../creatorMarketAssets");
+    const { getAvailableTokenBalance } = await import("../deposits/customTokens");
+    const { token } = await deployProfileToken({ userId: ann.userId, name: "Ann", ticker: "ANN", paymentAsset: "swarm" });
+    await settles();
+    await credits(ann, 100_000);
+    const swarm = chain.getBalance(ann.userId);
+    const dreams = { kind: "token", ref: CONTRACT } as const;
+    mining(false);
+    for (const swap of [
+      () => market.buySwarmFromVault(ann.userId, 1), () => market.sellSwarmForCredits(ann.userId, 1),
+      () => market.swapTokenForSwarm(ann.userId, CONTRACT, 500), () => market.swapSwarmForToken(ann.userId, CONTRACT, 1),
+      () => market.swapNativeForSwarm(ann.userId, "MINTME", 1), () => market.swapSwarmForNative(ann.userId, "MINTME", 1),
+      () => market.swapCreatorTokenForSwarm(ann.userId, token.tokenId, 1, 0.8), () => market.swapSwarmForCreatorToken(ann.userId, token.tokenId, 1, 0.8),
+      () => assets.addLiquidityWith({ creatorId: ann.userId, tokenId: token.tokenId, asset: dreams, amount: 500 }),
+    ]) await expect(swap()).rejects.toThrow("you must be mining");
+    for (const quote of [assets.quotePay, assets.quoteReceive, assets.quoteSwap]) {
+      expect((await quote(ann.userId, dreams, 1)).error).toContain("you must be mining");
+    }
+    expect(chain.getPendingTransactions()).toEqual([]);
+    expect(chain.getBalance(ann.userId)).toBe(swarm);
+    expect(getAvailableTokenBalance(ann.userId, CONTRACT)).toBe(1000);
+    expect(await getCreditBalance(ann.userId)).toBe(100_000);
+    // Selling back to the creator's own vault is no swap: a holder can always leave.
+    await vaults.sellCreatorTokens({ sellerId: ann.userId, tokenId: token.tokenId, tokens: 1 });
     await settles();
   });
 

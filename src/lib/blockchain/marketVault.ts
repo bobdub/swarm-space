@@ -21,6 +21,7 @@ export async function getCreatorMarketRate(tokenId: string): Promise<number> {
 
 /** Transfer existing creator holdings into pool custody at the live profile spot. */
 export async function swapCreatorTokenForSwarm(userId: string, tokenId: string, amount: number, expectedRate: number) {
+  await assertMaySwap(userId);
   return withCreatorMarketOperation("swarm-market-vault", () => withCreatorMarketOperation(tokenId, async () => {
     const { getCurrentUser, getCachedPrivateKey } = await import("../auth");
     const { signWalletTip } = await import("./wallets/tipSignature");
@@ -67,6 +68,19 @@ export async function swapCreatorTokenForSwarm(userId: string, tokenId: string, 
   }));
 }
 
+/** Why this member can't swap at the SWARM Market now, or null. The Whitepaper's rule: to swap, you must be mining. */
+export async function swapGateProblem(userId: string): Promise<string | null> {
+  const { validateMineHealth } = await import("./mineHealthValidator");
+  const health = await validateMineHealth(userId);
+  return health.healthy ? null : `To swap at the SWARM Market you must be mining. ${health.reason ?? ""}`.trim();
+}
+
+/** Asked first in every swap, before anything is taken. */
+async function assertMaySwap(userId: string): Promise<void> {
+  const problem = await swapGateProblem(userId);
+  if (problem) throw new Error(problem);
+}
+
 async function readyChain() {
   const { getSwarmChain } = await import("./chain");
   const chain = getSwarmChain();
@@ -91,6 +105,7 @@ export async function getUnminedVaultTradeCount(): Promise<number> {
 
 /** Buy SWARM from the community-pool vault with Credits. Never mints; the 40% floor is never released. */
 export async function buySwarmFromVault(userId: string, swarm: number) {
+  await assertMaySwap(userId);
   return withCreatorMarketOperation("swarm-market-vault", async () => {
     const { getCreditBalance, deductCredits } = await import("../credits");
     const [state, credits] = await Promise.all([getMarketVaultState(), getCreditBalance(userId)]);
@@ -194,6 +209,7 @@ async function spendableVaultCreditReserve(): Promise<number> {
 
 /** Sell SWARM to the vault for Credits from its Credits reserve. */
 export async function sellSwarmForCredits(userId: string, swarm: number) {
+  await assertMaySwap(userId);
   return withCreatorMarketOperation("swarm-market-vault", async () => {
     const { getCurrentUser } = await import("../auth");
     if (getCurrentUser()?.id !== userId) throw new Error("Sign in to sell from your wallet.");
@@ -250,6 +266,7 @@ export async function donateTokenToVault(userId: string, contract: string, amoun
 
 /** Swap a synced native-wallet token into the vault for already-mined SWARM. */
 export async function swapTokenForSwarm(userId: string, contract: string, amount: number) {
+  await assertMaySwap(userId);
   return withCreatorMarketOperation("swarm-market-vault", async () => {
     const c = contract.toLowerCase();
     const { getAvailableTokenBalance } = await import("./deposits/customTokens");
@@ -268,6 +285,7 @@ export async function swapTokenForSwarm(userId: string, contract: string, amount
 
 /** Sell SWARM into the vault for a token it actually holds. */
 export async function swapSwarmForToken(userId: string, contract: string, swarm: number) {
+  await assertMaySwap(userId);
   return withCreatorMarketOperation("swarm-market-vault", async () => {
     const c = contract.toLowerCase();
     const { getSwarmBalance, transferSwarm } = await import("./token");
@@ -318,6 +336,7 @@ export async function getNativeVaultFigures(userId: string, coin: NativeVaultCoi
 
 /** Pay MINTME or ETH from the native wallet into the vault for already-mined SWARM. */
 export async function swapNativeForSwarm(userId: string, coin: NativeVaultCoin, amount: number) {
+  await assertMaySwap(userId);
   return withCreatorMarketOperation("swarm-market-vault", async () => {
     const { getCurrentUser, getCachedPrivateKey } = await import("../auth");
     const user = getCurrentUser();
@@ -351,6 +370,7 @@ export async function swapNativeForSwarm(userId: string, coin: NativeVaultCoin, 
 
 /** Sell SWARM to the vault for MINTME or ETH it holds. One signed entry carries both sides of the trade. */
 export async function swapSwarmForNative(userId: string, coin: NativeVaultCoin, swarm: number) {
+  await assertMaySwap(userId);
   return withCreatorMarketOperation("swarm-market-vault", async () => {
     const { getSwarmBalance, transferSwarm } = await import("./token");
     const [state, figures, mine] = await Promise.all([getMarketVaultState(), getNativeVaultFigures(userId, coin), getSwarmBalance(userId)]);
@@ -399,6 +419,7 @@ export async function listVaultCreatorTokens(): Promise<VaultCreatorToken[]> {
 
 /** Sell SWARM to the vault for a creator token it holds, at the token's live profile rate plus the spread. */
 export async function swapSwarmForCreatorToken(userId: string, tokenId: string, swarm: number, expectedRate: number) {
+  await assertMaySwap(userId);
   return withCreatorMarketOperation("swarm-market-vault", () => withCreatorMarketOperation(tokenId, async () => {
     const { getSwarmBalance, transferSwarm } = await import("./token");
     const chain = await readyChain();
