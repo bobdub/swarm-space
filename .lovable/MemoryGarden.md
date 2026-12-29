@@ -3148,6 +3148,11 @@ Before tending: the gardener walked their own market and found the stall sign bl
 
 After tending: the stall sign now says it is still being read instead of saying nothing is sold there, and the name goes up before the slower counting is done. The trough is called Create Liquidity and says in plain words what the water is for. The till is labelled the SWARM Market. A bell rings for the stallholder the first time a new neighbour buys. Boundary, stated plainly: paying with other coins and choosing what to be paid in is not built yet; the gardener was asked how it should be priced.
 
+## December 29, 2026 — Hands for the machines, and a place in the queue
+Before tending: the three machines upstairs listened for keys, and for strokes on the glass that nobody was told about, so a traveller with only a thumb stood before them and nothing answered. And the big screen next door could be taken only when it stood free: whoever came second could do nothing but wait and hope. Written during the work, not before it.
+
+After tending: each machine now shows its own stick or buttons under the picture wherever a finger is the pointer, a neighbour's machine that listens for keys is lent a stick and two buttons, and the one who comes second can pay for the spot after the one who has the screen. Boundary, stated plainly: the buttons were pressed by a made-up finger in a made-up phone, not yet by a thumb on a real one; a neighbour's machine that wants other keys is not helped; and the price of the screen is as it was.
+
 ## December 29, 2026 — The door that could only be shouted through
 Before tending: whoever opened a meeting room could hold its key up for anyone to copy, but could not hand it quietly to a friend standing near, and while naming the room there was nobody to speak to at all. Written during the work, not before it.
 
