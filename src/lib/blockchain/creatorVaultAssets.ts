@@ -19,7 +19,11 @@ import { creatorVaultAddress, ensureCreatorVaultCoin } from "./creatorVaultCusto
 import { withCreatorMarketOperation } from "./creatorMarketOperation";
 import { put } from "../store";
 
-export type StagedVault = CreatorVault & { stagedCredits?: number };
+export type StagedVault = CreatorVault & {
+  stagedCredits?: number;
+  /** A release for some of those Credits that was started. They stay staged until it is known to be queued. */
+  wrapping?: { id: string; swarm: number };
+};
 
 function round6(n: number) { return Math.round(n * 1_000_000) / 1_000_000; }
 const nowIso = () => networkIso();
@@ -44,56 +48,33 @@ async function depositUnlocked(params: {
   fromId: string; tokenId: string; asset: Extract<VaultInflowAsset, { kind: "credits" }>; amount: number;
 }): Promise<VaultAssetResult> {
   const { fromId, tokenId, asset, amount } = params;
-  const { getCreatorVault, saveCreatorVault, computeTier } = await import("./creatorVault");
+  const { getCreatorVault, saveCreatorVault } = await import("./creatorVault");
   const vault = (await getCreatorVault(tokenId)) as StagedVault | null;
   if (!vault) throw new Error("Vault not initialized");
   if (vault.closed) throw new Error("This market has been closed.");
-  const vaultAddress = creatorVaultAddress(tokenId);
   const decision = evaluateVaultInflow({ stagedCredits: vault.stagedCredits ?? 0 }, asset, amount);
   if (decision.action === "refund") throw new Error(`Refused — stays in your wallet: ${decision.reason}`);
 
   // Credits: take from the sender, stage on the vault.
   const { deductCredits } = await import("../credits");
   await deductCredits(fromId, amount, `Credits held in Creator Vault ${tokenId}`);
-  let staged = round6((vault.stagedCredits ?? 0) + amount);
-  let wraps = Math.floor(staged / CREDIT_TO_SWARM_RATIO);
-  let liquid = 0;
+  await saveCreatorVault({ ...vault, stagedCredits: round6((vault.stagedCredits ?? 0) + amount) } as StagedVault);
+  // One cut short earlier is finished first, under its own id, so its Credits can't be wrapped again.
+  let liquid = vault.wrapping ? await finishWrap(tokenId) : 0;
+  let now = (await getCreatorVault(tokenId)) as StagedVault;
+  let wraps = now.wrapping ? 0 : Math.floor((now.stagedCredits ?? 0) / CREDIT_TO_SWARM_RATIO);
   if (wraps > 0) {
-    const { assertRoomForCredits, getMinedPoolBalance, releaseMinedPoolSwarm } = await import("./creditWrapping");
+    const { assertRoomForCredits, getMinedPoolBalance } = await import("./creditWrapping");
     wraps = Math.min(wraps, Math.floor(await getMinedPoolBalance()));
     // Past the day's limit the Credits stay staged, and wrap with a later deposit.
     if (wraps > 0) await assertRoomForCredits(wraps).catch(() => { wraps = 0; });
     if (wraps > 0) {
-      // Saved as staged first: a release that fails, or a tab that closes, leaves them in the vault to wrap later.
-      await saveCreatorVault({ ...vault, stagedCredits: staged } as StagedVault);
-      const wrapId = `credit-wrap:${crypto.randomUUID()}`;
-      try {
-        await releaseMinedPoolSwarm({ to: vaultAddress, amount: wraps, creditsLocked: wraps * CREDIT_TO_SWARM_RATIO, transactionId: wrapId, reason: `Wrapped ${wraps * CREDIT_TO_SWARM_RATIO} vault credits → ${wraps} SWARM` });
-      } catch (error) {
-        const { getSwarmChain } = await import("./chain");
-        if (!getSwarmChain().hasTransaction(wrapId)) { console.warn("[CreatorVault] Credits stay staged:", error); wraps = 0; }
-      }
-    }
-    if (wraps > 0) {
-      const { splitTopUp } = await import("./creatorVaultLiquidity");
-      const split = splitTopUp(wraps);
-      vault.buybackReserve = round6(vault.buybackReserve + split.buyback);
-      vault.stabilityFloor = round6(vault.stabilityFloor + split.stability);
-      vault.creatorEarnings = round6(vault.creatorEarnings + split.creator);
-      vault.communityContributed = round6(vault.communityContributed + split.community);
-      vault.totalDeposited = round6(vault.totalDeposited + wraps);
-      vault.currentTier = computeTier(vault);
-      const { passOnCommunityShare } = await import("./creatorVaultLedger");
-      vault.communityForwarded = round6((vault.communityForwarded ?? 0) + await passOnCommunityShare(tokenId, vault.creatorUserId, { fromPool: split.community }));
-      staged = round6(staged - wraps * CREDIT_TO_SWARM_RATIO);
-      liquid = wraps;
-      const coin = await ensureCreatorVaultCoin(tokenId, vault.creatorUserId);
-      coin.custodyChain = [...(coin.custodyChain ?? []), { at: nowIso(), from: "community-pool", to: vaultAddress, reason: `Wrapped ${wraps * CREDIT_TO_SWARM_RATIO} credits → ${wraps} SWARM (40/40/15/5)` }];
-      await put("swarmCoins", coin);
+      await saveCreatorVault({ ...now, wrapping: { id: `credit-wrap:${crypto.randomUUID()}`, swarm: wraps } } as StagedVault);
+      liquid += await finishWrap(tokenId);
+      now = (await getCreatorVault(tokenId)) as StagedVault;
     }
   }
-  vault.stagedCredits = staged;
-  await saveCreatorVault(vault);
+  const staged = now.stagedCredits ?? 0;
   window?.dispatchEvent?.(new CustomEvent("creator-vault-update", { detail: { tokenId } }));
   return {
     action: liquid > 0 ? "accept" : "hold", liquidSwarm: liquid, stagedCredits: staged,
@@ -101,4 +82,51 @@ async function depositUnlocked(params: {
       ? `${liquid} SWARM wrapped into the vault layers; ${staged} credits held`
       : `${staged} / ${CREDIT_TO_SWARM_RATIO} credits held — not liquid until they can wrap`,
   };
+}
+
+/**
+ * Release the SWARM for the wrap noted on a vault, unless that release is
+ * already queued or mined, and take its Credits out of the staged ones.
+ * Returns the SWARM that came in: 0 when it can't be released now.
+ */
+async function finishWrap(tokenId: string): Promise<number> {
+  const { getCreatorVault, saveCreatorVault, computeTier } = await import("./creatorVault");
+  const vault = (await getCreatorVault(tokenId)) as StagedVault;
+  const { id, swarm } = vault.wrapping!;
+  const vaultAddress = creatorVaultAddress(tokenId);
+  const { getSwarmChain } = await import("./chain");
+  const chain = getSwarmChain();
+  await chain.whenReady();
+  if (!chain.hasTransaction(id)) {
+    const { assertRoomForCredits, releaseMinedPoolSwarm } = await import("./creditWrapping");
+    try {
+      await assertRoomForCredits(swarm);
+      await releaseMinedPoolSwarm({ to: vaultAddress, amount: swarm, creditsLocked: swarm * CREDIT_TO_SWARM_RATIO, transactionId: id, reason: `Wrapped ${swarm * CREDIT_TO_SWARM_RATIO} vault credits → ${swarm} SWARM` });
+    } catch (error) {
+      if (!chain.hasTransaction(id)) {
+        console.warn("[CreatorVault] Credits stay staged:", error);
+        return 0;
+      }
+    }
+  }
+  const { splitTopUp } = await import("./creatorVaultLiquidity");
+  const split = splitTopUp(swarm);
+  delete vault.wrapping;
+  vault.stagedCredits = round6(Math.max(0, (vault.stagedCredits ?? 0) - swarm * CREDIT_TO_SWARM_RATIO));
+  vault.buybackReserve = round6(vault.buybackReserve + split.buyback);
+  vault.stabilityFloor = round6(vault.stabilityFloor + split.stability);
+  vault.creatorEarnings = round6(vault.creatorEarnings + split.creator);
+  vault.communityContributed = round6(vault.communityContributed + split.community);
+  vault.totalDeposited = round6(vault.totalDeposited + swarm);
+  vault.currentTier = computeTier(vault);
+  await saveCreatorVault(vault);
+  const { passOnCommunityShare, reconcileCreatorVaultUnlocked } = await import("./creatorVaultLedger");
+  const passedOn = await passOnCommunityShare(tokenId, vault.creatorUserId, { fromPool: split.community });
+  if (passedOn > 0) await saveCreatorVault({ ...vault, communityForwarded: round6((vault.communityForwarded ?? 0) + passedOn) } as StagedVault);
+  // The ledger has the last word: a screen may already have counted a release that was cut short.
+  await reconcileCreatorVaultUnlocked(tokenId);
+  const coin = await ensureCreatorVaultCoin(tokenId, vault.creatorUserId);
+  coin.custodyChain = [...(coin.custodyChain ?? []), { at: nowIso(), from: "community-pool", to: vaultAddress, reason: `Wrapped ${swarm * CREDIT_TO_SWARM_RATIO} credits → ${swarm} SWARM (40/40/15/5)` }];
+  await put("swarmCoins", coin);
+  return swarm;
 }

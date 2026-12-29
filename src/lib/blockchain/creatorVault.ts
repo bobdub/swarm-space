@@ -492,7 +492,8 @@ async function sellCreatorTokensUnlocked(params: {
  * copies of their holdings are on this device too, and a dropped entry can be
  * announced again.
  */
-const TRADES_MADE_KEY = networkScoped("creator-trades-made");
+/** Named when it held sales only. Kept, so a sale still waiting when the app is updated can be undone. */
+const TRADES_MADE_KEY = networkScoped("creator-sales-made");
 const TRADES_REMEMBERED = 200;
 
 function tradesMade(): string[] {

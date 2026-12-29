@@ -287,6 +287,29 @@ describe("every trade the app makes is one peers accept", () => {
     expect(chain.getConfirmedBalance(`vault:creator:${tokenId}`)).toBeCloseTo(vault.totalDeposited * 0.95, 5);
   });
 
+  it("Credits put in a vault are wrapped once, when the tab closed before or after their release was queued", async () => {
+    const { token: { tokenId } } = await deployProfileToken({ userId: ann.userId, name: "Ann", ticker: "ANN", paymentAsset: "swarm" });
+    await settles();
+    const { depositAssetToCreatorVault } = await import("../creatorVaultAssets");
+    const deposit = (amount: number) => depositAssetToCreatorVault({ fromId: ann.userId, tokenId, asset: { kind: "credits" }, amount });
+    const wrapped = () => ledger().filter((tx) => tx.type === "credit_lock" && tx.to === `vault:creator:${tokenId}`).map((tx) => tx.amount);
+    await credits(ann, 1000);
+    for (const queued of [true, false]) {
+      const before = (await vaults.getCreatorVault(tokenId))!;
+      const start = wrapped().length;
+      await deposit(200);
+      const release = chain.getPendingTransactions().find((tx) => tx.type === "credit_lock")!;
+      // As the closed tab left it: the Credits still staged, the release queued or lost.
+      await vaults.saveCreatorVault({ ...before, stagedCredits: 200, wrapping: { id: release.id, swarm: 2 } } as never);
+      if (!queued) for (const tx of chain.getPendingTransactions()) chain.withdrawPending(tx.id);
+      expect(await deposit(100)).toMatchObject({ liquidSwarm: 3, stagedCredits: 0 });
+      await settles();
+      expect(wrapped().slice(start).sort()).toEqual([1, 2]);
+      const { vaultFromLedger } = await import("../creatorVaultLedger");
+      expect((await vaults.getCreatorVault(tokenId))!.totalDeposited).toBeCloseTo(vaultFromLedger(ledger(), tokenId).vault.totalDeposited, 6);
+    }
+  });
+
   it("shares an older version left in a vault go to the pool with the creator's next top-up, once", async () => {
     const { token: { tokenId } } = await deployProfileToken({ userId: ann.userId, name: "Ann", ticker: "ANN", paymentAsset: "swarm" });
     const passedOn = chain.getPendingTransactions().find((tx) => tx.meta?.layer === "community")!;
