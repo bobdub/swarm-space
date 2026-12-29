@@ -137,15 +137,17 @@ describe("every trade the app makes is one peers accept", () => {
   });
 
   describe("a sealed coin", () => {
-    type Wire = { broadcast(c: string, p: unknown): void; send(c: string, peer: string, p: unknown): boolean; onMessage(): () => void };
+    type Wire = { getConnectedPeerIds(): string[]; send(c: string, peer: string, p: unknown): boolean; onMessage(): () => void };
     let sent: unknown[];
+    let to: string[];
+    let wire: Wire;
     let stop: () => void = () => {};
     const coins = () => getAll<SwarmCoin>("swarmCoins");
     const swarm = (m: Member) => chain.getConfirmedBalance(m.userId);
     /** Ann seals a 40 MB file and puts it on sale. */
     async function onSale() {
-      sent = [];
-      const wire: Wire = { broadcast: (_c, p) => { sent.push(p); }, send: (_c, _peer, p) => { sent.push(p); return true; }, onMessage: () => () => {} };
+      sent = []; to = [];
+      wire = { getConnectedPeerIds: () => ["peer-1", "peer-2"], send: (_c, peer, p) => { sent.push(p); to.push(peer); return true; }, onMessage: () => () => {} };
       stop();
       stop = sealed.startSealedCoinMarket(wire);
       await put("manifests", { fileId: "film", mime: "video/mp4", size: 40_000_000, chunks: ["c1", "c2"], key: "never sent" });
@@ -186,6 +188,21 @@ describe("every trade the app makes is one peers accept", () => {
       await sealed.onSealedCoinMessage("peer-ben", { t: "want", saleId });
       const parcel = sent[0] as { entries: { sizeBytes: number }[] };
       expect(JSON.stringify(parcel)).not.toContain("never sent");
+      // A member between them asks on, once, and passes the coin back without keeping it.
+      as(miner);
+      [sent, to] = [[], []];
+      const before = (await coins()).length;
+      await sealed.onSealedCoinMessage("peer-1", { t: "want", saleId });
+      await sealed.onSealedCoinMessage("peer-2", { t: "want", saleId });
+      expect([sent, to]).toEqual([[{ t: "want", saleId }], ["peer-2"]]);
+      [sent, to] = [[], []];
+      await sealed.onSealedCoinMessage("peer-2", { ...parcel, entries: [] });
+      expect(sent).toEqual([]);
+      await sealed.onSealedCoinMessage("peer-2", parcel);
+      expect([sent, to]).toEqual([[parcel], ["peer-1"]]);
+      expect(await coins()).toHaveLength(before);
+      stop();
+      stop = sealed.startSealedCoinMarket(wire);
       as(ben);
       // Data that isn't what was listed pays nobody.
       await sealed.onSealedCoinMessage("peer-ann", { ...parcel, entries: [{ ...parcel.entries[0], id: "another post" }] });

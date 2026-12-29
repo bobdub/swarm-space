@@ -217,7 +217,7 @@ export async function cancelSealedCoinOrder(userId: string, orderId: string): Pr
 // ── The steps that follow the ledger ─────────────────────────────────
 
 interface Transport {
-  broadcast(channel: string, payload: unknown): void;
+  getConnectedPeerIds(): string[];
   send(channel: string, peerId: string, payload: unknown): Promise<boolean> | boolean;
   onMessage(channel: string, handler: (peerId: string, payload: unknown) => void): () => void;
 }
@@ -280,7 +280,7 @@ async function settle(userId: string): Promise<void> {
     const sale = market.sales.get(order.saleId);
     if (wonCoin(market, order)) {
       if (await get<SwarmCoin>(COINS, boughtCoinId(order.saleId))) { await pay(order, sale!); moved = true; }
-      else transport?.broadcast(SEALED_COIN_CHANNEL, { t: "want", saleId: order.saleId });
+      else askPeers(order.saleId);
     } else if (sale?.state !== "open") {
       await leave("coin_market_cancel", SEALED_COIN_ORDER, order.id, userId, order.price, { saleId: order.saleId });
       await tell(userId, "A sealed coin went to someone else", `Your ${order.price} SWARM is coming back.`);
@@ -295,34 +295,63 @@ const boughtCoinId = (saleId: string) => `bought:${saleId}`;
 const pay = (order: SealedCoinOrder, sale: SealedCoinSale) =>
   leave("coin_market_settle", SEALED_COIN_ORDER, order.id, sale.seller, order.price, { saleId: sale.id });
 
-type Message = { t: "want"; saleId: string } | { t: "coin"; saleId: string; entries: CoinPayloadEntry[]; sealedAt?: string };
+type Parcel = { t: "coin"; saleId: string; entries: CoinPayloadEntry[]; sealedAt?: string };
+type Message = { t: "want"; saleId: string } | Parcel;
+
+/**
+ * Buyer and seller may only know each other through other members, so whoever
+ * is asked for a sold coin asks on, and passes the answer back. A parcel is
+ * checked against the ledger at every step, so nobody on the way can change it.
+ */
+const waiting = new Map<string, Set<string>>();
+const askedAt = new Map<string, number>();
+const passing = new Map<string, Parcel>();
+const ASK_AGAIN_MS = 20_000;
+const MAX_PASSING = 16;
+
+function askPeers(saleId: string, except?: string): void {
+  for (const peer of transport?.getConnectedPeerIds() ?? []) {
+    if (peer !== except) void transport?.send(SEALED_COIN_CHANNEL, peer, { t: "want", saleId } satisfies Message);
+  }
+}
 
 export async function onSealedCoinMessage(peerId: string, payload: unknown): Promise<void> {
   const m = payload as Message | null;
+  if (typeof m?.saleId !== "string" || (m.t !== "want" && m.t !== "coin")) return;
   const userId = getCurrentUser()?.id;
-  if (!userId || typeof m?.saleId !== "string" || (m.t !== "want" && m.t !== "coin")) return;
   const { market, leaving } = await readyMarket();
   const sale = market.sales.get(m.saleId);
-  // Its data goes out once it is sold, never before.
-  if (sale?.state !== "sold") return;
+  const order = market.orders.get(sale?.orderId ?? "");
+  // Its data goes out once it is sold, never before, and only until it is paid for.
+  if (sale?.state !== "sold" || order?.state !== "open") return;
 
   if (m.t === "want") {
-    if (sale.seller !== userId) return;
-    const coin = await get<SwarmCoin>(COINS, sale.coinId);
-    if (coin?.vaultAddress !== escrowOf(sale.id) || !coin.payloadEntries) return;
-    await transport?.send(SEALED_COIN_CHANNEL, peerId, {
-      t: "coin", saleId: sale.id, entries: coin.payloadEntries, sealedAt: coin.creatorProof?.sealedAt,
-    } satisfies Message);
+    const coin = sale.seller === userId ? await get<SwarmCoin>(COINS, sale.coinId) : undefined;
+    const parcel: Parcel | undefined = coin?.vaultAddress === escrowOf(sale.id) && coin.payloadEntries
+      ? { t: "coin", saleId: sale.id, entries: coin.payloadEntries, sealedAt: coin.creatorProof?.sealedAt } : passing.get(sale.id);
+    if (parcel) { await transport?.send(SEALED_COIN_CHANNEL, peerId, parcel); return; }
+    waiting.set(sale.id, (waiting.get(sale.id) ?? new Set()).add(peerId));
+    // Asked once in a while however many ask, so a question never circles.
+    if (Date.now() - (askedAt.get(sale.id) ?? 0) < ASK_AGAIN_MS) return;
+    askedAt.set(sale.id, Date.now());
+    askPeers(sale.id, peerId);
     return;
   }
 
-  const order = market.orders.get(sale.orderId ?? "");
-  if (sale.buyer !== userId || !order || order.state !== "open" || !Array.isArray(m.entries)) return;
+  if (!Array.isArray(m.entries) || passing.has(sale.id)) return;
   const print = await fingerprint(m.entries).catch(() => null);
   if (!print || print.recordHash !== sale.recordHash || print.merkleRoot !== sale.merkleRoot || print.bytes !== sale.bytes || print.entries !== sale.entries) {
-    console.warn("[SealedCoins] What arrived isn't what was put on sale; not paid.");
+    console.warn("[SealedCoins] What arrived isn't what was put on sale; not taken.");
     return;
   }
+  const askers = waiting.get(sale.id);
+  if (askers) {
+    waiting.delete(sale.id);
+    passing.set(sale.id, m);
+    if (passing.size > MAX_PASSING) passing.delete(passing.keys().next().value!);
+    for (const asker of askers) if (asker !== peerId) await transport?.send(SEALED_COIN_CHANNEL, asker, m);
+  }
+  if (!userId || sale.buyer !== userId) return;
   const coinId = boughtCoinId(sale.id);
   const fresh = await withEngravingLock(userId, async () => {
     if (await get<SwarmCoin>(COINS, coinId)) return false;
@@ -353,7 +382,7 @@ export function startSealedCoinMarket(mesh: Transport): () => void {
   // Peers' blocks announce themselves nowhere a page can hear, so look again now and then.
   const timer = setInterval(look, 30_000);
   window.addEventListener("swarm-block-mined", look);
-  return () => { unsub(); clearInterval(timer); window.removeEventListener("swarm-block-mined", look); transport = null; };
+  return () => { unsub(); clearInterval(timer); window.removeEventListener("swarm-block-mined", look); transport = null; for (const m of [waiting, askedAt, passing]) m.clear(); };
 }
 
 let attached = false;
