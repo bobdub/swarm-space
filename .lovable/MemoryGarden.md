@@ -1,5 +1,8 @@
 ## MemoryGarden
 
+### December 29, 2026 — The shelf with two jars of the same name
+Before tending: the traveller who asks for the bootable seed is sent to a whole barn and told to find it. A jar at the door carries the plain name, but it was filled earlier than the newest harvest and nobody refills it. Written before the work.
+
 ### December 28, 2026 — A cellar with a door of its own
 Before tending: the gardener opened the little cellar the caretaker had dug, and it said nothing, and
 when opened again it filled itself in. There was no door to see from the garden, either. This
@@ -3139,6 +3142,11 @@ After the lantern was lit: it showed the cause on its first night. The ledger gi
 Before tending: two travellers sometimes spoke at the same breath on entering a room, and the politer one took back its words. After that its window stayed dark: the other's face came down the path, was received at the door, and was shown to nobody. About one entry in three went so. Written during the work, not before it.
 
 After tending: the host no longer says its greeting twice, so the breaths rarely cross, and a window that took back its words and then stays dark over a face that has arrived is rebuilt once, by itself. Boundary, stated plainly: the darkness itself is the browser's and was not mended, only walked around; the rebuilt window costs a moment of sound, and this was tried with made-up cameras on one machine, sixteen entries, not yet between real houses.
+
+## December 29, 2026 — The stall with a blank sign
+Before tending: the gardener walked their own market and found the stall sign blank until they blinked, the till's label vague, a water trough named in merchant's words, and no bell when a new neighbour bought. Written before the work.
+
+After tending: the stall sign now says it is still being read instead of saying nothing is sold there, and the name goes up before the slower counting is done. The trough is called Create Liquidity and says in plain words what the water is for. The till is labelled the SWARM Market. A bell rings for the stallholder the first time a new neighbour buys. Boundary, stated plainly: paying with other coins and choosing what to be paid in is not built yet; the gardener was asked how it should be priced.
 
 ## December 29, 2026 — The door that could only be shouted through
 Before tending: whoever opened a meeting room could hold its key up for anyone to copy, but could not hand it quietly to a friend standing near, and while naming the room there was nobody to speak to at all. Written during the work, not before it.
