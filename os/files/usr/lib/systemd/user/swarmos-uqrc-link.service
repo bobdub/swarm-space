@@ -1,0 +1,16 @@
+# The link between this computer's manifold and those it was paired with (/usr/bin/swarm-link). It is enabled when the person
+# pairs the first computer or turns it on, and never before.
+[Unit]
+Description=The link between manifolds
+
+[Service]
+ExecStart=/usr/bin/swarm-link run
+Restart=on-failure
+RestartSec=10
+Nice=10
+CPUQuota=10%
+MemoryMax=96M
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target
