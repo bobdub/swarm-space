@@ -64,8 +64,10 @@ it("offers the whole SwarmOS for Windows, and only the desktop for ARM, which ne
 
   pick(/^OS(?! App)/);
   pick(/^OS App/);
-  pick(/^Linux/);
+  pick(/^Linux \(\.deb\)/);
   expect(links()).toEqual(expect.arrayContaining([`${OS}/SwarmOS.deb`, `${OS}/SHA256SUMS.txt`]));
+  pick(/^Linux \(\.rpm\)/);
+  expect(links()).toEqual(expect.arrayContaining([`${OS}/SwarmOS.rpm`, `${OS}/SwarmOS-arm64.rpm`, `${OS}/SHA256SUMS.txt`]));
 });
 
 it("sends the bootable image to its release page, never to a file whose name changes", () => {
