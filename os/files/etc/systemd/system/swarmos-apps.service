@@ -4,7 +4,8 @@
 Description=Bring back the applications that swarm-get installed on this stick
 ConditionPathExists=/var/lib/swarmos/apps
 Wants=network-online.target
-After=network-online.target
+# Not at the same time as the browser is brought back: only one can install, and that one does not try again.
+After=network-online.target swarmos-browser.service
 
 [Service]
 Type=oneshot

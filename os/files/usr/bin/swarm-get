@@ -309,7 +309,7 @@ get() {
 # "again" installs the version that is there anew (repair).
 put() {
   if [ $packages = deb ]; then
-    DEBIAN_FRONTEND=noninteractive apt-get install -y ${2:+--reinstall} "$1"
+    DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 install -y ${2:+--reinstall} "$1"
   elif [ -n "${2:-}" ]; then
     dnf reinstall -y "$1"
   else

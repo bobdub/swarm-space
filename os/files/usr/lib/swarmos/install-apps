@@ -37,7 +37,7 @@ put_back() {
   [ "$(dpkg-deb -f "$at/$file" Package) $(dpkg-deb -f "$at/$file" Version)" = "$package $version" ] || return 0
   # apt reads the file as another user.
   chmod 755 "$work" "$at" && chmod 644 "$at/$file"
-  DEBIAN_FRONTEND=noninteractive apt-get install -y "$at/$file" > /dev/null
+  DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 install -y "$at/$file" > /dev/null
 }
 
 failed=
