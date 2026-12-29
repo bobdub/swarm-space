@@ -4,6 +4,9 @@
  * Browsers cannot open raw TCP sockets, so the pool is reached through a
  * WebSocket→TCP bridge on the user's own personal server, or on one shared by a
  * connected peer. Without a bridge the miner reports `needs-proxy` and never pretends to be connected.
+ *
+ * A Personal Server on the same computer (SwarmOS) has no public address. It is reached
+ * only as MINTME_LOCAL_BRIDGE, which Swarm Browser alone can turn into a connection.
  */
 import { targetValue } from "./hashEngine";
 export const MINTME_POOL_LOW_DIFF = "pool.webchain.network:2222";
@@ -26,6 +29,35 @@ export function sanitizeStratumProxyUrl(value: string): string | null {
         !host.includes(".") || host.includes(":") || host.endsWith(".local") || host.endsWith(".localhost") ||
         /^\d+\.\d+\.\d+\.\d+$/.test(host)) return null;
     return url.href;
+  } catch { return null; }
+}
+
+/**
+ * The bridge of a Personal Server on this computer. It is a name, not an address that
+ * can be dialled: only Swarm Browser knows where it leads (desktop/src/mintmeBridge.cjs),
+ * and it is never offered to peers.
+ */
+export const MINTME_LOCAL_BRIDGE = "swarm://local/mintme-bridge";
+/** Swarm Browser's own address (desktop/src/origin.cjs). The Android app has it too, but no local bridge. */
+const SWARM_BROWSER_HOST = "swarm.localhost";
+/** What the page asks Swarm Browser to learn where the local bridge is (desktop/src/connection.cjs). */
+const LOCAL_BRIDGE_ASK = "/?mintme-bridge";
+/** All Swarm Browser ever answers: a place on this computer, under a word made for this run of the app. */
+const LOCAL_BRIDGE_PLACE = /^ws:\/\/127\.0\.0\.1:[1-9]\d{0,4}\/[0-9a-f]{64}$/;
+export const MINTME_LOCAL_BRIDGE_MISSING = "Mining through this computer's Personal Server needs the newest Swarm Browser on SwarmOS, with the server mounted.";
+
+/** Whether this page runs inside Swarm Browser, the only place the local bridge exists. */
+export function inSwarmBrowser(hostname = globalThis.location?.hostname): boolean {
+  return hostname === SWARM_BROWSER_HOST;
+}
+
+/** Where Swarm Browser has the local bridge for this run, or null when there is none. */
+export async function resolveLocalMintMeBridge(): Promise<string | null> {
+  if (!inSwarmBrowser()) return null;
+  try {
+    const res = await fetch(LOCAL_BRIDGE_ASK, { cache: "no-store", credentials: "omit" });
+    const said = res.ok ? (await res.json() as { url?: unknown } | null) : null;
+    return typeof said?.url === "string" && LOCAL_BRIDGE_PLACE.test(said.url) ? said.url : null;
   } catch { return null; }
 }
 
@@ -66,14 +98,38 @@ export class StratumClient {
   private nextId = 1;
   private workerId = "";
   private pending = new Map<number, { kind: "login" | "submit"; jobId?: string; difficulty?: number }>();
+  /** Counts connects and closes, so a local bridge found after a close is not opened. */
+  private attempt = 0;
+  private opening = false;
 
   constructor(
     private readonly opts: { proxyUrl: string; pool: string; address: string; onEvent: (e: StratumEvent) => void },
   ) {}
 
+  /** `proxyUrl` is a public wss bridge or MINTME_LOCAL_BRIDGE. Anything else, such as ws://localhost, is refused. */
   connect(): void {
-    if (this.ws) return;
-    const url = `${this.opts.proxyUrl}${this.opts.proxyUrl.includes("?") ? "&" : "?"}pool=${encodeURIComponent(this.opts.pool)}`;
+    if (this.ws || this.opening) return;
+    const { proxyUrl } = this.opts;
+    if (proxyUrl === MINTME_LOCAL_BRIDGE) {
+      const attempt = ++this.attempt;
+      this.opening = true;
+      void resolveLocalMintMeBridge().then((place) => {
+        if (attempt !== this.attempt) return;
+        this.opening = false;
+        // Swarm Browser's place leads to one pool only, so it is told none.
+        if (place) this.open(place);
+        else this.opts.onEvent({ type: "closed", reason: MINTME_LOCAL_BRIDGE_MISSING });
+      });
+      return;
+    }
+    if (sanitizeStratumProxyUrl(proxyUrl) !== proxyUrl) {
+      this.opts.onEvent({ type: "closed", reason: "The mining bridge is not a public wss address." });
+      return;
+    }
+    this.open(`${proxyUrl}?pool=${encodeURIComponent(this.opts.pool)}`);
+  }
+
+  private open(url: string): void {
     const ws = new WebSocket(url);
     this.ws = ws;
     ws.onopen = () => {
@@ -93,6 +149,7 @@ export class StratumClient {
   close(): void {
     const ws = this.ws;
     this.ws = null;
+    this.attempt += 1; this.opening = false;
     this.pending.clear(); this.workerId = "";
     if (ws) { ws.onopen = null; ws.onmessage = null; ws.onclose = null; ws.onerror = null; ws.close(); }
   }

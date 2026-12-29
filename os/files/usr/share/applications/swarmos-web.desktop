@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Swarm Browser
+Comment=Opens a link from another program in Swarm Browser
+# Swarm Browser's own entry starts it by a path with a space in it, which xdg-open can't read: it would open nothing.
+Exec=swarm-browser %U
+Icon=swarm-browser
+NoDisplay=true
+MimeType=x-scheme-handler/http;x-scheme-handler/https;x-scheme-handler/swarm;

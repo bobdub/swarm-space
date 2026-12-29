@@ -193,7 +193,45 @@ https://files.example.org:8443 →  wss://files.example.org:8443/mintme-bridge
 The app connects to `wss://<host>/mintme-bridge?pool=pool.webchain.network:2222`
 and sends newline-delimited Stratum JSON as text frames. Serve that path with
 any WebSocket → TCP relay that forwards text to `pool.webchain.network:2222`,
-and only to that pool. Local and plain-HTTP servers cannot be used for mining.
+and only to that pool. Local and plain-HTTP servers cannot be used for mining,
+with one exception: a SwarmOS Personal Server on the same computer, inside Swarm Browser.
+
+### Mining through a Personal Server on the same computer
+
+On SwarmOS the Personal Server is linked as `http://localhost:<port>` (7777 to 7799).
+It has no public address, and a page may not dial `ws://localhost`. Swarm Browser
+stands between the two, so the miner can still use it:
+
+```
+SWARM's page  ──  Swarm Browser  ──  Personal Server  ──  pool.webchain.network:2222
+   swarm://local/mintme-bridge        /mintme-bridge
+```
+
+- **In Settings** the bridge reads `swarm://local/mintme-bridge`, and the MintMe Miner
+  switch can be turned on. The line under it says that it mines locally via Swarm
+  Browser and is not shared with peers. In any other browser the same server keeps
+  the message that public HTTPS is needed.
+- **`swarm://local/mintme-bridge` is a name, not an address.** The app never dials it.
+  It asks Swarm Browser where the bridge is (`/?mintme-bridge` on the app's own
+  address), and gets a place on `127.0.0.1` at a port and under a 64-letter word that
+  are made anew each time Swarm Browser starts. Swarm Browser lets only SWARM's own
+  page connect there, two lines at most, and passes the text on to the mounted
+  Personal Server with the server's password, which the page never sees
+  (`desktop/src/mintmeBridge.cjs`).
+- **The Personal Server** answers `/mintme-bridge` only to its own computer (blob
+  storage also answers the home network), only with the password in the
+  `Authorization` header, and only for `pool=pool.webchain.network:2222`. Any other
+  pool is refused before anything is dialled. At most four mine at once, so the
+  pieces always keep most of the server's places (`personal-server-run`).
+- **It is never shared.** Only a public `wss://` address is offered to peers or taken
+  from them. The local bridge is kept in a separate setting that sharing does not read
+  (`getMintMeLocalBridge`), and every offer is checked again before it is sent.
+- Public bridges are unchanged: the rule for them still refuses `localhost`, `.local`,
+  `.localhost`, raw IPv4 addresses and anything that is not `wss://`.
+
+It needs a Swarm Browser and a Personal Server that both know the bridge. An older
+one of either leaves the miner saying that the newest Swarm Browser on SwarmOS is
+needed, with the server mounted.
 
 ### Sharing the bridge with connected peers
 

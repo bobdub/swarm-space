@@ -7,6 +7,7 @@ The Brain, a project's universe, a meeting and a Roleplay game are channels. You
 - **Entering another channel** mutes you, turns off your camera and screen share, ends your part in the channel you were in, and opens the new one's page. "Join with mic" on a meeting or game's own join screen still turns the mic on, because you just asked for it.
 - **Going back:** the channels you were in before are folded away behind the small number beside the current channel's name, in its panel and on its own page. Picking one switches to it by the same rules, and you always arrive muted.
 - **Leaving:** Leave, or Disconnect, ends the channel and takes it off the list. If others are left, a small Channels button stays at the top right.
+- **A game that closed:** when a Dragon Master's switch ends their running game, that game leaves the list, since there is nothing to go back to. It is under Saved games.
 - **Clear this list** forgets the others. The list holds the last eight.
 - **Dragon Master:** switching away from a running game asks first, because the game is saved and closes for everyone. Going to the Brain by another way saves it too.
 

@@ -4,7 +4,7 @@
  * off stops the pool connection and worker immediately.
  */
 import HashWorker from "./hash.worker?worker&inline";
-import { getMintMeMinerEnabled, onMintMeMinerEnabledChange, getMintMeBridgeUrl } from "@/lib/mining/mintmeMinerPreference";
+import { getMintMeMinerEnabled, onMintMeMinerEnabledChange, getMintMeMinerEndpoint } from "@/lib/mining/mintmeMinerPreference";
 import { StratumClient, MINTME_POOL_LOW_DIFF, type StratumJob } from "./stratum";
 import { ShareTracker, type MeshLike } from "./shareTracker";
 import { loadSplitTally, MINTME_SPLIT_SEGMENT_MS, nextRoute, saveSplitTally, type PayoutRoute, type SplitTally } from "./miningSplit";
@@ -61,7 +61,7 @@ export class MintMeMiner {
     if (!opts.mesh?.getConnectedPeers().length) { this.stop("needs-mesh", "Waiting for a mesh connection."); return; }
     if (this.client || this.worker) return;
     if (!opts.routes.length) { this.set({ status: "needs-vault", message: MINTME_NEEDS_WALLET_MESSAGE }); return; }
-    const proxyUrl = opts.proxyUrl ?? getMintMeBridgeUrl();
+    const proxyUrl = opts.proxyUrl ?? getMintMeMinerEndpoint();
     if (!proxyUrl) { this.set({ status: "needs-proxy", message: "Waiting for a bridge. Connect to a peer who shares one, or attach a public personal server in Settings → Storage." }); return; }
 
     this.tracker = new ShareTracker(opts.mesh, () => this.set({ peerShares: this.tracker?.fromPeers.length ?? 0 }));

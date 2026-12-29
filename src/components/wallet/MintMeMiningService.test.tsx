@@ -14,7 +14,9 @@ vi.mock("@/hooks/useAuthReady", () => ({ useAuthReady: () => ({ isReady: true, u
 vi.mock("@/lib/preview/guestAccess", () => ({ isGuestUser: () => false }));
 vi.mock("@/lib/mining/mintmeMinerPreference", () => ({
   getMintMeMinerEnabled: () => state.enabled,
-  getMintMeBridgeUrl: () => state.bridge,
+  getMintMeMinerEndpoint: () => state.bridge,
+  // As the real one: the public bridge only, never the local one.
+  getMintMeBridgeUrl: () => (state.bridge?.startsWith("wss://") ? state.bridge : null),
   getMintMeMinerServer: () => (state.bridge ? { id: "srv", sharePublic: state.sharePublic, paused: false } : null),
   MINTME_BRIDGE_PATH: "/mintme-bridge",
   onMintMeMinerEnabledChange: (listener: () => void) => { state.preferenceListener = listener; return () => {}; },
@@ -144,6 +146,17 @@ describe("app-wide MintMe lifecycle", () => {
     expect(state.broadcast).toHaveBeenLastCalledWith("mintme-bridge-share", { kind: "offer", url: "wss://files.example.org/mintme-bridge", owner: own });
     act(() => { state.snapshot = { status: "error" }; state.minerListener(state.snapshot); });
     expect(state.broadcast).toHaveBeenLastCalledWith("mintme-bridge-share", { kind: "withdraw" });
+    view.unmount();
+  });
+  it("mines through Swarm Browser's local bridge and never offers it, even with sharing on", async () => {
+    state.bridge = "swarm://local/mintme-bridge";
+    state.sharePublic = true;
+    const view = render(<MintMeMiningService />);
+    await waitFor(() => expect(state.start).toHaveBeenCalledWith(expect.objectContaining({ proxyUrl: "swarm://local/mintme-bridge" })));
+    act(() => { state.snapshot = { status: "mining" }; state.minerListener(state.snapshot); });
+    act(() => state.message("peer", { kind: "ask" }));
+    expect(state.broadcast).not.toHaveBeenCalled();
+    expect(JSON.stringify(state.send.mock.calls)).not.toContain("offer");
     view.unmount();
   });
   it("keeps the bridge private while sharing is off", async () => {

@@ -308,7 +308,7 @@ export function PubScreen() {
   const slate = ((): [string, string] => {
     if (!videoId && holder) return ['Reserved', `${holder.name} has the screen for ${minutesLeft(holder.until)}.`];
     if (!videoId) return ['Nothing on yet', 'Stand by the screen and hold to pick a video for everyone.'];
-    if (skipped) return ['Films need Game mode', 'Pick Game under Options, Performance in the Builder panel to watch.'];
+    if (skipped) return ['Films need Game mode', 'Turn on Game mode from the remote to watch.'];
     if (!inside) return ['Now showing', 'Come up to the lounge to join the watch party.'];
     if (prefs.hidden) return ['Screen off for you', 'Everyone else can still see it. Turn it back on from the remote.'];
     if (player.error) return ["Can't play this one", player.error];

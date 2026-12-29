@@ -6,6 +6,7 @@ import { P2PStatusIndicator } from "./P2PStatusIndicator";
 import { MobileNav } from "./MobileNav";
 import { AppHealthBadge } from "./AppHealthBadge";
 import { NotificationBadge } from "./NotificationBadge";
+import { setCallBarSlot } from "./av/callBarSlot";
 import { useAuth } from "@/hooks/useAuth";
 import { useCreditBalance } from "@/hooks/useCreditBalance";
 
@@ -43,12 +44,15 @@ export function TopNavigationBar() {
     <header className="fixed top-0 left-0 right-0 z-40 px-2 sm:px-3 lg:px-4 pt-2 pointer-events-none">
       <div
         ref={barRef}
-        className="mx-auto flex w-full max-w-7xl 2xl:max-w-[1600px] min-w-0 items-center gap-2 rounded-2xl border border-[hsla(174,59%,56%,0.2)] bg-[hsla(245,70%,6%,0.82)] px-2 sm:px-3 md:px-4 min-h-16 md:min-h-[4.5rem] py-3 md:py-4 shadow-[0_0_55px_hsla(326,71%,62%,0.28)] backdrop-blur-xl pointer-events-auto"
+        className="mx-auto flex w-full max-w-7xl 2xl:max-w-[1600px] min-w-0 items-center gap-2 max-md:flex-wrap rounded-2xl border border-[hsla(174,59%,56%,0.2)] bg-[hsla(245,70%,6%,0.82)] px-2 sm:px-3 md:px-4 min-h-16 md:min-h-[4.5rem] py-3 md:py-4 shadow-[0_0_55px_hsla(326,71%,62%,0.28)] backdrop-blur-xl pointer-events-auto"
       >
         {/* Expand menu — all navigation lives here */}
         <MobileNav />
 
         <div className="flex-1" />
+
+        {/* A running call's bar (CallBar): a row of its own on a phone, beside the buttons when wider. */}
+        <div ref={setCallBarSlot} className="order-last flex w-full min-w-0 justify-end empty:hidden md:order-none md:w-auto" />
 
         {/* Create Post Button */}
         <Button

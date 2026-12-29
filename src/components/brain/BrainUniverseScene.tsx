@@ -2849,7 +2849,8 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
         listenOnly={watchOnly}
         onOpenChange={(o) => {
           setEntryOpen(o);
-          if (!o && !ready) navigate(-1);
+          // The same way out as the button: a stream's Brain view goes back to the stream, not a page back.
+          if (!o && !ready) { if (onLeave) onLeave(); else navigate(-1); }
         }}
         onConfirm={() => { setReady(true); setEntryOpen(false); }}
       />

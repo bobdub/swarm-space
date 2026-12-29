@@ -36,6 +36,7 @@ Update Manager,/usr/lib/swarmos/updates,system-software-update
 Settings,/usr/lib/swarmos/menu,preferences-system
 Welcome to SWARM,/usr/lib/swarmos/welcome,help-about
 ^sep()
+Lock,/usr/lib/swarmos/lock --say,system-lock-screen
 Restart,systemctl reboot,system-reboot
 Sleep,systemctl suspend,system-suspend
 Turn off,systemctl poweroff,system-shutdown

@@ -5,13 +5,11 @@ export PATH="/usr/lib/swarmos/bin:$PATH:/snap/bin"
 export XDG_CURRENT_DESKTOP=SwarmOS
 # Without it yad refuses to open a window that has a letter outside English in its words, such as "…".
 export LANG="${LANG:-C.UTF-8}"
-# Files asks udisks for the drives by itself, which is not here. This one reads what is mounted.
-export GIO_USE_VOLUME_MONITOR=unix
 # Where programs say that they are there: also those added with the Software Manager and the App Center, so that the menu
 # lists them.
 export XDG_DATA_DIRS="$HOME/.local/share/flatpak/exports/share:/usr/local/share:/usr/share:/var/lib/snapd/desktop"
 # startx forgets the one systemd made.
 export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
 [ -r "$HOME/.config/swarmos-keyboard" ] && setxkbmap "$(cat "$HOME/.config/swarmos-keyboard")"
-dbus-update-activation-environment --systemd DISPLAY XAUTHORITY PATH XDG_CURRENT_DESKTOP XDG_DATA_DIRS LANG GIO_USE_VOLUME_MONITOR
+dbus-update-activation-environment --systemd DISPLAY XAUTHORITY PATH XDG_CURRENT_DESKTOP XDG_DATA_DIRS LANG
 exec openbox-session

@@ -1,0 +1,18 @@
+#!/bin/sh
+# Locks the screen until the password is typed: the one of the set-up, which the start and sudo ask for too
+# (start-password). xss-lock runs this before Sleep and once the screen went dark by itself, the menu and the Windows key
+# with L run it with --say. Without a password there is nothing to ask for, so nothing is locked: --say then says why.
+if [ ! -e /var/lib/swarmos/admin-key ]; then
+  [ "${1:-}" != --say ] || exec yad --title="Lock" --window-icon=system-lock-screen --image=system-lock-screen --center --borders=16 \
+    --button="Close:0" --text="This SwarmOS has no password yet, so the screen can't be locked.
+
+Choose one under Settings, Password."
+  exit 0
+fi
+# The system's own name for the user and the computer's name would only puzzle: the person chose other ones.
+export XSECURELOCK_SHOW_USERNAME=0 XSECURELOCK_SHOW_HOSTNAME=0
+# Stars for what is typed, and no pictures over the desktop: only the dark screen and the question.
+export XSECURELOCK_PASSWORD_PROMPT=asterisks XSECURELOCK_SAVER=saver_blank
+# The screen goes dark again soon after a key that was no password.
+export XSECURELOCK_BLANK_TIMEOUT=30 XSECURELOCK_BLANK_DPMS_STATE=off
+exec xsecurelock

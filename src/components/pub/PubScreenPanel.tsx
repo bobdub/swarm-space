@@ -19,6 +19,7 @@ import { joinPubScreen, setPubScreenPrefs, usePubScreenLocal } from '@/lib/pub/p
 import { getCurrentUser } from '@/lib/auth';
 import { useScreenHolder } from '@/lib/pub/screenReservations';
 import { NO_LOOK } from '@/lib/brain/lookGuard';
+import { setBuilderRenderMode, useSkipsHeavyMedia } from '@/lib/brain/builderRenderModeStore';
 import { ScreenReserve } from './ScreenReserve';
 
 const SKIP_SEC = 10;
@@ -69,6 +70,7 @@ export function PubScreenPanel({ username, onClose }: { username: string; onClos
     setDrag(null);
   };
 
+  const skipsFilms = useSkipsHeavyMedia();
   return (
     <div
       data-testid="pub-screen-panel"
@@ -86,6 +88,15 @@ export function PubScreenPanel({ username, onClose }: { username: string; onClos
           <X className="h-4 w-4" />
         </button>
       </div>
+
+      {skipsFilms && (
+        <div role="note" className="flex flex-col gap-2 rounded-lg border border-amber-400/40 bg-black/30 p-2 text-xs">
+          <p>Films only play in Game mode, which draws everything and asks more of this device.</p>
+          <button type="button" onClick={() => setBuilderRenderMode('game')} className="self-start rounded-lg border border-amber-400/60 px-3 py-1.5 font-semibold text-amber-200 hover:bg-amber-400/10">
+            Turn on Game mode
+          </button>
+        </div>
+      )}
 
       {!taken && <form onSubmit={(e) => { e.preventDefault(); putOn(); }} className="flex flex-col gap-1.5">
         <label htmlFor="pub-screen-link" className="text-xs font-semibold">YouTube link</label>

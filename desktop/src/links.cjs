@@ -1,8 +1,9 @@
 'use strict'
 
-// Opens swarm:// links that other programs hand to the app, such as an invite in a mail.
+// Opens the links that other programs hand to the app: swarm:// links, such as an invite in a mail, and where the
+// system sends web links here (SwarmOS), those too, such as one clicked in a document.
 
-const { readAddress } = require('./address.cjs')
+const { readAddress, isWeb, opensHere } = require('./address.cjs')
 const { MAX_TABS } = require('./tabs.cjs')
 
 const SCHEME = 'swarm'
@@ -12,11 +13,26 @@ function linkPath(link) {
   return /^swarm:\/\/\S+$/i.test(link) ? readAddress(link)?.path ?? null : null
 }
 
-/** The link the app was started with, as a page of SWARM, or null. */
+/**
+ * What a link from another program opens: a page of SWARM as its path, a website this app shows itself as its
+ * address, or null. A web link to SWARM's own address is a page of SWARM. Nothing else is taken: no file, no other
+ * kind of link, and no address with a name and password in it.
+ */
+function linkPlace(link) {
+  if (typeof link !== 'string') return null
+  const path = linkPath(link)
+  if (path) return path
+  if (!/^https?:\/\/\S+$/i.test(link)) return null
+  const read = readAddress(link)
+  if (read?.path) return read.path
+  return read?.external && isWeb(read.external) && opensHere(read.external) ? read.external : null
+}
+
+/** The link the app was started with, as a page of SWARM or a website, or null. */
 function pathIn(argv) {
   for (const word of argv.slice(1)) {
-    const path = linkPath(word)
-    if (path) return path
+    const place = linkPlace(word)
+    if (place) return place
   }
   return null
 }
@@ -39,4 +55,4 @@ function registerLinks(app, { platform = process.platform, env = process.env, ex
   app.setAsDefaultProtocolClient(SCHEME, env.PORTABLE_EXECUTABLE_FILE ?? execPath, ['--'])
 }
 
-module.exports = { linkPath, pathIn, withLink, registerLinks }
+module.exports = { linkPath, linkPlace, pathIn, withLink, registerLinks }
