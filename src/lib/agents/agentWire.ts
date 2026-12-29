@@ -32,7 +32,7 @@ export type ToAgent =
   /** This browser has lost the session: say hello again. */
   | { t: 'again' }
   | { t: 'ended'; reason: AgentEnd }
-  /** The caretaker asked the bot to edit a page with them. */
+  /** The caretaker lent the bot a page, or changed what they want done on one. */
   | { t: 'pages' }
   | { t: 'reply'; id: string; reply: AgentReply };
 

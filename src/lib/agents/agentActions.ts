@@ -13,7 +13,7 @@ import { isAuthorBlocked } from '@/lib/content/blockedNodeContent';
 import { isPostUnsupported } from '@/lib/content/unsupportedPostsStore';
 import { getBlockedUserIds } from '@/lib/connections';
 import { BRAIN_ROOM_ID } from '@/lib/chat/networkChatRoom';
-import { agentShares, readForBot, writeForBot } from '@/lib/hotbox/hotboxStore';
+import { agentShares, finishTask, readForBot, tasksOf, writeForBot } from '@/lib/hotbox/hotboxStore';
 import type { UserMeta } from '@/lib/auth';
 import { addEntityComment, getComments } from '@/lib/interactions';
 import { isMeetingRoom } from '@/lib/meeting/meetingRoom';
@@ -253,7 +253,9 @@ async function say(slot: AgentSlot, room: string, text: string): Promise<AgentRe
 // ── Pages lent by the caretaker ──────────────────────────────────────────
 
 async function lentPages(slot: AgentSlot, key: string) {
-  return (await agentShares(slot.id, key)).map(({ id, pageTitle, ask, expiresAt }) => ({ id, title: pageTitle, ask: ask ?? '', until: new Date(expiresAt).toISOString() }));
+  return (await agentShares(slot.id, key)).map((share) => ({
+    id: share.id, title: share.pageTitle, ask: share.ask ?? '', tasks: tasksOf(share), until: new Date(share.expiresAt).toISOString(),
+  }));
 }
 
 async function onPage(slot: AgentSlot, key: string, id: unknown, work: (id: string) => ReturnType<typeof readForBot>): Promise<AgentReply> {
@@ -302,6 +304,7 @@ export async function act(slot: AgentSlot, key: string, call: AgentCall): Promis
     case 'writePage':
       return tooFast(slot.id) ? refuse('too-fast', `Write at most ${WRITES_A_MINUTE} times a minute.`)
         : onPage(slot, key, call.id, (id) => writeForBot(id, key, { base: call.base, changes: call.changes, note: call.note }));
+    case 'doneTask': return onPage(slot, key, call.id, (id) => finishTask(id, key, call.task, call.note));
     default:
       return refuse('blocked', 'That is not open to bots. Wallet, mining, transfers, land and market actions stay with people.');
   }

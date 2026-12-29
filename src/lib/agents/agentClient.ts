@@ -7,7 +7,7 @@
  */
 import type { SiteContent } from '@/lib/sites/siteDocument';
 import {
-  Inbox, makeBotKeys, MAX_MESSAGE_CHARS, proveLink, signCall, type BotKeys, type Changes, type HotBoxMesh,
+  Inbox, makeBotKeys, MAX_MESSAGE_CHARS, proveLink, signCall, type BotKeys, type BotTask, type Changes, type HotBoxMesh,
 } from '@/lib/hotbox/hotboxWire';
 import type { AgentInvite } from './agentInvite';
 import type { AgentStanding } from './agentStore';
@@ -39,6 +39,8 @@ export class AgentClient {
   /** The version of each lent page last read or written, which a write has to build on. */
   private readonly base = new Map<string, string>();
   private readonly offered = new Set<string>();
+  /** Tasks `nextTask` has handed out. */
+  private readonly offeredTasks = new Set<string>();
   private readonly inbox = new Inbox();
   private readonly calls = new Map<string, (reply: AgentReply | null) => void>();
   private readonly listeners = new Set<() => void>();
@@ -99,6 +101,26 @@ export class AgentClient {
       if (isOver(this.status)) return failed(this.status, ENDED[this.status]);
     }
   }
+
+  /** Resolves with the next task the caretaker writes for a lent page, with that page. */
+  async nextTask(): Promise<AgentResult> {
+    for (;;) {
+      const told = this.pagesTold;
+      const got = await this.call({ op: 'pages' });
+      if (!got.ok) return got;
+      for (const { id, title, tasks } of got.pages as { id: string; title: string; tasks?: BotTask[] }[]) {
+        const task = tasks?.find((one) => !one.done && !this.offeredTasks.has(one.id));
+        if (!task) continue;
+        this.offeredTasks.add(task.id);
+        return { ok: true, page: { id, title }, task };
+      }
+      await this.until(() => this.pagesTold !== told || this.status !== 'paired');
+      if (isOver(this.status)) return failed(this.status, ENDED[this.status]);
+    }
+  }
+
+  /** Tell the caretaker a task is done. */
+  doneTask(id: string, task: string, note = ''): Promise<AgentResult> { return this.call({ op: 'doneTask', id, task, note }); }
 
   async readPage(id: string): Promise<AgentResult> {
     const got = await this.call({ op: 'readPage', id });

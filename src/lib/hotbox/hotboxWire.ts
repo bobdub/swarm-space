@@ -39,13 +39,27 @@ export type Changes = Partial<SiteContent>;
 export type HotBoxCall =
   | { op: 'request'; name: string }
   | { op: 'read' }
-  | { op: 'write'; base: string; changes: Changes; note: string };
+  | { op: 'write'; base: string; changes: Changes; note: string }
+  | { op: 'tasks' }
+  | { op: 'done'; task: string; note: string };
+
+/** Something the owner wants done on the page, written once the bot has it. */
+export interface ShareTask {
+  id: string;
+  text: string;
+  at: number;
+  /** When the bot said it was done, and what it said. */
+  doneAt?: number;
+  doneNote?: string;
+}
+/** A task as the bot is given it. */
+export interface BotTask { id: string; text: string; done: boolean }
 
 export type Standing = 'new' | 'waiting' | 'approved' | 'taken';
 export type EndReason = 'expired' | 'revoked' | 'declined';
 export type CallFailure = 'not-approved' | 'taken' | 'changed' | 'invalid' | 'gone' | 'failed';
 export type CallReply =
-  | { ok: true; content?: SiteContent; version?: string }
+  | { ok: true; content?: SiteContent; version?: string; tasks?: BotTask[] }
   | { ok: false; reason: CallFailure; message: string };
 
 export type ToOwner =
@@ -59,12 +73,15 @@ export type ToBot =
   /** This browser has lost the session: say hello again. */
   | { t: 'again' }
   | { t: 'ended'; reason: EndReason }
+  /** The owner wrote a task, or took one away. */
+  | { t: 'tasks' }
   | { t: 'reply'; id: string; reply: CallReply };
 
 const ECDSA = { name: 'ECDSA', namedCurve: 'P-256' } as const;
 const SIGN = { name: 'ECDSA', hash: 'SHA-256' } as const;
 const BOT_NAME_MAX = 40;
 const NOTE_MAX = 140;
+export const TASK_MAX = 2000;
 
 const bytes = (text: string) => new Uint8Array(new TextEncoder().encode(text));
 
@@ -78,6 +95,10 @@ const plain = (value: unknown, max: number) =>
   Array.from(typeof value === 'string' ? value.replace(HIDDEN, ' ').replace(/\s+/g, ' ').trim() : '').slice(0, max).join('');
 export const cleanBotName = (value: unknown): string => plain(value, BOT_NAME_MAX) || 'Unnamed bot';
 export const cleanNote = (value: unknown): string => plain(value, NOTE_MAX);
+/** A task keeps its lines, so a list of ideas stays a list. */
+export const cleanTask = (value: unknown): string => (typeof value === 'string'
+  ? Array.from(value.split('\n').map((line) => plain(line, TASK_MAX)).join('\n').replace(/\n{3,}/g, '\n\n').trim()).slice(0, TASK_MAX).join('').trim()
+  : '');
 
 // ── Keys ─────────────────────────────────────────────────────────────────
 

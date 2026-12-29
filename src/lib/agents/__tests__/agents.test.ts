@@ -324,6 +324,19 @@ it('edits a page its caretaker lends it over the link, and loses it with the pai
   expect(await made.writePage(lent.id, { html: '<h1>big</h1>' }, 'Bigger')).toMatchObject({ ok: true });
   expect((await getDraft(me, PAGE))?.content.html).toBe('<h1>big</h1>');
   expect(await made.readPage('nope')).toEqual(failure('gone'));
+
+  // What the caretaker asked for is the first task, and more can follow at any time.
+  const first = await made.nextTask();
+  expect(first).toMatchObject({ ok: true, page: { id: lent.id, title: 'Garden' }, task: { text: 'Larger heading', done: false } });
+  const waiting = made.nextTask();
+  await hotbox.addTask(lent.id, 'Add a gallery');
+  const second = await waiting as { task: { id: string } };
+  expect(second).toMatchObject({ ok: true, page: { id: lent.id }, task: { text: 'Add a gallery' } });
+  expect(await made.doneTask(lent.id, second.task.id, 'Gallery is in')).toMatchObject({ ok: true });
+  expect(await made.doneTask(lent.id, 'nope')).toEqual(failure('invalid'));
+  expect(await made.doneTask('nope', second.task.id)).toEqual(failure('gone'));
+  expect((await listShares())[0].tasks).toMatchObject([{ text: 'Larger heading' }, { text: 'Add a gallery', doneNote: 'Gallery is in' }]);
+  expect(await made.call({ op: 'pages' })).toMatchObject({ pages: [{ tasks: [{ done: false }, { done: true }] }] });
   await endPair(slot.id);
   expect(await listShares()).toEqual([]);
 });

@@ -70,6 +70,10 @@ It works until ${new Date(expiresAt).toISOString()} or until I revoke it.
    const { page, version } = await hotbox.read()   // page has title, html, css and js
 4. Save the parts you changed, with a short note:
    await hotbox.write({ html: '…' }, 'What I changed')
+5. I may write tasks and ideas for you while you work. Wait for the next one, do it, and tell me:
+   const { task } = await hotbox.nextTask()   // task has id and text
+   await hotbox.done(task.id, 'What I did')
+   hotbox.tasks() lists them all.
 
 Every call resolves to { ok: true, … } or { ok: false, reason, message }. If a write says "changed", I edited the page meanwhile: read it again and redo your change. hotbox.status() says where things stand. The same steps are also buttons and fields on the page.
 
