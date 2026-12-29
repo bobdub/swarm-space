@@ -23,11 +23,11 @@ import { ENGRAVING_CAPACITY_BYTES, engravingTier } from "./engravingTiers";
 import { ENTRY_PROOF_CUTOFF_MS } from "./issuance";
 import { recordEntry } from "./memberSignature";
 import { networkScoped } from "./network";
-import { confirmedTransactions, confirmedVaultTotals, vaultPool } from "./poolLedger";
+import { confirmedVaultTotals, vaultPool } from "./poolLedger";
 import {
   isSealedCoinExit, SALE_ESCROW_PREFIX, SEALED_COIN_ORDER, SEALED_COIN_SALE, SEALED_COIN_SWARM,
-  sealedCoinMarketOf, sealedCoinPrice, weightOnSale, wonCoin,
-  type SealedCoinMarket, type SealedCoinOrder, type SealedCoinSale,
+  newSealedCoinFold, sealedCoinPrice, stepSealedCoins, weightOnSale, wonCoin,
+  type SealedCoinFold, type SealedCoinMarket, type SealedCoinOrder, type SealedCoinSale,
 } from "./sealedCoinLedger";
 import { getSwarmBalance, swarmSpendProblem } from "./token";
 import { COIN_MAX_WEIGHT, type CoinPayloadEntry, type SwarmCoin, type SwarmTransaction } from "./types";
@@ -59,12 +59,21 @@ async function fingerprint(entries: CoinPayloadEntry[]): Promise<Pick<SealedCoin
   return { bytes, entries: entries.length, merkleRoot: await sha256Hex(entries.map((e) => e.hash).join("")), recordHash: await sha256Hex(canonical(entries)) };
 }
 
-/** The market as of the last block, worked out once per block. */
-let read: { chain: object; tip: string; market: SealedCoinMarket } | null = null;
+/**
+ * The market as of the last block, kept keyed by the tip's hash and carried on
+ * from there as blocks are appended. A fork (the kept tip no longer in place)
+ * is read again from the start.
+ */
+const folds = new WeakMap<object, { length: number; tip: string; fold: SealedCoinFold }>();
 function marketNow(chain: ReturnType<typeof getSwarmChain>): SealedCoinMarket {
-  const tip = chain.getLatestBlock()?.hash ?? "";
-  if (read?.chain !== chain || read.tip !== tip) read = { chain, tip, market: sealedCoinMarketOf(confirmedTransactions(chain)) };
-  return read.market;
+  const blocks = chain.getChain();
+  const kept = folds.get(chain);
+  const resume = !!kept && blocks.length >= kept.length && blocks[kept.length - 1]?.hash === kept.tip;
+  const fold = resume ? kept.fold : newSealedCoinFold();
+  for (let b = resume ? kept.length : 0; b < blocks.length; b++) for (const tx of blocks[b].transactions ?? []) stepSealedCoins(fold, tx);
+  const tip = blocks[blocks.length - 1]?.hash;
+  if (tip) folds.set(chain, { length: blocks.length, tip, fold });
+  return fold.market;
 }
 
 async function readyMarket(): Promise<{ chain: ReturnType<typeof getSwarmChain>; market: SealedCoinMarket; leaving: Set<string> }> {

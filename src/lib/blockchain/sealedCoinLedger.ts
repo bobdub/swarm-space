@@ -22,7 +22,7 @@ import { COIN_WEIGHT_MB, coinWeight } from "./coinWeight";
 import { ENGRAVING_CAPACITY_BYTES, ENGRAVING_MANUAL_MIN_BYTES } from "./engravingTiers";
 import { isMemberAddress } from "./issuance";
 import { marketVaultLayers } from "./marketVaultPricing";
-import { stepVaultTotals, vaultPool, vaultTotalsOf } from "./poolLedger";
+import { poolDeltaFromTx } from "./poolLedger";
 import type { SwarmTransaction } from "./types";
 
 export const SALE_ESCROW_PREFIX = "market_escrow:";
@@ -97,48 +97,58 @@ function readSale(tx: SwarmTransaction, id: string): SealedCoinSale | null {
   return { id, seller: tx.from, coinId: m.coinId, bytes, entries, merkleRoot: m.merkleRoot, recordHash: m.recordHash, at: tx.timestamp, state: "open" };
 }
 
+/** A fold over the ledger that can be resumed with later entries. */
+export interface SealedCoinFold {
+  market: SealedCoinMarket;
+  used: Set<string>;
+  /** SWARM in the Market Vault so far, as `stepVaultTotals` counts it. */
+  pool: number;
+}
+export const newSealedCoinFold = (): SealedCoinFold => ({ market: { sales: new Map(), orders: new Map() }, used: new Set(), pool: 0 });
+
+export function stepSealedCoins(fold: SealedCoinFold, tx: SwarmTransaction): void {
+  readEntry(fold, tx);
+  const delta = poolDeltaFromTx(tx);
+  if (Number.isFinite(delta)) fold.pool = Math.max(0, fold.pool + delta);
+}
+
 /** Every sealed coin put on sale and every order for one, in ledger order. */
 export function sealedCoinMarketOf(ledger: readonly SwarmTransaction[]): SealedCoinMarket {
-  const market: SealedCoinMarket = { sales: new Map(), orders: new Map() };
-  const used = new Set<string>();
-  const vault = vaultTotalsOf([]);
-  for (const tx of ledger) {
-    readEntry(tx);
-    stepVaultTotals(vault, tx);
-  }
-  return market;
+  const fold = newSealedCoinFold();
+  for (const tx of ledger) stepSealedCoins(fold, tx);
+  return fold.market;
+}
 
-  function readEntry(tx: SwarmTransaction): void {
-    if (tx.type === "coin_market_list" && tx.to.startsWith(SALE_ESCROW_PREFIX) && isMemberAddress(tx.from)) {
-      const id = tx.to.slice(SALE_ESCROW_PREFIX.length);
-      // The first entry into an escrow says what it is for.
-      if (used.has(id)) return;
-      used.add(id);
-      if (kindOf(tx) === SEALED_COIN_SALE) {
-        const sale = readSale(tx, id);
-        if (sale) market.sales.set(id, sale);
-      } else if (kindOf(tx) === SEALED_COIN_ORDER && Number(tx.amount) > 0) {
-        const saleId = String(tx.meta?.saleId ?? "");
-        const sale = market.sales.get(saleId);
-        const price = sale && sealedCoinPrice(vaultPool(vault), sale.bytes, weightOnSale(market));
-        market.orders.set(id, {
-          id, buyer: tx.from, saleId, price: Number(tx.amount), at: tx.timestamp, state: "open",
-          fair: !!sale && sale.state === "open" && sale.seller !== tx.from && Number(tx.amount) >= price! * PRICE_SLACK,
-        });
-      }
-      return;
+function readEntry({ market, used, pool }: SealedCoinFold, tx: SwarmTransaction): void {
+  if (tx.type === "coin_market_list" && tx.to.startsWith(SALE_ESCROW_PREFIX) && isMemberAddress(tx.from)) {
+    const id = tx.to.slice(SALE_ESCROW_PREFIX.length);
+    // The first entry into an escrow says what it is for.
+    if (used.has(id)) return;
+    used.add(id);
+    if (kindOf(tx) === SEALED_COIN_SALE) {
+      const sale = readSale(tx, id);
+      if (sale) market.sales.set(id, sale);
+    } else if (kindOf(tx) === SEALED_COIN_ORDER && Number(tx.amount) > 0) {
+      const saleId = String(tx.meta?.saleId ?? "");
+      const sale = market.sales.get(saleId);
+      market.orders.set(id, {
+        id, buyer: tx.from, saleId, price: Number(tx.amount), at: tx.timestamp, state: "open",
+        fair: !!sale && sale.state === "open" && sale.seller !== tx.from
+          && Number(tx.amount) >= sealedCoinPrice(pool, sale.bytes, weightOnSale(market)) * PRICE_SLACK,
+      });
     }
-    if (!tx.from.startsWith(SALE_ESCROW_PREFIX) || !(Number(tx.amount) > 0)) return;
-    const id = tx.from.slice(SALE_ESCROW_PREFIX.length);
-    const sale = market.sales.get(id);
-    const order = market.orders.get(id);
-    if (tx.type === "coin_market_settle") {
-      if (sale?.state === "open") Object.assign(sale, { state: "sold", buyer: tx.to, orderId: String(tx.meta?.orderId ?? "") });
-      if (order?.state === "open") order.state = "paid";
-    } else if (tx.type === "coin_market_cancel") {
-      if (sale?.state === "open") sale.state = "withdrawn";
-      if (order?.state === "open") order.state = "returned";
-    }
+    return;
+  }
+  if (typeof tx.from !== "string" || !tx.from.startsWith(SALE_ESCROW_PREFIX) || !(Number(tx.amount) > 0)) return;
+  const id = tx.from.slice(SALE_ESCROW_PREFIX.length);
+  const sale = market.sales.get(id);
+  const order = market.orders.get(id);
+  if (tx.type === "coin_market_settle") {
+    if (sale?.state === "open") Object.assign(sale, { state: "sold", buyer: tx.to, orderId: String(tx.meta?.orderId ?? "") });
+    if (order?.state === "open") order.state = "paid";
+  } else if (tx.type === "coin_market_cancel") {
+    if (sale?.state === "open") sale.state = "withdrawn";
+    if (order?.state === "open") order.state = "returned";
   }
 }
 
