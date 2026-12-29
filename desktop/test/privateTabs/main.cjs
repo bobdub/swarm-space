@@ -109,6 +109,13 @@ async function main() {
   swarm.open('/settings')
   await shows('Settings from the menu stays private', ['Home', '*[Settings]'], 'swarm://home/settings')
   assert.equal(await inSwarm('location.pathname'), '/')
+  // A bookmark opened "behind" stays in the private tab too, and never becomes an ordinary tab.
+  getLibrary().toggleBookmark('/explore')
+  swarm.togglePanel('bookmarks')
+  swarm.openRow({ key: '/explore', behind: true })
+  await shows('a bookmark opened behind', ['Home', '*[Explore]'], 'swarm://home/explore')
+  swarm.togglePanel('bookmarks')
+  swarm.step(-1)
   swarm.step(-1)
   await shows('Back', ['Home', '*[Wallet]'], 'swarm://home/wallet')
 

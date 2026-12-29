@@ -262,8 +262,9 @@ class SwarmWindow {
       if (file && fs.existsSync(file)) shell.showItemInFolder(file)
       else this.say('That file is no longer there')
     } else if (this.panel && library[this.panel].some((row) => row.path === key)) {
-      if (behind && key.startsWith('/')) this.openTab(key, { behind })
-      else if (behind) this.openWeb(key, { behind })
+      // In a private tab a page of SWARM never gets a tab of its own: it would be an ordinary one, under the member's account.
+      if (behind && key.startsWith('/') && !this.tabs.active.private) this.openTab(key, { behind })
+      else if (behind && !key.startsWith('/')) this.openWeb(key, { behind })
       else this.open(key)
     }
   }
