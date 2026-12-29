@@ -5,6 +5,7 @@ const { app, Menu, session, shell } = require('electron')
 const { APP_ORIGIN, isAppUrl, toAppUrl, isSystemLink, isAllowed, opensHere } = require('./address.cjs')
 const { Connection } = require('./connection.cjs')
 const { MintMeBridge } = require('./mintmeBridge.cjs')
+const swarmos = require('./swarmosLink.cjs')
 const { SwarmWindow, connectLibrary, everyWindow, showAnyWindow, windowOfPage } = require('./browserWindow.cjs')
 const { getLibrary } = require('./library.cjs')
 const { appMenu } = require('./menus.cjs')
@@ -114,7 +115,8 @@ async function start({ links }) {
     bundledDir: app.isPackaged ? path.join(process.resourcesPath, 'web') : path.join(__dirname, '../../dist'),
     savedDir: path.join(app.getPath('userData'), 'offline-copy'),
     version: app.getVersion(),
-    bridge: new MintMeBridge({ origin: APP_ORIGIN })
+    bridge: new MintMeBridge({ origin: APP_ORIGIN }),
+    swarmos
   })
   guardPermissions(ses)
   // Without Chromium's own sandbox a member's site is one browser bug away from the computer.

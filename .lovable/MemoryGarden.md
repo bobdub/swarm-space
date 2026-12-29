@@ -3266,7 +3266,7 @@ After tending: each purchase now lifts the price and each sale lowers it, along 
 ## December 29, 2026 — Which key the gate was asking for
 Before tending: the gardener made a name, a password and a SWARM account, and the gate still said it needed an account. It meant the shelf on the drive, and never said so.
 
-After tending: the gate now names what is missing, says why nothing is kept this time and what helps, and points to the way to save the SWARM account on another device first. The set-up says the same before an account is made on such a day. Boundary, stated plainly: no button can build the shelf while SwarmOS runs, and a Recovery Link alone brings nothing back unless another device holds the account.
+After tending: the gate now names what is missing, says why nothing is kept this time and what helps, and points to the way to save the SWARM account on another device first. The set-up says the same before an account is made on such a day. Boundary, stated plainly: no button can build the shelf while SwarmOS runs, and a Recovery Link alone brings nothing back unless another device holds the account. The shelf had broken because the drive itself forgets what is written far into it, so a new drive is now tried first. And whoever signs in to SWARM is asked, once, whether that key may open the shelf too.
 
 
 ## December 30, 2026 — A second pair of eyes on the scales

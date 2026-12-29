@@ -1,9 +1,65 @@
 #!/bin/bash
 # Links a SWARM account to this SwarmOS: its password then opens the saved space at the start, next to the start password
-# (start-password link). It is typed here, in a window of SwarmOS, and never comes from a web page or goes to one.
+# (start-password link). Settings opens it. Nothing typed here goes to a web page.
+#
+#   swarm-account from-browser <name>   Swarm Browser says who signed in to SWARM (desktop/src/swarmosLink.cjs). Reads two
+#                                       lines: the SWARM password if it was just typed there, and the one before, if it was
+#                                       changed. Either may be empty. It links nothing by itself: the first time, this window asks for the
+#                                       SwarmOS password. After that a changed password takes the older one's place.
 linked=/var/lib/swarmos/swarm-account
 show() { yad --title="SWARM account" --window-icon=swarm-browser --image=swarm-browser --center --borders=16 --width=520 --fixed "$@"; }
 words() { fold -s -w 64 <<< "$1"; }
+
+from_browser() {
+  local name=$1 new= old= now= hint= words asked=$HOME/.config/swarmos-link-asked same=
+  IFS= read -r new
+  IFS= read -r old
+  [[ $name =~ ^[A-Za-z0-9_]{3,20}$ ]] || return 0
+  # Nobody is asked where there is no saved space, or none that is closed.
+  [ -e /run/swarmos-part ] && [ -e /run/swarmos-password ] || return 0
+  [ -z "$new" ] || [ ${#new} -ge 8 ] || return 0
+  exec 9> "${XDG_RUNTIME_DIR:-/tmp}/swarmos-link.lock"
+  flock -n 9 || return 0
+  if [ -e "$linked" ]; then
+    # Only the account that is linked. Another one is linked in Settings.
+    [ "$(cat "$linked")" = "$name" ] && [ -n "$new" ] || return 0
+    printf '%s\n%s\n' "$old" "$new" | pkexec /usr/lib/swarmos/start-password relink "$name"
+    [ $? -eq 2 ] || return 0
+    same=1
+  fi
+  # Once for a new link, and once a day for one whose password no longer fits.
+  mkdir -p "$HOME/.config"
+  ! grep -qxF "$name${same:+ $(date +%F)}" "$asked" 2> /dev/null || return 0
+  echo "$name${same:+ $(date +%F)}" >> "$asked"
+  if [ -n "$same" ]; then
+    words="The password of your SWARM account $name was changed. Until SwarmOS knows, the older one opens it at the start.
+
+Type your SwarmOS password to use the new one."
+  else
+    words="You are signed in to SWARM as $name. Link the account to this SwarmOS, and its password opens it at the start too.
+
+Whoever has this drive and knows your SWARM password can then open what is saved here. Nothing is sent anywhere. Settings, SWARM account, does this later, and undoes it."
+  fi
+  while :; do
+    set -- --field="SwarmOS password:H" ""
+    [ -n "$new" ] || set -- --field="SWARM password:H" --field="SwarmOS password:H" "" ""
+    answer=$(show --on-top --form --separator='\n' --button="Not now:1" --button="Link:0" --text="${hint:+<span foreground='#ff8080'>$hint</span>
+
+}$(words "$words")" "$@") || return 0
+    if [ -n "$new" ]; then { IFS= read -r now; } <<< "$answer"; typed=$new; else { IFS= read -r typed; IFS= read -r now; } <<< "$answer"; fi
+    if [ ${#typed} -lt 8 ]; then hint="A SWARM password has at least 8 characters."; continue; fi
+    printf '%s\n%s\n' "$now" "$typed" | pkexec /usr/lib/swarmos/start-password link "$name"
+    case $? in
+      0) exec yad --title="SWARM account" --image=swarm-browser --center --borders=16 --fixed --on-top --button="Close:0" --text="$(words "$name is linked. From the next start on, this SwarmOS opens with your start password or your SWARM password.")" ;;
+      2) hint="That is not your SwarmOS password." ;;
+      *) exec yad --title="SWARM account" --image=dialog-error --center --borders=16 --fixed --button="Close:0" --text="The account could not be linked. Settings, SWARM account, tries again." ;;
+    esac
+  done
+}
+if [ "${1:-}" = from-browser ]; then
+  from_browser "${2:-}"
+  exit 0
+fi
 
 [ -e /run/swarmos-part ] || exec /usr/lib/swarmos/warn-unsaved --help-me
 if [ ! -e /run/swarmos-password ]; then

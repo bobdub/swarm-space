@@ -22,10 +22,12 @@ const HOST_WAIT_MS = 15_000
  * it, and lose their CORS checks, cookies rules, redirects and streaming.
  */
 class Connection {
-  constructor(session, { bundledDir, savedDir, version, bridge = null }) {
+  constructor(session, { bundledDir, savedDir, version, bridge = null, swarmos = null }) {
     this.session = session
     /** Where the MintMe miner reaches the Personal Server on this computer (mintmeBridge.cjs), if this app has one. */
     this.bridge = bridge
+    /** Where the page says who signed in, on a SwarmOS (swarmosLink.cjs), if this app has it. */
+    this.swarmos = swarmos
     this.bundledDir = bundledDir
     this.savedDir = savedDir
     /** The app's own. The page tells members of an app without one that it can't update itself (src/lib/app/oldApp.ts). */
@@ -46,9 +48,10 @@ class Connection {
   }
 
   /** What the app's address answers. */
-  async answer(url, { method = 'GET', isPage = false } = {}) {
+  async answer(url, { method = 'GET', isPage = false, origin = null, body = null } = {}) {
     const { pathname, searchParams } = new URL(url)
     if (searchParams.has('clock')) return this.clock()
+    if (searchParams.has('swarmos-link') && !isPage) return this.link(method, origin, body)
     if (method !== 'GET' && method !== 'HEAD') return new Response(null, { status: 405 })
     // Asked by the miner (LOCAL_BRIDGE_ASK in src/lib/blockchain/mintmeMiner/stratum.ts). Only a page at this address gets to read it.
     if (searchParams.has('mintme-bridge')) {
@@ -77,6 +80,19 @@ class Connection {
     return new Response('<!doctype html><meta charset="utf-8"><p>Some files of Swarm Browser are missing, and the internet can\'t be reached for them. Connect and refresh, or install it again: your account stays.', {
       status: 503, headers: { 'content-type': 'text/html' }
     })
+  }
+
+  /**
+   * Asked by src/lib/app/swarmosLink.ts. What is said may hold a password, so it goes to SwarmOS on this computer and nowhere
+   * else. Every page can send something to this address without reading the answer. Only SWARM's own is listened to.
+   */
+  link(method, origin, body) {
+    const here = this.swarmos?.available() ?? false
+    if (method === 'GET') return Response.json({ swarmos: here }, { headers: { 'cache-control': 'no-store' } })
+    if (method !== 'POST') return new Response(null, { status: 405 })
+    if (!here) return new Response(null, { status: 404 })
+    if (origin !== APP_ORIGIN) return new Response(null, { status: 403 })
+    return new Response(null, { status: this.swarmos.tell(body) ? 202 : 400 })
   }
 
   /** The hosted site's own file, or null. Only one with a hash in `hashes` counts, when there are any to go by. */
@@ -140,7 +156,12 @@ class Connection {
       if (only && !only(resourceType)) return line.sendCommand('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' })
       let res
       try {
-        res = await this.answer(request.url, { method: request.method, isPage: resourceType === 'Document' })
+        res = await this.answer(request.url, {
+          method: request.method,
+          isPage: resourceType === 'Document',
+          origin: Object.entries(request.headers).find(([name]) => name.toLowerCase() === 'origin')?.[1] ?? null,
+          body: request.postData ?? null
+        })
       } catch (error) {
         console.error(`No answer for ${request.url}:`, error.message)
         res = new Response(null, { status: 500 })

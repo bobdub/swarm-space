@@ -36,6 +36,7 @@ import {
   rotateRecoveryShell,
   type OwnVaultRecord,
 } from "@/lib/backup/vaultCustody";
+import { tellSwarmos } from "@/lib/app/swarmosLink";
 import { buildIdentityCredentialMarkdown, credentialFileName } from "@/lib/backup/identityCredentialFile";
 import { AccountMergeWizard } from "./AccountMergeWizard";
 import { Link } from "react-router-dom";
@@ -324,6 +325,7 @@ export function SovereignSecurityPanel() {
         return;
       }
       await put("meta", { k: user.wrappedKeyRef, v: await wrapPrivateKey(privateKey, newPassword.trim()) });
+      void tellSwarmos(user.username, newPassword.trim(), currentPassword.trim());
       // A genesis-default vault follows the account password; a separately
       // wrapped shell is left alone.
       const followed = await followPasswordChange(privateKey, user, newPassword.trim()).catch(() => null);

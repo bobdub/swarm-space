@@ -225,11 +225,17 @@ A newer version is written to the stick the same way. The account stays (below),
   password at the first start, before there is an account.
 - **A SWARM account can be linked** (*Settings, SWARM account*; `swarm-account`, `start-password link`). bobdub asked for it on 29
   December 2026, knowing that whoever has the drive and the SWARM password can then open it. It is off until the person links it.
-  - Its password is a second key to the drive, in slot 7 of LUKS. It is typed in a window of SwarmOS, which hands it to no web page, and is
-    neither kept nor sent. So it works at the start, before there is a network.
+  - Its password is a second key to the drive, in slot 7 of LUKS. It is neither kept nor sent. So it works at the start, before there is a network.
   - Linking, unlinking and changing need the password of now. The linked account's password can also choose a new start password, if that is forgotten.
-  - `sudo` and the locked screen keep asking for the start password. SwarmOS can't check the password with SWARM, and does not notice when it is changed
-    there: the person links again. *Install on a disk* takes the account along without the link.
+  - `sudo` and the locked screen keep asking for the start password. *Install on a disk* takes the account along without the link.
+  - **Swarm Browser offers it by itself** (`swarm-account from-browser`), as bobdub asked. When somebody signs up, unlocks their account or is signed in
+    already, SWARM's page says so to the app (`src/lib/app/swarmosLink.ts`, `/?swarmos-link` in `desktop/src/connection.cjs`), with the
+    password if it was just typed. The app hands it to `swarm-account` through a pipe (`desktop/src/swarmosLink.cjs`). SwarmOS then asks for the
+    SwarmOS password in a window of its own, once for each account, and links nothing without it.
+  - The page says a password only at `https://swarm.localhost`, which the app itself answers, and only after the app said that this is SwarmOS. Never
+    loosen that: on any other address the same request would go to a host. The app listens to no page but SWARM's own (`Origin`).
+  - When the password is changed in SWARM, the new one takes the older one's place without a question, if the older one was typed
+    there. Otherwise SwarmOS asks for the SwarmOS password, at most once a day.
 - **Without a linked account nobody can replace a forgotten password.** The Recovery Link brings the account back after *Erase the saved account*.
 - It is asked for before there is a desktop, on a console that knows only the American keyboard. So the person's keyboard is
   kept next to the key, and changes with the one in the settings.

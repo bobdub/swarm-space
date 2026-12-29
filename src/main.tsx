@@ -69,6 +69,14 @@ scheduleIdle(() => {
     .catch((err) => console.warn('[main] vault custody failed', err));
 });
 
+// ── SwarmOS — a member who is signed in already is offered, once, to open the
+// computer with this account too. Elsewhere this does nothing.
+scheduleIdle(() => {
+  import('./lib/app/swarmosLink')
+    .then((m) => m.offerSwarmosLink())
+    .catch((err) => console.warn('[main] SwarmOS link failed', err));
+});
+
 // ── Peer sites — swap signed site records with connected peers and keep the
 // pages that go with them, so a site outlives its author's connection.
 scheduleIdle(() => {

@@ -347,9 +347,12 @@ exec bash <<'LOOK'
   check 'a SWARM account can be linked' sh -c 'printf "zyx87654\nswarm-pass-1\n" | pkexec /usr/lib/swarmos/start-password link tester_1'
   check 'its password opens the stick' opens swarm-pass-1
   check 'and the start password still does' opens zyx87654
+  check 'a changed SWARM password takes its place' sh -c 'printf "swarm-pass-1\nswarm-pass-2\n" | pkexec /usr/lib/swarmos/start-password relink tester_1'
+  check 'and opens the stick' opens swarm-pass-2
+  check 'but not without the one before' sh -c 'printf "wrong\nswarm-pass-3\n" | pkexec /usr/lib/swarmos/start-password relink tester_1; [ $? = 2 ]'
   check 'it is not unlinked without a password' sh -c 'echo wrong | pkexec /usr/lib/swarmos/start-password unlink; [ $? = 2 ]'
-  check 'it can be unlinked' sh -c 'echo swarm-pass-1 | pkexec /usr/lib/swarmos/start-password unlink'
-  closed() { ! opens swarm-pass-1; }
+  check 'it can be unlinked' sh -c 'echo swarm-pass-2 | pkexec /usr/lib/swarmos/start-password unlink'
+  closed() { ! opens swarm-pass-1 && ! opens swarm-pass-2; }
   check 'and opens nothing then' closed
   # The one password is the administrator's too. At a later start, and in a newer image, it has to be there again.
   check 'sudo takes the password' sh -c 'echo zyx87654 | sudo -S -k id -u | grep -qx 0'

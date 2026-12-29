@@ -560,6 +560,11 @@ export async function reinforceSession(): Promise<void> {
 }
 
 
+/** On SwarmOS, offers to open the computer with this account too (`app/swarmosLink.ts`). Never blocks, never fails. */
+function tellSwarmos(user: UserMeta, password: string): void {
+  void import("./app/swarmosLink").then((m) => m.tellSwarmos(user.username, password)).catch(() => {});
+}
+
 // Create new local account
 export async function createLocalAccount(
   username: string,
@@ -616,6 +621,8 @@ export async function createLocalAccount(
   
   await cacheUnlockedPrivateKey(keys.privateKey, userId);
 
+  tellSwarmos(userMeta, normalizedPassphrase);
+
   // Announce only once the signing key and public deposit address are ready.
   window.dispatchEvent(new Event("user-login"));
 
@@ -667,6 +674,7 @@ export async function loginUser(passphrase?: string): Promise<string | null> {
   if (!salt || !iv) throw new Error("This device's account key is incomplete");
   const privateKey = await unwrapPrivateKey({ wrapped: sealed, salt, iv }, passphrase);
   await cacheUnlockedPrivateKey(privateKey, user.id);
+  if (!isGuestUser(user)) tellSwarmos(user, passphrase);
   // Accounts from before sovereign recovery get their genesis vault the first
   // time the password is entered, as signup would have done. Never blocks.
   if (!isGuestUser(user)) {
@@ -798,6 +806,7 @@ export async function restoreAccountFromVault(
   await put("users", userMeta);
   await activateSession(userMeta, { announce: false });
   await cacheUnlockedPrivateKey(vaultPayload.privateKey, userId);
+  tellSwarmos(userMeta, password);
   window.dispatchEvent(new Event("user-login"));
   return userMeta;
 }
