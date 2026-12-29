@@ -5,6 +5,8 @@ xdg-user-dirs-update
 # Icons that join the bar while it starts can make it fall over, so they come later.
 (sleep 3; nm-applet & pasystray) &
 dunst &
+# The screen goes dark by itself only when the person chose so in the settings.
+/usr/lib/swarmos/screen-off
 # The password is asked for again after Sleep, and once the screen went dark by itself (lock).
 xss-lock -l -- /usr/lib/swarmos/lock &
 if grep -qw swarmos-install /proc/cmdline; then # chosen in the start menu

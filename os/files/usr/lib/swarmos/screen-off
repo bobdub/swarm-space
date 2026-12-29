@@ -1,0 +1,17 @@
+#!/bin/sh
+# screen-off            when the screen goes dark by itself, as chosen in the settings: never, unless the person chose a time
+# screen-off <minutes>  chooses it: 0 for never
+# The X server knows only of keys and the mouse. Somebody in a call, watching something or playing with a gamepad would find the
+# screen dark and locked after its ten minutes, with the browser's page put to rest behind the lock. So it stays on unless asked.
+file="$HOME/.config/swarmos-screen-off"
+case ${1:-} in
+  '') ;;
+  *[!0-9]*) exit 1 ;;
+  *) mkdir -p "$HOME/.config" && printf '%s\n' "$1" > "$file" ;;
+esac
+minutes=$(cat "$file" 2> /dev/null)
+case $minutes in '' | *[!0-9]*) minutes=0 ;; esac
+seconds=$((minutes * 60))
+if [ "$seconds" = 0 ]; then xset s off; else xset s $seconds $seconds; fi
+# Without a time DPMS stays usable, for the lock and for Sleep. Some screens have none, and X's own timer is enough there.
+xset dpms $seconds $seconds $seconds 2> /dev/null || true
