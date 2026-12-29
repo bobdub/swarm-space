@@ -50,7 +50,9 @@ Whoever has this drive and knows your SWARM password can then open what is saved
   case $? in
     0) break ;;
     2) hint="That is not your SwarmOS password." ;;
-    *) exec yad --title="SWARM account" --image=dialog-error --center --borders=16 --fixed --button="Close:0" --text="The account could not be linked. Only your start password opens this SwarmOS now." ;;
+    *)
+      if [ -e "$linked" ]; then left="The link from before is still there."; else left="Only your start password opens this SwarmOS now."; fi
+      exec yad --title="SWARM account" --image=dialog-error --center --borders=16 --fixed --button="Close:0" --text="The account could not be linked. $left" ;;
   esac
 done
 exec yad --title="SWARM account" --image=swarm-browser --center --borders=16 --fixed --button="Close:0" \
