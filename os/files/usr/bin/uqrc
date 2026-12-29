@@ -25,6 +25,8 @@ AXES = ("action", "context", "reward")
 
 
 def call(request, patience=0.5):
+    """Asks the manifold. Work never waits longer than this half second. Only a person who asked to see the graph
+    (show, state) is given two, because a slow answer is then better than none and nothing else waits on it."""
     try:
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as link:
             link.settimeout(patience)

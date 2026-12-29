@@ -463,7 +463,7 @@ changes nothing, works when the manifold is stopped, and `swarm-UQRC --json` giv
 
 What it is not, and what was measured (`os/test/uqrcd_test.py` holds each of these):
 
-- **It decides nothing that matters.** Nothing waits for it for more than half a second, and everything goes on when it is
+- **It decides nothing that matters.** No work waits for it for more than half a second (a person who asks to see its graph waits up to two), and everything goes on when it is
   not there: `uqrc` then says `allow`. A synapse has no rights: firing one runs nothing, and the daemon runs as a user of its
   own with no network, no home folder and no way to gain rights. Only root may hold a place still. What a person does is
   never gated. The one thing that waits on the gate today is the restoring of snaps after a newer image, and for ten minutes
