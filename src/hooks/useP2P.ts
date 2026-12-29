@@ -1115,6 +1115,12 @@ export function useP2P() {
     }
   }, []);
 
+  // Turned off or paused in another tab: this one is off too, and its controls say so.
+  useEffect(() => {
+    if ((connectionState.enabled && !connectionState.turnedOffAt) || !isEnabledRef.current) return;
+    disable({ persistPreference: false });
+  }, [connectionState.enabled, connectionState.turnedOffAt, disable]);
+
   // Auto-enable, gated on auth readiness + the unified connection-state store.
   // This closes the missed-trigger race where auth restored first, the effect
   // bailed on connState.enabled=false, then Auth flipped enabled=true later.
