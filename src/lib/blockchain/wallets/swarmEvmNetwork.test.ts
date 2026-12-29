@@ -61,7 +61,13 @@ test("never switches MetaMask when the public chain ID is not SWARM", async () =
 test("links open in Swarm Browser there, and on the web elsewhere", () => {
   const web = "https://swarm-space.lovable.app/SwarmScan";
   const app = "swarm://home/SwarmScan";
-  expect(swarmPageLinks()).toEqual({ web, app, here: web });
+  const official = "https://swarm-space.lovable.app";
+  expect(swarmPageLinks("/SwarmScan", official)).toEqual({ web, app, here: web });
   vi.stubGlobal("swarmNearbyPort", 1);
-  try { expect(swarmPageLinks().here).toBe(app); } finally { vi.unstubAllGlobals(); }
+  try { expect(swarmPageLinks("/SwarmScan", official).here).toBe(app); } finally { vi.unstubAllGlobals(); }
+});
+
+test("another deployment's links stay on its own address", () => {
+  const web = "https://other.example/token/a";
+  expect(swarmPageLinks("/token/a", "https://other.example")).toEqual({ web, app: null, here: web });
 });

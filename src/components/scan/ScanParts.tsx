@@ -12,9 +12,10 @@ import { describeLedgerEntry } from "@/lib/history/unifiedHistory";
 
 export const shortId = (id: string): string => (id.length > 20 ? `${id.slice(0, 10)}…${id.slice(-6)}` : id);
 export const formatCount = (n: number, digits = 6): string => n.toLocaleString(undefined, { maximumFractionDigits: digits });
+/** Real time, as the wallet shows the same entries, with the zone named so two people can compare. */
 export const formatTime = (iso: string): string => {
   const at = new Date(iso);
-  return Number.isNaN(at.getTime()) ? "Unknown time" : at.toLocaleString();
+  return Number.isNaN(at.getTime()) ? "Unknown time" : at.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "long" });
 };
 export const blockPath = (height: number): string => `${SWARM_SCAN_PATH}/block/${height}`;
 export const txPath = (id: string): string => `${SWARM_SCAN_PATH}/tx/${encodeURIComponent(id)}`;

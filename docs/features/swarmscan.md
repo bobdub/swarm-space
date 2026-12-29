@@ -20,7 +20,10 @@ its creator market when this device has the vault, and its latest entries.
 - They read only this device's ledger and token store, and change nothing:
   no repair, no new vault, no question to a peer. Two devices can differ.
 - A token's owner comes from its deployment on the ledger. A stored record that
-  claims the same contract for someone else is ignored.
+  claims the same contract for someone else is ignored, and until the deployment
+  arrives the owner is shown as not confirmed.
+- Times are real time with the zone named, as in the wallet, not world time.
+- Another deployment is its own chain, so its links keep its own address.
 - A token known only from its deployment shows its opening supply.
 - Adding SWARM to MetaMask still needs a public `https://` RPC that answers with
   chain ID 74747 (`docs/runbooks/swarm-public-rpc.md`). These pages are not one.

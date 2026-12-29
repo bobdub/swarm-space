@@ -12,7 +12,7 @@
 import { getExternalMetaMaskProvider } from "./metaMaskSdk";
 import { validatePublicRpc } from "./publicRpcValidation";
 import { appLinkOf, inSwarmBrowser } from "@/lib/routing/appLink";
-import { PUBLIC_ORIGIN } from "@/lib/routing/publicOrigin";
+import { PUBLIC_ORIGIN, publicOrigin } from "@/lib/routing/publicOrigin";
 
 async function requestWallet(method: string, params: unknown[]): Promise<void> {
   const wallet = await getExternalMetaMaskProvider();
@@ -28,11 +28,17 @@ export const SWARM_SCAN_PATH = "/SwarmScan";
 /** MetaMask takes only an https explorer address. */
 export const SWARM_EXPLORER_URL = `${PUBLIC_ORIGIN}${SWARM_SCAN_PATH}`;
 
-/** Both addresses of a public SWARM page, and the one that opens where this app is running. */
-export function swarmPageLinks(path: string = SWARM_SCAN_PATH): { web: string; app: string; here: string } {
-  const web = `${PUBLIC_ORIGIN}${path}`;
-  const app = appLinkOf(web);
-  return { web, app, here: inSwarmBrowser() ? app : web };
+/**
+ * Both addresses of a public page, and the one that opens where this app is running.
+ * Another deployment is its own chain: its links stay on its own address, and it has
+ * no `swarm://` one, because Swarm Browser opens SWARM.
+ */
+export function swarmPageLinks(
+  path: string = SWARM_SCAN_PATH, origin: string = publicOrigin(),
+): { web: string; app: string | null; here: string } {
+  const web = `${origin}${path}`;
+  const app = origin === PUBLIC_ORIGIN ? appLinkOf(web) : null;
+  return { web, app, here: app && inSwarmBrowser() ? app : web };
 }
 
 export const SWARM_EVM_NETWORK = {

@@ -86,7 +86,8 @@ export interface ScanToken {
   contract: string;
   name: string;
   ticker: string;
-  owner: string;
+  /** Null until the deployment has reached this ledger: a record from a peer proves nothing about its owner. */
+  owner: string | null;
   supply: number;
   maxSupply: number;
   decimals: number;
@@ -118,7 +119,7 @@ export function buildScanToken(
     contract: `swarm://${tokenId}`,
     name: token?.name ?? text(meta.tokenName) ?? ticker,
     ticker,
-    owner: deploy?.from ?? token!.userId,
+    owner: deploy?.from ?? null,
     supply: count(token?.supply ?? meta.initialSupply),
     maxSupply: count(token?.maxSupply ?? meta.maxSupply),
     decimals: CREATOR_TOKEN_DECIMALS,

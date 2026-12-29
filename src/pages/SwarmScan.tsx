@@ -15,6 +15,7 @@ import { RpcChainMismatchError } from "@/lib/blockchain/wallets/publicRpcValidat
 import {
   SWARM_EVM_CHAIN_ID_DEC, SWARM_EVM_CHAIN_ID_HEX, SWARM_EVM_NETWORK, SWARM_SCAN_PATH, swarmPageLinks,
 } from "@/lib/blockchain/wallets/swarmEvmNetwork";
+import { PUBLIC_ORIGIN } from "@/lib/routing/publicOrigin";
 import { describeLedgerEntry } from "@/lib/history/unifiedHistory";
 
 const RECENT = 10;
@@ -34,7 +35,8 @@ function RpcStatus() {
 }
 
 function NetworkCard() {
-  const links = swarmPageLinks();
+  // The network described here is SWARM, whichever deployment shows it.
+  const links = swarmPageLinks(SWARM_SCAN_PATH, PUBLIC_ORIGIN);
   const rpc = SWARM_EVM_NETWORK.rpcUrls[0];
   return (
     <Card>
@@ -54,7 +56,7 @@ function NetworkCard() {
           <Field label="RPC address" copy={rpc}>{rpc}</Field>
           <Field label="RPC status"><RpcStatus /></Field>
           <Field label="Explorer on the web" copy={links.web}>{links.web}</Field>
-          <Field label="Explorer in the app" copy={links.app}>{links.app}</Field>
+          {links.app && <Field label="Explorer in the app" copy={links.app}>{links.app}</Field>}
         </dl>
       </CardContent>
     </Card>

@@ -25,7 +25,7 @@ export default function TokenPage() {
     let gone = false;
     void (async () => {
       const token = await loadScanToken(tokenId, ledger).catch(() => null);
-      const owner = token ? await memberName(token.owner) : null;
+      const owner = token?.owner ? await memberName(token.owner) : null;
       if (!gone) setFound({ tokenId, token, owner });
     })();
     return () => { gone = true; };
@@ -81,13 +81,15 @@ export default function TokenPage() {
               <CardContent>
                 <dl>
                   <Field label="Contract" copy={token.contract}>{token.contract}</Field>
-                  <Field label="Owner" copy={token.owner}>{current.owner ? `${current.owner} (${token.owner})` : token.owner}</Field>
+                  {token.owner
+                    ? <Field label="Owner" copy={token.owner}>{current.owner ? `${current.owner} (${token.owner})` : token.owner}</Field>
+                    : <Field label="Owner">Not confirmed. This token's deployment hasn't reached this device yet.</Field>}
                   <Field label={token.synced ? "Supply" : "Opening supply"}>{formatCount(token.supply)} {token.ticker}</Field>
                   <Field label="Maximum supply">{formatCount(token.maxSupply)} {token.ticker}</Field>
                   <Field label="Decimals">{token.decimals}</Field>
                   <Field label="Deployed">{formatTime(token.deployedAt)}</Field>
                   <Field label="Link for the web" copy={links.web}>{links.web}</Field>
-                  <Field label="Link for the app" copy={links.app}>{links.app}</Field>
+                  {links.app && <Field label="Link for the app" copy={links.app}>{links.app}</Field>}
                 </dl>
               </CardContent>
             </Card>

@@ -95,10 +95,19 @@ it.each([ID, encodeURIComponent(`swarm://${ID}`)])('opens a token at /token/%s',
   open(`/token/${contract}`);
   expect(await screen.findByRole('heading', { name: 'Ana Coin' })).toBeTruthy();
   expect(screen.getByText(`swarm://${ID}`)).toBeTruthy();
-  expect(screen.getByText(`https://swarm-space.lovable.app/token/${ID}`)).toBeTruthy();
-  expect(screen.getByText(`swarm://home/token/${ID}`)).toBeTruthy();
+  // The test page is its own deployment, so its link stays there.
+  expect(screen.getByText(`${window.location.origin}/token/${ID}`)).toBeTruthy();
+  expect(screen.queryByText(`swarm://home/token/${ID}`)).toBeNull();
   expect(screen.getByText('Creator market')).toBeTruthy();
   expect(screen.getByText('Creator token deploy')).toBeTruthy();
+});
+
+it('says the owner is not confirmed without the deployment', async () => {
+  world.blocks = [block(0, [])];
+  world.tokens = [{ tokenId: ID, userId: 'mallory', name: 'Ana Coin', ticker: 'ANA', supply: 1, maxSupply: 2, deployedAt: at }];
+  open(`/token/${ID}`);
+  expect(await screen.findByText(/Not confirmed/)).toBeTruthy();
+  expect(screen.queryByText(/mallory/)).toBeNull();
 });
 
 it('says a token has not reached this device', async () => {

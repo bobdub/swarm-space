@@ -66,6 +66,12 @@ it('takes the owner from the ledger, not from a record that claims the same cont
   expect(await loadScanToken(ID, await readScanLedger())).toMatchObject({ owner: 'ana', name: 'Ana Coin', synced: false });
 });
 
+it('does not name an owner while the deployment is missing', async () => {
+  held.blocks = [block(0, [])];
+  held.tokens = [stored({ userId: 'mallory' })];
+  expect(await loadScanToken(ID, await readScanLedger())).toMatchObject({ owner: null, name: 'Ana Coin' });
+});
+
 it('finds no token for an unknown contract', async () => {
   expect(await loadScanToken('nft-unknown', await readScanLedger())).toBeNull();
   expect(await loadScanToken('', await readScanLedger())).toBeNull();
