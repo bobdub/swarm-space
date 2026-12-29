@@ -26,6 +26,7 @@ import {
 } from "./creatorMarketLedger";
 import { computeTier, spendableReserve } from "./creatorVault";
 import { usesBackedPrice } from "./creatorPricing";
+import { COMMUNITY_POOL } from "./issuance";
 import { isCreatorMarketBusy, withCreatorMarketOperation } from "./creatorMarketOperation";
 import { splitTopUp } from "./creatorVaultLiquidity";
 import { creatorTipTokenId } from "./wallets/creatorTokenTips";
@@ -61,7 +62,7 @@ export type LedgerVault = Pick<
   CreatorVault,
   | "buybackReserve" | "stabilityFloor" | "creatorEarnings" | "communityContributed"
   | "communityForwarded" | "totalDeposited" | "lifetimeBuybacks" | "circulatingSupply"
-  | "currentTier" | "creditBacking" | "closed" | "closedAt"
+  | "currentTier" | "creditBacking" | "marketHeld" | "closed" | "closedAt"
 >;
 
 export interface LedgerVaultView {
@@ -165,6 +166,8 @@ export function vaultFromLedger(ledger: readonly SwarmTransaction[], tokenId: st
   vault.currentTier = vault.closed ? 0 : computeTier(asRecord(vault, tokenId));
   if (!vault.communityForwarded) delete vault.communityForwarded;
   if (market.creditBacking > 0) vault.creditBacking = market.creditBacking;
+  const marketHeld = round6(market.held(COMMUNITY_POOL));
+  if (marketHeld > 0) vault.marketHeld = marketHeld;
   const open = explained && !vault.closed;
   return { creator: market.creator, vault, explained, openingDue: open ? market.openingDue : 0, creditsDue: open ? market.creditsDue : 0 };
 }
@@ -175,7 +178,7 @@ function asRecord(vault: LedgerVault, tokenId: string): CreatorVault {
 
 const FIELDS = [
   "buybackReserve", "stabilityFloor", "creatorEarnings", "communityContributed", "communityForwarded",
-  "totalDeposited", "lifetimeBuybacks", "circulatingSupply", "currentTier", "creditBacking",
+  "totalDeposited", "lifetimeBuybacks", "circulatingSupply", "currentTier", "creditBacking", "marketHeld",
 ] as const;
 
 /** Whether a stored record already says what the ledger says. */
@@ -322,6 +325,7 @@ export async function reconcileCreatorVaultUnlocked(tokenId: string): Promise<Cr
   const next: CreatorVault = { ...stored, ...view.vault, updatedAt: networkIso() };
   if (!view.vault.communityForwarded) delete next.communityForwarded;
   if (!view.vault.creditBacking) delete next.creditBacking;
+  if (!view.vault.marketHeld) delete next.marketHeld;
   if (!view.vault.closed) { delete next.closed; delete next.closedAt; }
   await put(VAULT_STORE, next);
   return next;

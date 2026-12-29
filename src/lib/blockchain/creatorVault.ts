@@ -99,7 +99,7 @@ const backingOf = (vault: Pick<CreatorVault, "buybackReserve" | "stabilityFloor"
 
 /** What stands behind the tokens out, counting what the market still holds in Credits. */
 const behindTokens = (vault: CreatorVault | null): TokenBacking =>
-  ({ backing: backingOf(vault) + Math.max(0, vault?.creditBacking ?? 0), circulating: vault?.circulatingSupply ?? 0 });
+  ({ backing: backingOf(vault) + Math.max(0, vault?.creditBacking ?? 0), circulating: vault?.circulatingSupply ?? 0, atMarket: vault?.marketHeld ?? 0 });
 
 /** SWARM that `tokens` are worth together: what the vault pays for them from the fork on, and their number at the going price before it. */
 export function tokensWorth(vault: CreatorVault | null, tokens: number, now: number = networkNow()): number {

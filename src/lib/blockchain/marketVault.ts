@@ -16,7 +16,11 @@ import { networkNow } from "@/lib/time/networkClock";
 async function openCreatorVault(tokenId: string) {
   const vault = await getCreatorVault(tokenId);
   if (!vault || vault.closed || !Number.isFinite(vault.circulatingSupply)) throw new Error("Creator market rate is unavailable.");
-  return vault;
+  if (!proofRequiredNow()) return vault;
+  // What this market bought already lowers what it pays next, also when it was bought a moment ago.
+  const chain = await readyChain();
+  const market = creatorMarketOf([...confirmedTransactions(chain), ...chain.getPendingTransactions()], tokenId);
+  return { ...vault, marketHeld: market.held(POOL) };
 }
 
 /**

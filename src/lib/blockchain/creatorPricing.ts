@@ -53,7 +53,12 @@ export const usesBackedPrice = (at: number | string): boolean =>
   (typeof at === "number" ? at : Date.parse(at)) >= CREATOR_BACKED_PRICE_CUTOFF_MS;
 
 /** The SWARM behind a market's tokens, and how many are out. */
-export interface TokenBacking { backing: number; circulating: number }
+export interface TokenBacking {
+  backing: number;
+  circulating: number;
+  /** The part of `circulating` that the SWARM Market holds. */
+  atMarket?: number;
+}
 
 const behind = ({ backing, circulating }: TokenBacking): number => {
   const least = (circulating * MIN_BACKED_PRICE) / 2;
@@ -83,17 +88,29 @@ export function backedTokensFor(market: TokenBacking, amount: number): number {
   return (market.circulating * share) / (Math.sqrt(1 + share) + 1);
 }
 
-/** SWARM that `tokens` take out of the backing. Rounded down, so a sell never takes another holder's. */
+/** Tokens the SWARM Market holds, as counted ahead of a sale. */
+const soldBefore = (market: TokenBacking): number => Math.min(market.circulating, Math.max(0, market.atMarket ?? 0));
+
+/**
+ * SWARM that `tokens` take out of the backing. Tokens the SWARM Market already
+ * bought count as sold first: they were paid for out of its own SWARM and still
+ * stand here, so a price that forgot them would pay for the same backing twice.
+ * Rounded down, so a sell never takes another holder's.
+ */
 export function backedSellProceeds(market: TokenBacking, tokens: number): number {
   if (!(tokens > 0) || !(market.circulating > NO_TOKENS)) return 0;
-  const share = Math.min(1, tokens / market.circulating);
-  return Math.floor(Math.max(0, market.backing) * share * (2 - share) * 1_000_000 + 1e-6) / 1_000_000;
+  const out = (sold: number) => { const share = Math.min(1, sold / market.circulating); return share * (2 - share); };
+  const before = soldBefore(market);
+  return Math.floor(Math.max(0, market.backing) * (out(before + tokens) - out(before)) * 1_000_000 + 1e-6) / 1_000_000;
 }
 
 /** Tokens that take `swarm` out of the backing, or null when all of them take less. */
 export function backedTokensWorth(market: TokenBacking, swarm: number): number | null {
   if (!(swarm > 0)) return 0;
-  if (!(market.circulating > NO_TOKENS) || !(swarm <= market.backing)) return null;
+  if (!(market.circulating > NO_TOKENS) || !(market.backing > 0)) return null;
+  const before = soldBefore(market);
+  const left = 1 - before / market.circulating;
   const share = swarm / market.backing;
-  return (market.circulating * share) / (1 + Math.sqrt(1 - share));
+  if (share > left * left) return null;
+  return (market.circulating * share) / (left + Math.sqrt(left * left - share));
 }

@@ -108,9 +108,9 @@ function paymentFor(ledger: readonly SwarmTransaction[], tx: SwarmTransaction): 
   return payment;
 }
 
-/** SWARM that this many of a market's tokens take out of what is behind them. */
+/** SWARM that this many of a market's tokens take out of what is behind them, after those the Market Vault bought. */
 const worthOf = (market: CreatorMarket, tokens: number): number =>
-  backedSellProceeds({ backing: market.backing + market.creditBacking, circulating: market.circulating }, tokens);
+  backedSellProceeds({ backing: market.backing + market.creditBacking, circulating: market.circulating, atMarket: market.held(COMMUNITY_POOL) }, tokens);
 
 /** What a payment in a creator token is worth, if its payer held that much on the ledger. */
 function creatorTokensPaid(ledger: readonly SwarmTransaction[], payment: SwarmTransaction): { worth: number } | null {

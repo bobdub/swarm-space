@@ -477,6 +477,33 @@ describe("every trade the app makes is one peers accept", () => {
     expect(await accepts(payment, payout)).toBe(false);
   });
 
+  it("a sale to the SWARM Market split in parts, or shared with the creator vault, still fetches less than the tokens cost", async () => {
+    const { token: { tokenId } } = await deployProfileToken({ userId: ann.userId, name: "Ann", ticker: "ANN", paymentAsset: "swarm" });
+    await settles();
+    as(ben);
+    const { cost } = await vaults.buyCreatorTokens({ buyerId: ben.userId, tokenId, tokens: 150 });
+    await settles();
+    let got = 0;
+    const rates: number[] = [];
+    for (let i = 0; i < 2; i++) {
+      const rate = await market.getCreatorMarketRate(tokenId, 50);
+      rates.push(rate);
+      got += (await market.swapCreatorTokenForSwarm(ben.userId, tokenId, 50, rate)).out;
+      if (i) await settles(); // the second part is priced while the first still waits for a block
+    }
+    expect(rates[1]).toBeLessThan(rates[0]);
+    got += (await vaults.sellCreatorTokens({ sellerId: ben.userId, tokenId, tokens: 50 })).proceeds;
+    await settles();
+    expect(got).toBeCloseTo(cost * 0.8, 3);
+    // Peers refuse a part priced as if the Market held none.
+    const again = creatorMarketOf(ledger(), tokenId);
+    expect(again.held(POOL)).toBeCloseTo(100, 6);
+    const { backedSellProceeds } = await import("../creatorPricing");
+    const forgetful = backedSellProceeds({ backing: again.backing, circulating: again.circulating }, 50);
+    as(ann);
+    expect(await accepts(await signed(ann, { from: `vault:creator:${tokenId}`, to: ann.userId, amount: forgetful, meta: { vaultCustody: true, direction: "release", tokenId, layer: "backing", tokens: 50 } as never }))).toBe(false);
+  });
+
   it("SWARM listed on the coin market: sold, and called off", async () => {
     vi.spyOn(Date, "now").mockImplementation(() => f.now);
     const ask = { sellerId: ann.userId, swarmAmount: 10, askAmount: 500, askCurrency: "MINTME" as const };

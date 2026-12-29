@@ -90,6 +90,11 @@ describe("the vault-backed price", () => {
     expect(backedTokensWorth(market, backedSellProceeds(market, 10))).toBeCloseTo(10, 5);
     expect(backedTokensWorth(market, 80)).toBe(100);
     expect(backedTokensWorth(market, 80.000001)).toBeNull();
+    // Tokens the SWARM Market bought count as sold first.
+    const after = { ...market, atMarket: 40 };
+    expect(backedSellProceeds(market, 40) + backedSellProceeds(after, 10)).toBeCloseTo(backedSellProceeds(market, 50), 5);
+    expect(backedTokensWorth(after, backedSellProceeds(after, 10))).toBeCloseTo(10, 4);
+    expect(backedTokensWorth(after, backedSellProceeds(after, 60) + 0.001)).toBeNull();
   });
 
   it("rises when liquidity is added, and mints nothing for it", () => {

@@ -43,6 +43,7 @@ deployProfileToken({
 - The next token is worth 2 × backing ÷ tokens in circulation, where the backing is the Buyback Reserve plus the Stability Floor
 - Every purchase raises the price and every sale lowers it. Added liquidity raises it without minting
 - Example: a new market has 80 SWARM behind 100 tokens, so the price is 1.6 SWARM. Paying 10 SWARM puts 8 of it behind the tokens, buys 4.88 tokens and raises the price to 1.68. Selling 10 of the first 100 tokens pays 15.2 SWARM and lowers the price to 1.44
+- Tokens sold to the SWARM Market count as sold: the next sale, there or on the profile, is paid the lower price
 - When someone else's trade lands first, a purchase gets what its payment buys at the new price. A sale is called off and the tokens stay with the seller
 
 ---
