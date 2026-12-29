@@ -651,8 +651,8 @@ export async function attemptSessionRestore(): Promise<UserMeta | null> {
 }
 
 
-// Login (unwrap keys)
-export async function loginUser(passphrase?: string): Promise<string | null> {
+// Login (unwrap keys). `offerLink: false` where the account or its password is about to go: SwarmOS then offers no link to it.
+export async function loginUser(passphrase?: string, { offerLink = true }: { offerLink?: boolean } = {}): Promise<string | null> {
   const user = getCurrentUser();
   if (!user) return null;
 
@@ -674,7 +674,7 @@ export async function loginUser(passphrase?: string): Promise<string | null> {
   if (!salt || !iv) throw new Error("This device's account key is incomplete");
   const privateKey = await unwrapPrivateKey({ wrapped: sealed, salt, iv }, passphrase);
   await cacheUnlockedPrivateKey(privateKey, user.id);
-  if (!isGuestUser(user)) tellSwarmos(user, passphrase);
+  if (offerLink && !isGuestUser(user)) tellSwarmos(user, passphrase);
   // Accounts from before sovereign recovery get their genesis vault the first
   // time the password is entered, as signup would have done. Never blocks.
   if (!isGuestUser(user)) {

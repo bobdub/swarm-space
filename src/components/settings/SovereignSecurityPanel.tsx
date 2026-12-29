@@ -87,12 +87,12 @@ function useConnectedPeerIds(): Set<string> {
   return ids;
 }
 
-async function unlockKey(accountPassword: string): Promise<string | null> {
+async function unlockKey(accountPassword: string, offerLink = true): Promise<string | null> {
   const cached = await getCachedPrivateKey();
   if (cached) return cached;
   if (!accountPassword) return null;
   try {
-    return await loginUser(accountPassword.trim());
+    return await loginUser(accountPassword.trim(), { offerLink });
   } catch {
     return null;
   }
@@ -319,7 +319,7 @@ export function SovereignSecurityPanel() {
     }
     setSavingPassword(true);
     try {
-      const privateKey = await unlockKey(currentPassword);
+      const privateKey = await unlockKey(currentPassword, false);
       if (!privateKey) {
         toast.error("Enter your current password to unlock your key first");
         return;

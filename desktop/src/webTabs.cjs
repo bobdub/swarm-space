@@ -216,7 +216,7 @@ class WebTabs {
     const page = view.webContents
     // SWARM is answered from this device there too. Only its own page is: a website that names SWARM's address gets nothing.
     view.ready = tab.private
-      ? this.swarm.connection.watch(page, { only: (kind) => kind === 'Document' || isAppUrl(page.getURL()) })
+      ? this.swarm.connection.watch(page, { isPrivate: true, only: (kind) => kind === 'Document' || isAppUrl(page.getURL()) })
       : Promise.resolve()
     if (tab.private) this.swarm.holds(page)
     return view

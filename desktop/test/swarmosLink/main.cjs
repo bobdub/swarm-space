@@ -60,6 +60,13 @@ async function main() {
   }
   seen.fromFrames = told.length - seen.told.length
 
+  // Nor is a private tab, which is also told that this is no SwarmOS.
+  const { webContents: hidden } = new BrowserWindow({ show: false, webPreferences: { sandbox: true, partition: 'private-test' } })
+  await connection.watch(hidden, { isPrivate: true })
+  await hidden.loadURL(`${APP_ORIGIN}/`)
+  seen.private = [await run(ask, hidden), await run(say({ name: 'bob', password: 'swarm-pass-1' }), hidden)]
+  seen.fromPrivate = told.length - seen.told.length - seen.fromFrames
+
   console.log(`RESULT ${JSON.stringify(seen)}`)
   app.exit(0)
 }

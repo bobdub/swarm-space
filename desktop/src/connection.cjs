@@ -48,10 +48,10 @@ class Connection {
   }
 
   /** What the app's address answers. */
-  async answer(url, { method = 'GET', isPage = false, origin = null, body = null } = {}) {
+  async answer(url, { method = 'GET', isPage = false, origin = null, body = null, isPrivate = false } = {}) {
     const { pathname, searchParams } = new URL(url)
     if (searchParams.has('clock')) return this.clock()
-    if (searchParams.has('swarmos-link') && !isPage) return this.link(method, origin, body)
+    if (searchParams.has('swarmos-link') && !isPage) return this.link(method, origin, body, isPrivate)
     if (method !== 'GET' && method !== 'HEAD') return new Response(null, { status: 405 })
     // Asked by the miner (LOCAL_BRIDGE_ASK in src/lib/blockchain/mintmeMiner/stratum.ts). Only a page at this address gets to read it.
     if (searchParams.has('mintme-bridge')) {
@@ -86,8 +86,9 @@ class Connection {
    * Asked by src/lib/app/swarmosLink.ts. What is said may hold a password, so it goes to SwarmOS on this computer and nowhere
    * else. Every page can send something to this address without reading the answer. Only SWARM's own is listened to.
    */
-  link(method, origin, body) {
-    const here = this.swarmos?.available() ?? false
+  link(method, origin, body, isPrivate) {
+    // Who signs in in a private tab is nobody's business, SwarmOS's included.
+    const here = !isPrivate && (this.swarmos?.available() ?? false)
     if (method === 'GET') return Response.json({ swarmos: here }, { headers: { 'cache-control': 'no-store' } })
     if (method !== 'POST') return new Response(null, { status: 405 })
     if (!here) return new Response(null, { status: 404 })
@@ -150,7 +151,7 @@ class Connection {
    * Answers for a page from now on. Load nothing in it before this has resolved. `only` is for a page that also
    * shows websites: it is given what kind of file is asked for, and what it turns away is not answered at all.
    */
-  async watch(contents, { only = null } = {}) {
+  async watch(contents, { only = null, isPrivate = false } = {}) {
     const { debugger: line } = contents
     const fulfil = async ({ requestId, request, resourceType }) => {
       if (only && !only(resourceType)) return line.sendCommand('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' })
@@ -159,6 +160,7 @@ class Connection {
         res = await this.answer(request.url, {
           method: request.method,
           isPage: resourceType === 'Document',
+          isPrivate,
           origin: Object.entries(request.headers).find(([name]) => name.toLowerCase() === 'origin')?.[1] ?? null,
           body: request.postData ?? null
         })

@@ -21,6 +21,8 @@ test("SWARM's own page tells SwarmOS who signed in, and no other page does", asy
   ])
   assert.equal(seen.frames, 2)
   assert.equal(seen.fromFrames, 0)
+  assert.deepEqual(seen.private, [false, 404])
+  assert.equal(seen.fromPrivate, 0)
 })
 
 test('the password goes to the program through a pipe, and not in its words', { skip: process.platform === 'win32' }, async () => {
