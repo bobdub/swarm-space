@@ -27,7 +27,15 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .tab button, #rows button.small { width: 22px; height: 22px; border-radius: 6px; }
 .tab button:hover, #rows button.small:hover { background: #3a4050; }
 .tab button svg, #rows button.small svg { width: 12px; height: 12px; }
-#newtab { width: 28px; height: 28px; }
+#newtab, #newprivate { width: 28px; height: 28px; }
+#newprivate { color: #a9afbf; }
+/* A private tab is told by its colour and by the sign before its name, and by a word beside the address. */
+.tab.private { color: #c9a8ff; }
+.tab.private[aria-selected=true] { background: #3a2a5c; color: #fff; }
+.tab.private > svg { flex: none; width: 14px; height: 14px; margin-right: 6px; }
+#private { flex: none; margin-left: 4px; padding: 3px 10px; border-radius: 12px; background: #3a2a5c; color: #e3d3ff; font-size: 12px; font-weight: 600; }
+#private[hidden] { display: none; }
+.private input { border-color: #6b4fa8; }
 
 #bar { display: flex; align-items: center; gap: 4px; height: 44px; padding: 0 8px; }
 form { flex: 1; min-width: 0; margin: 0 4px; }

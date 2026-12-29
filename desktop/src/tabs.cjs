@@ -9,6 +9,8 @@
  * that page: a tab is a place in SWARM with its own Back and Forward, and going
  * to another tab moves the page there through the app's router. Websites are the
  * exception: each has a page of its own (webTabs.cjs), kept apart from SWARM's.
+ * So is a private tab, which has its own page for SWARM as well, with an account
+ * of its own, and is kept nowhere: not for the next start and not to reopen.
  */
 
 /** Chromium keeps this many entries in a page's own history. */
@@ -21,10 +23,12 @@ const MAX_CLOSED = 10
 const entryAt = (path) => ({ path })
 
 class Tab {
-  constructor(id, entries, at) {
+  constructor(id, entries, at, privately = null) {
     this.id = id
     this.entries = entries
     this.at = at
+    /** For a private tab, the name of what it keeps apart, which the tabs it opens share. Null for any other tab. */
+    this.private = privately
     /** The tab that opened this one, to go back to when it closes. */
     this.from = null
   }
@@ -33,6 +37,8 @@ class Tab {
   get path() { return this.entry.path }
   /** A website, which has a page and a history of its own. Only its present address is kept here. */
   get isWeb() { return !this.path.startsWith('/') }
+  /** A website or a private tab: it has a page of its own, and SWARM's shared page is never moved for it. */
+  get hasOwnPage() { return this.private !== null || this.isWeb }
   get canGoBack() { return this.at > 0 }
   get canGoForward() { return this.at < this.entries.length - 1 }
 
@@ -113,9 +119,18 @@ class Tabs {
   /** A tab in no list, for a page that no open tab is at. */
   static lone(path) { return new Tab(0, [entryAt(path)], 0) }
 
-  /** Leaves out websites, where they can't be shown. */
+  /** Leaves out websites and private tabs, where they can't be shown. */
   withoutWeb() {
-    this.all = this.all.filter((tab) => !tab.isWeb)
+    this.keepOnly((tab) => !tab.hasOwnPage)
+  }
+
+  /** Leaves out private tabs, when what they held is gone. */
+  withoutPrivate() {
+    this.keepOnly((tab) => tab.private === null)
+  }
+
+  keepOnly(kept) {
+    this.all = this.all.filter(kept)
     if (!this.all.includes(this.active)) this.active = this.all[0] ?? null
     if (!this.active) this.add('/')
   }
@@ -124,10 +139,10 @@ class Tabs {
 
   get full() { return this.all.length >= MAX_TABS }
 
-  /** Adds a tab after the active one, without going to it. Null when there are too many. */
-  add(path, { entries = [entryAt(path)], at = 0 } = {}) {
+  /** Adds a tab after the active one, without going to it. Null when there are too many. `private` makes it a private tab. */
+  add(path, { entries = [entryAt(path)], at = 0, private: privately = null } = {}) {
     if (this.full) return null
-    const tab = new Tab(this.nextId++, entries, at)
+    const tab = new Tab(this.nextId++, entries, at, privately)
     this.all.splice(this.active ? this.all.indexOf(this.active) + 1 : this.all.length, 0, tab)
     this.active ??= tab
     return tab
@@ -142,6 +157,8 @@ class Tabs {
 
   remove(tab) {
     this.all = this.all.filter((each) => each !== tab)
+    // A private tab can't come back: what it held is gone.
+    if (tab.private !== null) return
     this.closed.push({ entries: tab.entries, at: tab.at })
     if (this.closed.length > MAX_CLOSED) this.closed.shift()
   }
@@ -185,9 +202,9 @@ class Tabs {
     return false
   }
 
-  /** What to keep for the next start: only where each tab is. */
+  /** What to keep for the next start: only where each tab is, and no private tab. */
   save(keep) {
-    const kept = this.all.map((tab) => ({ path: keep(tab.path), active: tab === this.active })).filter(({ path }) => path)
+    const kept = this.all.filter((tab) => tab.private === null).map((tab) => ({ path: keep(tab.path), active: tab === this.active })).filter(({ path }) => path)
     return { paths: kept.map(({ path }) => path), active: Math.max(0, kept.findIndex(({ active }) => active)) }
   }
 }

@@ -3143,6 +3143,11 @@ Before tending: two travellers sometimes spoke at the same breath on entering a 
 
 After tending: the host no longer says its greeting twice, so the breaths rarely cross, and a window that took back its words and then stays dark over a face that has arrived is rebuilt once, by itself. Boundary, stated plainly: the darkness itself is the browser's and was not mended, only walked around; the rebuilt window costs a moment of sound, and this was tried with made-up cameras on one machine, sixteen entries, not yet between real houses.
 
+## December 29, 2026 — A room with no memory
+Before tending: the house has one door, and whoever comes through it is the keeper. A guest who wanted to try the house under another name had to borrow a stranger's house to do it. Written before the work.
+
+After tending: beside the keeper's door there is now a room that remembers nobody. Whoever steps in is a stranger with a name of their own, the keeper's rooms go on as they were, and when the room is left it is swept bare. Boundary, stated plainly: it was walked through in the real house on one machine, where the stranger had a different name on the mesh, but two of them were never seen meeting over a real network; the phone's house has no such room yet; and the room hides nobody's street address.
+
 ## December 29, 2026 — The stall with a blank sign
 Before tending: the gardener walked their own market and found the stall sign blank until they blinked, the till's label vague, a water trough named in merchant's words, and no bell when a new neighbour bought. Written before the work.
 
