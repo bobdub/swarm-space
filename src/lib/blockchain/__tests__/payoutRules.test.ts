@@ -49,6 +49,8 @@ type Member = Awaited<ReturnType<typeof newMember>>;
 const POOL = "community-pool";
 const CONTRACT = `0x${"ab".repeat(20)}`;
 const DREAMS = tokenCurrency(CONTRACT);
+/** A token someone made themselves: real on its chain, worth nothing to anybody. */
+const MADE_UP = `0x${"cd".repeat(20)}`;
 const DAY = 24 * 60 * 60 * 1000;
 
 async function newMember() {
@@ -106,6 +108,7 @@ beforeEach(async () => {
     entry({ from: "old-escrow", to: ann.userId, amount: 1000 }),
     entry({ from: "old-escrow", to: ben.userId, amount: 1000 }),
     entry({ type: "custom_token_transfer", from: "old-escrow", to: ann.userId, amount: 1000, meta: { currency: DREAMS } }),
+    entry({ type: "custom_token_transfer", from: "old-escrow", to: ann.userId, amount: 5_000_000, meta: { currency: tokenCurrency(MADE_UP) } }),
     entry({ type: "custom_token_transfer", from: "old-escrow", to: POOL, amount: 200, meta: { currency: DREAMS } }),
     entry({ type: "custom_token_transfer", from: ben.userId, to: POOL, amount: 5000, meta: { currency: "CREDITS", marketVault: true, direction: "donation" } }),
   ], old))).toBe(true);
@@ -256,6 +259,28 @@ describe("every trade the app makes is one peers accept", () => {
     await expect(add(ben.userId, { kind: "creator", tokenId: benToken.tokenId }, 1)).rejects.toThrow("Only the creator");
     expect(creatorMarketOf(ledger(), benToken.tokenId).held(ben.userId)).toBeCloseTo(100, 6);
     expect(getAvailableTokenBalance(ann.userId, CONTRACT)).toBe(500);
+  });
+
+  it("a made-up token put in a creator vault takes what swapping it takes from the SWARM Market, and its owner gets out less", async () => {
+    const assets = await import("../creatorMarketAssets");
+    const madeUp = { kind: "token", ref: MADE_UP } as const;
+    const { token } = await deployProfileToken({ userId: ann.userId, name: "Ann", ticker: "ANN", paymentAsset: "swarm" });
+    await settles();
+    const swap = await assets.quoteSwap(ann.userId, madeUp, 500_000);
+    expect(swap.error).toBeNull();
+    const wallet = chain.getBalance(ann.userId);
+    const got = await assets.addLiquidityWith({ creatorId: ann.userId, tokenId: token.tokenId, asset: madeUp, amount: 500_000 });
+    await settles();
+    expect(got).toBe(swap.amount);
+    // She takes everything out of the vault again: every token sold, every earning claimed.
+    const { proceeds } = await vaults.sellCreatorTokens({ sellerId: ann.userId, tokenId: token.tokenId, tokens: 100 });
+    const { creatorEarnings } = (await vaults.getCreatorVault(token.tokenId))!;
+    await vaults.withdrawCreatorEarnings({ creatorId: ann.userId, tokenId: token.tokenId, amount: creatorEarnings });
+    await settles();
+    // 95 of the 100 SWARM she opened with comes back by the same way, deposit or not.
+    const taken = chain.getBalance(ann.userId) - wallet - 95;
+    expect(proceeds + creatorEarnings - 95).toBeCloseTo(taken, 4);
+    expect(taken).toBeCloseTo(got * 0.95, 3);
   });
 
   it("a creator token bought with Credits and with another creator token, and sold for Credits", async () => {
