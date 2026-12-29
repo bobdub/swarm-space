@@ -145,7 +145,7 @@ describe("every trade the app makes is one peers accept", () => {
     const coins = () => getAll<SwarmCoin>("swarmCoins");
     const swarm = (m: Member) => chain.getConfirmedBalance(m.userId);
     /** Ann seals a 40 MB file and puts it on sale. */
-    async function onSale() {
+    async function sealedCoin() {
       sent = []; to = [];
       wire = { getConnectedPeerIds: () => ["peer-1", "peer-2"], send: (_c, peer, p) => { sent.push(p); to.push(peer); return true; }, onMessage: () => () => {} };
       stop();
@@ -154,6 +154,9 @@ describe("every trade the app makes is one peers accept", () => {
       const entry = await buildPayloadEntry("posts", { id: "post-1", author: ann.userId, content: "A film", manifestIds: ["film"] });
       await put("swarmCoins", { coinId: "mined:ann:0", ownerId: ann.userId, status: "wallet", weight: 0, maxWeight: 100, wrappedTokens: [], minedAt: "2027-01-01T00:00:00Z", fillState: "filling", payloadEntries: [entry], sealBytes: entry.sizeBytes } satisfies SwarmCoin);
       expect(await sealLocalContent(ann.userId, "manual", "mined:ann:0")).toBe(1);
+    }
+    async function onSale() {
+      await sealedCoin();
       const saleId = await sealed.sellSealedCoin(ann.userId, "mined:ann:0");
       await expect(sealed.sellSealedCoin(ann.userId, "mined:ann:0")).rejects.toThrow("Only a sealed coin");
       await settles();
@@ -215,6 +218,27 @@ describe("every trade the app makes is one peers accept", () => {
       await step(ann);
       expect(sealedCoinHistory(await coins(), ann.userId)).toEqual([]);
       expect(chain.getPendingTransactions()).toEqual([]);
+    });
+
+    it("stays on the shelf when the ledger is followed at the same moment, or from another tab", async () => {
+      await sealedCoin();
+      const shelf = async () => (await coins()).find((c) => c.coinId === "mined:ann:0")!;
+      const [saleId] = await Promise.all([sealed.sellSealedCoin(ann.userId, "mined:ann:0"), sealed.settleSealedCoins(ann.userId)]);
+      expect((await shelf()).vaultAddress).toBe(`market_escrow:${saleId}`);
+      await settles();
+      // Something put it back in the wallet while the ledger has it on sale.
+      const { vaultAddress: _sale, locked: _locked, ...rest } = await shelf();
+      await put("swarmCoins", { ...rest, status: "wallet" });
+      await step(ann);
+      expect(await shelf()).toMatchObject({ status: "vaulted", vaultAddress: `market_escrow:${saleId}` });
+      // A listing this device can't see: the coin waits half an hour, then comes back.
+      await put("swarmCoins", { ...await shelf(), coinId: "mined:ann:9", vaultAddress: "market_escrow:lost", custodyChain: [{ at: new Date().toISOString(), from: ann.userId, to: "market_escrow:lost", reason: "" }] });
+      const lost = async () => (await coins()).find((c) => c.coinId === "mined:ann:9")!;
+      await step(ann);
+      expect((await lost()).status).toBe("vaulted");
+      await put("swarmCoins", { ...await lost(), custodyChain: [{ at: new Date(Date.now() - 31 * 60_000).toISOString(), from: ann.userId, to: "market_escrow:lost", reason: "" }] });
+      await step(ann);
+      expect((await lost()).status).toBe("wallet");
     });
 
     it("goes to the first buyer, and gives the others their SWARM back", async () => {

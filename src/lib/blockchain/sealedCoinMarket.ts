@@ -129,6 +129,15 @@ export async function quoteSealedCoin(bytes: number): Promise<number> {
 
 // ── Selling ──────────────────────────────────────────────────────────
 
+/** A listing this tab can't see may wait in another one, so its coin isn't given back at once. */
+const LISTING_LOST_MS = 30 * 60_000;
+
+const shelved = (coin: SwarmCoin, saleId: string): SwarmCoin => ({
+  ...coin, status: "vaulted", locked: true, vaultAddress: escrowOf(saleId),
+  custodyChain: [...(coin.custodyChain ?? []), { at: new Date().toISOString(), from: coin.ownerId, to: escrowOf(saleId), reason: "On sale in the SWARM Market" }],
+});
+const shelvedAt = (coin: SwarmCoin): number => Date.parse(coin.custodyChain?.filter((c) => c.to === coin.vaultAddress).pop()?.at ?? "") || 0;
+
 export async function sellSealedCoin(userId: string, coinId: string): Promise<string> {
   await assertCanTrade(userId);
   return withEngravingLock(userId, async () => {
@@ -148,7 +157,7 @@ export async function sellSealedCoin(userId: string, coinId: string): Promise<st
 
     const id = generateTokenId();
     // Vaulted first: a coin on the ledger's shelf is never also spendable here.
-    await put(COINS, { ...coin, status: "vaulted", locked: true, vaultAddress: escrowOf(id) } satisfies SwarmCoin);
+    await put(COINS, shelved(coin, id));
     try {
       await record({ type: "coin_market_list", from: userId, to: escrowOf(id), amount: SEALED_COIN_SWARM, meta: { listingId: id, kind: SEALED_COIN_SALE, coinId, ...print } });
     } catch (error) {
@@ -244,11 +253,21 @@ export function settleSealedCoins(userId: string): Promise<void> {
 
 async function settle(userId: string): Promise<void> {
   if (!userId || getCurrentUser()?.id !== userId || !await getCachedPrivateKey()) return;
-  const { chain, market, leaving } = await readyMarket();
-  const listed = new Set(chain.getPendingTransactions().filter((tx) => tx.type === "coin_market_list").map((tx) => tx.to));
   let moved = false;
 
   await withEngravingLock(userId, async () => {
+    // Read inside the lock: a coin may have gone on sale while this waited for it.
+    const { chain, market } = await readyMarket();
+    const listed = new Set(chain.getPendingTransactions().filter((tx) => tx.type === "coin_market_list").map((tx) => tx.to));
+    for (const sale of market.sales.values()) {
+      if (sale.seller !== userId || sale.state !== "open") continue;
+      // On sale by the ledger, so on the shelf here too, whatever took it down.
+      const coin = await get<SwarmCoin>(COINS, sale.coinId);
+      if (coin?.ownerId === userId && coin.status === "wallet" && isWeightedCoin(coin) && coin.creatorProof?.merkleRoot === sale.merkleRoot) {
+        await put(COINS, shelved(coin, sale.id));
+        moved = true;
+      }
+    }
     for (const coin of await getAll<SwarmCoin>(COINS)) {
       if (coin.ownerId !== userId || coin.status !== "vaulted" || !coin.vaultAddress?.startsWith(SALE_ESCROW_PREFIX)) continue;
       const sale = market.sales.get(coin.vaultAddress.slice(SALE_ESCROW_PREFIX.length));
@@ -256,7 +275,7 @@ async function settle(userId: string): Promise<void> {
       if (sale?.state === "sold") {
         // Kept until it is paid for, so it can be handed over again.
         if (order && order.state !== "open") { await remove(COINS, coin.coinId); moved = true; }
-      } else if (sale?.state === "withdrawn" || (!sale && !listed.has(coin.vaultAddress))) {
+      } else if (sale?.state === "withdrawn" || (!sale && !listed.has(coin.vaultAddress) && Date.now() - shelvedAt(coin) > LISTING_LOST_MS)) {
         const { vaultAddress: _sale, locked: _locked, ...rest } = coin;
         void _sale; void _locked;
         await put(COINS, { ...rest, status: "wallet" } satisfies SwarmCoin);
@@ -265,6 +284,7 @@ async function settle(userId: string): Promise<void> {
     }
   });
 
+  const { market, leaving } = await readyMarket();
   for (const sale of market.sales.values()) {
     if (sale.seller !== userId || sale.state !== "open" || leaving.has(escrowOf(sale.id))) continue;
     const order = [...market.orders.values()].find((o) => o.saleId === sale.id && o.state === "open" && o.fair);
