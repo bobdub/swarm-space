@@ -543,7 +543,9 @@ def main(words):
             service("disable", "--now")
         case ["run"]:
             uqrc = manifold()
-            Link(lambda: uqrc.call({"op": "state"}), lambda name, axis, amp: uqrc.call({"op": "fire", "id": name, "axis": axis, "amp": amp})).run()
+            # Two seconds, not the half second of work: a computer under severe pressure answers slowly, and that is when
+            # the others should hear it. Nothing here waits on it, and the one that asks gives it five.
+            Link(lambda: uqrc.call({"op": "state"}, patience=2), lambda name, axis, amp: uqrc.call({"op": "fire", "id": name, "axis": axis, "amp": amp})).run()
         case _:
             print(__doc__.split("\n\n")[1])
             raise SystemExit(0 if words in (["-h"], ["--help"]) else 1)
