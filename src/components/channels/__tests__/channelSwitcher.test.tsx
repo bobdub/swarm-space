@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import {
-  BRAIN_CHANNEL, comesFromAnother, enterChannel, forgetAllChannels, getChannels, projectChannel, setSwitchWarning,
+  BRAIN_CHANNEL, closeChannel, comesFromAnother, enterChannel, forgetAllChannels, getChannels, projectChannel, setSwitchWarning,
 } from '@/lib/channels/channelStore';
 import { endMeetingCall, getMeetingCall, setMeetingCallAside, startGameCall, startMeetingCall } from '@/lib/meeting/meetingCall';
 import { meetingPath } from '@/lib/meeting/meetingRoom';
@@ -117,4 +117,14 @@ it('starts nothing when they went elsewhere instead, and keeps no list for anoth
   who.id = 'someone-else';
   view.rerender(app());
   expect(getChannels().channels).toEqual([]);
+});
+
+it('drops a game that closed behind its Dragon Master, and still mutes them on the way out', () => {
+  act(() => startGameCall({ roomId: 'roleplay:table-1', selfPeerId: 'peer-me', character: fern, startWithMic: true }));
+  vi.clearAllMocks();
+  act(() => { closeChannel('roleplay:table-1'); setMeetingCallAside('roleplay:table-1'); });
+  expect(getChannels().channels).toEqual([]);
+  act(() => enterChannel(BRAIN_CHANNEL));
+  expect(device.manager.toggleAudio).toHaveBeenCalledWith(false);
+  expect(getChannels().channels.map((c) => c.id)).toEqual(['brain']);
 });

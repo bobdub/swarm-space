@@ -3177,3 +3177,8 @@ After tending: beside each bot that holds a page there is now a place to write t
 Before tending: a keeper with a server in their own house could store their things in it, but could not dig through it, because the miner only knew doors that open onto the street. Written during the work, not before it.
 
 After tending: Swarm Browser now walks the miner down to the cellar itself, through a door it makes anew each morning and opens for SWARM's page alone; the server lets only its own house in, and only toward the one pool. The cellar door is never named to a neighbour. Boundary, stated plainly: the real pool was not dug at from here, only a stand-in; and a house needs both the newer browser and the newer server before the door is there.
+
+## December 29, 2026 — Four small latches
+Before tending: a door that sent a visitor back a whole street when they only declined a coat; a lamp that said it was lit after the house had put it out; a table still listed after its keeper had closed it; and a sign that named a switch without offering it. Written during the work, not before it.
+
+After tending: the door leads back where the visitor came from, the lamp says what it is, the closed table is off the list, and the remote carries the switch. Boundary, stated plainly: these were checked by tests only, not walked through in a real Brain this time, to spare the week's allowance.
