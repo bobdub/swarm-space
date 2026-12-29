@@ -1,5 +1,6 @@
 /**
  * One browser has one node id, so only one of its tabs can be on the mesh.
+ * A bot's tab has an id of its own, so the lock is named after the id.
  * The tab that is holds a Web Lock; the others learn at once that they are
  * not, wait in line for when it closes, and can take over when asked to.
  * The browser frees the lock when a tab closes or crashes.
@@ -27,6 +28,7 @@ export class MeshTab {
 
   constructor(
     private events: MeshTabEvents,
+    private nodeId: () => string,
     private locks: LockManager | undefined = typeof navigator === 'undefined' ? undefined : navigator.locks,
   ) {}
 
@@ -83,7 +85,7 @@ export class MeshTab {
     const abort = steal ? null : new AbortController();
     this.queued = abort;
     let held = false;
-    this.locks!.request(MESH_TAB_LOCK, steal ? { steal: true } : { signal: abort!.signal }, () => {
+    this.locks!.request(`${MESH_TAB_LOCK}:${this.nodeId()}`, steal ? { steal: true } : { signal: abort!.signal }, () => {
       if (!mine()) return undefined;
       held = true;
       this.queued = null;

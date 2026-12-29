@@ -2587,7 +2587,7 @@ export class StandaloneSwarmMesh {
       this.takeoverUntil = now() + TAB_TAKEOVER_MS;
       void this.start();
     },
-  });
+  }, () => this.nodeId);
 
   /** The other tab may have left because the network was switched off: that is meant for every tab. */
   private stayOffIfSwitchedOff(): boolean {
