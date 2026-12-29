@@ -321,6 +321,7 @@ exec bash <<'LOOK'
   zoned=$(( $(cat /sys/class/rtc/rtc0/since_epoch) - $(cut -d. -f1 /proc/uptime) - zoned ))
   if [ "$zoned" -ge -5 ] && [ "$zoned" -le 5 ]; then say "ok   and the computer's own clock stays as it was"; else say "FAIL and the computer's own clock stays as it was: it moved by $zoned seconds"; fi
   check 'the stick keeps data' test -s /run/swarmos-part
+  check 'and the start wrote down how it opened the place' grep -q '^Opening the files: done' /run/swarmos-saved-place.log
   if [ -d /sys/firmware/efi ]; then
     check 'secure boot' sh -c 'od -An -tu1 /sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c | grep -q " 1$"'
   fi

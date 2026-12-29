@@ -165,6 +165,9 @@ A newer version is written to the stick the same way. The account stays (below),
   Recovery Link in Swarm Browser, and *Restart* where a restart helps, which asks first. The link alone is not enough: another device
   has to be signed in with it before the computer is switched off, because a device must hold the account's vault. No button can make a
   place to save while SwarmOS runs, as it is opened before the system starts.
+- **When the saved place is there but can't be used** (`damaged`), *What went wrong* in that window shows the steps of opening it and
+  what each said, with the last words of Linux (`swarmos_tried` in `data.sh`, `/run/swarmos-saved-place.log`). The start repairs the
+  files by itself first (`e2fsck`), so a button to repair would only do the same again. The log is gone with the next start.
 - **If the power fails while it writes**, the drive no longer starts. Write the image to it from another computer, as the first
   time: the account is still there. There is no second copy of the system to fall back on, because the 3 GB before the account
   hold one image.

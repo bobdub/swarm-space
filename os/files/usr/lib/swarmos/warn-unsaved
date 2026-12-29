@@ -32,7 +32,7 @@ To save things and to update SwarmOS, restart and choose the first line of the s
 Whatever you do now is gone when this computer is switched off. To get to what you saved, restart and type the password." ;;
   damaged)
     restart=1
-    words="SwarmOS could not open the place where your data is kept. Restart once and see if it comes back.
+    words="SwarmOS could not open the place where your data is kept. What went wrong is written down until you restart: the Update Manager in the menu shows it. Then restart once and see if it comes back.
 
 If it does not, the start menu can erase it, and you can bring your SWARM account back with its Recovery Link. Until then, whatever you do is gone when this computer is switched off." ;;
   copied)
@@ -52,17 +52,25 @@ If you make a SWARM account here, open its Recovery Link on another device of yo
 # The lines are broken here: left to itself such a window gets far too tall for its words.
 show() {
   yad --title="Nothing is saved" --window-icon=dialog-warning --image=dialog-warning --center --on-top \
-    --fixed --borders=16 --text="$(printf '%s\n' "$1" | fold -s -w 64)" "$2" "$3" ${4:+"$4"}
+    --fixed --borders=16 --text="$(printf '%s\n' "$1" | fold -s -w 64)" "$2" "$3" ${4:+"$4"} ${5:+"$5"}
 }
 if [ -z "$helping" ]; then
   exec yad --title="Nothing is saved" --window-icon=dialog-warning --image=dialog-warning --center --on-top \
     --fixed --borders=16 --button="I understand:0" --text="$(printf '%s\n' "$words" | fold -s -w 64)"
 fi
-show "$words" --button="Close:1" --button="Save my SWARM account:2" ${restart:+--button=Restart:3}
+log=/run/swarmos-saved-place.log # swarmos_tried in data.sh
+details=
+[ "$kind" != damaged ] || [ ! -s $log ] || details="--button=What went wrong:4"
+show "$words" --button="Close:1" --button="Save my SWARM account:2" ${details:+"$details"} ${restart:+--button=Restart:3}
 case $? in
   2) swarm-browser "swarm://home/settings?tab=security" > /dev/null 2>&1 & ;;
   3)
     show "Restart now? Everything from this start is lost: files, settings, and a SWARM account made here that is not signed in on another device." \
       --button="Cancel:1" --button="Restart now:0" && exec systemctl reboot ;;
+  4)
+    yad --title="What went wrong" --window-icon=dialog-warning --center --on-top --borders=12 --width=680 --height=420 \
+      --text="These are the steps of opening your saved space at this start. The last ones say where it stopped." \
+      --button="Copy:0" --button="Close:1" --text-info --tail --fontname="Monospace 9" --filename=$log > /dev/null &&
+      xclip -selection clipboard < $log ;;
 esac
 exit 0

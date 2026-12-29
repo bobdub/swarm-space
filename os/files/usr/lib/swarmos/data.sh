@@ -27,6 +27,21 @@ swarmos_say() { # <line>...
     } > /dev/console 2>/dev/null || true
 }
 
+# Runs a step of opening the saved place, and writes down how it ended and what it said. When the place can't be used,
+# this is the only trace of why: warn-unsaved shows it in the running system. Gives back what the command gave back.
+SWARMOS_LOG=/run/swarmos-saved-place.log
+swarmos_tried() { # <what it is> <command>...
+    local what=$1 said code
+    shift
+    said=$("$@" 2>&1)
+    code=$?
+    {
+        printf '%s: %s\n' "$what" "$([ $code -eq 0 ] && echo done || echo "ended with $code")"
+        [ -z "$said" ] || printf '%s\n' "$said" | tail -n 20 | sed 's/^/  /'
+    } >> "$SWARMOS_LOG" 2>/dev/null
+    return $code
+}
+
 swarmos_part_at() {
     sfdisk -d "$1" 2>/dev/null | sed -n "s/^\([^ ]*\) *: start= *$2,.*/\1/p"
 }
@@ -114,9 +129,11 @@ swarmos_only_own_things() {
     local data=/swarmos-data image
     image=$(cat /conf/uuid.conf)
     mkdir -p $data
-    mount -t ext4 -o rw,noatime "$SWARMOS_DATA" $data || return 1
+    swarmos_tried "Opening the files" mount -t ext4 -o rw,noatime "$SWARMOS_DATA" $data || return 1
     if [ "$(cat $data/image 2>/dev/null)" = "$image" ] || {
-        mkdir -p $data/upper && swarmos_snaps $data/upper && swarmos_prune $data/upper "" && rm -rf $data/work &&
+        mkdir -p $data/upper && swarmos_snaps $data/upper &&
+            swarmos_tried "Taking the older SwarmOS away" swarmos_prune $data/upper "" &&
+            swarmos_tried "Clearing its workplace" rm -rf $data/work &&
             # Has the browser the person updated to put back, if the one in the image is older (swarmos-browser.service).
             { [ ! -d $data/upper/var/lib/swarmos/browser ] || touch $data/upper/var/lib/swarmos/browser/check; } &&
             sync && echo "$image" > $data/image
@@ -269,15 +286,14 @@ swarmos_update() {
 find_or_create_persistent_partition() {
     local part
     part=$(swarmos_enter "$1") || return 0
-    # What can't be read must not be taken for an empty stick.
-    dd if="$part" of=/dev/null bs=65536 count=256 2>/dev/null || return 0
-
     # From here on, warn-unsaved in the running system tells why nothing is kept.
     echo damaged > /run/swarmos-unsaved
+    # What can't be read must not be taken for an empty stick.
+    swarmos_tried "Reading the drive" dd if="$part" of=/dev/null bs=65536 count=256 || return 0
     if grep -qw swarmos-erase /proc/cmdline ||
         [ "$(cryptsetup luksDump "$part" 2>/dev/null | sed -n 's/^Label:[[:space:]]*//p')" != "$SWARMOS_LABEL" ]; then
         swarmos_say "This is the first start from this drive." "SwarmOS is making the place where your account is kept. This takes a moment."
-        swarmos_new "$part" || return 0
+        swarmos_tried "Making the place" swarmos_new "$part" || return 0
     elif ! swarmos_open "$part" < "$SWARMOS_NO_PASSWORD"; then
         if ! swarmos_ask "$part" < /dev/console > /dev/console; then
             echo locked > /run/swarmos-unsaved
@@ -285,9 +301,12 @@ find_or_create_persistent_partition() {
         fi
     fi
     # A stick that was pulled out is put right first.
-    e2fsck -p "$SWARMOS_DATA" >/dev/null 2>&1 || [ $? -lt 4 ] || e2fsck -y "$SWARMOS_DATA" >/dev/null 2>&1
+    swarmos_tried "Looking the files over" e2fsck -p "$SWARMOS_DATA" || [ $? -lt 4 ] ||
+        swarmos_tried "Putting them right" e2fsck -y "$SWARMOS_DATA"
     swarmos_update "$1" < /dev/console > /dev/console 2>&1
     if ! swarmos_only_own_things; then
+        # What Linux itself says of the drive, such as places that can't be read.
+        swarmos_tried "The last words of Linux" sh -c 'dmesg | tail -n 20'
         cryptsetup close swarmos-data
         return 0
     fi
