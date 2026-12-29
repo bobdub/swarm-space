@@ -327,7 +327,9 @@ exec bash <<'LOOK'
   picture manifold
   pkill -f '^yad --title=SwarmOS Manifold'
   check 'everything goes on without it' sh -c 'echo zyx87654 | sudo -S -k systemctl stop swarmos-uqrc && [ "$(uqrc gate test.work)" = allow ] && uqrc fire test.work && uqrc wait test.work 600 && swarm-UQRC | grep -q "manifold is not running"'
-  check 'and it starts again' sh -c 'echo zyx87654 | sudo -S -k systemctl start swarmos-uqrc && sleep 3 && uqrc state | jq -e ".ticks >= 0"'
+  # Waits for its answer and not for a time: where the processor is only imitated (ARM here), Python takes its seconds.
+  check 'and it starts again' sh -c 'echo zyx87654 | sudo -S -k systemctl start swarmos-uqrc'
+  check 'and answers again' within 120 sh -c 'uqrc state | jq -e ".ticks >= 0"'
   [ -e "$HOME/installed-from-here" ] && say 'this is the stick it was installed from'
   [ -e /etc/swarmos-first-start ] && say 'files of the first image are there'
   sync
