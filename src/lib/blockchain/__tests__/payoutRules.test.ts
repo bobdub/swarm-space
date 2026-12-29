@@ -437,6 +437,29 @@ describe("every trade the app makes is one peers accept", () => {
     expect(chain.getBalance(ben.userId)).toBeCloseTo(swarm + again.proceeds, 6);
   });
 
+  it("a sell-back called off before the seller's device has finished writing it leaves the tokens with the seller, and no note", async () => {
+    const { token } = await deployProfileToken({ userId: ann.userId, name: "Ann", ticker: "ANN", paymentAsset: "swarm" });
+    const { tokenId } = token;
+    await settles();
+    as(ben);
+    await vaults.buyCreatorTokens({ buyerId: ben.userId, tokenId, tokens: 20 });
+    await settles();
+    const custody = await import("../creatorVaultCustody");
+    const { backedSellProceeds } = await import("../creatorPricing");
+    const hers = backedSellProceeds(creatorMarketOf(ledger(), tokenId), 40);
+    const release = custody.releaseFromCreatorVault;
+    const spy = vi.spyOn(custody, "releaseFromCreatorVault").mockImplementationOnce(async (params) => {
+      await release(params);
+      expect(chain.getPendingTransactions()).toHaveLength(1);
+      expect(await accepts(await signed(ann, { from: `vault:creator:${tokenId}`, to: ann.userId, amount: hers, meta: { vaultCustody: true, direction: "release", tokenId, layer: "backing", tokens: 40 } as never }))).toBe(true);
+      expect(chain.getPendingTransactions()).toEqual([]);
+    });
+    await vaults.sellCreatorTokens({ sellerId: ben.userId, tokenId, tokens: 10 });
+    spy.mockRestore();
+    await vi.waitFor(async () => expect((await getProfileTokenHolding(ben.userId, tokenId))?.amount).toBeCloseTo(20, 6));
+    expect(chain.getPendingTransactions()).toEqual([]);
+  });
+
   it("creator tokens sold to the SWARM Market fetch no more than their vault would pay, so buying many to sell them there gains nothing", async () => {
     const { token } = await deployProfileToken({ userId: ann.userId, name: "Ann", ticker: "ANN", paymentAsset: "swarm" });
     await settles();

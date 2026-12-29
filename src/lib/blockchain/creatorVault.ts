@@ -410,41 +410,48 @@ async function sellCreatorTokensUnlocked(params: {
   // cover the payout this throws before any vault or holding state moves.
   const { releaseFromCreatorVault } = await import("./creatorVaultCustody");
   const operationId = `creator-sell:${crypto.randomUUID()}`;
-  await releaseFromCreatorVault({
-    // Shared with the note of this sale below: if the ledger calls one off, both go.
-    operationId,
-    tokenId,
-    creatorUserId: vault.creatorUserId,
-    toId: sellerId,
-    amount: proceeds,
-    layer: source,
-    reason: `Buyback ${tokens} ${holding.ticker}`,
-    tokens,
-  });
+  // A block can call the payout off while the writes below still run: `undoRefusedSales` waits for them.
+  const running = saleRunning(operationId);
+  try {
+    await releaseFromCreatorVault({
+      // Shared with the note of this sale below: if the ledger calls one off, both go.
+      operationId,
+      tokenId,
+      creatorUserId: vault.creatorUserId,
+      toId: sellerId,
+      amount: proceeds,
+      layer: source,
+      reason: `Buyback ${tokens} ${holding.ticker}`,
+      tokens,
+    });
 
-  vault.buybackReserve = round6(Math.max(0, vault.buybackReserve - fromReserve));
-  vault.stabilityFloor = round6(Math.max(0, vault.stabilityFloor - fromFloor));
-  vault.lifetimeBuybacks = round6(vault.lifetimeBuybacks + proceeds);
-  vault.circulatingSupply = round6(Math.max(0, vault.circulatingSupply - tokens));
-  vault.currentTier = computeTier(vault);
-  await saveCreatorVault(vault);
+    vault.buybackReserve = round6(Math.max(0, vault.buybackReserve - fromReserve));
+    vault.stabilityFloor = round6(Math.max(0, vault.stabilityFloor - fromFloor));
+    vault.lifetimeBuybacks = round6(vault.lifetimeBuybacks + proceeds);
+    vault.circulatingSupply = round6(Math.max(0, vault.circulatingSupply - tokens));
+    vault.currentTier = computeTier(vault);
+    await saveCreatorVault(vault);
 
-  // Burn tokens from seller
-  holding.amount = round6(holding.amount - tokens);
-  holding.lastUpdated = nowIso();
-  await saveProfileTokenHolding(holding);
-  noteSaleMade(operationId);
+    // Burn tokens from seller
+    holding.amount = round6(holding.amount - tokens);
+    holding.lastUpdated = nowIso();
+    await saveProfileTokenHolding(holding);
+    noteSaleMade(operationId);
 
-  await recordVaultTx("creator_token_sell", vault.creatorUserId, sellerId, proceeds, {
-    tokenId,
-    ticker: holding.ticker,
-    tokens,
-    tier,
-    fromReserve,
-    fromFloor,
-    source,
-    operationId,
-  });
+    // The note goes with its payout, so a payout already called off leaves none.
+    if (!running.refused) await recordVaultTx("creator_token_sell", vault.creatorUserId, sellerId, proceeds, {
+      tokenId,
+      ticker: holding.ticker,
+      tokens,
+      tier,
+      fromReserve,
+      fromFloor,
+      source,
+      operationId,
+    });
+  } finally {
+    running.finish();
+  }
 
   // Sell drains the buyback reserve — surface it on the bus as a
   // negative-ish fill so coin health tracks reserve depletion.
@@ -480,6 +487,18 @@ function noteSaleMade(operationId: string): void {
   catch { /* storage is full or blocked: a called-off sale can't be given back here */ }
 }
 
+interface RunningSale { refused: boolean; done: Promise<void>; finish: () => void }
+const runningSales = new Map<string, RunningSale>();
+
+/** Marks a sale whose payout may already be pending while its own writes are not finished. */
+function saleRunning(operationId: string): RunningSale {
+  let settle = () => {};
+  const done = new Promise<void>((resolve) => { settle = resolve; });
+  const sale: RunningSale = { refused: false, done, finish: () => { runningSales.delete(operationId); settle(); } };
+  runningSales.set(operationId, sale);
+  return sale;
+}
+
 /** Whether this device made the sale and hasn't given it back yet; it counts as given back from here on. */
 function takeSaleMade(operationId: unknown): boolean {
   const open = salesMade();
@@ -497,6 +516,9 @@ function takeSaleMade(operationId: unknown): boolean {
  * too. Returns the sales undone.
  */
 export async function undoRefusedSales(dropped: readonly SwarmTransaction[]): Promise<number> {
+  const unfinished = dropped.flatMap((tx) => runningSales.get(String(tx.meta?.operationId ?? "")) ?? []);
+  for (const running of unfinished) running.refused = true;
+  await Promise.all(unfinished.map((running) => running.done));
   const { isCreatorSellBack } = await import("./payoutRules");
   let undone = 0;
   for (const sale of dropped) {
