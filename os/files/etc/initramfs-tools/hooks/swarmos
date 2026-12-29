@@ -13,4 +13,8 @@ copy_file data /etc/os-release /usr/share/swarmos/os-release
 # cryptsetup loads this one only when it works on a password, so copy_exec does not see it.
 copy_exec "$(ldconfig -p | sed -n 's/.*libgcc_s.so.1 .*=> //p' | head -1)"
 copy_file data /usr/share/swarmos/no-password
+# The question for the password is asked before the system is there, on the bare screen. A virtual machine whose
+# only screen is virtio-gpu has no screen at all until this driver is loaded: its firmware hands Linux nothing to draw
+# on, as a real computer's does. Without it the question waits unseen, and the start looks stuck on a black screen.
+manual_add_modules virtio-gpu
 manual_add_modules dm-crypt aes xts sha256 algif_skcipher aesni-intel

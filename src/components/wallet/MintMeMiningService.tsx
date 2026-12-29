@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { useAuthReady } from "@/hooks/useAuthReady";
 import { WALLET_LOCK_EVENT } from "@/lib/auth";
 import { isGuestUser } from "@/lib/preview/guestAccess";
-import { getMintMeBridgeUrl, getMintMeMinerEnabled, onMintMeMinerEnabledChange } from "@/lib/mining/mintmeMinerPreference";
+import { getMintMeMinerEndpoint, getMintMeMinerEnabled, onMintMeMinerEnabledChange } from "@/lib/mining/mintmeMinerPreference";
 import { getSharedMintMeBridge, MintMeBridgeSharing, onSharedMintMeBridgeChange, shareableMintMeBridgeUrl } from "@/lib/mining/mintmeSharedBridge";
 
 /** Wait before trying again after the bridge or pool drops the connection. */
@@ -41,7 +41,7 @@ export function MintMeMiningService() {
       const reconcile = () => {
         if (!getMintMeMinerEnabled()) { attemptedContext = ""; miner.stop("off"); return; }
         // The user's own server comes first, then a bridge shared by a connected peer.
-        const ownBridge = getMintMeBridgeUrl();
+        const ownBridge = getMintMeMinerEndpoint();
         const shared = ownBridge ? null : getSharedMintMeBridge();
         const endpoint = ownBridge ?? shared?.url;
         if (!endpoint) {

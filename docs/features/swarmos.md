@@ -109,6 +109,9 @@ A newer version is written to the stick the same way. The account stays (below),
 - **The Personal Server** (`personal-server`), in *Applications*, is a server of the person's own for SWARM's encrypted storage
   ([contract](../runbooks/personal-server-reference.md)). It asks for a name and a password, then shows how to use it: what to paste under
   *Settings, Storage, Personal Servers* in SWARM, with a button to copy each. The password is the bearer token.
+  - It is also the MintMe miner's way to its pool, for Swarm Browser on the same computer only: `/mintme-bridge` is a WebSocket
+    that answers nobody else, needs the same password and leads to `pool.webchain.network:2222` alone
+    (`docs/runbooks/personal-server-reference.md`, "Mining through a Personal Server on the same computer").
   - The server (`personal-server-run`) is Python's standard library, kept running by systemd for the person
     (`swarmos-personal-server.service`), also after the next start. It has no more rights than the person.
   - **It has a drive of its own**, `/run/media/swarm/<name>` (where a stick would be mounted too; `swarmos-media.conf` makes the
@@ -220,6 +223,9 @@ A newer version is written to the stick the same way. The account stays (below),
   servers and boards with UEFI. A Mac with Apple silicon does not start it by itself, and a Raspberry Pi only with UEFI
   firmware added. Windows laptops with a Snapdragon processor often need a newer Linux than Ubuntu 24.04's, so it may
   not start there. Qualcomm's firmware stays in this image for them, where the Intel one leaves it out.
+- **The question for the start password needs a screen driver in the early start.** ARM virtual machines often have
+  virtio-gpu as their only screen, and its firmware hands Linux nothing to draw on. So `virtio-gpu` is in the initramfs
+  (`os/files/etc/initramfs-tools/hooks/swarmos`), in both images. Without it the question waited unseen on a black screen.
 - **Its own list**: `swarmos-arm64.json` on the same release, made by `os/release.sh <image> <version> <folder> arm64`.
   What we sign says `swarmos-arm64` in it where the Intel list says `swarmos`, and `verify-system` takes only the one
   for the processor it runs on. So a SwarmOS for Intel can never be handed the ARM image as its newer version, whatever
