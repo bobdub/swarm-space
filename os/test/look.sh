@@ -321,6 +321,7 @@ exec bash <<'LOOK'
   zoned=$(( $(cat /sys/class/rtc/rtc0/since_epoch) - $(cut -d. -f1 /proc/uptime) - zoned ))
   if [ "$zoned" -ge -5 ] && [ "$zoned" -le 5 ]; then say "ok   and the computer's own clock stays as it was"; else say "FAIL and the computer's own clock stays as it was: it moved by $zoned seconds"; fi
   check 'the stick keeps data' test -s /run/swarmos-part
+  say "the start said: $(tr '\n' ' ' < /run/swarmos-saved-place.log | cut -c1-300)"
   check 'and the start wrote down how it opened the place' grep -q '^Opening the files: done' /run/swarmos-saved-place.log
   if [ -d /sys/firmware/efi ]; then
     check 'secure boot' sh -c 'od -An -tu1 /sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c | grep -q " 1$"'
@@ -342,7 +343,8 @@ exec bash <<'LOOK'
   check 'a SWARM account can be linked' sh -c 'printf "zyx87654\nswarm-pass-1\n" | pkexec /usr/lib/swarmos/start-password link tester_1'
   check 'its password opens the stick' opens swarm-pass-1
   check 'and the start password still does' opens zyx87654
-  check 'it can be unlinked' pkexec /usr/lib/swarmos/start-password unlink
+  check 'it is not unlinked without a password' sh -c 'echo wrong | pkexec /usr/lib/swarmos/start-password unlink; [ $? = 2 ]'
+  check 'it can be unlinked' sh -c 'echo swarm-pass-1 | pkexec /usr/lib/swarmos/start-password unlink'
   closed() { ! opens swarm-pass-1; }
   check 'and opens nothing then' closed
   # The one password is the administrator's too. At a later start, and in a newer image, it has to be there again.

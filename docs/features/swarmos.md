@@ -180,6 +180,10 @@ A newer version is written to the stick the same way. The account stays (below),
 
 - The first start makes a partition named `SwarmOS-data` at 3 GB, far behind the image, and everything is kept there: the
   account, Wi-Fi passwords, downloads and new versions of the browser (`os/files/usr/lib/swarmos/data.sh`).
+- **A new drive is tried before the place is made** (`swarmos_keeps` in `data.sh`): blocks are written across all of it and read back.
+  Some drives are sold as larger than they are and lose, without a word, what lies behind their real size. bobdub's did on 29 December
+  2026: 250 GB, and the files' journal, about 134 GB in, came back as rubbish. SwarmOS makes no place on such a drive and says why
+  (`loses` in `warn-unsaved`).
 - **Writing a newer image keeps the account.** Programs that write images only touch the length of the image and the last megabyte, so
   that place survives and the next start enters the partition again. Files of two systems must not mix, so only the person's own
   things go along: the home folder, Wi-Fi, time zone and the browser. The rest is the new image's. If the image has an older
@@ -220,8 +224,8 @@ A newer version is written to the stick the same way. The account stays (below),
   December 2026, knowing that whoever has the drive and the SWARM password can then open it. It is off until the person links it.
   - Its password is a second key to the drive, in slot 7 of LUKS. It is typed in a window of SwarmOS, which hands it to no web page, and is
     neither kept nor sent. So it works at the start, before there is a network.
-  - Linking and changing need the password of now. The linked account's password can also choose a new start password, if that is forgotten.
-  - `sudo` keeps asking for the start password. SwarmOS can't check the password with SWARM, and does not notice when it is changed
+  - Linking, unlinking and changing need the password of now. The linked account's password can also choose a new start password, if that is forgotten.
+  - `sudo` and the locked screen keep asking for the start password. SwarmOS can't check the password with SWARM, and does not notice when it is changed
     there: the person links again. *Install on a disk* takes the account along without the link.
 - **Without a linked account nobody can replace a forgotten password.** The Recovery Link brings the account back after *Erase the saved account*.
 - It is asked for before there is a desktop, on a console that knows only the American keyboard. So the person's keyboard is

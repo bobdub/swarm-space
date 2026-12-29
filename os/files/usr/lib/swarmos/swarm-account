@@ -19,10 +19,15 @@ If you changed the password in SWARM since then, link it again. Until you do, th
   case $? in
     0) ;;
     2)
-      if pkexec /usr/lib/swarmos/start-password unlink; then
-        exec yad --title="SWARM account" --image=dialog-information --center --borders=16 --fixed --button="Close:0" --text="Only your start password opens this SwarmOS now."
-      fi
-      exec yad --title="SWARM account" --image=dialog-error --center --borders=16 --fixed --button="Close:0" --text="The account could not be unlinked." ;;
+      now=$(show --form --separator='\n' --button="Cancel:1" --button="Unlink:0" --field="Password now:H" "" \
+        --text="$(words "Only your start password opens this SwarmOS then. Be sure that you know it. Type it, or the SWARM password, to unlink.")") || exit 0
+      now=$(head -n 1 <<< "$now")
+      printf '%s\n' "$now" | pkexec /usr/lib/swarmos/start-password unlink
+      case $? in
+        0) exec yad --title="SWARM account" --image=dialog-information --center --borders=16 --fixed --button="Close:0" --text="Only your start password opens this SwarmOS now." ;;
+        2) exec yad --title="SWARM account" --image=dialog-error --center --borders=16 --fixed --button="Close:0" --text="That is not the password. Nothing was changed." ;;
+        *) exec yad --title="SWARM account" --image=dialog-error --center --borders=16 --fixed --button="Close:0" --text="The account could not be unlinked." ;;
+      esac ;;
     *) exit 0 ;;
   esac
 fi
@@ -45,8 +50,8 @@ Whoever has this drive and knows your SWARM password can then open what is saved
   case $? in
     0) break ;;
     2) hint="That is not your SwarmOS password." ;;
-    *) exec yad --title="SWARM account" --image=dialog-error --center --borders=16 --fixed --button="Close:0" --text="The account could not be linked. Your start password works as before." ;;
+    *) exec yad --title="SWARM account" --image=dialog-error --center --borders=16 --fixed --button="Close:0" --text="The account could not be linked. Only your start password opens this SwarmOS now." ;;
   esac
 done
 exec yad --title="SWARM account" --image=swarm-browser --center --borders=16 --fixed --button="Close:0" \
-  --text="$(words "$name is linked. From the next start on, this SwarmOS opens with your start password or your SWARM password. The terminal's sudo keeps asking for the start password.")"
+  --text="$(words "$name is linked. From the next start on, this SwarmOS opens with your start password or your SWARM password. The locked screen and the terminal's sudo keep asking for the start password. If you forgot that one, choose a new one in Settings, Password.")"

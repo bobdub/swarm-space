@@ -60,6 +60,56 @@ swarmos_open() {
     cryptsetup open --type luks2 --key-file - "$1" "${SWARMOS_DATA##*/}" 2>/dev/null
 }
 
+# Whether the drive gives back what is written to it, all the way to its end. Some are sold as larger than they are: they
+# take everything, report no error, and lose what lies behind their real size. A place on such a drive breaks at once or, worse,
+# later. Only for a place that is about to be made. What lay there is put back all the same: such a drive may write the far
+# places over the near ones, where the image is. Prints how far it keeps things when it does not.
+swarmos_keeps() { # <partition>
+    local work blocks at k good=1 kept=0 again=
+    work=$(mktemp -d) || return 1
+    blocks=$(($(blockdev --getsize64 "$1") / 4096))
+    for k in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do
+        dd if="$1" of="$work/old.$k" bs=4096 count=1 skip=$((blocks * k / 16 - k)) 2>/dev/null
+        dd if=/dev/urandom of="$work/new.$k" bs=4096 count=1 2>/dev/null
+    done
+    # From the end to the start, so that what is near is right on a drive that starts over.
+    for k in 16 15 14 13 12 11 10 9 8 7 6 5 4 3 2 1; do
+        dd if="$work/new.$k" of="$1" bs=4096 count=1 seek=$((blocks * k / 16 - k)) conv=notrunc 2>/dev/null
+    done
+    # More than a drive remembers without having stored it. The place starts here and is empty.
+    dd if=/dev/urandom of="$1" bs=$SWARMOS_MB count=32 conv=notrunc 2>/dev/null
+    sync
+    echo 3 > /proc/sys/vm/drop_caches
+    for k in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do
+        at=$((blocks * k / 16 - k))
+        if [ "$(dd if="$1" bs=4096 count=1 skip=$at 2>/dev/null | sha256sum)" = "$(sha256sum < "$work/new.$k")" ]; then
+            [ $good -eq 0 ] || kept=$k
+        else
+            good=0
+        fi
+    done
+    # A drive that starts over keeps each block, but at a second place too: its real size (1, 2, 4... GB) before it.
+    at=262144
+    while [ $good -eq 1 ] && [ $at -lt $((blocks - 16)) ]; do
+        if [ "$(dd if="$1" bs=4096 count=1 skip=$((blocks - 16 - at)) 2>/dev/null | sha256sum)" = "$(sha256sum < "$work/new.16")" ]; then
+            good=0
+            again=$((at / 262144))
+        fi
+        at=$((at * 2))
+    done
+    for k in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do
+        dd if="$work/old.$k" of="$1" bs=4096 count=1 seek=$((blocks * k / 16 - k)) conv=notrunc 2>/dev/null
+    done
+    sync
+    rm -rf "$work"
+    if [ -n "$again" ]; then
+        echo "The drive starts over after $again GB: what is written behind that lands on what was there."
+    elif [ $good -eq 0 ]; then
+        echo "The drive loses what is written to it, from somewhere behind $(((SWARMOS_START / SWARMOS_MB + blocks / 256 * kept / 16) / 1024)) GB on."
+    fi
+    [ $good -eq 1 ]
+}
+
 # The label comes last, so a stick that was pulled out half way is simply made again.
 swarmos_new() {
     cryptsetup luksFormat -q --type luks2 --label SwarmOS-new --pbkdf pbkdf2 --pbkdf-force-iterations 1000 \
@@ -296,6 +346,10 @@ find_or_create_persistent_partition() {
     if grep -qw swarmos-erase /proc/cmdline ||
         [ "$(cryptsetup luksDump "$part" 2>/dev/null | sed -n 's/^Label:[[:space:]]*//p')" != "$SWARMOS_LABEL" ]; then
         swarmos_say "This is the first start from this drive." "SwarmOS is making the place where your account is kept. This takes a moment."
+        if ! swarmos_tried "Trying the drive" swarmos_keeps "$part"; then
+            echo loses > /run/swarmos-unsaved
+            return 0
+        fi
         swarmos_tried "Making the place" swarmos_new "$part" || return 0
     elif ! swarmos_open "$part" < "$SWARMOS_NO_PASSWORD"; then
         if ! swarmos_ask "$part" < /dev/console > /dev/console; then

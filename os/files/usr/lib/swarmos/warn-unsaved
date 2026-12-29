@@ -35,6 +35,10 @@ Whatever you do now is gone when this computer is switched off. To get to what y
     words="SwarmOS could not open the place where your data is kept. What went wrong is written down until you restart: the Update Manager in the menu shows it. Then restart once and see if it comes back.
 
 If it does not, the start menu can erase it, and you can bring your SWARM account back with its Recovery Link. Until then, whatever you do is gone when this computer is switched off." ;;
+  loses)
+    words="This drive loses what is written to it, so SwarmOS made no place on it to keep your data. Some drives are sold as larger than they are: they take everything, and give back only the first part. Whatever you do now is gone when this computer is switched off.
+
+To keep things, write SwarmOS to another drive of 8 GB or more, and don't trust this one with anything." ;;
   copied)
     words="This stick was made by copying SwarmOS's files onto it, so SwarmOS has no place on it to keep your data and can't update itself. Your SWARM account, settings and downloads are gone when this computer is switched off.
 
@@ -60,7 +64,8 @@ if [ -z "$helping" ]; then
 fi
 log=/run/swarmos-saved-place.log # swarmos_tried in data.sh
 details=
-[ "$kind" != damaged ] || [ ! -s $log ] || details="--button=What went wrong:4"
+case $kind in damaged | loses) ;; *) log=/dev/null ;; esac
+[ ! -s $log ] || details="--button=What went wrong:4"
 show "$words" --button="Close:1" --button="Save my SWARM account:2" ${details:+"$details"} ${restart:+--button=Restart:3}
 case $? in
   2) swarm-browser "swarm://home/settings?tab=security" > /dev/null 2>&1 & ;;
