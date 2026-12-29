@@ -6,7 +6,9 @@ import { registerEditor } from '@/lib/sites/draftChanges';
 import { HotBoxBot } from '../hotboxBot';
 import { attachHotBoxHost, connectedShares } from '../hotboxHost';
 import type { HotBoxInvite } from '../hotboxInvite';
-import { approveRequest, createShare, endShare, listShares, listVersions, restoreVersion, VERSIONS_KEPT, type HotBoxShare } from '../hotboxStore';
+import {
+  addTask, approveRequest, createShare, endShare, listShares, listVersions, MAX_TASKS, removeTask, restoreVersion, VERSIONS_KEPT, type HotBoxShare,
+} from '../hotboxStore';
 import { HOTBOX_CHANNEL, makeBotKeys, post, proveLink, signCall, type HotBoxMesh } from '../hotboxWire';
 
 const session = vi.hoisted(() => ({ user: null as { id: string; publicKey: string; keys: CryptoKeyPair } | null, unlocked: true }));
@@ -126,6 +128,50 @@ it('lets a bot edit once the owner approved, and only that page', async () => {
   expect(await htmlOf(OTHER)).toBe('<p>mine</p>');
   // The link's secret itself never travels.
   expect(JSON.stringify(net.seen)).not.toContain(share.secret);
+});
+
+it('gives the bot the tasks its owner writes while it works, and tells the owner when one is done', async () => {
+  const { made, share } = await approved();
+  expect(await made.tasks()).toEqual({ ok: true, tasks: [] });
+  // The bot waits; the owner writes a task afterwards.
+  const next = made.nextTask();
+  await addTask(share.id, '  Add a gallery\u202E\n\n\n\nIdea:   darker   colours  ');
+  const first = await next;
+  expect(first).toMatchObject({ ok: true, task: { text: 'Add a gallery\n\nIdea: darker colours', done: false } });
+  if (!first.ok) throw new Error('no task');
+
+  // Each task is handed out once, and the next one comes when it is written.
+  const later = made.nextTask();
+  await addTask(share.id, 'Second');
+  expect(await later).toMatchObject({ ok: true, task: { text: 'Second' } });
+
+  expect(await made.done(first.task.id, 'Gallery\nadded')).toEqual({ ok: true });
+  expect(await made.done('no-such-task')).toMatchObject({ ok: false, reason: 'invalid' });
+  const [held] = await listShares();
+  expect(held.tasks).toMatchObject([{ text: 'Add a gallery\n\nIdea: darker colours', doneNote: 'Gallery added' }, { text: 'Second' }]);
+  expect(held.tasks![0].doneAt).toBeTypeOf('number');
+  expect(held.tasks![1].doneAt).toBeUndefined();
+  expect(await made.tasks()).toMatchObject({ ok: true, tasks: [{ done: true }, { done: false }] });
+
+  await removeTask(share.id, held.tasks![1].id);
+  expect(await made.tasks()).toMatchObject({ ok: true, tasks: [{ done: true }] });
+  expect(await made.done(held.tasks![1].id)).toMatchObject({ ok: false, reason: 'invalid' });
+});
+
+it('keeps tasks from a bot that was not approved, and ends them with the share', async () => {
+  const share = await createShare(PAGE, 60_000);
+  await addTask(share.id, 'Secret plan');
+  const made = await bot(inviteFor(share));
+  await reaches(made, 'new');
+  expect(await made.tasks()).toMatchObject({ ok: false, reason: 'not-approved' });
+  expect(await made.done((await listShares())[0].tasks![0].id)).toMatchObject({ ok: false, reason: 'not-approved' });
+  expect((await listShares())[0].tasks![0].doneAt).toBeUndefined();
+
+  await expect(addTask(share.id, ' \n ')).rejects.toThrow('Write what the bot should do.');
+  for (let i = 1; i < MAX_TASKS; i++) await addTask(share.id, `Task ${i}`);
+  await expect(addTask(share.id, 'One too many')).rejects.toThrow('Remove one first');
+  await endShare(share.id);
+  await expect(addTask(share.id, 'Late')).rejects.toThrow('This share is over');
 });
 
 it('refuses what is not a page, and does not let a change overwrite newer work', async () => {

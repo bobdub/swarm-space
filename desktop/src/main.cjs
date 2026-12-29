@@ -36,8 +36,7 @@ function guardNavigation(connection, sites) {
     contents.setWindowOpenHandler(({ url, disposition }) => {
       const page = toAppUrl(url)
       const opener = windowOfPage(contents)
-      // A page being written stays on screen, with what it became in a window beside it (openLiveSite.ts).
-      const beside = disposition === 'new-window' || new URL(contents.getURL()).pathname.startsWith('/sites/edit')
+      const beside = disposition === 'new-window'
       if (!page) leave(url, opener, disposition === 'background-tab')
       else if (!opener || (beside && disposition !== 'background-tab')) new SwarmWindow(connection, page)
       else opener.openTab(page.slice(APP_ORIGIN.length), { behind: disposition === 'background-tab' })

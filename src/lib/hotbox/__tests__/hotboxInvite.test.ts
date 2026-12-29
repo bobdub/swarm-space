@@ -27,4 +27,5 @@ it('tells the bot its link and its end time', () => {
   const text = hotBoxInstructions('https://x.test/hotbox/peer-a#k', invite.expiresAt);
   expect(text).toContain('https://x.test/hotbox/peer-a#k');
   expect(text).toContain('2027-01-15T08:00:00.000Z');
+  expect(text).toContain('await hotbox.nextTask()');
 });
