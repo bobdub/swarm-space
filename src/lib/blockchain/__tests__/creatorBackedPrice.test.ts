@@ -69,6 +69,24 @@ describe("the vault-backed price", () => {
     expect(quoteSell(record(ledger), 10, AFTER).proceeds).toBeCloseTo(backedSellProceeds(104 / 110, 10), 6);
   });
 
+  it("gives two buyers what they were quoted when their payments land before either purchase", () => {
+    // Two devices each pay 10 SWARM for 10 tokens at 0.8; the block carries both payments first.
+    const [annPays, annBuys] = buy(AFTER, ANN, 10, 10);
+    const [benPays, benBuys] = buy(AFTER, BEN, 10, 10);
+    const ledger = [...opening(AFTER), annPays, benPays];
+    // A payment backs nothing until its purchase arrives, so it is not liquidity for the other buyer.
+    expect(creatorMarketOf(ledger, TOKEN)).toMatchObject({ circulating: 100, backing: 80 });
+    ledger.push(annBuys, benBuys);
+    const market = creatorMarketOf(ledger, TOKEN);
+    expect(market.held(ANN)).toBeCloseTo(10, 6);
+    expect(market.held(BEN)).toBeCloseTo(10, 6);
+    expect(market).toMatchObject({ circulating: 120, backing: 96 });
+    expect(market.price).toBeCloseTo(0.8, 9);
+    const { vault, explained } = vaultFromLedger(ledger, TOKEN);
+    expect(explained).toBe(true);
+    expect(vault).toMatchObject({ buybackReserve: 48, stabilityFloor: 48, circulatingSupply: 120 });
+  });
+
   it("counts only the tokens a payment backs, whatever the purchase says", () => {
     // Ben pays for one token and writes down fifty.
     const ledger = [...opening(AFTER), ...buy(AFTER, BEN, backedBuyCost(0.8, 1), 50)];

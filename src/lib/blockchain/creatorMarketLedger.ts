@@ -45,7 +45,10 @@ export interface CreatorMarket {
   deposited: number;
   earningsPaid: number;
   buybacksPaid: number;
-  /** SWARM in the Buyback Reserve and Stability Floor: what the tokens out are worth together. */
+  /**
+   * SWARM in the Buyback Reserve and Stability Floor that backs the tokens out.
+   * A payment made under the vault-backed price counts once what it pays for has arrived.
+   */
   backing: number;
   /** Backing left behind when no tokens were out, which a later purchase handed to the creator. */
   orphaned: number;
@@ -63,8 +66,18 @@ export function creatorMarketOf(ledger: Iterable<SwarmTransaction>, tokenId: str
   const vault = `${CREATOR_VAULT_PREFIX}${tokenId}`;
   const currency = `${CREATOR_CURRENCY_PREFIX}${tokenId}`;
   const held = new Map<string, number>();
-  /** Payments into the vault that no purchase has used yet, by payer. */
-  const unspent = new Map<string, number[]>();
+  /**
+   * Payments into the vault that no purchase has used yet, by payer. One made
+   * under the vault-backed price (`fresh`) backs nothing until the purchase,
+   * opening or top-up it pays for arrives: counted at once, it would read as
+   * added liquidity to a purchase by someone else that lands in between.
+   */
+  const unspent = new Map<string, Array<{ amount: number; fresh: boolean }>>();
+  const unsettled = (): number => {
+    let sum = 0;
+    for (const payments of unspent.values()) for (const p of payments) if (p.fresh) sum += backingOf(p.amount);
+    return sum;
+  };
   const market = { creator: null as string | null, circulating: 0, deposited: 0, earningsPaid: 0, buybacksPaid: 0, backing: 0, orphaned: 0 };
   let seedDue = 0;
   /** SWARM released into the vault for the creator's Credits. */
@@ -79,13 +92,13 @@ export function creatorMarketOf(ledger: Iterable<SwarmTransaction>, tokenId: str
   const seed = () => {
     if (!market.creator || !seedDue) return;
     const payments = unspent.get(market.creator) ?? [];
-    if (payments.reduce((sum, p) => sum + p, fromCredits) + EPS < CREATOR_TOKEN_SWARM_DEPLOY_COST) return;
+    if (payments.reduce((sum, p) => sum + p.amount, fromCredits) + EPS < CREATOR_TOKEN_SWARM_DEPLOY_COST) return;
     // The opening price is used up here, so it can't also pay for a purchase.
     let due = CREATOR_TOKEN_SWARM_DEPLOY_COST - fromCredits;
     unspent.set(market.creator, payments.flatMap((p) => {
-      const used = Math.min(p, Math.max(0, due));
+      const used = Math.min(p.amount, Math.max(0, due));
       due -= used;
-      return p - used > EPS ? [p - used] : [];
+      return p.amount - used > EPS ? [{ ...p, amount: p.amount - used }] : [];
     }));
     give(market.creator, seedDue);
     market.circulating += seedDue;
@@ -103,7 +116,7 @@ export function creatorMarketOf(ledger: Iterable<SwarmTransaction>, tokenId: str
     } else if ((tx.type === "token_transfer" || tx.type === "credit_lock") && tx.to === vault) {
       market.deposited += amount;
       market.backing += backingOf(amount);
-      if (tx.type === "token_transfer") unspent.set(tx.from, [...(unspent.get(tx.from) ?? []), amount]);
+      if (tx.type === "token_transfer") unspent.set(tx.from, [...(unspent.get(tx.from) ?? []), { amount, fresh: usesBackedPrice(tx.timestamp) }]);
       else fromCredits += amount;
       seed();
     } else if (tx.type === "token_transfer" && tx.from === vault) {
@@ -113,16 +126,21 @@ export function creatorMarketOf(ledger: Iterable<SwarmTransaction>, tokenId: str
         market.backing -= amount;
         market.circulating -= take(tx.to, positive(m.tokens));
       } else if (m.layer === "market-close-dissolve") market.backing -= amount;
-    } else if (tx.type === "creator_token_buy" && m.tokenId === tokenId && m.liquidityTopUp !== true) {
+    } else if (tx.type === "creator_token_buy" && m.tokenId === tokenId && m.liquidityTopUp === true) {
+      // A top-up's payment starts backing the tokens out once the top-up itself is on the ledger.
       const payments = unspent.get(tx.from) ?? [];
-      const paid = payments.findIndex((p) => Math.abs(p - amount) <= EPS);
+      const paid = payments.findIndex((p) => p.fresh && Math.abs(p.amount - amount) <= EPS);
+      if (paid >= 0 && usesBackedPrice(tx.timestamp)) payments.splice(paid, 1);
+    } else if (tx.type === "creator_token_buy" && m.tokenId === tokenId) {
+      const payments = unspent.get(tx.from) ?? [];
+      const paid = payments.findIndex((p) => Math.abs(p.amount - amount) <= EPS);
       const tokens = positive(m.tokens);
       if (paid < 0 || !tokens) continue;
       payments.splice(paid, 1);
       let bought: number;
       if (usesBackedPrice(tx.timestamp)) {
         // The payment is already in the backing; price by what was there before it.
-        let before = market.backing - backingOf(amount);
+        let before = market.backing - unsettled() - backingOf(amount);
         if (market.circulating <= EPS && before > EPS) {
           // Nobody holds a token, so nobody owns what was left: it is the creator's, not the next buyer's.
           market.orphaned += before;
@@ -143,6 +161,6 @@ export function creatorMarketOf(ledger: Iterable<SwarmTransaction>, tokenId: str
       if (move?.tokenId === tokenId) give(move.to, take(move.from, move.amount));
     }
   }
-  market.backing = Math.max(0, market.backing);
+  market.backing = Math.max(0, market.backing - unsettled());
   return { ...market, price: backedPrice(market.backing, market.circulating), held: (member) => held.get(member) ?? 0 };
 }

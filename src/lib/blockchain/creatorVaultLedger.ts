@@ -145,15 +145,16 @@ export function vaultFromLedger(ledger: readonly SwarmTransaction[], tokenId: st
   if (layers.some((n) => !Number.isFinite(n) || n < -EPS) || (vault.communityForwarded ?? 0) > vault.communityContributed + EPS) explained = false;
   vault.buybackReserve = Math.max(0, vault.buybackReserve);
   vault.stabilityFloor = Math.max(0, vault.stabilityFloor);
-  if (market.orphaned > EPS) {
-    // Backing nobody's tokens stood for went to the creator when the market was bought into again.
-    const layered = vault.buybackReserve + vault.stabilityFloor;
-    const keep = layered > EPS ? Math.max(0, layered - market.orphaned) / layered : 0;
+  const layered = vault.buybackReserve + vault.stabilityFloor;
+  if (layered > market.backing + 1e-4) {
+    // The layers back what the ledger says they back. Backing nobody's tokens stood
+    // for went to the creator when the market was bought into again; a payment whose
+    // purchase hasn't arrived backs nothing yet.
+    const keep = market.backing / layered;
     vault.buybackReserve = round6(vault.buybackReserve * keep);
-    vault.stabilityFloor = round6(vault.stabilityFloor * keep);
+    vault.stabilityFloor = round6(market.backing - vault.buybackReserve);
     vault.creatorEarnings = round6(vault.creatorEarnings + market.orphaned);
   }
-  vault.creatorEarnings = Math.max(0, vault.creatorEarnings);
   vault.circulatingSupply = round6(Math.max(0, market.circulating));
   vault.currentTier = vault.closed ? 0 : computeTier(asRecord(vault, tokenId));
   if (!vault.communityForwarded) delete vault.communityForwarded;
