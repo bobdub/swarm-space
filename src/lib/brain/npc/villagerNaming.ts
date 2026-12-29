@@ -24,7 +24,7 @@ import type { PersonalitySeed } from './npcTypes';
 import { hash01 } from './npcIdentity';
 import { likingFor, wordsIn } from './talk/traitWords';
 import {
-  bornHere, isVillagerName, livingNames, MAX_TOLD, mergeVillagerName, namesAround, nameRecords, type VillagerName,
+  bornHere, isVillagerName, livingNames, mergeVillagerName, namesAround, nameRecords, type VillagerName,
 } from './villagerNames';
 
 /** What the sender calls the villagers. `ask`: tell me if you know more. */
@@ -134,9 +134,22 @@ export function pickName(villager: { name: string; seed: PersonalitySeed }, thin
 let broadcast: ((msg: VillagerNamesMessage) => void) | null = null;
 let comparedAt = -Infinity;
 
+/** Records in one message, which stays under the mesh's message limit. All but always one message holds them all. */
+export const PAGE = 400;
+
+/** Send every record, in as many messages as it takes. Only the last one asks. */
+function send(names: readonly VillagerName[], ask: boolean, out: (msg: VillagerNamesMessage) => void): void {
+  let from = 0;
+  do {
+    const last = from + PAGE >= names.length;
+    out({ type: 'villager-names', names: names.slice(from, from + PAGE), ask: ask && last });
+    from += PAGE;
+  } while (from < names.length);
+}
+
 function tell(now: number): void {
   comparedAt = Date.now();
-  broadcast?.({ type: 'villager-names', names: nameRecords(now), ask: true });
+  if (broadcast) send(nameRecords(now), true, broadcast);
 }
 
 function unnamed(now: number) {
@@ -163,12 +176,12 @@ export function acceptVillagerNames(payload: unknown, reply: (msg: VillagerNames
   const msg = payload as VillagerNamesMessage | null;
   if (!msg || msg.type !== 'villager-names' || !Array.isArray(msg.names)) return;
   const now = networkNow();
-  const theirs = msg.names.slice(0, MAX_TOLD);
+  const theirs = msg.names.slice(0, PAGE);
   for (const record of theirs) mergeVillagerName(record, now);
   if (msg.ask !== true) return;
   const news = nameRecords(now).filter((ours) =>
     !theirs.some((r) => r?.villager === ours.villager && r.name === ours.name && r.namedAt <= ours.namedAt));
-  if (news.length) reply({ type: 'villager-names', names: news, ask: false });
+  if (news.length) send(news, false, reply);
 }
 
 /** Attach the mesh; null detaches it. */

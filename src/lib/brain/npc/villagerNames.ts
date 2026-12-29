@@ -45,8 +45,6 @@ const FUTURE_SLACK_MS = 5 * 60_000;
 export const MAX_PER_VILLAGER = (2 * LIFE_MAX_H) / 24 + 1;
 /** A villager's records matter for its own life and the longest after it. */
 const REMEMBER_MS = 2 * LIFE_MAX_H * 60 * 60 * 1000;
-/** The most records told at once, which stays under the mesh's message limit. */
-export const MAX_TOLD = 400;
 const FOUNDER_NAMES = new Set(INITIAL_NPCS.map((n) => n.name));
 
 /** Not something to call anybody. Matched at the start of a word, so its other forms go too. */
@@ -127,7 +125,7 @@ function read(raw: unknown): VillagerName | null {
  * who may have known somebody living and, since a name lost to one villager
  * can cost the next one theirs, of whoever those may have lost a name to.
  */
-function stillMatter(now: number): VillagerName[] {
+export function nameRecords(now: number): VillagerName[] {
   const { records } = held();
   const kept = new Set(records.filter((r) => now - arrivalMs(r.villager) < REMEMBER_MS).map((r) => r.villager));
   // A Set goes on to what is added while it is read.
@@ -151,14 +149,9 @@ export function mergeVillagerName(raw: unknown, now: number): boolean {
   if (!own.includes(r)) return false;
   const records = [...others.filter((o) => o.villager !== r.villager), ...own].sort(byAge);
   book = { records, called: settle(records) };
-  try { localStorage.setItem(KEY, JSON.stringify(stillMatter(now))); } catch { /* remembered until reload */ }
+  try { localStorage.setItem(KEY, JSON.stringify(nameRecords(now))); } catch { /* remembered until reload */ }
   changed();
   return true;
-}
-
-/** Every record that still matters at `now`, for other players. */
-export function nameRecords(now: number): VillagerName[] {
-  return stillMatter(now).slice(0, MAX_TOLD);
 }
 
 /** The names of everybody who is or was alive together with a villager. */

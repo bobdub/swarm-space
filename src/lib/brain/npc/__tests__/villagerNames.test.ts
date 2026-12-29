@@ -218,6 +218,26 @@ describe('between players', () => {
     expect(reply).toHaveBeenCalledTimes(1);
   });
 
+  it('tells every record, however many there are', () => {
+    const villagers = bornHere(NOW + 8 * 86_400_000).map((v) => v.name).slice(0, 15);
+    const at = NOW + 8 * 86_400_000;
+    const abc = 'abcdefghijklmnopqrstuvwxyz';
+    // Everybody is claimed to go by the same few names: all but the last are lost to somebody.
+    villagers.forEach((villager, i) => {
+      for (let k = 0; k < MAX_PER_VILLAGER; k++) mergeVillagerName({ villager, name: `Many${abc[k % 26]}${abc[Math.floor(k / 26)]}`, namedAt: at + i * 100 + k }, at);
+    });
+    const called = livingNames(at);
+    expect(called.length).toBe(villagers.length);
+    vi.setSystemTime(at);
+    const told: VillagerNamesMessage[] = [];
+    acceptVillagerNames({ type: 'villager-names', names: [], ask: true }, (m) => told.push(m));
+    expect(told.length).toBeGreaterThan(1);
+    for (const m of told) expect(JSON.stringify(m).length).toBeLessThan(48 * 1024);
+    _resetVillagerNamesForTest();
+    for (const m of told) acceptVillagerNames(m, () => {});
+    expect(livingNames(at)).toEqual(called);
+  });
+
   it('asks before it names, and takes the answer', () => {
     attachVillagerNames((m) => sent.push(m));
     startVillagerNaming();
