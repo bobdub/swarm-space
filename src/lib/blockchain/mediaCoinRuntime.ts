@@ -154,7 +154,13 @@ export function startMediaCoinRuntime(transport: MeshTransportAdapter): void {
   unsubs.push(engine.onAlreadyHeld((h) => note(h.manifest, h.route, h.fromPeerId)));
   unsubs.push(engine.onRelayed((r) => { void recordMediaCoinDelivery(r.manifest, r).catch(() => {}); }));
   unsubs.push(engine.onLoopComplete((l) => {
-    void getMediaCoinContent(l.merkleRoot).then((rec) => rec && recordMediaCoinDelivery({ ...rec.manifest, coinId: l.coinId }, { returned: true })).catch(() => {});
+    void getMediaCoinContent(l.merkleRoot).then(async (rec) => {
+      if (!rec) return;
+      const manifest = { ...rec.manifest, coinId: l.coinId };
+      await recordMediaCoinDelivery(manifest, { returned: true });
+      // It comes home with the time its journey took.
+      if (l.route.travel) await recordMediaCoinSighting(manifest, { hops: 0, travel: l.route.travel });
+    }).catch(() => {});
   }));
   void refreshMediaCoinContents();
   void recoverInterruptedReservations().catch(() => 0);

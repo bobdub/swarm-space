@@ -2,7 +2,7 @@
  * Media Coin courier engine — unit tests (mock transports only; the real
  * mesh relays are bot-protected).
  */
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, afterEach, vi } from "vitest";
 import {
   MediaCoinEngine,
   MemoryChunkStore,
@@ -131,7 +131,7 @@ describe("courier pass", () => {
     c.onUnpack((u) => { travel.c = u.route.travel; });
     const m = await a.mint({ name: "f", type: "video/mp4", data: bytes(1_200_000) }, "a");
     await a.launch(m.coinId);
-    await until(() => !!travel.c);
+    await vi.waitFor(() => expect(travel.c).toBeDefined());
     expect(travel.b).toMatchObject({ n: 1 });
     expect(travel.c).toMatchObject({ n: 2 });
     expect((travel.c as { pace: number }).pace).toBeGreaterThan(0);
@@ -143,7 +143,7 @@ describe("courier pass", () => {
     const own = await a.mint({ name: "g", type: "video/mp4", data: bytes(1_100_000, 13) }, "a");
     net.link("a", "d");
     (a as unknown as { forward(id: string, route: unknown): void }).forward(own.coinId, { creatorId: "a", hops: ["a", "b", "c"], ttl: 5, travel: { n: 100, pace: 4.5 } });
-    await until(() => got !== "none");
+    await vi.waitFor(() => expect(got).not.toBe("none"));
     expect(got).toMatchObject({ n: 1 });
   });
 
