@@ -33,13 +33,25 @@ iso=$work/iso
 mkdir -p "$iso"/{casper,.disk,boot/grub,EFI/boot} "$work/browser"
 
 echo "== Swarm Browser, as published"
-for file in "Swarm-Browser$suffix.deb" swarm-browser-desktop.json; do
-  if [ -n "${SWARM_DEB:-}" ]; then cp "$SWARM_DEB/$file" "$work/browser/"
-  else curl -fsSL --retry 3 -o "$work/browser/$file" "$downloads/$file"; fi
-done
+fetch_browser() {
+  local file
+  for file in "Swarm-Browser$suffix.deb" swarm-browser-desktop.json; do
+    if [ -n "${SWARM_DEB:-}" ]; then cp "$SWARM_DEB/$file" "$work/browser/"
+    else curl -fsSL --retry 3 -o "$work/browser/$file" "$downloads/$file"; fi || return
+  done
+  browser=$("$here/files/usr/lib/swarmos/verify-browser" \
+    "$work/browser/swarm-browser-desktop.json" "$work/browser/Swarm-Browser$suffix.deb" "$work/signing-key.pem")
+}
 bash "$here/signing-key.sh" > "$work/signing-key.pem"
-browser=$("$here/files/usr/lib/swarmos/verify-browser" \
-  "$work/browser/swarm-browser-desktop.json" "$work/browser/Swarm-Browser$suffix.deb" "$work/signing-key.pem")
+# A new browser is published file by file, its signed list last. In between a file is missing or is not the one in the list, so
+# this waits until they belong together. Without that there is no image.
+tries=20
+until fetch_browser; do
+  tries=$((tries - 1))
+  [ -z "${SWARM_DEB:-}" ] && [ $tries -gt 0 ] || { echo "There is no browser that is signed by us." >&2; exit 1; }
+  echo "A newer browser is being published. Looking again in a minute."
+  sleep 60
+done
 echo "Swarm Browser $browser is signed by us"
 
 echo "== The system"

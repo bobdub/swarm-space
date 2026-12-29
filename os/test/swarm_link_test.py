@@ -526,8 +526,14 @@ class Calls(unittest.TestCase):
         self.assertTrue(eventually(lambda: not self.link.calling.locked()))
         self.assertEqual([f for f in os.listdir(self.a.RUN) if f.startswith("ring-")], [])
 
+    def test_what_the_window_says_right_after_the_yes_reaches_the_caller(self):
+        self.desktop(b'yes\n{"shows": "nothing"}\n')
+        with self.b.dial("alpha") as far:
+            far.settimeout(60)
+            self.assertEqual(self.a.exactly(far, 21), b'{"shows": "nothing"}\n')
+
     def test_no_window_no_answer_and_a_no_are_a_no(self):
-        for answers in (b"no\n", b"yes", b"yes\nyes\n"):
+        for answers in (b"no\n", b"y\n", b"yes!\n"):
             self.link.quiet.clear()
             self.desktop(answers)
             self.refused("Nobody at alpha answered")

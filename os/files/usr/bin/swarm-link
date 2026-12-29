@@ -430,8 +430,15 @@ def ring(link, who, name):
                 if near is None and ready:
                     near = door.accept()[0]
                 elif ready:
+                    # These four signs and no more: what the window says next comes right behind them, and is for the caller.
                     near.settimeout(5)
-                    if near.recv(16) == b"yes\n":
+                    said = b""
+                    try:
+                        while b"yes\n".startswith(said) and len(said) < 4 and (sign := near.recv(1)):
+                            said += sign
+                    except OSError:
+                        pass
+                    if said == b"yes\n":
                         return near
                     break
             if near is not None:
