@@ -3,10 +3,13 @@
  * one game for one coin. A game's own script gets these from here:
  * `g`, `best`, `wake()`, `beep()`, `say()`, `sign()`, `finish(score)` and
  * `run(width, height, tick, draw)`. After `finish` a game never starts again by
- * itself: `CoinGame.tsx` hears of it and asks for the next coin.
+ * itself: `CoinGame.tsx` hears of it and asks for the next coin. On a touch screen
+ * the page also draws `pad`, buttons that press the game's own keys, under the picture.
  */
-export const gamePage = ({ title, label, background, script }: { title: string; label: string; background: string; script: string }) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title>
-<style>html,body{margin:0;height:100%;background:${background};overflow:hidden}canvas{display:block;width:100%;height:100%;touch-action:none}</style></head>
+import { touchPadScript, type PadLayout } from '../touchPad';
+
+export const gamePage = ({ title, label, background, script, pad }: { title: string; label: string; background: string; script: string; pad: Pick<PadLayout, 'left' | 'right'> }) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title>
+<style>html,body{margin:0;height:100%;background:${background};overflow:hidden}canvas{display:block;width:100%;height:calc(100% - var(--pad, 0px));touch-action:none}</style></head>
 <body><canvas id="c" role="img" aria-label="${label}"></canvas><script>
 const canvas = document.getElementById('c'), g = canvas.getContext('2d');
 let best = 0, audio;
@@ -27,7 +30,7 @@ function sign(width, y, words, color) { g.fillStyle = 'rgba(8,6,16,.88)'; g.fill
 function run(width, height, tick, draw) {
   let last = 0;
   const frame = (now) => {
-    const w = Math.round(innerWidth * devicePixelRatio), h = Math.round(innerHeight * devicePixelRatio);
+    const w = Math.round(canvas.clientWidth * devicePixelRatio), h = Math.round(canvas.clientHeight * devicePixelRatio);
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     tick(Math.min(0.05, (now - last) / 1000)); last = now;
     const k = Math.min(w / width, h / height);
@@ -38,4 +41,4 @@ function run(width, height, tick, draw) {
   requestAnimationFrame((now) => { last = now; frame(now); });
 }
 ${script}
-</script></body></html>`;
+</script><script>${touchPadScript({ ...pad, room: true, show: 'touch' })}</script></body></html>`;

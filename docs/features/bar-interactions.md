@@ -83,6 +83,10 @@ Its prompts open a window of their own (`ArcadeOverlay`) and never take a table 
   it. Every device checks that, so another app version can't take the screen
   over. Someone on a release from before this still sees their own changes on
   their own screen until they update.
+- While somebody has the screen, anybody else can reserve **the next spot**:
+  their time begins when all the time paid for so far is over, and the panel
+  says when that is and who is next. More time for the one who has the screen
+  then goes after that spot. Nobody's time ever moves once paid for.
 - Two people who pay at the same moment both get their time, one after the
   other. SWARM payments count once the ledger holds them. Credits live on
   each member's device, so peers check only the signature and the amount.

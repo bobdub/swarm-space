@@ -36,7 +36,7 @@ vi.mock('@/lib/blockchain/vaultSale', () => ({
 }));
 
 const store = await import('@/lib/pub/pubScreenStore');
-const { __resetReservations, buyScreenTime, listReservations, minutesLeft, QUARTER_MS, reservationPrice, screenHolder, screenSlots, useScreenHolder, waitingSlot } = await import('@/lib/pub/screenReservations');
+const { __resetReservations, buyScreenTime, comingSlots, nextSpot, listReservations, minutesLeft, QUARTER_MS, reservationPrice, screenHolder, screenSlots, useScreenHolder, waitingSlot } = await import('@/lib/pub/screenReservations');
 const { arrayBufferToBase64, computeUserId } = await import('@/lib/crypto');
 
 const FILM = 'aqz-KE-bpKQ';
@@ -202,10 +202,29 @@ it('charges nothing when the screen can’t be reserved', async () => {
   expect(m.paid).toEqual([]);
   await reserve(4);
   await reserve(4);
-  await fails(/two hours/);
+  await fails(/two hours at most/);
   m.me = bo;
-  await fails(/Ann has the screen/);
+  await fails(/taken for the next two hours/);
   expect(m.paid).toHaveLength(2);
+});
+
+it('lets somebody else reserve the next spot, which begins when the time paid for is over', async () => {
+  await reserve(2);
+  const anns = screenHolder()!;
+  m.me = bo;
+  m.now += 60_000;
+  expect(nextSpot()).toBe(anns.until);
+  await reserve(1);
+  expect(screenHolder()).toEqual(anns);
+  expect(waitingSlot(bo.id)).toMatchObject({ from: anns.until, until: anns.until + QUARTER_MS });
+  expect(comingSlots().map((s) => s.ownerId)).toEqual([bo.id]);
+  // More time for the one who has it goes after the next spot, and moves nobody.
+  m.me = ann;
+  await reserve(1);
+  expect(screenSlots().map((s) => [s.ownerId, s.from])).toEqual([[ann.id, anns.from], [bo.id, anns.until], [ann.id, anns.until + QUARTER_MS]]);
+  m.now = anns.until + 1;
+  expect(screenHolder()?.ownerId).toBe(bo.id);
+  expect(waitingSlot(bo.id)).toBeNull();
 });
 
 it('is still reserved after a reload', async () => {
