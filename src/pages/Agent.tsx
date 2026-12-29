@@ -268,10 +268,10 @@ function Lent({ client, page, online }: { client: AgentClient; page: LentPage; o
   return (
     <section className="space-y-3 rounded-md border border-border p-4" aria-label={page.title}>
       <h2 className="font-medium">{client.name}, edit “{page.title}” with your caretaker</h2>
-      {/* A caretaker on an older release sends only the short ask. */}
-      {page.tasks
-        ? <BotTasks tasks={page.tasks} online={online} onDone={(task) => client.doneTask(id, task) as ReturnType<BotTasksDone>} />
-        : page.ask && <p className="text-sm">{page.ask}</p>}
+      {/* A caretaker on an older release, or a page lent before tasks, has only the short ask. */}
+      {page.tasks?.length || !page.ask
+        ? <BotTasks tasks={page.tasks ?? []} online={online} onDone={(task) => client.doneTask(id, task) as ReturnType<BotTasksDone>} />
+        : <p className="text-sm">{page.ask}</p>}
       <BotPageEditor page={source} previewId={`agent:${id}`} online={online} />
     </section>
   );
