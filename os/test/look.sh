@@ -17,7 +17,7 @@ exec bash <<'LOOK'
   # boot.sh takes a picture of the screen when it reads this, which can take it a few seconds.
   picture() { say "picture $1"; sleep 8; }
   # Whether a window has these words in its name.
-  shown() { for id in $(xprop -root _NET_CLIENT_LIST | grep -o '0x[0-9a-f]*'); do xprop -id "$id" _NET_WM_NAME; done | grep -q "$1"; }
+  shown() { for id in $(xprop -root _NET_CLIENT_LIST | grep -o '0x[0-9a-f]*'); do xprop -id "$id" _NET_WM_NAME; done | grep -q "$@"; }
   say "$(. /etc/os-release; echo "$PRETTY_NAME")"
   if grep -qw swarmos-install /proc/cmdline; then
     disk=$(lsblk -dnro NAME,SIZE | sed -n 's/ 9G$//p')
@@ -331,6 +331,13 @@ exec bash <<'LOOK'
     check 'swarm-get auto-remove leaves the newer SwarmOS that waits' sh -c 'echo zyx87654 | sudo -S -k swarm-get auto-remove -y > /dev/null; grep -q "^9999" /var/lib/swarmos/system/ready'
   fi
   check 'nobody else reads the kept password' sh -c '[ -e /var/lib/swarmos/admin-key ] && ! cat /var/lib/swarmos/admin-key'
+  # Last of all, because it closes everything that is open, the browser too.
+  galculator &
+  check 'a program is open' within 30 shown -i galculator
+  check 'swarm-get autoclean names it, and closes nothing unasked' sh -c 'echo zyx87654 | sudo -S -k swarm-get autoclean > /tmp/clean.said; grep -qi "^  .*galculator" /tmp/clean.said && grep -q "Nothing was closed or cleared" /tmp/clean.said && pgrep -x galculator && pgrep -x swarm-browser'
+  check 'and after a yes it closes all of it, the browser too' sh -c 'echo zyx87654 | sudo -S -k swarm-get autoclean -y > /tmp/clean.said; grep -q "^Freed: " /tmp/clean.said && ! pgrep -x galculator && ! pgrep -x swarm-browser'
+  say "autoclean said: $(tr '\n' '|' < /tmp/clean.said | cut -c1-400)"
+  check 'but not the bar' pgrep -x tint2
   [ -e "$HOME/installed-from-here" ] && say 'this is the stick it was installed from'
   [ -e /etc/swarmos-first-start ] && say 'files of the first image are there'
   sync
