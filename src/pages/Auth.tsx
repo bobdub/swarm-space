@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams, useLocation } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -20,7 +20,7 @@ import type { RetiredRecord } from "@/lib/blockchain/accountMerge";
 import { usePreview } from "@/contexts/PreviewContext";
 import { useAuthReady } from "@/hooks/useAuthReady";
 import { SignupWizard } from "@/components/onboarding/SignupWizard";
-import { resolvePostAuthTarget } from "@/lib/routing/canonicalHome";
+import { resolvePostAuthTarget, signupLanding } from "@/lib/routing/canonicalHome";
 import { isGuestUser } from '@/lib/preview/guestAccess';
 
 export default function Auth() {
@@ -39,6 +39,7 @@ export default function Auth() {
     const name = new URLSearchParams(window.location.search).get('name') ?? '';
     return /^[a-zA-Z0-9_]{3,20}$/.test(name) ? name : '';
   });
+  const signedUp = useRef(false);
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const location = useLocation();
@@ -65,11 +66,12 @@ export default function Auth() {
   }, [storedAccounts]);
 
   useEffect(() => {
-    if (!authReady) return;
+    // The sign-up takes its new member onward itself.
+    if (!authReady || signedUp.current || signupOpen) return;
     if (user && !isGuestUser(user)) {
       navigate(redirectTo, { replace: true });
     }
-  }, [authReady, user, navigate, redirectTo]);
+  }, [authReady, user, navigate, redirectTo, signupOpen]);
 
   useEffect(() => {
     let cancelled = false;
@@ -131,6 +133,7 @@ export default function Auth() {
   };
 
   const handleSignupComplete = async (newUser: UserMeta) => {
+    signedUp.current = true;
     setSignupOpen(false);
     // New accounts must opt the unified connection store into "enabled" so
     // the auto-enable effect in useP2P actually kicks. Without this, the
@@ -151,7 +154,7 @@ export default function Auth() {
       await processReferralAfterSignup(newUser.id);
       toast.success("Welcome to the network! You joined via invite.");
     }
-    navigate(redirectTo);
+    navigate(signupLanding(requestedRedirect));
   };
 
   return (

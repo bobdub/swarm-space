@@ -11,7 +11,7 @@ import { usePreview } from "@/contexts/PreviewContext";
 import { SwarmApprovalCard } from "@/components/onboarding/SwarmApprovalCard";
 import { SignupWizard } from "@/components/onboarding/SignupWizard";
 import type { UserMeta } from "@/lib/auth";
-import { getCanonicalHome } from "@/lib/routing/canonicalHome";
+import { getCanonicalHome, signupLanding } from "@/lib/routing/canonicalHome";
 import { loadConnectionState, updateConnectionState } from "@/lib/p2p/connectionState";
 import { setFeatureFlag } from "@/config/featureFlags";
 
@@ -30,7 +30,6 @@ export default function Index() {
   }, [isPreviewMode, navigate]);
 
   const handleSignupComplete = (_user: UserMeta) => {
-    setSignupOpen(false);
     try {
       const storedConnection = loadConnectionState();
       const isBuilder = storedConnection.mode === 'builder';
@@ -42,13 +41,14 @@ export default function Index() {
     } catch (error) {
       console.warn('[Index] Failed to prime connection state after signup', error);
     }
-    navigate(getCanonicalHome(_user), { replace: true });
+    // The sign-up stays open until then, so the redirect below can't come first.
+    navigate(signupLanding(), { replace: true });
   };
 
   // Single, deterministic redirect: once auth has resolved, logged-in users
   // go straight to the Brain lobby. No rAF safety nets, no double effects —
   // the session store gives every consumer the same answer on the same tick.
-  if (isReady && user && !isPreviewMode) {
+  if (isReady && user && !isPreviewMode && !signupOpen) {
     return <Navigate to={getCanonicalHome(user)} replace />;
   }
   // A member must not be shown the visitors' page while their account opens.

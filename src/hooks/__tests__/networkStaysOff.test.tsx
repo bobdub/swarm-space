@@ -20,6 +20,8 @@ const mocks = vi.hoisted(() => {
     },
     onPeersChange: () => () => {},
     onLibraryChange: () => () => {},
+    onTabChange: () => () => {},
+    isInAnotherTab: () => false,
     getPeerDetails: () => [],
     getLibrary: () => [],
     connectToPeer: vi.fn(() => true),

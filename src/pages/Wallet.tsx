@@ -32,7 +32,6 @@ import { NativeWalletAddress } from "@/components/wallet/NativeWalletAddress";
 import { VaultsPanel } from "@/components/wallet/VaultsPanel";
 import type { NFTMetadata, MiningSession, CreatorToken } from "@/lib/blockchain/types";
 import {
-  CREATOR_TOKEN_DEPLOY_COST,
   CREATOR_TOKEN_MAX_SUPPLY,
   CREATOR_TOKEN_SWARM_DEPLOY_COST,
   CREATOR_TOKEN_INITIAL_UNLOCK_FRACTION,
@@ -114,10 +113,18 @@ export default function Wallet() {
   const [tokenDescription, setTokenDescription] = useState("");
   const [deploymentPayment, setDeploymentPayment] = useState<"credits" | "swarm">("credits");
   const [deployBusy, setDeployBusy] = useState(false);
-  const deploymentCredits = deployPricing?.creatorTokenCredits ?? CREATOR_TOKEN_DEPLOY_COST;
+  // The Credits price is the Market's: show none until it is known, never a stand-in.
+  const deploymentCredits = deployPricing ? `${deployPricing.creatorTokenCredits.toLocaleString()} Credits` : "Credits";
+  // The Market moves and the chain catches up after sign-in: ask again when the window opens.
+  useEffect(() => {
+    if (!deployDialogOpen) return;
+    let closed = false;
+    getDeployPricing().then((pricing) => { if (!closed) setDeployPricing(pricing); }).catch(() => { /* keep the last price */ });
+    return () => { closed = true; };
+  }, [deployDialogOpen]);
   const deploymentSwarm = deployPricing?.creatorTokenSwarm ?? CREATOR_TOKEN_SWARM_DEPLOY_COST;
   const deploymentPrice = deploymentPayment === "credits"
-    ? `${deploymentCredits.toLocaleString()} Credits`
+    ? deploymentCredits
     : `${deploymentSwarm.toLocaleString()} SWARM`;
   const paymentSelector = (
     <div className="space-y-2">
@@ -126,7 +133,7 @@ export default function Wallet() {
         <Button type="button" variant={deploymentPayment === "credits" ? "default" : "outline"}
           aria-pressed={deploymentPayment === "credits"} disabled={deployBusy}
           onClick={() => setDeploymentPayment("credits")}>
-          {deploymentCredits.toLocaleString()} Credits
+          {deploymentCredits}
         </Button>
         <Button type="button" variant={deploymentPayment === "swarm" ? "default" : "outline"}
           aria-pressed={deploymentPayment === "swarm"} disabled={deployBusy}
@@ -650,7 +657,7 @@ export default function Wallet() {
                     <h3 className="text-lg font-semibold mb-2">Deploy Your Creator Token</h3>
                     <p className="text-muted-foreground mb-6">
                       Create your own token with a max supply of {CREATOR_TOKEN_MAX_SUPPLY.toLocaleString()} tokens.
-                      Costs {deploymentCredits.toLocaleString()} Credits or {deploymentSwarm.toLocaleString()} SWARM.
+                      Costs {deployPricing ? `${deploymentCredits} or ` : ""}{deploymentSwarm.toLocaleString()} SWARM{deployPricing ? "" : ", or its price in Credits"}.
                     </p>
                     <Dialog open={deployDialogOpen} onOpenChange={setDeployDialogOpen}>
                       <DialogTrigger asChild>
@@ -685,7 +692,7 @@ export default function Wallet() {
                               </span>
                             </p>
                             <p className="text-xs text-muted-foreground mt-1">
-                              100 Credits = 1 SWARM. Credits fund the same market using already-mined community SWARM; sufficient pool backing is required.
+                              The Credits price is what {deploymentSwarm.toLocaleString()} SWARM costs at the SWARM Market right now. Credits fund the same market using already-mined community SWARM; sufficient pool backing is required.
                             </p>
                             <p className="text-sm text-muted-foreground mt-1">
                               Max supply:{" "}
