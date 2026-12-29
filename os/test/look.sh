@@ -387,6 +387,31 @@ exec bash <<'LOOK'
     say "FAIL and it starts again: $(echo "$started"; echo zyx87654 | sudo -S -k journalctl -b -u swarmos-uqrc -n 25 --no-pager -o cat 2>&1 | tr '\n' '|')"
   fi
   check 'and answers again' within 120 sh -c 'uqrc state | jq -e ".ticks >= 0"'
+  # Torrents: off until the person says yes, slow while the computer is busy, and with no door on the network. The gate here is made up.
+  menu_lines() { /usr/lib/swarmos/start-menu-list; }
+  check 'the menu has torrents, once' eval '[ "$(menu_lines | grep -c "^Torrents,")" = 1 ] && ! menu_lines | grep -q "^Transmission,"'
+  check 'a magnet link opens them' sh -c 'xdg-mime query default x-scheme-handler/magnet | grep -q transmission-gtk && [ "$(command -v transmission-gtk)" = /usr/lib/swarmos/bin/transmission-gtk ]'
+  torrents=$(mktemp -d)
+  echo allow > "$torrents/gate"
+  printf 'def gate(name):\n    return open("%s/gate").read().strip()\ndef call(what):\n    pass\n' "$torrents" > "$torrents/uqrc"
+  SWARM_TORRENTS_HOME=$torrents/home SWARM_TORRENTS_RUN=$torrents/run SWARM_TORRENTS_UQRC=$torrents/uqrc transmission-gtk &
+  check 'torrents ask first' within 60 pgrep -f '^yad --title=Torrents'
+  sleep 3
+  picture torrents-ask
+  check 'and nothing runs before the yes' sh -c '! pgrep -x transmission-gt'
+  pkill -USR1 -f '^yad --title=Torrents'
+  check 'after it the window opens' within 120 shown '= "Transmission"'
+  turtle() { curl -s --unix-socket "$torrents/run/door" -H "$(curl -s --unix-socket "$torrents/run/door" http://localhost/transmission/rpc | grep -o 'X-Transmission-Session-Id: [A-Za-z0-9]*')" \
+    -d '{"method":"session-get"}' http://localhost/transmission/rpc | jq -e ".arguments | $1"; }
+  check 'with a queue and limits on what is given' within 60 turtle '.seedRatioLimited and .seedRatioLimit == 1 and ."speed-limit-up-enabled" and ."seed-queue-enabled" and ."download-queue-size" == 3'
+  check 'and no door on the network' sh -c '! grep -qi ":2383 .* 0A " /proc/net/tcp /proc/net/tcp6'
+  echo defer > "$torrents/gate"
+  check 'a busy computer slows them' within 60 turtle '."alt-speed-enabled" and ."alt-speed-down" == 100'
+  sleep 2
+  picture torrents
+  echo allow > "$torrents/gate"
+  check 'and a calm one lets them go again' within 90 turtle '."alt-speed-enabled" | not'
+  pkill -x transmission-gt
   # The link with other computers: off until one is paired. Then two made-up ones here pair by their code and find each other.
   check 'no link is on unasked' sh -c '! systemctl --user is-enabled swarmos-uqrc-link && ! systemctl --user is-active swarmos-uqrc-link && ! pgrep -f "swarm-link [r]un" && swarm-link | grep -q "No computer is linked"'
   /usr/lib/swarmos/uqrc-link &

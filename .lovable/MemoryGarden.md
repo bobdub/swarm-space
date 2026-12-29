@@ -3233,6 +3233,12 @@ Before tending: two neighbours could pass a parcel through the gap in the fence,
 After tending: once both have said they want it, one can speak and the other hears, straight across, and each keeps their own memory of it. A knock says who is there, not what they said. Trying the window by hand found that the first words typed went to the button that forgets everything; now they go where words belong. Boundary, stated plainly: nobody holds a message for a neighbour who is out, there is no calling or seeing each other yet, and two real houses have not tried it.
 
 
+## December 29, 2026 — The orchard that eases off
+Before tending: the gardener wanted fruit carried in from many orchards at once, some handed on, and the carts to slow whenever the house itself is short of breath.
+
+After tending: the gate to those orchards is shut until the gardener opens it, with a plain word that everyone there can see who comes. As much is given as is taken, and then it rests. When the house is busy the carts go at a walk and never stop, and the gardener can always wave them on. Boundary, stated plainly: the carts carry whatever they are sent for, nobody looks inside, and the house can't yet tell that somebody is on a call.
+
+
 ## December 29, 2026 — Making good on the promise
 Before tending: the gardener chose how a stall already short is recovered: its keeper pays in what never arrived. Written before the work.
 

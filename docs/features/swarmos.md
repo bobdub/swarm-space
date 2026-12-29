@@ -625,6 +625,26 @@ the other (`swarm-link join <code>`).
 
 `os/test/swarm_link_test.py` holds this with several computers made up on one. Two real ones have not been tried.
 
+### Torrents
+
+*Applications → Torrents*, a magnet link or a `.torrent` file opens Transmission, the program from Ubuntu's packages, through
+`os/files/usr/lib/swarmos/torrents`. It is the content mesh of the manifold's second stage.
+
+- **Off until the person says yes once.** The question says that others in the same torrent see the internet address and what is
+  fetched. It never starts by itself, and closing the window ends it.
+- **Queue and caps** it starts with: three downloads and three that are given on at a time, as much given as taken (or half an hour
+  without anybody asking) and then no more, 500 KB/s up. The person can change them in its preferences, and they stay changed.
+- **Slowing down**: while it is open, the gate is asked every ten seconds. At *throttle* it goes on with 500 KB/s down and 50 up, at
+  *defer* with 100 and 10, and at full speed again after half a minute of calm. Nothing is stopped. The turtle in its window shows
+  it. Whoever clicks the turtle gets the full speed until the computer was calm once, and whoever turned it on keeps it.
+  Pressure is what `uqrcd` measures (processor, memory, battery, heat, drive). It doesn't know of a call in the browser.
+- **What it does not do**: it hides nothing (no VPN), opens no port on the router, tells the local network nothing, and does not check
+  files for anything harmful. It is not joined with linked computers: they don't hear of it.
+- `transmission-gtk` typed by its name is the same (`bin/transmission-gtk`), because Transmission registers itself under
+  that name for magnet links. It is spoken to over a socket in the person's own run folder, never over the network.
+
+`os/test/torrents_test.py` holds the slowing down, and the test of the image runs it with Transmission. No torrent is fetched in a test.
+
 ## Safety
 
 - The user `swarm` becomes root only with `sudo` and the password of the set-up, or through the App Center (below). Until a password is chosen it is locked and `sudo` gives nothing. Whoever chooses the first password becomes the administrator, and `start-password` asks for no other, so the set-up asks for it before the browser opens. For repairs without the password, press `e` in the start menu and

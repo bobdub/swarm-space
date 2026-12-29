@@ -61,6 +61,7 @@ jobs:
       - name: Try the manifold
         run: |
           python3 os/test/uqrcd_test.py & manifold=$!
+          python3 os/test/torrents_test.py
           python3 os/test/swarm_link_test.py
           wait $manifold
 

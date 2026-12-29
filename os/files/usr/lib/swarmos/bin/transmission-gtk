@@ -1,0 +1,4 @@
+#!/bin/sh
+# Transmission makes itself the program for magnet links, by this name and with nothing of ours. Whoever starts it by its name
+# gets it with its question, its limits and its slowing down (torrents).
+exec /usr/lib/swarmos/torrents "$@"

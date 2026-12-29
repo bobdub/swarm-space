@@ -1,0 +1,204 @@
+#!/usr/bin/python3 -I
+"""Torrents: starts Transmission, and slows it down while the computer is under pressure.
+
+    torrents [magnet link or .torrent file]...
+
+Nothing of it runs until the person opens it and says yes once, and all of it ends with its window. It starts with a queue and with
+limits on what it gives to others; the person can change them in Transmission's own preferences, and they stay changed.
+
+While its window is open this program asks the manifold's gate every ten seconds. Under pressure it turns on Transmission's own
+slower speeds, and turns them off once the computer was calm for half a minute. It only ever slows: nothing is stopped, and without
+a manifold nothing is slowed. A person who sets the slower speeds by hand is left alone. It speaks to Transmission over a socket that only
+this person can open, never over the network.
+"""
+import fcntl
+import http.client
+import importlib.machinery
+import importlib.util
+import json
+import os
+import socket
+import subprocess
+import sys
+import time
+
+HOME = os.environ.get("SWARM_TORRENTS_HOME") or os.path.expanduser("~/.config/swarmos-torrents")
+RUN = os.environ.get("SWARM_TORRENTS_RUN") or os.path.join(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}", "swarmos-torrents")
+UQRC = os.environ.get("SWARM_TORRENTS_UQRC") or "/usr/bin/uqrc"
+PROGRAM = os.environ.get("SWARM_TORRENTS_PROGRAM") or "/usr/bin/transmission-gtk"
+DOOR = os.path.join(RUN, "door")
+SETTINGS = os.path.join(HOME, "settings.json")
+SLOWED = os.path.join(HOME, "slowed")  # there while this program holds the speed down, with the person's own slower speeds
+LOOK_SECONDS = 10
+CALM_LOOKS = 3  # so many times in a row the gate has to allow before the speed is given back
+SPEEDS = {"throttle": {"alt-speed-down": 500, "alt-speed-up": 50}, "defer": {"alt-speed-down": 100, "alt-speed-up": 10}}  # KB/s
+
+# What Transmission starts with the first time. After that they are the person's.
+FIRST = {
+    "download-queue-enabled": True, "download-queue-size": 3,
+    "seed-queue-enabled": True, "seed-queue-size": 3,
+    "ratio-limit-enabled": True, "ratio-limit": 1.0,  # as much is given as was taken, and then no more
+    "idle-seeding-limit-enabled": True, "idle-seeding-limit": 30,
+    "speed-limit-up-enabled": True, "speed-limit-up": 500,
+    "upload-slots-per-torrent": 8, "peer-limit-global": 120, "peer-limit-per-torrent": 40,
+    "port-forwarding-enabled": False,  # it opens nothing on the router
+    "lpd-enabled": False,  # and tells nobody on the same network what is fetched
+    "show-options-window": True,  # what is in a torrent is shown before it is fetched
+}
+# How this program reaches it, each time. Without the socket Transmission would listen on the network.
+ALWAYS = {"rpc-enabled": True, "rpc-bind-address": "unix:" + DOOR, "rpc-socket-mode": "0600", "rpc-authentication-required": False}
+
+
+def read(path):
+    try:
+        with open(path, encoding="utf-8") as file:
+            found = json.load(file)
+        return found if isinstance(found, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def keep(path, content):
+    os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+    with open(os.open(path + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as file:
+        json.dump(content, file, indent=4)
+    os.replace(path + ".new", path)
+
+
+def prepare(downloads):
+    """Transmission's settings before it starts."""
+    now = read(SETTINGS) or {**FIRST, "download-dir": downloads}
+    if os.path.exists(SLOWED):  # it ended while it was held down
+        now.update({**read(SLOWED), "alt-speed-enabled": False})
+        os.remove(SLOWED)
+    keep(SETTINGS, {**now, **ALWAYS})
+    os.makedirs(RUN, mode=0o700, exist_ok=True)
+    if os.path.exists(DOOR):
+        os.remove(DOOR)
+
+
+class Client:
+    """Transmission's own way of being spoken to (its rpc-spec.md)."""
+
+    def __init__(self):
+        self.pass_word = ""
+
+    def ask(self, method, **arguments):
+        for _ in range(2):  # the first answer only hands out the word that has to come with each request
+            link = http.client.HTTPConnection("localhost")
+            link.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            try:
+                link.sock.settimeout(5)
+                link.sock.connect(DOOR)
+                link.request("POST", "/transmission/rpc", json.dumps({"method": method, "arguments": arguments}), {"X-Transmission-Session-Id": self.pass_word})
+                answer = link.getresponse()
+                if answer.status == 409:
+                    self.pass_word = answer.getheader("X-Transmission-Session-Id") or ""
+                    continue
+                said = json.loads(answer.read())
+                if said.get("result") != "success":
+                    raise OSError(said.get("result"))
+                return said["arguments"]
+            finally:
+                link.close()
+        raise OSError("no session")
+
+
+class Governor:
+    def __init__(self, client, gate, fire):
+        self.client, self.gate, self.fire = client, gate, fire
+        self.held = None  # the speeds it is held to, or None
+        self.left = False  # the person gave the full speed back by hand, so it is theirs until the computer is calm
+        self.calm = 0
+
+    def look(self):
+        """Once in a while: what the gate says, and what follows for the speed."""
+        said = self.gate()
+        self.calm = self.calm + 1 if said not in SPEEDS else 0
+        now = self.client.ask("session-get", fields=["alt-speed-enabled", "alt-speed-down", "alt-speed-up"])
+        if self.held and not now["alt-speed-enabled"]:
+            self.release(now, by_person=True)
+        if said in SPEEDS:
+            if self.left or (not self.held and now["alt-speed-enabled"]) or self.held == said:
+                return
+            if not self.held:
+                keep(SLOWED, {k: now[k] for k in ("alt-speed-down", "alt-speed-up")})
+                self.fire("torrent.slow", 0, 0.15)
+            self.client.ask("session-set", **{"alt-speed-enabled": True, **SPEEDS[said]})
+            self.held = said
+        elif self.calm >= CALM_LOOKS:
+            self.left = False
+            if self.held:
+                self.release(now)
+                self.fire("torrent.free", 0, 0.15)
+
+    def release(self, now, by_person=False):
+        self.client.ask("session-set", **{**read(SLOWED), "alt-speed-enabled": False})
+        os.remove(SLOWED)
+        self.held, self.left = None, by_person
+
+
+def manifold():
+    sys.dont_write_bytecode = True
+    loader = importlib.machinery.SourceFileLoader("uqrc", UQRC)
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader("uqrc", loader))
+    loader.exec_module(module)
+    return module
+
+
+def agreed():
+    """Asked once. Only a yes turns it on."""
+    yes = os.path.join(HOME, "on")
+    if os.path.exists(yes):
+        return True
+    said = ("Torrents fetch files from many computers at once, and give pieces of them to others while this window is open.\n\n"
+            "Everybody who shares the same torrent can see your internet address and what you fetch. It is not hidden, "
+            "and nothing here checks what a file does. Fetch only what you may, and open only what you trust.\n\n"
+            "You give back as much as you took, at 500 KB/s at most, and it slows down by itself while the computer is busy. "
+            "Closing the window ends it.")
+    if subprocess.run(["yad", "--title=Torrents", "--window-icon=transmission", "--center", "--borders=12", "--fixed", "--image=transmission", "--width=520",
+                       "--text-width=64", "--button=Cancel:1", "--button=Turn on torrents:0", f"--text={said}"]).returncode != 0:
+        return False
+    keep(yes, {})
+    return True
+
+
+def downloads():
+    try:
+        folder = subprocess.run(["xdg-user-dir", "DOWNLOAD"], capture_output=True, text=True, timeout=5).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        folder = ""
+    if not os.path.isabs(folder) or os.path.realpath(folder) == os.path.realpath(os.path.expanduser("~")):
+        folder = os.path.expanduser("~/Downloads")
+    os.makedirs(folder, exist_ok=True)
+    return folder
+
+
+def main(what):
+    if not agreed():
+        return 0
+    os.makedirs(RUN, mode=0o700, exist_ok=True)
+    start = [PROGRAM, f"--config-dir={HOME}", *what]
+    lock = open(os.path.join(RUN, "lock"), "wb")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return subprocess.run(start).returncode  # it is open: Transmission hands this over to that window
+    prepare(downloads())
+    # What the person looks at comes first.
+    program = subprocess.Popen(start, preexec_fn=lambda: os.nice(10))
+    uqrc = manifold()
+    governor = Governor(Client(), lambda: uqrc.gate("torrent"), lambda name, axis, amp: uqrc.call({"op": "fire", "id": name, "axis": axis, "amp": amp}))
+    while True:
+        try:
+            return program.wait(LOOK_SECONDS)
+        except subprocess.TimeoutExpired:
+            pass
+        try:
+            governor.look()
+        except (OSError, ValueError, KeyError, http.client.HTTPException):
+            continue  # it is starting or ending, or the person closed that door: it goes on as it is
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
