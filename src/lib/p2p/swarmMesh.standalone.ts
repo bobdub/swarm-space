@@ -1197,6 +1197,7 @@ export class StandaloneSwarmMesh {
     setLiveLibrary(this.nodeId, () => Array.from(this.library.values(), entry => ({ ...entry })));
     this.setupVisibilityHandler();
     this.watchUnsupportedPosts();
+    this.watchSavedChoice();
 
     this.saveLibrary();
 
@@ -2479,6 +2480,7 @@ export class StandaloneSwarmMesh {
       this.setPhase('off');
     }
 
+    this.awaitingSwitchOn = false;
     this.flags.enabled = true;
     this.saveFlags();
     this.clearReconnectTimer();
@@ -2593,20 +2595,29 @@ export class StandaloneSwarmMesh {
     try { if (localStorage.getItem(KEYS.FLAGS) === null) return false; } catch { return false; }
     const saved = this.loadFlags();
     if (saved.enabled) return false;
-    this.flags = saved;
-    this.meshTab.release();
-    this.waitForSwitchOn();
+    this.switchedOffElsewhere(saved);
     return true;
   }
 
-  /** Back in line once another tab switches the network on again. */
-  private waitForSwitchOn(): void {
-    const heard = (event: StorageEvent) => {
-      if (event.key !== KEYS.FLAGS || !this.loadFlags().enabled) return;
-      window.removeEventListener('storage', heard);
-      void this.start();
-    };
-    window.addEventListener('storage', heard);
+  private switchedOffElsewhere(saved: SwarmFlags): void {
+    this.flags = saved;
+    this.awaitingSwitchOn = true;
+    this.meshTab.release();
+  }
+
+  /** Off because another tab switched the network off: back in line once one switches it on again. */
+  private awaitingSwitchOn = false;
+  /** The switch belongs to the browser: turned off in any tab, the one on the mesh leaves it. */
+  private watchSavedChoice(): void {
+    if (typeof window === 'undefined') return;
+    window.addEventListener('storage', (event: StorageEvent) => {
+      if (event.key !== KEYS.FLAGS || event.newValue === null) return;
+      const saved = this.loadFlags();
+      if (saved.enabled) { if (this.awaitingSwitchOn) void this.start(); return; }
+      if (!this.flags.enabled) return;
+      this.halt();
+      this.switchedOffElsewhere(saved);
+    });
   }
 
   /** Swarm is on the mesh in another tab of this browser, so not in this one. */
@@ -2699,6 +2710,7 @@ export class StandaloneSwarmMesh {
   }
 
   stop(): void {
+    this.awaitingSwitchOn = false;
     this.flags.enabled = false;
     this.saveFlags();
     this.halt();
