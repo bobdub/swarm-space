@@ -269,7 +269,18 @@ update() {
 
 # size_of <address>: what the place says the file's size is, in bytes. Only to tell the person: nothing relies on it.
 size_of() {
-  "${fetch[@]}" --max-time 30 -I "$1" 2> /dev/null | tr -d '\r' | awk 'tolower($1) == "content-length:" { size = $2 } END { print size + 0 }' || echo 0
+  local size
+  # One byte of it is asked for, and the answer names the whole size. A release does not answer the question alone.
+  size=$("${fetch[@]}" --max-time 30 -r 0-0 -D - -o /dev/null "$1" 2> /dev/null | tr -d '\r' |
+    awk 'tolower($1) == "content-range:" { sub(/.*\//, "", $3); size = $3 } END { print size }') || size=
+  [[ $size =~ ^[0-9]+$ ]] || size=0
+  echo "$size"
+}
+# large <bytes>: a size in words.
+large() {
+  if [ "$1" = 0 ]; then echo "an unknown size"
+  elif [ "$1" -lt 1000000 ]; then echo "under 1 MB"
+  else echo "$(megabytes "$1") MB"; fi
 }
 
 # get <place> <file> <signed list of its app>: fetches a file into $work/files, and keeps it only if it is exactly what
@@ -370,10 +381,10 @@ upgrade() {
     return 0
   fi
   echo "Applications:"
-  [ -z "$newest" ] || echo "  Swarm Browser  ${browser_here:-not installed} -> $newest  ($(megabytes "$(size_of "$browser_from/$browser_file")") MB to fetch)"
+  [ -z "$newest" ] || echo "  Swarm Browser  ${browser_here:-not installed} -> $newest  ($(large "$(size_of "$browser_from/$browser_file")") to fetch)"
   for line in "${wanted[@]}"; do
     IFS=$'\t' read -r package version file name here <<< "$line"
-    echo "  $name  ${here:-new} -> $version  ($(megabytes "$(size_of "$apps_from/$file$arch.$packages")") MB to fetch)"
+    echo "  $name  ${here:-new} -> $version  ($(large "$(size_of "$apps_from/$file$arch.$packages")") to fetch)"
   done
   confirm "Install?" || { echo "Nothing was installed."; return 0; }
   [ -z "$newest" ] || upgrade_browser "$list" "$newest" || failed=1
@@ -397,11 +408,11 @@ dist_upgrade_package() {
   size=$(size_of "$system_from/$system_file")
   echo "SwarmOS  ${system_here:-not installed} -> $newest"
   echo "  What changed: https://github.com/bobdub/swarm-space/releases/tag/swarmos"
-  echo "  To fetch: $(megabytes "$size") MB. Free on this computer: $(megabytes "$(room /usr)") MB."
+  echo "  To fetch: $(large "$size"). Free on this computer: $(megabytes "$(room /usr)") MB."
   echo "  It is the SwarmOS desktop only. $underneath underneath is left alone."
   confirm "Install it?" || { echo "Nothing was installed."; return 0; }
   get "$system_from" "$system_file" "$list" || return 1
-  put "$work/files/$system_file" || {
+  put "$work/files/$system_file" > /dev/null || {
     echo "SwarmOS $newest could not be installed. The one you have stays as it is."
     return 1
   }
