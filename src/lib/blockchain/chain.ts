@@ -1066,7 +1066,14 @@ export class SwarmChain {
       const spender = problem.tx.from;
       const waiting = transactions.filter((tx) => !kept.includes(tx) && tx.from !== spender)
         .reduce((sum, tx) => sum + Math.max(0, this.applyTransactionToBalance(tx, spender)), 0);
-      if (problem.shortfall > waiting + 1e-9) unfundable.push(problem.tx);
+      if (problem.shortfall > waiting + 1e-9) {
+        unfundable.push(problem.tx);
+        // What it was paying for goes with it: a creator token's deployment must not be mined without its price.
+        const paidFor = problem.tx.meta?.operationId;
+        if (typeof paidFor === "string" && paidFor) {
+          for (let i = kept.length - 1; i >= 0; i--) if (kept[i].meta?.operationId === paidFor) kept.splice(i, 1);
+        }
+      }
     }
     return { kept, unfundable };
   }

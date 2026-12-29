@@ -96,6 +96,8 @@ export async function lockIntoCreatorVault(params: {
   reason: string;
   /** Credits exchanged for already-mined pool SWARM; never user SWARM. */
   creditsLocked?: number;
+  /** Ties this payment to the entry it pays for, so the ledger takes both or neither. */
+  operationId?: string;
 }): Promise<void> {
   const { fromId, tokenId, creatorUserId, amount, split, reason } = params;
   if (!(amount > 0) || !Number.isFinite(amount)) throw new Error("Amount must be > 0");
@@ -108,7 +110,7 @@ export async function lockIntoCreatorVault(params: {
     const { releaseMinedPoolSwarm } = await import("./creditWrapping");
     await releaseMinedPoolSwarm({
       to: creatorVaultAddress(tokenId), amount, creditsLocked: params.creditsLocked, reason,
-      meta: { vaultCustody: true, direction: "lock", tokenId, split },
+      meta: { vaultCustody: true, direction: "lock", tokenId, split, ...(params.operationId ? { operationId: params.operationId } : {}) },
     });
   } else {
     const { transferSwarm } = await import("./token");
@@ -116,7 +118,7 @@ export async function lockIntoCreatorVault(params: {
       from: fromId,
       to: creatorVaultAddress(tokenId),
       amount,
-      meta: { vaultCustody: true, direction: "lock", tokenId, split, reason },
+      meta: { vaultCustody: true, direction: "lock", tokenId, split, reason, ...(params.operationId ? { operationId: params.operationId } : {}) },
     });
   }
 
