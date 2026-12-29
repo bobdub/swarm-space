@@ -295,7 +295,7 @@ this computer never had too. A change to the shell or the system is separate and
   plainly there.
 - The workflow `swarmos.yml` builds the apps, and on main lists them (`os/apps/release.sh`), signs the list
   (`scripts/app-sign.sh`, in the job that installs no packages) and publishes both on the release `swarm-apps`, the list last.
-- In the image the checked file and its list are kept in `/var/lib/swarmos/apps`. A newer image has only the apps it was
+- In the image the checked file is kept in `/var/lib/swarmos/apps/<package>`, each with its own copy of the list that named it. A newer image has only the apps it was
   built with, so `swarmos-apps.service` puts the kept ones back at the next start (`install-apps`, which checks them
   again).
 - The image's test installs a Personal Server 9999.0.0 this way, from a release of its own with a key of its own

@@ -2,7 +2,7 @@
 # It tries again at the next start if it could not, for instance without a network for what an application needs.
 [Unit]
 Description=Bring back the applications that swarm-get installed on this stick
-ConditionPathExists=/var/lib/swarmos/apps/swarm-apps.json
+ConditionPathExists=/var/lib/swarmos/apps
 Wants=network-online.target
 After=network-online.target
 

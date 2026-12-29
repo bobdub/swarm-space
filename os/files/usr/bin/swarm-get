@@ -352,8 +352,13 @@ upgrade_app() {
   }
   if [ $kind = image ]; then
     # Kept for when a newer image is written, which has only the applications it was built with (swarmos-apps.service).
-    mkdir -p /var/lib/swarmos/apps
-    install -m 600 "$work/files/$file" "$found/swarm-apps.json" /var/lib/swarmos/apps/
+    # Each has a folder with its own copy of the list: another app may still be the version an older list names.
+    local kept=/var/lib/swarmos/apps/$package
+    rm -rf "$kept.new"
+    mkdir -p "$kept.new"
+    install -m 600 "$work/files/$file" "$found/swarm-apps.json" "$kept.new/"
+    rm -rf "$kept"
+    mv "$kept.new" "$kept"
   fi
   echo "$name $version is installed."
 }
