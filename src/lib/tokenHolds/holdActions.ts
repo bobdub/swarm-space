@@ -320,8 +320,9 @@ export function emptyVault(vault: AnyVaultRecord, owed: Readonly<Record<string, 
       const micros = h.left - (owed[h.assetId] ?? 0);
       if (micros <= 0) continue;
       hold ??= await openHoldKey(vault, who.privateKey);
+      // Below zero: a win's place in the vault's order is the time it was won, and the ledger takes one payment per place.
       await payOut({
-        hold, ref: vault.id, step: 'reclaim', to: who.id, id: `vault:${vault.id}:${crypto.randomUUID()}`, nonce: Date.now(), ...outOf(h, micros, vault.holdId),
+        hold, ref: vault.id, step: 'reclaim', to: who.id, id: `vault:${vault.id}:${crypto.randomUUID()}`, nonce: -Date.now(), ...outOf(h, micros, vault.holdId),
       });
       back.push({ assetId: h.assetId, ticker: h.ticker, micros });
     }

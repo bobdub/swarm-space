@@ -1,9 +1,10 @@
 name: SwarmOS in a window on Windows
 
-# Builds SwarmOS-Linux.exe (os/window/): the real SwarmOS, the Linux one, in a window on Windows. It packs QEMU into it,
+# Builds SwarmOS.exe (os/window/): the real SwarmOS, the image itself, in a window on Windows. It packs QEMU into it,
 # and opens it on a real Windows: set up, started, put to sleep, woken, closed and started again (os/window/test.ps1).
 # The file is kept with the run for two weeks. On main, what passed is published on the release "swarmos", beside the
-# image (swarmos.yml) and SwarmOS.exe (swarmos-windows.yml).
+# image (swarmos.yml) and SwarmOS-Overlay.exe (swarmos-windows.yml). The file was named SwarmOS-Linux.exe first: that
+# one is taken off the release, so that nobody gets a file that is no longer made.
 on:
   pull_request:
     branches: [main]
@@ -43,7 +44,7 @@ concurrency:
 
 jobs:
   window:
-    name: Build and open SwarmOS-Linux.exe
+    name: Build and open SwarmOS.exe
     runs-on: windows-latest
     timeout-minutes: 120
     env:
@@ -66,8 +67,8 @@ jobs:
       - name: Build
         run: |
           dotnet build os/window -c Release -o os/dist/window
-          Get-Item os/dist/window/SwarmOS-Linux.exe | Format-List Length
-          Get-FileHash os/dist/window/SwarmOS-Linux.exe -Algorithm SHA256 | Format-List Hash
+          Get-Item os/dist/window/SwarmOS.exe | Format-List Length
+          Get-FileHash os/dist/window/SwarmOS.exe -Algorithm SHA256 | Format-List Hash
 
       # The app fetches the published SwarmOS by itself. The test hands it another image, the way a person can who has
       # one already: the one of a run that was named, or, until one is published, the one of the last run that built one.
@@ -92,7 +93,7 @@ jobs:
       - name: Open it
         shell: pwsh
         timeout-minutes: 90
-        run: ./os/window/test.ps1 -App os/dist/window/SwarmOS-Linux.exe -Image '${{ steps.image.outputs.file }}' -Pictures os/dist/window/test -Show:$${{ inputs.show || github.event_name == 'pull_request' }}
+        run: ./os/window/test.ps1 -App os/dist/window/SwarmOS.exe -Image '${{ steps.image.outputs.file }}' -Pictures os/dist/window/test -Show:$${{ inputs.show || github.event_name == 'pull_request' }}
 
       - name: Keep the pictures
         if: always()
@@ -105,13 +106,13 @@ jobs:
       - name: Keep the program
         uses: actions/upload-artifact@v4
         with:
-          name: SwarmOS-Linux-exe
-          path: os/dist/window/SwarmOS-Linux.exe
+          name: SwarmOS-exe
+          path: os/dist/window/SwarmOS.exe
           compression-level: 0
           retention-days: 14
 
   publish:
-    name: Publish SwarmOS-Linux.exe
+    name: Publish SwarmOS.exe
     needs: window
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
@@ -127,13 +128,17 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: SwarmOS-Linux-exe
+          name: SwarmOS-exe
 
       # The notes of the release are written with the image (swarmos.yml).
       - name: Put it on the release
         run: |
-          sha256sum SwarmOS-Linux.exe > SwarmOS-Linux.exe.sha256
-          cat SwarmOS-Linux.exe.sha256
+          sha256sum SwarmOS.exe > SwarmOS.exe.sha256
+          cat SwarmOS.exe.sha256
           gh release view swarmos > /dev/null 2>&1 ||
-            gh release create swarmos --title "SwarmOS" --notes "SwarmOS-Linux.exe is the whole SwarmOS in a window on Windows 10 or 11." --latest=false
-          gh release upload swarmos --clobber SwarmOS-Linux.exe SwarmOS-Linux.exe.sha256
+            gh release create swarmos --title "SwarmOS" --notes "SwarmOS.exe is the whole SwarmOS in a window on Windows 10 or 11." --latest=false
+          gh release upload swarmos --clobber SwarmOS.exe SwarmOS.exe.sha256
+          # The same program under its first name.
+          for old in SwarmOS-Linux.exe SwarmOS-Linux.exe.sha256; do
+            gh release delete-asset swarmos "$old" --yes 2> /dev/null || true
+          done

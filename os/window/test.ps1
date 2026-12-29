@@ -1,8 +1,8 @@
-# Opens SwarmOS-Linux.exe on this Windows as a person would: sets it up, waits for the SwarmOS desktop in its window, puts it to
+# Opens SwarmOS.exe (os/window) on this Windows as a person would: sets it up, waits for the SwarmOS desktop in its window, puts it to
 # sleep from SwarmOS's own menu and wakes it, closes the window, and opens it once more. Then it ends the program the hard way,
 # which must take the virtual machine with it. For a machine to throw away, such as GitHub's.
 #
-#   ./os/window/test.ps1 -App os/dist/window/SwarmOS-Linux.exe [-Image SwarmOS.iso] [-Pictures <folder>] [-Show]
+#   ./os/window/test.ps1 -App os/dist/window/SwarmOS.exe [-Image SwarmOS.iso] [-Pictures <folder>] [-Show]
 #
 # Without -Image the app fetches the published SwarmOS, as it does for a person. -Show also writes the pictures into the
 # output, for who can read that but can't get at the folder.
@@ -159,6 +159,9 @@ Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 New-Item -ItemType Directory -Force $Pictures | Out-Null
 $Pictures = (Resolve-Path $Pictures).Path
 $App = (Resolve-Path $App).Path
+# The program as Windows lists it: the file's name without its ending.
+$program = [IO.Path]::GetFileNameWithoutExtension($App)
+# The folder keeps the name the file had first, so that an account made with that one stays.
 $home_ = Join-Path $env:LOCALAPPDATA 'SwarmOS-Linux'
 $notes = Join-Path $home_ 'SwarmOS-Linux.log'
 
@@ -366,7 +369,7 @@ try {
       Write-Host "window: $($owner.ProcessName) [$($seen.Class)] '$($seen.Title)' $($seen.Left),$($seen.Top) to $($seen.Right),$($seen.Bottom)$(if ($seen.Small) { ' small' })"
     }
     foreach ($round in 1, 2) {
-      foreach ($running in Get-Process -Name 'SwarmOS-Linux', 'qemu-system-x86_64' -ErrorAction SilentlyContinue) {
+      foreach ($running in Get-Process -Name $program, 'qemu-system-x86_64' -ErrorAction SilentlyContinue) {
         Write-Host "program: $($running.ProcessName) answers $($running.Responding), $([int]$running.TotalProcessorTime.TotalSeconds) s of processor, $($running.Threads.Count) threads"
       }
       Start-Sleep -Seconds 5
@@ -375,5 +378,5 @@ try {
   throw
 } finally {
   if (Test-Path $notes) { Get-Content $notes | ForEach-Object { Write-Host "notes: $_" }; Copy-Item $notes $Pictures }
-  Get-Process -Name 'SwarmOS-Linux', 'qemu-system-x86_64' -ErrorAction SilentlyContinue | Stop-Process -Force
+  Get-Process -Name $program, 'qemu-system-x86_64' -ErrorAction SilentlyContinue | Stop-Process -Force
 }

@@ -1,7 +1,7 @@
-<!-- SwarmOS.exe: the SwarmOS desktop over Windows. One small file for the .NET that is part of Windows 10 and 11.
+<!-- SwarmOS-Overlay.exe: the SwarmOS desktop over Windows. One small file for the .NET that is part of Windows 10 and 11.
      It has to stay one file, so it uses nothing that is not in that .NET.
      dotnet build os/windows -c Release -o os/dist/windows   (on Windows or Linux)
-     With -p:Processor=arm64 it is SwarmOS-arm64.exe, for Windows 11 on ARM. The code is the same: only the mark in the file
+     With -p:Processor=arm64 it is SwarmOS-Overlay-arm64.exe, for Windows 11 on ARM. The code is the same: only the mark in the file
      differs, which tells Windows which processor to run it for. Without it, an ARM computer runs the file as Intel, by emulation. -->
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
@@ -9,8 +9,9 @@
     <OutputType>WinExe</OutputType>
     <Processor Condition="'$(Processor)' == ''">x64</Processor>
     <PlatformTarget>$(Processor)</PlatformTarget>
-    <!-- Installed copies and links know the Intel file as SwarmOS.exe, so that name stays its own. -->
-    <AssemblyName Condition="'$(Processor)' != 'x64'">SwarmOS-$(Processor)</AssemblyName>
+    <!-- SwarmOS.exe is the whole SwarmOS in a window (os/window), so this one says what it is. -->
+    <AssemblyName>SwarmOS-Overlay</AssemblyName>
+    <AssemblyName Condition="'$(Processor)' != 'x64'">SwarmOS-Overlay-$(Processor)</AssemblyName>
     <LangVersion>12</LangVersion>
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
