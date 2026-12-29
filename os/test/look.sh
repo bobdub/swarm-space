@@ -515,6 +515,27 @@ exec bash <<'LOOK'
   # The link looks at this lock before it says that somebody wrote (test_nobody_is_told_while_the_chat_is_open).
   check 'and holds the notices back' sh -c '! flock -n -s "$0" true' "$links/one/run/chat-$id"
   kill $chat
+  # A call: it rings, nothing goes before the answer, and then the first sees the screen of the second.
+  SWARM_LINK_HOME=$links/one/config SWARM_LINK_RUN=$links/one/run /usr/lib/swarmos/uqrc-call "$id" > "$links/call" 2>&1 &
+  call=$!
+  check 'a call rings on the other computer' within 60 pgrep -f 'uqrc-call --ring'
+  sleep 3
+  picture ring
+  check 'and nothing goes before the answer' sh -c '! grep -q connected "$0"' "$links/call"
+  on_line() { grep -q '^uqrc-call: connected' "$links/call" || { pkill -USR1 -f 'uqrc-call --ring'; return 1; }; }
+  check 'after the answer the two are connected' within 120 on_line
+  check 'and what can wait knows of the call' sh -c '! flock -n -s "$0" true' "$links/one/run/call"
+  sees_screen() { grep -q '^uqrc-call: shown: screen' "$links/call" || { pkill -USR1 -f 'uqrc-call --ring'; return 1; }; }
+  check 'a screen is seen on the other side' within 120 sees_screen
+  check 'as a picture that came' within 60 grep -q '^uqrc-call: a picture came' "$links/call"
+  check 'the echo of the loudspeaker is taken out' sh -c '! pactl list short sources | grep -qv -e monitor -e swarm_call || pactl list short modules | grep -q swarm_call_mic'
+  sleep 3
+  picture call
+  say "call: $(grep '^uqrc-call: ' "$links/call" | tr '\n' '|')"
+  kill $call
+  check 'hung up, the call is over on both' within 60 flock -n -s "$links/two/run/call" true
+  check 'and no sound device is left' within 30 sh -c '! pactl list short modules | grep -q swarm_call_mic'
+  pkill -f 'uqrc-call --ring'
   pkill -f 'swarm-link run'
   # With the password the screen can be locked. Nobody types here, so the lock is taken away again as only the test can.
   /usr/lib/swarmos/lock &

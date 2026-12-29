@@ -3250,6 +3250,12 @@ Before tending: the gardener wanted fruit carried in from many orchards at once,
 After tending: the gate to those orchards is shut until the gardener opens it, with a plain word that everyone there can see who comes. As much is given as is taken, and then it rests. When the house is busy the carts go at a walk and never stop, and the gardener can always wave them on. Boundary, stated plainly: the carts carry whatever they are sent for, nobody looks inside, and the house can't yet tell that somebody is on a call.
 
 
+## December 30, 2026 — Voices through the hedge
+Before tending: two neighbours could write to each other but not speak, and the gardener asked for the last gate of the second ring: voices, faces and a look at each other's table.
+
+After tending: one knocks, and only a hand on the latch opens. It begins with voices alone. A face or a table is shown while its owner holds the curtain open, and falls shut when they let go. While they speak, the carts from the orchards go at a walk. Boundary, stated plainly: two at a time, on the same ground only, and it was tried with two made-up houses, not yet with two real ones, a real voice or a real camera.
+
+
 ## December 29, 2026 — Making good on the promise
 Before tending: the gardener chose how a stall already short is recovered: its keeper pays in what never arrived. Written before the work.
 

@@ -11,6 +11,7 @@ trap 'rm -rf "$work"' EXIT
 # What another computer named is shown as it is: no sign in it means anything to the window.
 plain() { sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g'; }
 
+[ "${1-}" != --ring ] || { rm -rf "$work"; exec /usr/lib/swarmos/uqrc-call --ring "$2"; } # a call has a window of its own
 about=
 [ $# -lt 2 ] || { about=$(cat "$2") && rm -f "$2"; } || exit 1
 said() { jq -r "$1" <<< "$about"; }
@@ -46,14 +47,14 @@ $(words "It is kept in your Downloads folder and nothing opens it. Take only wha
     exec /usr/lib/swarmos/uqrc-chat "$id" ;;
 esac
 
-# Messages with one computer. With only one linked there is nothing to choose.
-chat() {
+# talk <what> <program>: a window with one computer. With only one linked there is nothing to choose.
+talk() {
   local id
   id=$(swarm-link --json | jq -r '.computers | if length == 1 then .[0].id else empty end')
   [ -n "$id" ] || id=$(swarm-link --json | jq -r '.computers[] | .id, .name, (if .here then "here" else "not seen now" end)' \
-    | window --list --width=420 --height=260 --column=id:HD --column="Chat with" --column="" --print-column=1 --separator= --button="Cancel:1" --button="Open:0") || return
+    | window --list --width=420 --height=260 --column=id:HD --column="$1" --column="" --print-column=1 --separator= --button="Cancel:1" --button="Open:0") || return
   [ -n "$id" ] || return
-  /usr/lib/swarmos/uqrc-chat "$id" &
+  "/usr/lib/swarmos/$2" "$id" &
 }
 
 pair() {
@@ -124,7 +125,7 @@ while :; do
   buttons=(--button="Show a code:2" --button="Enter a code:3")
   if [ "$(swarm-link --json | jq '.computers | length')" -gt 0 ]; then
     if [ "$(swarm-link --json | jq .on)" = true ]; then buttons+=(--button="Turn off:4"); else buttons+=(--button="Turn on:5"); fi
-    buttons+=(--button="Remove:6" --button="Sync servers:8" --button="Chat:9")
+    buttons+=(--button="Remove:6" --button="Sync servers:8" --button="Chat:9" --button="Call:10")
     [ "$(swarm-link --json | jq 'any(.computers[]; .here)')" = true ] && buttons+=(--button="Send a file:7")
   fi
   {
@@ -140,7 +141,8 @@ while :; do
     6) remove ;;
     7) send ;;
     8) servers ;;
-    9) chat ;;
+    9) talk Chat uqrc-chat ;;
+    10) talk Call uqrc-call ;;
     *) exit 0 ;;
   esac
 done
