@@ -122,29 +122,43 @@ function read(raw: unknown): VillagerName | null {
   return { villager: r.villager, name: r.name, namedAt: r.namedAt };
 }
 
-const remembered = (villager: string, now: number): boolean => now - arrivalMs(villager) < REMEMBER_MS;
+/**
+ * The records that still bear on what anybody is called: those of villagers
+ * who may have known somebody living and, since a name lost to one villager
+ * can cost the next one theirs, of whoever those may have lost a name to.
+ */
+function stillMatter(now: number): VillagerName[] {
+  const { records } = held();
+  const kept = new Set(records.filter((r) => now - arrivalMs(r.villager) < REMEMBER_MS).map((r) => r.villager));
+  // A Set goes on to what is added while it is read.
+  for (const villager of kept) {
+    const claimed = new Set(records.filter((r) => r.villager === villager).map((r) => r.name));
+    for (const r of records) if (!kept.has(r.villager) && claimed.has(r.name) && knewEachOther(r.villager, villager)) kept.add(r.villager);
+  }
+  return records.filter((r) => kept.has(r.villager));
+}
 
 /** Keep a record for a villager born here. True when it says something new. */
 export function mergeVillagerName(raw: unknown, now: number): boolean {
   const r = read(raw);
   if (!r || r.namedAt > now + FUTURE_SLACK_MS) return false;
-  if (!remembered(r.villager, now) || !lifeOf(r.villager)) return false;
+  if (!lifeOf(r.villager)) return false;
   const same = (o: VillagerName) => o.villager === r.villager && o.name === r.name;
   const old = held().records.find(same);
   if (old && old.namedAt <= r.namedAt) return false;
-  const others = held().records.filter((o) => remembered(o.villager, now) && !same(o));
+  const others = held().records.filter((o) => !same(o));
   const own = [...others.filter((o) => o.villager === r.villager), r].sort(byAge).slice(0, MAX_PER_VILLAGER);
   if (!own.includes(r)) return false;
   const records = [...others.filter((o) => o.villager !== r.villager), ...own].sort(byAge);
   book = { records, called: settle(records) };
-  try { localStorage.setItem(KEY, JSON.stringify(records)); } catch { /* remembered until reload */ }
+  try { localStorage.setItem(KEY, JSON.stringify(stillMatter(now))); } catch { /* remembered until reload */ }
   changed();
   return true;
 }
 
 /** Every record that still matters at `now`, for other players. */
 export function nameRecords(now: number): VillagerName[] {
-  return held().records.filter((r) => remembered(r.villager, now)).slice(0, MAX_TOLD);
+  return stillMatter(now).slice(0, MAX_TOLD);
 }
 
 /** The names of everybody who is or was alive together with a villager. */

@@ -154,6 +154,29 @@ describe('between players', () => {
     expect(villagerLabel(second.name)).toBe('Lantern');
   });
 
+  it('a chain of lost names holds together after its first link is long gone', () => {
+    const born = (day: number) => bornHere(NOW + day * 86_400_000).at(-1)!;
+    const a = born(0), b = born(12), c = born(24);
+    expect([a.diesMs > b.bornMs, b.diesMs > c.bornMs, a.diesMs > c.bornMs]).toEqual([true, true, false]);
+    const at = c.bornMs;
+    const records = [
+      { villager: a.name, name: 'River', namedAt: a.bornMs }, { villager: b.name, name: 'River', namedAt: b.bornMs },
+      { villager: b.name, name: 'Lantern', namedAt: b.bornMs + 1 }, { villager: c.name, name: 'Lantern', namedAt: at }, { villager: c.name, name: 'Willow', namedAt: at + 1 },
+    ];
+    for (const r of records) mergeVillagerName(r, at + 2);
+    const later = a.bornMs + 36 * 86_400_000;
+    expect(c.diesMs).toBeGreaterThan(later);
+    const told = nameRecords(later);
+    for (const order of [told, [...told].reverse()]) {
+      expect(villagerLabel(c.name)).toBe('Willow');
+      _resetVillagerNamesForTest();
+      for (const r of order) mergeVillagerName(r, later);
+    }
+    expect(villagerLabel(c.name)).toBe('Willow');
+    _resetVillagerNamesForTest(false);
+    expect(villagerLabel(c.name)).toBe('Willow');
+  });
+
   it('a name is free again for one born after everybody who knew it', () => {
     const first = bornHere(NOW)[0];
     mergeVillagerName({ villager: first.name, name: 'River', namedAt: NOW }, NOW);
