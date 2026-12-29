@@ -49,6 +49,11 @@ const RECOVERY_BACKOFF_MS = 20_000;
 const AUDIO_WATCHDOG_STALLS = 2;
 /** Minimum gap between quiet renegotiations of one silent pair. */
 const AUDIO_WATCHDOG_COOLDOWN_MS = 30_000;
+/** Decoded camera frames that must have reached nobody before a connection
+ *  that withdrew an offer is rebuilt (about a second of picture). */
+const STUCK_CAMERA_MIN_FRAMES = 15;
+/** How long after a camera starts sending before the stuck-camera check looks. */
+const STUCK_CAMERA_CHECK_MS = 2_500;
 /** Quiet renegotiations per connection before the watchdog leaves a silent
  *  pair alone (a listen-only peer has no microphone to repair). */
 const AUDIO_WATCHDOG_MAX_REPAIRS = 2;
@@ -88,6 +93,20 @@ export function inboundAudioPackets(
     packets = (packets ?? 0) + n;
   });
   return packets;
+}
+
+/** Frames decoded on the camera slot (`mid`), or on any inbound video when the browser names no mid. */
+export function inboundVideoFrames(
+  report: { forEach: (cb: (entry: Record<string, unknown>) => void) => void },
+  mid: string | null,
+): number {
+  let frames = 0;
+  report.forEach((e) => {
+    if (e.type !== 'inbound-rtp' || (e.kind !== 'video' && e.mediaType !== 'video')) return;
+    if (mid !== null && typeof e.mid === 'string' && e.mid !== mid) return;
+    if (typeof e.framesDecoded === 'number' && Number.isFinite(e.framesDecoded)) frames += e.framesDecoded;
+  });
+  return frames;
 }
 
 /** Dispatched on the local MediaStream after a camera or mic switch. */
@@ -291,6 +310,8 @@ export class WebRTCManager {
   /** Last inbound audio packet count per peer, for the per-pair watchdog. */
   private inboundAudio = new Map<string, { pc: RTCPeerConnection; packets: number; stalls: number }>();
   private audioWatchdogAt = new Map<string, number>();
+  /** Connections that withdrew an offer of their own (renegotiation glare). */
+  private withdrewOffer = new WeakSet<RTCPeerConnection>();
   private audioWatchdogRepairs = new WeakMap<RTCPeerConnection, number>();
   /** Since when inbound audio has kept flowing on a peer's current connection. */
   private audioFlowingSince = new Map<string, { pc: RTCPeerConnection; since: number }>();
@@ -762,6 +783,10 @@ export class WebRTCManager {
       }
     }
 
+    // Chromium never shows a camera that starts after its connection withdrew
+    // an offer: the picture is decoded but reaches no element. Remember the
+    // connection so the stuck-camera check can rebuild it if that happens.
+    if (offerCollision) this.withdrewOffer.add(pc);
     this.applyingRemoteOffer.add(meshPeerId);
     if (offerId) {
       this.takenOffers.set(pc, offerId);
@@ -1699,6 +1724,13 @@ export class WebRTCManager {
       }
 
       const isCameraTrack = event.track.kind === 'video' && !isScreenTrack;
+      if (isCameraTrack) {
+        // Their camera has just started sending: look soon, not at the next sweep.
+        event.track.addEventListener?.('unmute', () => {
+          if (!this.withdrewOffer.has(pc)) return;
+          setTimeout(() => void this.watchStuckCamera(peerId, pc), STUCK_CAMERA_CHECK_MS);
+        });
+      }
 
       // Drop dead tracks instead of holding silent references.
       event.track.onended = () => {
@@ -1805,6 +1837,12 @@ export class WebRTCManager {
     // handling still applies.
     pc.onnegotiationneeded = () => {
       if (!this.currentRoomId) return;
+      // The offer being made right now already carries this change (the
+      // upfront slots of a new connection raise it every time). Queuing a
+      // second, identical offer behind it crossed with the newcomer's own
+      // first offer in about every third join. The browser raises the event
+      // again once signaling is stable if anything is still unnegotiated.
+      if (this.makingOffer.get(peerId)) return;
       console.log(`[WebRTC] 🔔 negotiationneeded for ${peerId}`);
       void this.createOfferForPeer(peerId).catch(err =>
         console.warn(`[WebRTC] negotiationneeded offer failed for ${peerId}:`, err));
@@ -2452,7 +2490,10 @@ export class WebRTCManager {
           }
           continue;
         }
-        if (pc && state === 'connected') void this.watchInboundAudio(peerId, pc);
+        if (pc && state === 'connected') {
+          void this.watchInboundAudio(peerId, pc);
+          void this.watchStuckCamera(peerId, pc);
+        }
       }
       void this.recoverEndedMic();
       // Keep our own state fresh for anyone who missed the last announce.
@@ -2499,6 +2540,45 @@ export class WebRTCManager {
 
   private isPeerInRoom(peerId: string): boolean {
     return !!this.currentRoomId && isRoomPeerPresent(this.currentRoomId, peerId);
+  }
+
+  /**
+   * Stuck-camera check. In Chromium, a connection that withdrew an offer of
+   * its own (glare during a renegotiation) before the peer's camera ever sent
+   * a picture never shows that camera afterwards: frames arrive and are
+   * decoded, the track is live and unmuted, but no element gets a frame, and
+   * no renegotiation on the same connection brings it back. Only a fresh
+   * connection does, so rebuild that one pair, once: the new connection has
+   * withdrawn nothing.
+   */
+  private async watchStuckCamera(peerId: string, pc: RTCPeerConnection): Promise<void> {
+    if (!this.withdrewOffer.has(pc)) return;
+    const idle = () => !!this.currentRoomId && this.connections.get(peerId) === pc &&
+      pc.connectionState === 'connected' && pc.signalingState === 'stable' &&
+      !this.negotiationLock.get(peerId) && !this.applyingRemoteOffer.has(peerId) &&
+      !this.disconnectTimers.has(peerId) && !this.reconnectTimers.has(peerId);
+    if (!idle()) return;
+    const slot = this.mediaTransceiver(pc, 'video');
+    const track = slot?.receiver?.track;
+    if (!slot || !track || track.readyState !== 'live' || track.muted) return;
+    const width = track.getSettings?.().width;
+    // A picture that got through once is not harmed by a later withdrawal.
+    if (typeof width === 'number' && width > 0) {
+      this.withdrewOffer.delete(pc);
+      return;
+    }
+    let frames: number;
+    try {
+      frames = inboundVideoFrames(await pc.getStats() as unknown as {
+        forEach: (cb: (entry: Record<string, unknown>) => void) => void;
+      }, slot.mid);
+    } catch { return; }
+    if (!idle() || !this.withdrewOffer.has(pc) || frames < STUCK_CAMERA_MIN_FRAMES) return;
+    const later = track.getSettings?.().width;
+    if (typeof later === 'number' && later > 0) return;
+    this.withdrewOffer.delete(pc);
+    console.log(`[WebRTC] 📷 Camera of ${peerId} is decoded but never shown — rebuilding that pair`);
+    await this.resyncPeer(peerId);
   }
 
   /**

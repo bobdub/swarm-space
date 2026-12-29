@@ -1,0 +1,31 @@
+Description: Fix crash with glib 2.76
+Author: timakro
+Bug-Debian: https://bugs.debian.org/1054261
+
+Origin: other, https://bbs.archlinux.org/viewtopic.php?pid=2090946#p2090946
+Bug: https://gitlab.com/nick87720z/tint2/-/issues/4
+Bug-Ubuntu: https://launchpad.net/bugs/2015052
+Last-Update: 2023-11-01
+
+--- tint2-17.0.1.orig/src/util/uevent.c
++++ tint2-17.0.1/src/util/uevent.c
+@@ -157,7 +157,10 @@ void uevent_handler()
+ 
+     struct uevent *ev = uevent_new(buf, len);
+     if (ev) {
+-        for (GList *l = notifiers; l; l = l->next) {
++        /* we might remove elements in the callback so a copy is needed */
++        GList *list = g_list_copy(notifiers);
++
++        for (GList *l = list; l; l = l->next) {
+             struct uevent_notify *nb = l->data;
+ 
+             if (!(ev->action & nb->action))
+@@ -169,6 +172,7 @@ void uevent_handler()
+             nb->cb(ev, nb->userdata);
+         }
+ 
++        g_list_free(list);
+         uevent_free(ev);
+     }
+ }

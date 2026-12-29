@@ -3098,6 +3098,11 @@ Before tending: the coat of the guest house was cut for one build of traveller, 
 
 After tending: the same coat is tried on by a traveller of either build before it is handed out, and it then fetches the lantern that suits whoever wears it. Boundary, stated plainly: a second coat in Fedora's fashion was sewn and put away again, because Fedora no longer keeps the rail the house hangs its bar on. Whether to forge that rail ourselves is the caretaker's to say. The house on a stick and the house inside Windows are still built for Intel and AMD only.
 
+## December 28, 2026 — The rail we forged ourselves
+Before tending: Fedora's guests could not be given the coat, because their town no longer keeps the rail the house hangs its bar on. The caretaker asked for the same house in every town, kept current by one word spoken at the door. Written before the work.
+
+After tending: the rail is forged in our own smithy from the very pattern the house on a stick uses, weighed against a known weight before the hammer falls, and sewn into the coat for Fedora, one for each build of traveller. Every coat of one day carries the same date, and a sealed list names them, so the word at the door fetches only what the list names. Boundary, stated plainly: the rail is another smith's design, so his terms and the way to his pattern travel in the coat's pocket. Proven here only on a stand-in for Fedora; the real town tries the coat on in the workflow, in its oldest kept house and its newest. The word at the door itself is another gardener's bed.
+
 ## December 28, 2026 — The cart that waited for one horse
 Before tending: six carts left for the market together or not at all. One needed a horse from a stable that is often empty, and so the other five stood loaded in the yard while travellers asked for their goods. Written before the work.
 
@@ -3129,3 +3134,8 @@ Before tending: once in a great while a winner was left unpaid in one of the gar
 After tending: the trial now asks the vault what troubled it and writes that down beside the empty purse. Boundary, stated plainly: nothing is mended. The cause is still unknown, and the lantern only shows it the next time it happens.
 
 After the lantern was lit: it showed the cause on its first night. The ledger gives each sender one payment per place in their order. A win's place was the millisecond it was won, and taking the rest of the vault back took the millisecond it happened in, so when both fell in one millisecond the take-back sat in the winner's seat and the winner could never be paid. Take-backs now stand below zero, where no win ever stands. A trial holds the clock still to prove it. Boundary, stated plainly: a take-back that already took a winner's seat on someone's ledger before this stays there.
+
+## December 29, 2026 — The face that arrived and was not seen
+Before tending: two travellers sometimes spoke at the same breath on entering a room, and the politer one took back its words. After that its window stayed dark: the other's face came down the path, was received at the door, and was shown to nobody. About one entry in three went so. Written during the work, not before it.
+
+After tending: the host no longer says its greeting twice, so the breaths rarely cross, and a window that took back its words and then stays dark over a face that has arrived is rebuilt once, by itself. Boundary, stated plainly: the darkness itself is the browser's and was not mended, only walked around; the rebuilt window costs a moment of sound, and this was tried with made-up cameras on one machine, sixteen entries, not yet between real houses.
