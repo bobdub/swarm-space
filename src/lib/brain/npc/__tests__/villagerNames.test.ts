@@ -141,6 +141,28 @@ describe('between players', () => {
     }
   });
 
+  it('a death changes nobody else\'s name, also for a player who comes later', () => {
+    const [first, second] = bornHere(NOW);
+    const records = [{ villager: first.name, name: 'River', namedAt: NOW - 90 }, { villager: second.name, name: 'River', namedAt: NOW - 50 }, { villager: second.name, name: 'Lantern', namedAt: NOW - 20 }];
+    for (const r of records) mergeVillagerName(r, NOW);
+    const later = Math.min(first.diesMs, second.diesMs) + 1000;
+    expect(bornHere(later).length).toBeGreaterThan(0);
+    const told = nameRecords(later);
+    expect(villagerLabel(second.name)).toBe('Lantern');
+    _resetVillagerNamesForTest();
+    for (const r of told) mergeVillagerName(r, later);
+    expect(villagerLabel(second.name)).toBe('Lantern');
+  });
+
+  it('a name is free again for one born after everybody who knew it', () => {
+    const first = bornHere(NOW)[0];
+    mergeVillagerName({ villager: first.name, name: 'River', namedAt: NOW }, NOW);
+    const later = first.diesMs + 86_400_000 * 2;
+    const young = bornHere(later).at(-1)!;
+    expect(mergeVillagerName({ villager: young.name, name: 'River', namedAt: later }, later)).toBe(true);
+    expect(villagerLabel(young.name)).toBe('River');
+  });
+
   it('a villager whose names all went to others still gets one of its own', () => {
     const [target, ...others] = bornHere(NOW).map((v) => v.name);
     const lost = others.map((_, i) => `Lost${'abcdefghijklmnop'[i]}`);
@@ -150,7 +172,7 @@ describe('between players', () => {
     nameTheUnnamed(NOW);
     expect([target, ...lost]).not.toContain(villagerLabel(target));
     // However many are claimed for it, one is left: the others can't hold them all.
-    for (let i = 0; i < 26 * 2; i++) mergeVillagerName({ villager: target, name: `More${'abcdefghijklmnopqrstuvwxyz'[i % 26]}${'ab'[i % 2]}`, namedAt: NOW - 90 }, NOW);
+    for (let i = 0; i < 26 * 4; i++) mergeVillagerName({ villager: target, name: `More${'abcdefghijklmnopqrstuvwxyz'[i % 26]}${'abcd'[Math.floor(i / 26)]}`, namedAt: NOW - 90 }, NOW);
     expect(villagerLabel(target)).not.toBe(target);
     expect(nameRecords(NOW).filter((r) => r.villager === target)).toHaveLength(MAX_PER_VILLAGER);
   });

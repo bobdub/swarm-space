@@ -20,7 +20,7 @@ The eight founders have names of their own. A villager born here has a birth nam
 
 - **Which words**: people's names first, as mentioned in what was learned ("a letter from Rowan"), and only the first name. Then the things talked about and what they are like, those that sound like a name before the rest ("Rusty" before "Lantern" in "the rusty lantern"). All come from the sentences the language learner keeps. Very plain ones, such as "thing", are passed over. Addresses, handles and unkind words are left out. 3 to 9 letters.
 - **Which villager gets which**: a word from sentences its character is drawn to, or one heard more often, is likelier. Words people used come before those in the lines Infinity starts out with. No two get the same word.
-- **The same for everybody**: each device has learned different words, so connected players are asked first, on the channel `npc:names`. Between two names given apart the earliest wins, and when two villagers were given the same one the earlier keeps it and the other gets a new word. So a name picked offline can change once when others are met. Names are kept while the villager lives.
+- **The same for everybody**: each device has learned different words, so connected players are asked first, on the channel `npc:names`. Between two names given apart the earliest wins, and when two villagers were given the same one the earlier keeps it and the other gets a new word. So a name picked offline can change once when others are met. Names are kept for life, and somebody else's death never changes one.
 - With nothing fitting learned yet it goes by its birth name, and a name is looked for again every half minute.
 
 ## First words

@@ -8,19 +8,20 @@
  * theirs is a name already.
  *
  * The word comes from what the network has learned (`villagerNaming.ts`),
- * which differs per device, so names are told to other players. Every record
- * for a living villager is kept, and who is called what is read off them all
- * (`settle`): the earliest first, one name a villager and one villager a name.
- * So every device settles on the same names in whatever order they arrive, and
- * one whose only name went to somebody else is given another.
+ * which differs per device, so names are told to other players. Who is called
+ * what is read off all records (`settle`): the earliest first, one name a
+ * villager and, among those alive at one time, one villager a name. So every
+ * device settles on the same names in whatever order they arrive, and one
+ * whose only name went to somebody else is given another. Records are kept and
+ * told until everybody who knew the villager has died too, so a death never
+ * changes what the living are called.
  * Records are not signed, and nothing of value hangs on them. For display
  * only: never feed a name to the routine or the ledger.
  */
 import { useSyncExternalStore } from 'react';
 import { arrivalMs, isVillageBorn } from './villageArrival';
-import { villagersAt } from './villageRoster';
+import { childNamed, LIFE_MAX_H, villagersAt } from './villageRoster';
 import { INITIAL_NPCS } from './seedCommunity';
-import { NPC_CAP } from './npcTypes';
 
 export interface VillagerName {
   /** Its birth name (`Npc.name`). */
@@ -37,10 +38,15 @@ const FUTURE_SLACK_MS = 5 * 60_000;
 
 /**
  * The earliest records kept for one villager; normally there are one or two.
- * As many names as villagers can live here, so the others can never hold them
- * all and one is always left for it.
+ * More names than villagers any one can live alongside (a birth a day, for its
+ * own life and the longest before it), so those can never hold them all and
+ * one is always left for it.
  */
-export const MAX_PER_VILLAGER = NPC_CAP;
+export const MAX_PER_VILLAGER = (2 * LIFE_MAX_H) / 24 + 1;
+/** A villager's records matter for its own life and the longest after it. */
+const REMEMBER_MS = 2 * LIFE_MAX_H * 60 * 60 * 1000;
+/** The most records told at once, which stays under the mesh's message limit. */
+export const MAX_TOLD = 400;
 const FOUNDER_NAMES = new Set(INITIAL_NPCS.map((n) => n.name));
 
 /** Not something to call anybody. Matched at the start of a word, so its other forms go too. */
@@ -58,14 +64,23 @@ export const bornHere = (now: number) => villagersAt(now).filter((v) => isVillag
 const byAge = (a: VillagerName, b: VillagerName): number =>
   a.namedAt - b.namedAt || (a.name < b.name ? -1 : a.name > b.name ? 1 : a.villager < b.villager ? -1 : a.villager > b.villager ? 1 : 0);
 
-/** Who is called what: the earliest records first, one name a villager and one villager a name. */
+const lifeOf = (villager: string) => childNamed(villager, arrivalMs(villager));
+
+/** Were both alive at one time? */
+function knewEachOther(a: string, b: string): boolean {
+  const [x, y] = [lifeOf(a), lifeOf(b)];
+  return !!x && !!y && x.bornMs < y.diesMs && y.bornMs < x.diesMs;
+}
+
+/** Who is called what: the earliest records first, a name never shared by two who knew each other. */
 function settle(rows: readonly VillagerName[]): Map<string, string> {
   const called = new Map<string, string>();
-  const taken = new Set<string>();
+  const holders = new Map<string, string[]>();
   for (const { villager, name } of rows) {
-    if (called.has(villager) || taken.has(name)) continue;
+    const others = holders.get(name) ?? [];
+    if (called.has(villager) || others.some((o) => knewEachOther(o, villager))) continue;
     called.set(villager, name);
-    taken.add(name);
+    holders.set(name, [...others, villager]);
   }
   return called;
 }
@@ -107,17 +122,17 @@ function read(raw: unknown): VillagerName | null {
   return { villager: r.villager, name: r.name, namedAt: r.namedAt };
 }
 
-/** Keep a record for a living villager. True when it says something new. */
+const remembered = (villager: string, now: number): boolean => now - arrivalMs(villager) < REMEMBER_MS;
+
+/** Keep a record for a villager born here. True when it says something new. */
 export function mergeVillagerName(raw: unknown, now: number): boolean {
   const r = read(raw);
   if (!r || r.namedAt > now + FUTURE_SLACK_MS) return false;
-  const living = new Set(bornHere(now).map((v) => v.name));
-  if (!living.has(r.villager)) return false;
+  if (!remembered(r.villager, now) || !lifeOf(r.villager)) return false;
   const same = (o: VillagerName) => o.villager === r.villager && o.name === r.name;
   const old = held().records.find(same);
   if (old && old.namedAt <= r.namedAt) return false;
-  // Those who have died make room.
-  const others = held().records.filter((o) => living.has(o.villager) && !same(o));
+  const others = held().records.filter((o) => remembered(o.villager, now) && !same(o));
   const own = [...others.filter((o) => o.villager === r.villager), r].sort(byAge).slice(0, MAX_PER_VILLAGER);
   if (!own.includes(r)) return false;
   const records = [...others.filter((o) => o.villager !== r.villager), ...own].sort(byAge);
@@ -127,10 +142,14 @@ export function mergeVillagerName(raw: unknown, now: number): boolean {
   return true;
 }
 
-/** Every record held for villagers living at `now`, for other players. */
+/** Every record that still matters at `now`, for other players. */
 export function nameRecords(now: number): VillagerName[] {
-  const living = new Set(bornHere(now).map((v) => v.name));
-  return held().records.filter((r) => living.has(r.villager));
+  return held().records.filter((r) => remembered(r.villager, now)).slice(0, MAX_TOLD);
+}
+
+/** The names of everybody who is or was alive together with a villager. */
+export function namesAround(villager: string): Set<string> {
+  return new Set([...held().called].filter(([other]) => knewEachOther(other, villager)).map(([, name]) => name));
 }
 
 /** What each villager living at `now` is called, those without a name left out. */
