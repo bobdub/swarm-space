@@ -44,6 +44,7 @@ import { AvPriorityHost } from "@/components/streaming/AvPriorityHost";
 import { LiveMirrorHost } from '@/components/LiveMirrorHost';
 import { SwarmLinkInterceptor } from "@/components/routing/SwarmLinkInterceptor";
 import { AppScreenErrorBoundary } from "@/components/routing/AppScreenErrorBoundary";
+import { BackgroundPart, RootBoundary } from "@/components/routing/RootBoundaries";
 
 import { MobileBottomBar } from "@/components/MobileBottomBar";
 import { NodeDashboardEventBridge } from "@/components/p2p/NodeDashboardEventBridge";
@@ -328,7 +329,7 @@ function AppScreen() {
     <>
       {/* Outside the screen boundary: a screen that fails (for example a
           Brain that cannot create WebGL) must not drop an invite mid-dial. */}
-      <BrainInviteConnection />
+      <BackgroundPart name="BrainInviteConnection"><BrainInviteConnection /></BackgroundPart>
       <AppScreenErrorBoundary resetKey={location.key}>
         <AppContent />
         <WalkthroughModal />
@@ -338,23 +339,23 @@ function AppScreen() {
 }
 
 const App = () => (
-  <QueryClientProvider client={queryClient}>
+  <RootBoundary><QueryClientProvider client={queryClient}>
     <TooltipProvider>
       <PreviewProvider>
         <OnboardingProvider>
           <WalkthroughProvider>
             <P2PProvider>
               <StreamingProvider>
-                <CreditEventListener />
-                <WalletTipService />
-                <AutoMiningService />
-                <DBUpgradeOverlay />
-                <AppUpdateNotice />
-                <IronyBadgeWatch />
+                <BackgroundPart name="CreditEventListener"><CreditEventListener /></BackgroundPart>
+                <BackgroundPart name="WalletTipService"><WalletTipService /></BackgroundPart>
+                <BackgroundPart name="AutoMiningService"><AutoMiningService /></BackgroundPart>
+                <BackgroundPart name="DBUpgradeOverlay"><DBUpgradeOverlay /></BackgroundPart>
+                <BackgroundPart name="AppUpdateNotice"><AppUpdateNotice /></BackgroundPart>
+                <BackgroundPart name="IronyBadgeWatch"><IronyBadgeWatch /></BackgroundPart>
                 
                 
-                <Toaster />
-                <Sonner />
+                <BackgroundPart name="Toaster"><Toaster /></BackgroundPart>
+                <BackgroundPart name="Sonner"><Sonner /></BackgroundPart>
                 <BrowserRouter>
                   <AppScreen />
                 </BrowserRouter>
@@ -364,7 +365,7 @@ const App = () => (
         </OnboardingProvider>
       </PreviewProvider>
     </TooltipProvider>
-  </QueryClientProvider>
+  </QueryClientProvider></RootBoundary>
 );
 
 export default App;
