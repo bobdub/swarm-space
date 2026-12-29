@@ -241,9 +241,10 @@ class Manifold:
         return True
 
     def unpin(self, name, axis):
-        s = self.synapses.get(name)
-        if s and not (axis == 1 and s["site"] in self.held):
-            self.field.pins.pop((axis, s["site"]), None)
+        # By the name's place, not by the list of synapses: that list is bounded and may have let the name go.
+        site = site_of(name)
+        if not (axis == 1 and site in self.held):
+            self.field.pins.pop((axis, site), None)
 
     def sense(self, name, level):
         """A pressure, 0 when all is well and 1 when it is severe. Its place is held at that height, so the

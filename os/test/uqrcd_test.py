@@ -180,6 +180,16 @@ class TheSynapses(unittest.TestCase):
         self.assertTrue(m.call({"op": "pin", "id": "drive.open", "axis": 1, "value": 0}, 0, 5)["ok"])
         self.assertTrue(any(s["id"] == "drive.open" and s["pinned"] for s in m.state()["synapses"]))
 
+    def test_a_place_is_let_go_even_when_its_synapse_was_forgotten(self):
+        m, clock = manifold()
+        m.call({"op": "pin", "id": "held.once", "axis": 1, "value": 1}, 0, 5)
+        for i in range(u.MAX_SYNAPSES):
+            clock.at += 1
+            m.fire(f"other.{i}")
+        self.assertNotIn("held.once", m.synapses)
+        self.assertTrue(m.call({"op": "unpin", "id": "held.once", "axis": 1}, 0, 5)["ok"])
+        self.assertNotIn((1, u.site_of("held.once")), m.field.pins)
+
     def test_nobody_speaks_for_the_computers_own_pressures(self):
         m, clock = manifold()
         run(m, clock, 5, {"cpu": 1.0})
