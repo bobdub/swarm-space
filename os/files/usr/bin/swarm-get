@@ -457,22 +457,36 @@ dist-upgrade() {
 # ---- auto-remove: what is out of date
 
 auto-remove() {
-  local before after version would
+  local before after version file gone=() lines=()
   before=$(($(room /) + $(room /var/lib/swarmos)))
   # What an earlier swarm-get left behind when it was cut off.
-  find /run -maxdepth 1 -name 'swarm-get.??????' ! -path "$work" -exec rm -rf {} + 2> /dev/null || true
+  while IFS= read -r file; do
+    gone+=("$file")
+    lines+=("$file, left behind by a swarm-get that was cut off")
+  done < <(find /run -maxdepth 1 -name 'swarm-get.??????' ! -path "$work" 2> /dev/null)
   # A list that is not ours any more is of no use.
-  [ ! -e "$found/swarm-browser-desktop.json" ] || signed "$found/swarm-browser-desktop.json" desktop > /dev/null || rm -f "$found/swarm-browser-desktop.json"
+  for file in swarm-browser-desktop.json:desktop swarmos-app.json:swarmos-app swarm-apps.json:swarm-apps; do
+    [ -e "$found/${file%%:*}" ] && ! signed "$found/${file%%:*}" "${file##*:}" > /dev/null || continue
+    gone+=("$found/${file%%:*}")
+    lines+=("a kept list that does not carry our signature: ${file%%:*}")
+  done
   if [ $kind = image ]; then
     # A SwarmOS that was fetched and is not newer than this one: it was put in place, or never will be.
-    for version in $(cut -d' ' -f1 /var/lib/swarmos/system/ready /var/lib/swarmos/system/fetching 2> /dev/null); do
-      if ! newer "$version" "$system_here"; then
-        echo "Removing the fetched SwarmOS $version, which is not newer than this one."
-        rm -rf /var/lib/swarmos/system
-      fi
-    done
+    version=$(cat /var/lib/swarmos/system/ready /var/lib/swarmos/system/fetching 2> /dev/null | head -n 1 | cut -d' ' -f1) || version=
+    if [ -n "$version" ] && ! newer "$version" "$system_here"; then
+      gone+=(/var/lib/swarmos/system)
+      lines+=("the fetched SwarmOS $version, which is not newer than this one")
+    fi
   fi
   echo "The packages of $underneath are left alone, here as on every SwarmOS."
+  if [ ${#gone[@]} = 0 ]; then
+    echo "Nothing is out of date."
+  else
+    echo "Out of date:"
+    printf '  %s\n' "${lines[@]}"
+    confirm "Remove it?" || { echo "Nothing was removed."; return 0; }
+    rm -rf -- "${gone[@]}"
+  fi
   after=$(($(room /) + $(room /var/lib/swarmos)))
   [ "$after" -gt "$before" ] || after=$before
   echo "Freed: $(megabytes $((after - before))) MB."
@@ -493,10 +507,17 @@ as_person() {
     DISPLAY="${DISPLAY:-}" XAUTHORITY="${XAUTHORITY:-$home/.Xauthority}" "$@"
 }
 # Whether this terminal is in SwarmOS. In the image everything is. On top of another Linux only what runs on SwarmOS's
-# own screen is, and the programs of the desktop underneath are never closed.
+# own screen is, and the programs of the desktop underneath are never closed: that screen has SwarmOS's own keys
+# (bin/swarmos), or is the one SwarmOS was started on at the login (xsessions/swarmos.desktop).
 in_swarmos() {
+  local id screen
   [ -n "${DISPLAY:-}" ] || return 1
-  [ $kind = image ] || [ "${XAUTHORITY:-}" = "/run/user/$uid/swarmos/keys" ]
+  [ $kind != image ] && [ "${XAUTHORITY:-}" != "/run/user/$uid/swarmos/keys" ] || return 0
+  for id in $(pgrep -u "$uid" -f '^[^ ]*sh /usr/lib/swarmos/desktop login$'); do
+    screen=$(tr '\0' '\n' < "/proc/$id/environ" 2> /dev/null | sed -n 's/^DISPLAY=//p') || continue
+    [ -z "$screen" ] || [ "${screen%.*}" != "${DISPLAY%.*}" ] || return 0
+  done
+  return 1
 }
 # The open windows that are closed: everything, Swarm Browser too, but the bar, the menu and the terminal this was
 # typed in. Prints the window and its title.
@@ -522,32 +543,36 @@ browser_open() {
 }
 
 autoclean() {
-  local windows memory storage window
+  local windows= open= memory storage window known=1 question="Clear the caches?"
+  person || known=
+  if [ -z "$known" ]; then
+    echo "It is not known who sits here, so no program is closed and only swarm-get's own files are cleared."
+  elif ! in_swarmos; then
+    echo "This terminal is not inside SwarmOS, so no program is closed: what runs on $underneath is not SwarmOS's to close."
+  else
+    windows=$(closable) || windows=
+    open=$(browser_open) || open=
+    if [ -z "$windows$open" ]; then
+      echo "Nothing is open that could be closed."
+    else
+      echo "Open in SwarmOS:"
+      [ -z "$windows" ] || cut -d' ' -f2- <<< "$windows" | sed 's/^/  /'
+      [ -n "$windows" ] || echo "  Swarm Browser"
+      question="Close them all, Swarm Browser too, and clear the caches? They ask first if something is not saved."
+    fi
+  fi
+  confirm "$question" || { echo "Nothing was closed or cleared."; return 0; }
   memory=$(awk '/^MemAvailable/ { print $2 * 1000 }' /proc/meminfo)
   storage=$(room /)
-  if ! person; then
-    echo "It is not known who sits here, so no program is closed and only swarm-get's own files are cleared."
-  else
-    if ! in_swarmos; then
-      echo "This terminal is not inside SwarmOS, so no program is closed: what runs on $underneath is not SwarmOS's to close."
-    else
-      windows=$(closable) || windows=
-      if [ -z "$windows" ] && [ -z "$(browser_open)" ]; then
-        echo "Nothing is open that could be closed."
-      else
-        echo "Open in SwarmOS:"
-        [ -z "$windows" ] || cut -d' ' -f2- <<< "$windows" | sed 's/^/  /'
-        [ -n "$windows" ] || echo "  Swarm Browser"
-        if confirm "Close them all, Swarm Browser too? They ask first if something is not saved."; then
-          for window in $(cut -d' ' -f1 <<< "$windows"); do as_person wmctrl -ic "$window" || true; done
-          # The browser as the person would close it: it puts everything away first.
-          # shellcheck disable=SC2046 # one number each
-          [ -z "$(browser_open)" ] || kill $(browser_open) 2> /dev/null || true
-          for _ in $(seq 75); do [ -n "$(closable)$(browser_open)" ] || break; sleep 0.2; done
-          [ -z "$(closable)" ] || echo "Still open, perhaps with a question for you: $(closable | cut -d' ' -f2- | paste -sd, -)"
-        fi
-      fi
-    fi
+  if [ -n "$windows$open" ]; then
+    for window in $(cut -d' ' -f1 <<< "$windows"); do as_person wmctrl -ic "$window" || true; done
+    # The browser as the person would close it: it puts everything away first.
+    # shellcheck disable=SC2046 # one number each
+    [ -z "$(browser_open)" ] || kill $(browser_open) 2> /dev/null || true
+    for _ in $(seq 75); do [ -n "$(closable)$(browser_open)" ] || break; sleep 0.2; done
+    [ -z "$(closable)" ] || echo "Still open, perhaps with a question for you: $(closable | cut -d' ' -f2- | paste -sd, -)"
+  fi
+  if [ -n "$known" ]; then
     # Caches only, which every program makes anew. The account lies beside them and is never touched.
     as_person rm -rf "$home/.cache/thumbnails"
     if [ -n "$(browser_open)" ]; then
@@ -602,14 +627,7 @@ mend() {
 }
 
 repair() {
-  local failed= list package version file name
-  # What swarm-get itself keeps: a list that is not ours any more is of no use.
-  for list in swarm-browser-desktop.json:desktop swarmos-app.json:swarmos-app swarm-apps.json:swarm-apps; do
-    [ ! -e "$found/${list%%:*}" ] || signed "$found/${list%%:*}" "${list##*:}" > /dev/null || {
-      echo "Removing a kept list that does not carry our signature: ${list%%:*}"
-      rm -f "$found/${list%%:*}"
-    }
-  done
+  local failed= package version file name
   mend "Swarm Browser" swarm-browser "$browser_here" "$browser_file" desktop "$found/swarm-browser-desktop.json" "$browser_from" || failed=1
   while IFS=$'\t' read -r package version file name; do
     [ -n "$package" ] && [ -n "$(version_here "$package")" ] || continue

@@ -284,13 +284,34 @@ ok "upgrade installs an application we add later, and its newer versions, with n
 
 # The two that tidy up.
 mkdir /run/swarm-get.abcdef
+echo '{}' > "$found/swarmos-app.json"
+get auto-remove && says 'Nobody is here to answer' && says 'Nothing was removed' || fail "auto-remove does not ask"
+[ -e /run/swarm-get.abcdef ] && [ -e "$found/swarmos-app.json" ] || fail "auto-remove removed something without a yes"
 get auto-remove -y && says '^Freed: ' || fail "auto-remove failed"
 [ ! -e /run/swarm-get.abcdef ] || fail "auto-remove left what an earlier swarm-get left behind"
+[ ! -e "$found/swarmos-app.json" ] || fail "auto-remove left a list that we did not sign"
 swarm auto-remove -y > "$work/said" 2>&1 < /dev/null && says '^Freed: ' || fail "swarm auto-remove is not the same word"
 [ "$(has swarmos)" = 9999.01.01.0000 ] && [ "$(has swarm-browser)" = 9999.0.0 ] || fail "auto-remove removed SwarmOS's own software"
 says 'are left alone' || fail "auto-remove does not say that the system underneath is left alone"
 ! grep -E '(apt-get|dnf) +(-[^ ]+ +)*(autoremove|upgrade|dist-upgrade|full-upgrade|clean)|dpkg --configure' /usr/bin/swarm-get || fail "swarm-get reaches for the packages of the system underneath"
 ok "auto-remove tidies up, also as swarm auto-remove, and leaves the system underneath alone"
+# Somebody with caches, and SwarmOS chosen at the login on a screen of theirs, as far as swarm-get can tell.
+id swarm-tester > /dev/null 2>&1 || useradd --create-home swarm-tester
+uid=$(id -u swarm-tester) cache=$(getent passwd swarm-tester | cut -d: -f6)/.cache/thumbnails
+clean() { SUDO_UID=$uid DISPLAY=$1 XAUTHORITY=/nowhere swarm-get autoclean ${2:-} > "$work/said" 2>&1 < /dev/null; }
+setpriv --reuid="$uid" --regid="$(id -g swarm-tester)" --clear-groups mkdir -p "$cache"
+clean :98 && says 'Nothing was closed or cleared' && [ -d "$cache" ] || fail "autoclean cleared something without a yes"
+clean :98 -y && says 'not inside SwarmOS' && [ ! -d "$cache" ] || fail "autoclean did not clear the caches, or took another desktop for SwarmOS"
+cp -p /usr/lib/swarmos/desktop "$work/desktop"
+printf '#!/bin/sh\nsleep 30\n' > /usr/lib/swarmos/desktop
+setpriv --reuid="$uid" --regid="$(id -g swarm-tester)" --clear-groups env DISPLAY=:98 /usr/lib/swarmos/desktop login > /dev/null 2>&1 &
+login=$!
+sleep 1
+clean :98.0 && says 'Nothing is open that could be closed' || fail "autoclean does not know a SwarmOS that was chosen at the login"
+clean :97 && says 'not inside SwarmOS' || fail "autoclean took another screen for the SwarmOS that was chosen at the login"
+kill $login
+cp -p "$work/desktop" /usr/lib/swarmos/desktop
+ok "autoclean asks first, and knows SwarmOS's own screen from another one"
 get autoclean -y && says '^Freed: .* of memory and .* of storage' || fail "autoclean failed"
 says 'no program is closed' || fail "autoclean closed programs outside SwarmOS"
 ok "autoclean clears caches, and closes nothing outside SwarmOS"
