@@ -93,7 +93,9 @@ def size(count):
 def diagnose():
     apps = measure()
     pressure = manifold.pressures()
-    state = client.call({"op": "state"}) or None
+    # A person asked, often because the computer is slow, so the manifold gets the two seconds of uqrc show. One that is not running
+    # is known at once.
+    state = client.call({"op": "state"}, patience=2) or None
     worst = max(pressure.values(), default=0.0)
     rule = "defer" if worst >= manifold.RULE_DEFER else "throttle" if worst >= manifold.RULE_THROTTLE else "allow"
     cores = os.cpu_count() or 1

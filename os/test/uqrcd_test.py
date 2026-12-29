@@ -370,6 +370,30 @@ class TheDiagnosis(unittest.TestCase):
         self.assertEqual(out.returncode, 0, out.stderr)
         self.assertIn(json.loads(out.stdout)["manifold"]["rule"], ("allow", "throttle", "defer"))
 
+    def test_it_waits_for_a_manifold_that_answers_slowly(self):
+        import socket
+        import threading
+        self.d.client.DOOR = os.path.join(tempfile.mkdtemp(), "manifold.sock")
+        state = {"q": 0.1, "context": 0.0, "field": "allow", "rule": "defer", "gates": {}, "synapses": []}
+
+        def answer():
+            link, _ = door.accept()
+            with link:
+                link.recv(65536)
+                time.sleep(1)
+                try:
+                    link.sendall(json.dumps(state).encode() + b"\n")
+                except OSError:
+                    pass  # nobody waited
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as door:
+            door.bind(self.d.client.DOOR)
+            door.listen(1)
+            slow = threading.Thread(target=answer)
+            slow.start()
+            found = self.d.diagnose()
+            slow.join()
+        self.assertEqual(found["manifold"]["rule"], "defer")
+
 
 if __name__ == "__main__":
     unittest.main()
