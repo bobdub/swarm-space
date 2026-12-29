@@ -11,20 +11,22 @@ trap 'rm -rf "$work"' EXIT
 # What another computer named is shown as it is: no sign in it means anything to the window.
 plain() { sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g'; }
 
-about=${SWARM_LINK_RUN:-${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/swarmos-uqrc-link}
+about=
+[ $# -lt 2 ] || { about=$(cat "$2") && rm -f "$2"; } || exit 1
+said() { jq -r "$1" <<< "$about"; }
 case ${1-} in
   # The link asks whether the person takes a file. Only a click on the button is a yes: the window comes by itself, so it
   # takes no keys, which may be meant for what the person was typing.
   --offer)
-    said=$(jq -r '"\(.from) wants to send you a file: \(.file)"' "$about/offer") || exit 1
-    size=$(numfmt --to=si --suffix=B "$(jq .size "$about/offer")") || exit 1
-    window --fixed --no-focus --image="$icon" --timeout="$(jq .seconds "$about/offer")" --button="No, thank you:1" --button="Take it:0" \
-      --text="$(words "$said ($size)" | plain)
+    asks=$(said '"\(.from) wants to send you a file: \(.file)"') || exit 1
+    size=$(numfmt --to=si --suffix=B "$(said .size)") || exit 1
+    window --fixed --no-focus --image="$icon" --timeout="$(said .seconds)" --button="No, thank you:1" --button="Take it:0" \
+      --text="$(words "$asks ($size)" | plain)
 
 $(words "It is kept in your Downloads folder and nothing opens it. Take only what you expect.")"
     exit ;;
   --arrived)
-    from=$(jq -r .from "$about/arrived") file=$(jq -r .file "$about/arrived") path=$(jq -r '.path // empty' "$about/arrived")
+    from=$(said .from) file=$(said .file) path=$(said '.path // empty')
     if [ -z "$path" ]; then
       window --fixed --image=dialog-error --button="Close:0" --text="$(words "$file from $from did not arrive whole, so nothing was kept." | plain)"
     else
@@ -34,12 +36,13 @@ $(words "It is kept in your Downloads folder and nothing opens it. Take only wha
     exit 0 ;;
   # Somebody wrote. It says who, not what: others may be looking at the screen. One such window for each computer.
   --wrote)
-    id=$(jq -r .id "$about/wrote") from=$(jq -r .from "$about/wrote")
+    id=$(said .id) from=$(said .from)
     [[ $id =~ ^[0-9a-f]{64}$ ]] || exit 1
-    exec 9> "$about/wrote-$id"
+    exec 9> "${SWARM_LINK_RUN:-${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/swarmos-uqrc-link}/wrote-$id"
     flock -n 9 || exit 0
     window --fixed --no-focus --image="$icon" --button="Later:1" --button="Open chat:0" --text="$(words "$from wrote to you." | plain)" || exit 0
     exec 9>&-
+    rm -rf "$work"
     exec /usr/lib/swarmos/uqrc-chat "$id" ;;
 esac
 

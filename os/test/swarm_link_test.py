@@ -481,6 +481,20 @@ class Messages(unittest.TestCase):
         self.assertEqual(opened, [("wrote", {"id": self.at_a, "from": "beta"}, False)])
 
 
+class Windows(unittest.TestCase):
+    def test_two_at_once_are_each_about_their_own(self):
+        a, started = computer(), []
+        a.subprocess = type("S", (), {"run": staticmethod(lambda words, **_: started.append(words) or type("Done", (), {"returncode": 0})), "SubprocessError": Exception})
+        for name in ("beta", "gamma"):
+            a.window("wrote", {"from": name}, False)
+        read = []
+        for words in started:
+            self.assertEqual(words[-2], "--wrote")
+            with open(words[-1]) as file:
+                read.append(json.load(file)["from"])
+        self.assertEqual(read, ["beta", "gamma"])
+
+
 def program(path):
     loader = importlib.machinery.SourceFileLoader("server", path)
     module = importlib.util.module_from_spec(importlib.util.spec_from_loader("server", loader))

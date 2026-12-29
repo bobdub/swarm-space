@@ -270,11 +270,13 @@ def sweep():
 
 def window(kind, about, wait):
     """Opens a window of uqrc-link on the desktop, in a unit of its own: this one is kept small. What it is about goes in a
-    file, because systemd reads signs such as % and $ in what it is told to start."""
-    keep(os.path.join(RUN, kind), json.dumps(about))
+    file, because systemd reads signs such as % and $ in what it is told to start. Each has a file of its own, which the window
+    removes once it read it: two can open at once."""
+    file = os.path.join(RUN, f"about-{secrets.token_hex(8)}")
+    keep(file, json.dumps(about))
     try:
         return subprocess.run(["systemd-run", "--user", "--quiet", "--collect", "-E", f"SWARM_LINK_RUN={RUN}", *(["--wait", "-p", f"RuntimeMaxSec={ASK_SECONDS + 10}"] if wait else []),
-                               "/usr/lib/swarmos/uqrc-link", f"--{kind}"], capture_output=True, timeout=ASK_SECONDS + 20).returncode == 0
+                               "/usr/lib/swarmos/uqrc-link", f"--{kind}", file], capture_output=True, timeout=ASK_SECONDS + 20).returncode == 0
     except (OSError, subprocess.SubprocessError):
         return False
 

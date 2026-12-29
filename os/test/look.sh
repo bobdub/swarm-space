@@ -491,9 +491,8 @@ exec bash <<'LOOK'
   check 'the chat window opens' within 60 shown 'Chat with'
   sleep 3
   picture chat
-  link two say "$other" 'Written while the window is open'
-  sleep 3
-  check 'with it open nobody is told' eval '! wrote'
+  # The link looks at this lock before it says that somebody wrote (test_nobody_is_told_while_the_chat_is_open).
+  check 'and holds the notices back' sh -c '! flock -n -s "$0" true' "$links/one/run/chat-$id"
   kill $chat
   pkill -f 'swarm-link run'
   # With the password the screen can be locked. Nobody types here, so the lock is taken away again as only the test can.
