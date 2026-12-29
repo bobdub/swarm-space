@@ -195,7 +195,10 @@ truncate -s 64M "$out/other.img"
 mkfs.vfat -n SWARMTEST "$out/other.img" > /dev/null
 echo hello > "$out/hello.txt"
 mcopy -i "$out/other.img" "$out/hello.txt" ::
-start uefi "${uefi[@]}" -drive "if=none,id=other,format=raw,file=$out/other.img" -device usb-storage,drive=other,removable=on
+# It has USB sockets of its own. In the four of the first set it would take the place of the ARM computer's keyboard, which
+# then sits behind a made-up hub and types nothing: the password could not be entered, and the start never went on.
+start uefi "${uefi[@]}" -drive "if=none,id=other,format=raw,file=$out/other.img" \
+  -device qemu-xhci,id=sockets -device usb-storage,bus=sockets.0,drive=other,removable=on
 kept uefi
 grep -aq '^swarmos-test: ok   and written' "$out/uefi.log" || { echo "The second stick was not opened."; exit 1; }
 rm -f "$out/other.img" "$out/hello.txt"
