@@ -9,6 +9,7 @@ icon=system-software-install
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 . /usr/lib/swarmos/dialogs.sh
+uqrc fire software.open 2> /dev/null || :
 
 # Flathub is asked for once. It needs the network.
 flathub() {

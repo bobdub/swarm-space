@@ -233,7 +233,7 @@ alike (`os/files/usr/bin/swarm-get`; `swarm` is the same program under a shorter
 | Word | What it does |
 | --- | --- |
 | `sudo swarm-get update` | Asks our releases on GitHub what is newer, and installs nothing. |
-| `sudo swarm-get upgrade` | Shows the newer applications, asks Y/N, and installs them. The application is Swarm Browser. |
+| `sudo swarm-get upgrade` | Shows our applications that are newer or new, asks Y/N, and installs them: Swarm Browser, the Personal Server and what we add. |
 | `sudo swarm-get dist-upgrade` | Shows the newer SwarmOS, what it fetches and the room it needs, asks Y/N, and installs it. |
 | `sudo swarm auto-remove` | Removes what is out of date and says how much that freed. Also `swarm-get auto-remove` and `autoremove`. |
 | `sudo swarm-get autoclean` | Shows everything open in SwarmOS, asks, closes it all as a person would, Swarm Browser too, clears caches and frees memory. |
@@ -531,6 +531,50 @@ folder it keeps things in still has that name, so that an account made with that
 - QEMU is not ours. It is packed as MSYS2 builds it (`engine.sh`), with the libraries it needs, and the zip lists every package with its
   version and licence. `SwarmOS.exe` is that zip and a small program, so it is about as large as the zip.
 
+## The manifold
+
+SwarmOS has a small adaptive scheduling and telemetry layer, `uqrcd` (`os/files/usr/lib/swarmos/uqrcd`, the service
+`swarmos-uqrc`). It is the field of the app (`src/lib/uqrc/field.ts`: a ring of 256 places, three axes, four steps a second)
+held by one small program, and the parts of the system are its synapses. *Tools → Manifold* shows it: each synapse, how warm
+it is, which fire together, the Q_Score and what the gate answers. `uqrc show` prints the same in a terminal, and
+`uqrc state` gives it as JSON.
+
+`swarm-UQRC` in a terminal is the diagnosis, and needs no `sudo`: how stressed the computer is, each pressure, the cause in
+words (which programs do the most work or hold the most memory, watched for a second), and the manifold's own view. It
+changes nothing, works when the manifold is stopped, and `swarm-UQRC --json` gives the same as JSON.
+
+- **Axes.** 0 is action (what happened), 1 is context (what the computer is under), 2 is reward (what ended well).
+- **Synapses.** A part of the system fires one by its name over `/run/uqrc/manifold.sock`, one line of JSON each way
+  (`uqrc fire <name>`). A name has its place by the same hash as `textSites()` in the app. Today these fire: the kinds of
+  windows that open, close and take the focus (`uqrc watch`: only the program's kind, never a title), the Update Manager's
+  look for a newer version, the Software Manager, and the restoring of snaps. The daemon holds three facts still itself:
+  that the system started, whether the drive is open, and whether it has a password.
+- **Pressures.** Once a second the daemon reads the load on the processors, the memory in use, the warmest sensor, a
+  draining battery and a full drive, each as 0 to 1, and holds it on the context axis as `pressure.<name>`. Nothing else
+  may speak for those.
+- **Links.** Synapses that fire within two seconds of each other are linked, and a link fades by half in ten minutes.
+- **The gate.** Background work may ask before it starts (`uqrc gate <name>`: `allow`, `throttle` or `defer`). The answer
+  is the stricter of two: what the lattice says (the curvature of the context axis) and a plain rule on the pressures
+  (the worst one, at 0.5 and 0.8). It gives both, and counts how often they agree.
+
+What it is not, and what was measured (`os/test/uqrcd_test.py` holds each of these):
+
+- **It decides nothing that matters.** No work waits for it for more than half a second (a person who asks to see its graph waits up to two), and everything goes on when it is
+  not there: `uqrc` then says `allow`. A synapse has no rights: firing one runs nothing, and the daemon runs as a user of its
+  own with no network, no home folder and no way to gain rights. Only root may hold a place still. What a person does is
+  never gated. The one thing that waits on the gate today is the restoring of snaps after a newer image, and for ten minutes
+  at most.
+- **The Q_Score alone can't tell work from strain.** Opening and changing windows raises it as much as a processor at
+  its limit does. So the gate reads the context axis, which only the pressures write.
+- **The lattice gets used to a lasting pressure.** A processor at its limit reads as "defer" for some seconds and as
+  "allow" after some minutes, because the field smooths out around whatever is held still. This is why the plain rule
+  stands beside it, and why the monitor shows how often the two agree: that number says what the lattice adds.
+- **One program can't flood it.** Each process may fire thirty times at once and ten times a second after that; the rest
+  is dropped and counted.
+- It forgets everything when the computer is turned off, and nothing of it leaves the computer. Sharing with other
+  computers (outer synapses) is not built.
+- Not on it yet: what `sudo` and the drive's password do, the network, and repairing itself.
+
 ## Safety
 
 - The user `swarm` becomes root only with `sudo` and the password of the set-up, or through the App Center (below). Until a password is chosen it is locked and `sudo` gives nothing. Whoever chooses the first password becomes the administrator, and `start-password` asks for no other, so the set-up asks for it before the browser opens. For repairs without the password, press `e` in the start menu and
@@ -559,6 +603,9 @@ folder it keeps things in still has that name, so that an account made with that
   hyphens. The person at the computer may also choose the time zone and set the time (`clock`, which takes only a zone that exists
   and a date and time), and say whether the network sets it (`50-swarmos.rules`). `timedatectl` is refused for the first two,
   because it would also write them to the computer's own clock, which may belong to another system there.
+- The manifold (`uqrcd`) only advises. It runs as a user of its own without network, any process may fire a synapse and ask
+  the gate, only root may hold a place still, and no answer of it gives or takes a right. Never let anything that guards the
+  system (the password, signatures, polkit) ask it.
 - The terminal is the user's own shell. It can do what the user can, which is nothing to the system.
 
 ## How the design fits

@@ -14,6 +14,9 @@ snap refresh --hold > /dev/null
 list=/var/lib/swarmos/snaps
 [ -s "$list" ] || exit 0
 rm -f "$list.gone"
+# Adding them again is heavy work that nobody is waiting for, so it asks the manifold first. It waits ten minutes at
+# most and then goes on whatever the answer is, and at once when nothing answers (uqrc).
+uqrc wait snaps.restore 600 2> /dev/null || :
 round=0
 while [ $round -lt 30 ]; do
     left=

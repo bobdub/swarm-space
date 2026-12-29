@@ -121,7 +121,10 @@ chroot "$root" systemctl mask casper.service casper-md5check.service NetworkMana
   console-setup.service keyboard-setup.service
 # The place of the account is ours to look after, not casper's.
 echo '. /usr/lib/swarmos/data.sh' >> "$root/usr/share/initramfs-tools/scripts/casper-helpers"
-chroot "$root" systemctl enable swarmos-browser swarmos-apps swarmos-snaps swarmos-name swarmos-admin swarmos-window NetworkManager systemd-resolved systemd-timesyncd apparmor
+# Typed without its capitals, swarm-UQRC is the same. The link is made here because two files whose names differ only in
+# their case can't lie side by side where this is checked out on Windows or a Mac.
+ln -s swarm-UQRC "$root/usr/bin/swarm-uqrc"
+chroot "$root" systemctl enable swarmos-browser swarmos-apps swarmos-snaps swarmos-name swarmos-admin swarmos-uqrc swarmos-window NetworkManager systemd-resolved systemd-timesyncd apparmor
 chroot "$root" env CASPER_GENERATE_UUID=1 update-initramfs -u -k all
 rm -f "$root/etc/machine-id" "$root/var/lib/dbus/machine-id"
 : > "$root/etc/machine-id"

@@ -87,7 +87,7 @@ exec bash <<'LOOK'
   [ ! -e "$HOME/kept" ] || { unwelcome() { ! welcome; }; check 'the welcome comes only once' unwelcome; }
   check 'the background is a picture' sh -c 'xprop -root _XROOTPMAP_ID | grep -q "pixmap id # 0x"'
   listed() { /usr/lib/swarmos/start-menu-list | grep -qi "^$1"; }
-  for line in 'Tools,' 'Terminal,lxterminal,' 'Calculator,galculator,' 'Files,pcmanfm,' 'Software Manager,' 'Update Manager,' 'Welcome to SWARM,' \
+  for line in 'Tools,' 'Terminal,lxterminal,' 'Calculator,galculator,' 'Files,pcmanfm,' 'Manifold,/usr/lib/swarmos/uqrc-monitor,' 'Software Manager,' 'Update Manager,' 'Welcome to SWARM,' \
     'Restart,systemctl reboot,' 'Sleep,systemctl suspend,' 'Turn off,systemctl poweroff,' Blender Kdenlive Krita 'GNU Image' Inkscape Audacity; do
     check "the menu has: ${line%%,*}" listed "$line"
   done
@@ -359,6 +359,30 @@ exec bash <<'LOOK'
     check 'swarm-get auto-remove leaves the newer SwarmOS that waits' sh -c 'echo zyx87654 | sudo -S -k swarm-get auto-remove -y > /dev/null; grep -q "^9999" /var/lib/swarmos/system/ready'
   fi
   check 'nobody else reads the kept password' sh -c '[ -e /var/lib/swarmos/admin-key ] && ! cat /var/lib/swarmos/admin-key'
+  # The manifold (uqrcd): it runs, knows the computer's pressures and what opened on the desktop, and only advises.
+  check 'the manifold runs' systemctl is-active swarmos-uqrc
+  check 'and steps' within 30 sh -c 'uqrc state | jq -e ".ticks > 8"'
+  say "manifold: $(uqrc state | jq -c '{q, context, field, rule, pressure, synapses: (.synapses | length), links: (.links | length)}')"
+  check 'it knows the pressures of the computer' sh -c 'uqrc state | jq -e ".pressure | has(\"cpu\") and has(\"memory\") and has(\"drive\")"'
+  check 'the windows of the desktop are its synapses' within 30 sh -c 'uqrc state | jq -e "[.synapses[].id] | any(startswith(\"app.open.\") or startswith(\"focus.\"))"'
+  check 'what the system knows is held still' sh -c 'uqrc state | jq -e "[.synapses[] | select(.id == \"system.started\" and .pinned)] | length == 1"'
+  check 'the user holds nothing still' sh -c '! uqrc pin drive.open && ! uqrc unpin system.started'
+  check 'swarm-UQRC says what the computer is under, without sudo' sh -c 'swarm-UQRC | grep -q "^Stress: " && swarm-UQRC --json | jq -e ".manifold.rule and (.applications | length > 0)" && swarm-uqrc | grep -q "Q_Score"'
+  check 'its gate answers' sh -c 'uqrc gate test.work | grep -Eqx "allow|throttle|defer"'
+  check 'it has no network and no home folder' sh -c 'pid=$(systemctl show -p MainPID --value swarmos-uqrc) && [ "$pid" -gt 1 ] && [ "$(echo zyx87654 | sudo -S -k readlink /proc/$pid/ns/net)" != "$(readlink /proc/self/ns/net)" ] && [ "$(ps -o user= -p "$pid" | tr -d " ")" != root ]'
+  /usr/lib/swarmos/uqrc-monitor &
+  check 'its monitor opens' within 30 shown 'SwarmOS Manifold'
+  sleep 3
+  picture manifold
+  pkill -f '^yad --title=SwarmOS Manifold'
+  check 'everything goes on without it' sh -c 'echo zyx87654 | sudo -S -k systemctl stop swarmos-uqrc && [ "$(uqrc gate test.work)" = allow ] && uqrc fire test.work && uqrc wait test.work 600 && swarm-UQRC | grep -q "manifold is not running"'
+  # Waits for its answer and not for a time: where the processor is only imitated (ARM here), Python takes its seconds.
+  if started=$(echo zyx87654 | sudo -S -k systemctl start swarmos-uqrc 2>&1); then
+    say 'ok   and it starts again'
+  else # says why, because this start is slow where the processor is only imitated and can't be tried anywhere else
+    say "FAIL and it starts again: $(echo "$started"; echo zyx87654 | sudo -S -k journalctl -b -u swarmos-uqrc -n 25 --no-pager -o cat 2>&1 | tr '\n' '|')"
+  fi
+  check 'and answers again' within 120 sh -c 'uqrc state | jq -e ".ticks >= 0"'
   # With the password the screen can be locked. Nobody types here, so the lock is taken away again as only the test can.
   /usr/lib/swarmos/lock &
   check 'the screen can be locked' within 30 pgrep -x xsecurelock

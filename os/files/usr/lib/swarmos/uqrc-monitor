@@ -1,0 +1,9 @@
+#!/bin/sh
+# The manifold's monitor: the synapses of this computer, how warm each is, which fire together, and the Q_Score.
+# It only looks (uqrc show). Closing it changes nothing, and it says so when the manifold is not running.
+while :; do
+  printf '\f'
+  uqrc show
+  sleep 2
+done | yad --title="SwarmOS Manifold" --window-icon=utilities-system-monitor --center --width=760 --height=620 --borders=8 \
+  --text-info --listen --fontname="Monospace 10" --button="Close:0"
