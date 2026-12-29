@@ -12,8 +12,10 @@ GitHub release `swarmos`: the image as one file `SwarmOS-<version>.iso` (the bui
 The image also comes for 64-bit ARM computers, as `SwarmOS-<version>-arm64.iso` with a list of its own: see [On ARM computers](#on-arm-computers).
 People get them from `/download` (`src/pages/Download.tsx`). For Windows it offers `SwarmOS.exe`, because bobdub wants every
 download to be the same system: the same programs and the same layout as on the stick. `SwarmOS-Overlay-arm64.exe` is offered
-beside it, said to be only the desktop, since the app does not start the image on Windows on ARM yet. `SwarmOS-Overlay.exe` is on the release only. It links the image's release page, never the image, because
-the file's name changes with every version.
+beside it, said to be only the desktop, since the app does not start the image on Windows on ARM yet. `SwarmOS-Overlay.exe` is on the release only. For Bootable OS it asks for the processor and links the newest
+`SwarmOS-<version>.iso` (or `-arm64.iso`) itself, finding the name through GitHub's list of the release
+(`src/components/BootableDownload.tsx`), with the release page when GitHub can't be asked. It never links a plain
+`SwarmOS.iso`: no publishing step replaces one.
 
 ## What is in it
 
@@ -218,6 +220,9 @@ A newer version is written to the stick the same way. The account stays (below),
   servers and boards with UEFI. A Mac with Apple silicon does not start it by itself, and a Raspberry Pi only with UEFI
   firmware added. Windows laptops with a Snapdragon processor often need a newer Linux than Ubuntu 24.04's, so it may
   not start there. Qualcomm's firmware stays in this image for them, where the Intel one leaves it out.
+- **The question for the start password needs a screen driver in the early start.** ARM virtual machines often have
+  virtio-gpu as their only screen, and its firmware hands Linux nothing to draw on. So `virtio-gpu` is in the initramfs
+  (`os/files/etc/initramfs-tools/hooks/swarmos`), in both images. Without it the question waited unseen on a black screen.
 - **Its own list**: `swarmos-arm64.json` on the same release, made by `os/release.sh <image> <version> <folder> arm64`.
   What we sign says `swarmos-arm64` in it where the Intel list says `swarmos`, and `verify-system` takes only the one
   for the processor it runs on. So a SwarmOS for Intel can never be handed the ARM image as its newer version, whatever

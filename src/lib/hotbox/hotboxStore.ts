@@ -18,7 +18,10 @@ import { contentText, hashBytes } from '@/lib/sites/siteRecord';
 import { asDraft, done, DRAFTS, dropDraft, openSiteDrafts, SHARES, VERSIONS, versionsOf, type SiteDraft, type StoredDraft } from '@/lib/sites/siteDrafts';
 import { canonicalJson } from '@/lib/utils/canonicalJson';
 import { HOTBOX_MAX_MS } from './hotboxInvite';
-import { cleanBotName, cleanNote, grantCovers, randomHex, signGrant, type CallReply, type Changes, type HotBoxGrant, type Standing } from './hotboxWire';
+import {
+  cleanBotName, cleanNote, cleanTask, grantCovers, randomHex, signGrant,
+  type BotTask, type CallReply, type Changes, type HotBoxGrant, type ShareTask, type Standing,
+} from './hotboxWire';
 
 export interface HotBoxShare {
   id: string;
@@ -33,8 +36,10 @@ export interface HotBoxShare {
   grant?: HotBoxGrant;
   /** The member's own bot this page was lent to over their link (`lib/agents/`), with no invite. */
   agent?: string;
-  /** What they asked it for. */
+  /** What they asked it for, as older bot scripts read it: the start of the first task. */
   ask?: string;
+  /** What the owner wants done, oldest first. They stay on this device, like the share. */
+  tasks?: ShareTask[];
   edits: number;
   lastEditAt?: number;
 }
@@ -56,6 +61,7 @@ export interface PageVersion {
 /** Counted apart, so a busy bot can't push out what the owner wrote. */
 export const VERSIONS_KEPT = { you: 40, bot: 60 } as const;
 const MAX_SHARES = 20;
+export const MAX_TASKS = 30;
 
 const PARTS = ['title', 'html', 'css', 'js'] as const;
 const same = (a: SiteContent, b: SiteContent) => contentText(a) === contentText(b);
@@ -102,7 +108,11 @@ export const lendToAgent = (draftId: string, durationMs: number, to: { bot: stri
       share: share.id, page: draftId, bot: to.key, botName: to.name, expiresAt: share.expiresAt,
     });
     if (!grant) throw new Error('Unlock your wallet first: your key signs what the bot may do.');
-    return { ...share, grant, agent: to.bot, ask: cleanNote(to.ask) };
+    const first = cleanTask(to.ask);
+    return {
+      ...share, grant, agent: to.bot, ask: cleanNote(to.ask),
+      ...(first && { tasks: [{ id: crypto.randomUUID(), text: first, at: share.createdAt }] }),
+    };
   });
 
 /** The pages lent to one session of a member's bot, newest first. */
@@ -236,6 +246,31 @@ export async function approveRequest(id: string, bot: string): Promise<ApproveRe
   return after?.grant?.bot === bot ? { ok: true } : over;
 }
 
+// ── Tasks and ideas for the bot ──────────────────────────────────────────
+
+/** The tasks of a share as its bot is given them. */
+export const tasksOf = (share: Pick<HotBoxShare, 'tasks'>): BotTask[] =>
+  (share.tasks ?? []).map(({ id, text, doneAt }) => ({ id, text, done: !!doneAt }));
+
+/** The owner writes something for the bot to do. It reaches the bot at once, or when it next connects. */
+export async function addTask(id: string, text: string): Promise<void> {
+  const clean = cleanTask(text);
+  if (!clean) throw new Error('Write what the bot should do.');
+  let full = false;
+  const share = await alter(id, (held) => {
+    full = (held.tasks?.length ?? 0) >= MAX_TASKS;
+    return full ? null : { ...held, tasks: [...(held.tasks ?? []), { id: crypto.randomUUID(), text: clean, at: Date.now() }] };
+  });
+  if (!share) throw new Error('This share is over, so the bot can no longer be reached through it.');
+  if (full) throw new Error(`A share holds ${MAX_TASKS} tasks. Remove one first.`);
+}
+
+export async function removeTask(id: string, taskId: string): Promise<void> {
+  await alter(id, (held) => (held.tasks?.some((task) => task.id === taskId)
+    ? { ...held, tasks: held.tasks.filter((task) => task.id !== taskId) }
+    : null));
+}
+
 // ── What an approved bot can do ──────────────────────────────────────────
 
 const refuse = (reason: Extract<CallReply, { ok: false }>['reason'], message: string): CallReply => ({ ok: false, reason, message });
@@ -266,6 +301,27 @@ export async function readForBot(id: string, bot: string): Promise<CallReply> {
   if ('ok' in share) return share;
   const draft = await readDraft(share);
   return draft ? { ok: true, content: draft.content, version: await pageVersion(draft.content) } : GONE;
+}
+
+export async function tasksForBot(id: string, bot: string): Promise<CallReply> {
+  const share = await granted(id, bot);
+  return 'ok' in share ? share : { ok: true, tasks: tasksOf(share) };
+}
+
+/** The bot says a task is done. The owner sees it, and the bot's note. */
+export async function finishTask(id: string, bot: string, taskId: unknown, note: unknown): Promise<CallReply> {
+  const share = await granted(id, bot);
+  if ('ok' in share) return share;
+  let found = false;
+  const after = await alter(id, (held) => {
+    const task = held.grant?.bot === bot ? held.tasks?.find((one) => one.id === taskId) : undefined;
+    if (!task) return null;
+    found = true;
+    if (task.doneAt) return null;
+    return { ...held, tasks: held.tasks!.map((one) => (one === task ? { ...one, doneAt: Date.now(), doneNote: cleanNote(note) } : one)) };
+  });
+  if (!after) return GONE;
+  return found ? { ok: true } : refuse('invalid', 'That task is not on this page, or no longer.');
 }
 
 /** The page with a bot's changes in it, or why they can't be taken. */

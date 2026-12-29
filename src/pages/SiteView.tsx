@@ -22,7 +22,6 @@ import { arcadePath } from "@/lib/arcade/arcadePath";
 import { readListing } from "@/lib/arcade/gameListing";
 import { getCurrentUser } from "@/lib/auth";
 import { hostOf } from "@/lib/hosted/hostedPage";
-import { markSiteView } from "@/lib/sites/openLiveSite";
 import { blockOn } from "@/lib/sites/siteBlocks";
 import { composeSiteDocument, linkedPage, sitePage } from "@/lib/sites/siteDocument";
 import { linkedSite } from "@/lib/sites/siteLinks";
@@ -175,7 +174,6 @@ function OpenSite({ site, path, newer, pinned, onRefresh }: { site: SwarmSite; p
     } else if (refusals.current < MAX_REFUSALS) setLink(target);
   };
   const own = site.authorId === getCurrentUser()?.id;
-  useEffect(() => markSiteView(site.address), [site.address]);
   // Its author has just published this version and expects to see it; other readers choose when.
   const follow = own && newer;
   useEffect(() => {

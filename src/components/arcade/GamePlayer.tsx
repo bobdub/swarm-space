@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ComponentProps, type ReactNode } fro
 import { HostedPage } from '@/components/hosted/HostedPage';
 import { SiteFrame } from '@/components/sites/SiteFrame';
 import { useSiteMedia } from '@/hooks/useSiteMedia';
+import { withTouchPad } from '@/lib/arcade/touchPad';
 import { hostOf } from '@/lib/hosted/hostedPage';
 import { composeSiteDocument, linkedPage, sitePage } from '@/lib/sites/siteDocument';
 import type { SwarmSite } from '@/lib/sites/siteStore';
@@ -11,18 +12,21 @@ import { ArcadeDialog } from './ArcadeDialog';
 const Line = ({ children }: { children: string }) => <p role="status" className="p-8 text-center text-sm text-foreground/70">{children}</p>;
 
 /** One game over the whole screen, cut off from the app and the network like any site. */
-export function GamePlayer({ title, html, onClose, frame, children }: {
+export function GamePlayer({ title, html, onClose, frame, ownPad, children }: {
   title: string;
   /** The game's page, null until it is here, and empty once it may not be opened again. */
   html: string | null;
   onClose: () => void;
   frame?: Pick<ComponentProps<typeof SiteFrame>, 'hosted' | 'onClosed'>;
+  /** The game draws its own touch controls, as the house's do. A member's game is given ours. */
+  ownPad?: boolean;
   /** What stands over the game. */
   children?: ReactNode;
 }) {
+  const page = useMemo(() => (html && !ownPad ? withTouchPad(html) : html), [html, ownPad]);
   return (
     <ArcadeDialog full title={title} closeLabel="Leave game" onClose={onClose}>
-      {html === null ? <Line>Starting the game…</Line> : html && <SiteFrame document={html} title={title} {...frame} />}
+      {page === null ? <Line>Starting the game…</Line> : page && <SiteFrame document={page} title={title} {...frame} />}
       {children}
     </ArcadeDialog>
   );
@@ -50,7 +54,7 @@ function Page({ site }: { site: SwarmSite }) {
   const { content } = site;
   const [path, setPath] = useState('');
   const { urls } = useSiteMedia(content.media);
-  const html = useMemo(() => urls && composeSiteDocument(sitePage(content, path) ?? content, urls), [content, path, urls]);
+  const html = useMemo(() => urls && withTouchPad(composeSiteDocument(sitePage(content, path) ?? content, urls)), [content, path, urls]);
   // Its own pages only: a game never leads out of the arcade.
   const follow = (href: string) => { const next = linkedPage(content, href); if (next !== null) setPath(next); };
   if (hostOf(content)) return <HostedPage site={site} onLink={() => { /* a hosted game stays on its page */ }} />;

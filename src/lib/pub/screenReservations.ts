@@ -7,9 +7,10 @@
  * public ledger never names a private project.
  *
  * Every device works out the same timetable from the reservations it holds:
- * in order of start, each beginning when the one before it is over. When two
- * people pay at the same moment, the later one gets the time straight after,
- * so nobody pays for nothing.
+ * in order of start, each beginning when the one before it is over. While
+ * somebody has the screen, anybody else can pay for the next spot, which begins
+ * when all the time paid for so far is over. When two people pay at the same
+ * moment, the later one gets the time straight after, so nobody pays for nothing.
  *
  * SWARM payments count once this device's ledger holds them. Credits live on
  * each member's own device, so peers can check only the buyer's signature and
@@ -213,7 +214,7 @@ export function screenHolder(scope: string = getActiveUniverse(), now: number = 
   return screenSlots(scope).find((s) => s.from <= now && now < s.until) ?? null;
 }
 
-/** The time a member has paid for that has not begun, because somebody paid a moment before them. */
+/** The time a member has paid for that has not begun: they reserved the next spot, or somebody paid a moment before them. */
 export function waitingSlot(ownerId: string | undefined, now: number = networkNow()): ScreenSlot | null {
   return screenSlots().find((s) => s.ownerId === ownerId && s.from > now) ?? null;
 }
@@ -242,13 +243,24 @@ export function reserveProblem(quarters: number): string | null {
   if (!user || isGuestUser(user)) return 'Sign in with an account to reserve the screen.';
   if (!(QUARTER_PACKS as readonly number[]).includes(quarters)) return 'The screen is not reserved for that long at once.';
   const now = networkNow();
-  const holder = screenHolder(undefined, now);
-  if (holder && holder.ownerId !== user.id) return `${holder.name} has the screen for ${minutesLeft(holder.until)}.`;
-  if (nextFree(now) + quarters * QUARTER_MS > now + MAX_AHEAD_MS) return 'The screen can be held for two hours at most. Add more time later.';
+  // Somebody else's time is no obstacle: this one begins when the last one paid for is over.
+  if (nextFree(now) + quarters * QUARTER_MS > now + MAX_AHEAD_MS) {
+    return nextFree(now) > now && screenSlots().some((s) => s.until > now && s.ownerId !== user.id)
+      ? 'The screen is taken for the next two hours. Try again when some of that time has passed.'
+      : 'The screen can be held for two hours at most. Add more time later.';
+  }
   return null;
 }
 
 const nextFree = (now: number) => Math.max(now, screenSlots().at(-1)?.until ?? 0);
+
+/** When time paid for now would begin: at once, or when the last time anybody paid for is over. */
+export const nextSpot = (now: number = networkNow()): number => nextFree(now);
+
+/** Everybody's time that is still to come, the earliest first. */
+export function comingSlots(now: number = networkNow()): readonly ScreenSlot[] {
+  return screenSlots().filter((s) => s.from > now);
+}
 
 /** How long until then, in real minutes, which is what is paid for. The village's own clock runs seven times faster. */
 export function minutesLeft(until: number): string {
