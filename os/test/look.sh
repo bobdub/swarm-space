@@ -336,6 +336,15 @@ exec bash <<'LOOK'
     check 'and without one the screen is not locked' sh -c '/usr/lib/swarmos/lock; ! pgrep -x xsecurelock'
     check 'a password can be chosen' sh -c 'printf "\nzyx87654\n" | pkexec /usr/lib/swarmos/start-password change de'
   fi
+  # A linked SWARM account opens the drive as well, and only with the start password can it be linked.
+  opens() { echo zyx87654 | sudo -S -k sh -c 'printf %s "$0" | cryptsetup open --test-passphrase --key-file - "$(cat /run/swarmos-part)"' "$1"; }
+  check 'a SWARM account is not linked with a wrong password' sh -c 'printf "wrong\nswarm-pass-1\n" | pkexec /usr/lib/swarmos/start-password link tester_1; [ $? = 2 ]'
+  check 'a SWARM account can be linked' sh -c 'printf "zyx87654\nswarm-pass-1\n" | pkexec /usr/lib/swarmos/start-password link tester_1'
+  check 'its password opens the stick' opens swarm-pass-1
+  check 'and the start password still does' opens zyx87654
+  check 'it can be unlinked' pkexec /usr/lib/swarmos/start-password unlink
+  closed() { ! opens swarm-pass-1; }
+  check 'and opens nothing then' closed
   # The one password is the administrator's too. At a later start, and in a newer image, it has to be there again.
   check 'sudo takes the password' sh -c 'echo zyx87654 | sudo -S -k id -u | grep -qx 0'
   check 'and no other' sh -c '! echo zyx87655 | sudo -S -k true && ! echo | sudo -S -k true'

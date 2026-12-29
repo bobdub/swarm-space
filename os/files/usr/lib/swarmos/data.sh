@@ -77,6 +77,9 @@ swarmos_ask() {
     cryptsetup token export --token-id 0 "$1" 2>/dev/null |
         sed -n 's/.*"keymap" *: *"\([^"]*\)".*/\1/p' | sed 's/[\\]//g' | base64 -d | gunzip 2>/dev/null | loadkmap 2>/dev/null
     printf '\033[2J\033[H\n  \033[1;36mSwarmOS\033[0m\n\n  This SwarmOS has a password. Type it and press Enter.\n'
+    # Slot 7 is the linked SWARM account's (start-password).
+    ! cryptsetup luksDump "$1" 2>/dev/null | grep -q '^ *7: luks2' ||
+        printf '  The password of the SWARM account you linked opens it too.\n'
     printf '  Nothing shows while you type.\n\n  To start without your account, press only Enter. Then nothing is saved.\n'
     while :; do
         printf '\n  Password: '

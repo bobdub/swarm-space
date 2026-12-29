@@ -1,0 +1,52 @@
+#!/bin/bash
+# Links a SWARM account to this SwarmOS: its password then opens the saved space at the start, next to the start password
+# (start-password link). It is typed here, in a window of SwarmOS, and never comes from a web page or goes to one.
+linked=/var/lib/swarmos/swarm-account
+show() { yad --title="SWARM account" --window-icon=swarm-browser --image=swarm-browser --center --borders=16 --width=520 --fixed "$@"; }
+words() { fold -s -w 64 <<< "$1"; }
+
+[ -e /run/swarmos-part ] || exec /usr/lib/swarmos/warn-unsaved --help-me
+if [ ! -e /run/swarmos-password ]; then
+  show --button="Not now:1" --button="Choose a password:0" --text="$(words "This SwarmOS has no password yet, so it opens for everybody and there is nothing to unlock. Choose one first, then link your SWARM account.")" || exit 0
+  /usr/lib/swarmos/password
+  [ -e /run/swarmos-password ] || exit 0
+fi
+
+if [ -e "$linked" ]; then
+  show --button="Close:1" --button="Unlink:2" --button="Link again:0" --text="$(words "The SWARM account $(cat "$linked") is linked: its password opens this SwarmOS at the start.
+
+If you changed the password in SWARM since then, link it again. Until you do, the older one opens this SwarmOS.")"
+  case $? in
+    0) ;;
+    2)
+      if pkexec /usr/lib/swarmos/start-password unlink; then
+        exec yad --title="SWARM account" --image=dialog-information --center --borders=16 --fixed --button="Close:0" --text="Only your start password opens this SwarmOS now."
+      fi
+      exec yad --title="SWARM account" --image=dialog-error --center --borders=16 --fixed --button="Close:0" --text="The account could not be unlinked." ;;
+    *) exit 0 ;;
+  esac
+fi
+
+name=$(cat "$linked" 2> /dev/null || tr - _ < /var/lib/swarmos/admin-name 2> /dev/null)
+hint=
+while :; do
+  answer=$(show --form --separator='\n' --button="Cancel:1" --button="Link:0" \
+    --text="${hint:+<span foreground='#ff8080'>$hint</span>
+
+}$(words "Link your SWARM account, and its password opens this SwarmOS at the start too, also without a network. If you forget your start password, you can choose a new one with it.
+
+Whoever has this drive and knows your SWARM password can then open what is saved here. The password is not kept and not sent anywhere. SwarmOS can't ask SWARM whether it is right, so type it carefully.")" \
+    --field="SWARM user name" --field="SWARM password:H" --field="SWARM password again:H" --field="SwarmOS password now:H" -- "$name" "" "" "") || exit 0
+  { IFS= read -r name; IFS= read -r new; IFS= read -r again; IFS= read -r now; } <<< "$answer"
+  if ! [[ $name =~ ^[A-Za-z0-9_]{3,20}$ ]]; then hint="A SWARM user name has 3 to 20 letters, digits and underscores."; name=; continue; fi
+  if [ "$new" != "$again" ]; then hint="The two SWARM passwords are not the same."; continue; fi
+  if [ ${#new} -lt 8 ]; then hint="A SWARM password has at least 8 characters."; continue; fi
+  printf '%s\n%s\n' "$now" "$new" | pkexec /usr/lib/swarmos/start-password link "$name"
+  case $? in
+    0) break ;;
+    2) hint="That is not your SwarmOS password." ;;
+    *) exec yad --title="SWARM account" --image=dialog-error --center --borders=16 --fixed --button="Close:0" --text="The account could not be linked. Your start password works as before." ;;
+  esac
+done
+exec yad --title="SWARM account" --image=swarm-browser --center --borders=16 --fixed --button="Close:0" \
+  --text="$(words "$name is linked. From the next start on, this SwarmOS opens with your start password or your SWARM password. The terminal's sudo keeps asking for the start password.")"

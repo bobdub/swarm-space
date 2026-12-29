@@ -216,7 +216,14 @@ A newer version is written to the stick the same way. The account stays (below),
   (`/usr/share/swarmos/no-password`). Choosing one swaps only the key, so it takes a few seconds however much is kept. A flash drive may
   hold on to the old key somewhere, so somebody with a laboratory could undo it. Who needs more chooses the
   password at the first start, before there is an account.
-- **Nobody can replace a forgotten password.** The Recovery Link brings the account back after *Erase the saved account*.
+- **A SWARM account can be linked** (*Settings, SWARM account*; `swarm-account`, `start-password link`). bobdub asked for it on 29
+  December 2026, knowing that whoever has the drive and the SWARM password can then open it. It is off until the person links it.
+  - Its password is a second key to the drive, in slot 7 of LUKS. It is typed in a window of SwarmOS, which hands it to no web page, and is
+    neither kept nor sent. So it works at the start, before there is a network.
+  - Linking and changing need the password of now. The linked account's password can also choose a new start password, if that is forgotten.
+  - `sudo` keeps asking for the start password. SwarmOS can't check the password with SWARM, and does not notice when it is changed
+    there: the person links again. *Install on a disk* takes the account along without the link.
+- **Without a linked account nobody can replace a forgotten password.** The Recovery Link brings the account back after *Erase the saved account*.
 - It is asked for before there is a desktop, on a console that knows only the American keyboard. So the person's keyboard is
   kept next to the key, and changes with the one in the settings.
 - The image itself is not encrypted, and nothing checks at the start whether somebody changed it. The password protects a lost stick, not
