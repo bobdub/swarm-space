@@ -309,9 +309,19 @@ login=$!
 sleep 1
 clean :98.0 && says 'Nothing is open that could be closed' || fail "autoclean does not know a SwarmOS that was chosen at the login"
 clean :97 && says 'not inside SwarmOS' || fail "autoclean took another screen for the SwarmOS that was chosen at the login"
-kill $login
+# Two browsers of that person: one on SwarmOS's screen, one on another. Copies of sleep, under the browser's name.
+cp "$(command -v sleep)" "$work/swarm-browser"
+as_tester() { setpriv --reuid="$uid" --regid="$(id -g swarm-tester)" --clear-groups "$@"; }
+as_tester env DISPLAY=:98 "$work/swarm-browser" 31 & inside=$!
+as_tester env DISPLAY=:97 "$work/swarm-browser" 31 & outside=$!
+as_tester mkdir -p "${cache%/.cache/*}/.config/Swarm Browser/Cache"
+sleep 1
+clean :98 -y && says '^  Swarm Browser' && says 'still open, so its cache stays' || fail "autoclean did not find the browser on SwarmOS's screen"
+! kill -0 $inside 2> /dev/null || fail "autoclean left the browser on SwarmOS's screen open"
+kill -0 $outside && [ -d "${cache%/.cache/*}/.config/Swarm Browser/Cache" ] || fail "autoclean closed a browser outside SwarmOS, or took its cache"
+kill $outside $login
 cp -p "$work/desktop" /usr/lib/swarmos/desktop
-ok "autoclean asks first, and knows SwarmOS's own screen from another one"
+ok "autoclean asks first, and closes the browser on SwarmOS's own screen, not one on another"
 get autoclean -y && says '^Freed: .* of memory and .* of storage' || fail "autoclean failed"
 says 'no program is closed' || fail "autoclean closed programs outside SwarmOS"
 ok "autoclean clears caches, and closes nothing outside SwarmOS"

@@ -506,16 +506,21 @@ as_person() {
   setpriv --reuid="$uid" --regid="$gid" --init-groups env -i PATH="$PATH" HOME="$home" USER="$name" \
     DISPLAY="${DISPLAY:-}" XAUTHORITY="${XAUTHORITY:-$home/.Xauthority}" "$@"
 }
+# here <process>: whether a program was started on the screen this terminal is on.
+here() {
+  local screen
+  screen=$(tr '\0' '\n' < "/proc/$1/environ" 2> /dev/null | sed -n 's/^DISPLAY=//p' | head -n 1) || return 1
+  [ -n "$screen" ] && [ "${screen%.*}" = "${DISPLAY%.*}" ]
+}
 # Whether this terminal is in SwarmOS. In the image everything is. On top of another Linux only what runs on SwarmOS's
 # own screen is, and the programs of the desktop underneath are never closed: that screen has SwarmOS's own keys
 # (bin/swarmos), or is the one SwarmOS was started on at the login (xsessions/swarmos.desktop).
 in_swarmos() {
-  local id screen
+  local id
   [ -n "${DISPLAY:-}" ] || return 1
   [ $kind != image ] && [ "${XAUTHORITY:-}" != "/run/user/$uid/swarmos/keys" ] || return 0
   for id in $(pgrep -u "$uid" -f '^[^ ]*sh /usr/lib/swarmos/desktop login$'); do
-    screen=$(tr '\0' '\n' < "/proc/$id/environ" 2> /dev/null | sed -n 's/^DISPLAY=//p') || continue
-    [ -z "$screen" ] || [ "${screen%.*}" != "${DISPLAY%.*}" ] || return 0
+    ! here "$id" || return 0
   done
   return 1
 }
@@ -541,6 +546,14 @@ browser_open() {
     tr '\0' ' ' < "/proc/$id/cmdline" 2> /dev/null | grep -q -- ' --type=' || echo "$id"
   done
 }
+# Those of them to close. In the image that is every one. On top of another Linux the browser may be open on the desktop
+# underneath, which is not SwarmOS's to close: only one that was started on SwarmOS's own screen counts.
+browser_here_open() {
+  local id
+  for id in $(browser_open); do
+    [ $kind != image ] && ! here "$id" || echo "$id"
+  done
+}
 
 autoclean() {
   local windows= open= memory storage window known=1 question="Clear the caches?"
@@ -551,7 +564,7 @@ autoclean() {
     echo "This terminal is not inside SwarmOS, so no program is closed: what runs on $underneath is not SwarmOS's to close."
   else
     windows=$(closable) || windows=
-    open=$(browser_open) || open=
+    open=$(browser_here_open) || open=
     if [ -z "$windows$open" ]; then
       echo "Nothing is open that could be closed."
     else
@@ -568,8 +581,8 @@ autoclean() {
     for window in $(cut -d' ' -f1 <<< "$windows"); do as_person wmctrl -ic "$window" || true; done
     # The browser as the person would close it: it puts everything away first.
     # shellcheck disable=SC2046 # one number each
-    [ -z "$(browser_open)" ] || kill $(browser_open) 2> /dev/null || true
-    for _ in $(seq 75); do [ -n "$(closable)$(browser_open)" ] || break; sleep 0.2; done
+    [ -z "$(browser_here_open)" ] || kill $(browser_here_open) 2> /dev/null || true
+    for _ in $(seq 75); do [ -n "$(closable)$(browser_here_open)" ] || break; sleep 0.2; done
     [ -z "$(closable)" ] || echo "Still open, perhaps with a question for you: $(closable | cut -d' ' -f2- | paste -sd, -)"
   fi
   if [ -n "$known" ]; then
