@@ -50,7 +50,12 @@ else
     password=
     if [ -e /run/swarmos-password ]; then
       IFS= read -r password
-      printf %s "$password" | cryptsetup open --test-passphrase --key-file - "$(cat /run/swarmos-part)" || exit 2
+      # The start password itself, which sudo asks for there too, and not the one of a linked SWARM account (slot 7).
+      right=
+      for slot in $(cryptsetup luksDump --dump-json-metadata "$(cat /run/swarmos-part)" | jq -r '.keyslots | keys[]' | grep -vx 7); do
+        if printf %s "$password" | cryptsetup open --test-passphrase --key-slot "$slot" --key-file - "$(cat /run/swarmos-part)"; then right=1; fi
+      done
+      [ -n "$right" ] || exit 2
     fi
   fi
   [ $(($(blockdev --getsize64 "$target") / SWARMOS_MB)) -ge $needed ] || exit 3

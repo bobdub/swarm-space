@@ -348,7 +348,7 @@ export async function unlockForMerge(password: string): Promise<string> {
     throw new Error("That password does not unlock this account.");
   }
   // Also cache it, so the wallet signing paths used below see it unlocked.
-  await loginUser(password.trim()).catch(() => null);
+  await loginUser(password.trim(), { offerLink: false }).catch(() => null);
   return privateKey;
 }
 

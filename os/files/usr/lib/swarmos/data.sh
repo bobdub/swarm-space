@@ -27,6 +27,21 @@ swarmos_say() { # <line>...
     } > /dev/console 2>/dev/null || true
 }
 
+# Runs a step of opening the saved place, and writes down how it ended and what it said. When the place can't be used,
+# this is the only trace of why: warn-unsaved shows it in the running system. Gives back what the command gave back.
+SWARMOS_LOG=/run/swarmos-saved-place.log
+swarmos_tried() { # <what it is> <command>...
+    local what=$1 said code
+    shift
+    said=$("$@" 2>&1)
+    code=$?
+    {
+        printf '%s: %s\n' "$what" "$([ $code -eq 0 ] && echo done || echo "ended with $code")"
+        [ -z "$said" ] || printf '%s\n' "$said" | tail -n 20 | sed 's/^/  /'
+    } >> "$SWARMOS_LOG" 2>/dev/null
+    return $code
+}
+
 swarmos_part_at() {
     sfdisk -d "$1" 2>/dev/null | sed -n "s/^\([^ ]*\) *: start= *$2,.*/\1/p"
 }
@@ -43,6 +58,57 @@ swarmos_free() { # <disk> <first sector> <the sector behind the last>
 
 swarmos_open() {
     cryptsetup open --type luks2 --key-file - "$1" "${SWARMOS_DATA##*/}" 2>/dev/null
+}
+
+# Whether the drive gives back what is written to it, all the way to its end. Some are sold as larger than they are: they
+# take everything, report no error, and lose what lies behind their real size. A place on such a drive breaks at once or, worse,
+# later. Only for a place that is about to be made. What lay there is put back all the same: such a drive may write the far
+# places over the near ones, where the image is. Prints how far it keeps things when it does not. In whole megabytes: the dd
+# of these moments takes a step for every block it passes over. A drive that starts over after an odd size is not found.
+swarmos_keeps() { # <partition>
+    local work blocks at k good=1 kept=0 again=
+    work=$(mktemp -d) || return 1
+    blocks=$(($(blockdev --getsize64 "$1") / SWARMOS_MB))
+    for k in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do
+        dd if="$1" of="$work/old.$k" bs=$SWARMOS_MB count=1 skip=$((blocks * k / 16 - 1)) 2>/dev/null
+        dd if=/dev/urandom of="$work/new.$k" bs=$SWARMOS_MB count=1 2>/dev/null
+    done
+    # From the end to the start, so that what is near is right on a drive that starts over.
+    for k in 16 15 14 13 12 11 10 9 8 7 6 5 4 3 2 1; do
+        dd if="$work/new.$k" of="$1" bs=$SWARMOS_MB count=1 seek=$((blocks * k / 16 - 1)) conv=notrunc 2>/dev/null
+    done
+    # More than a drive remembers without having stored it. The place starts here, and no block above lies this near.
+    dd if=/dev/urandom of="$1" bs=$SWARMOS_MB count=16 conv=notrunc 2>/dev/null
+    sync
+    echo 3 > /proc/sys/vm/drop_caches
+    for k in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do
+        at=$((blocks * k / 16 - 1))
+        if [ "$(dd if="$1" bs=$SWARMOS_MB count=1 skip=$at 2>/dev/null | sha256sum)" = "$(sha256sum < "$work/new.$k")" ]; then
+            [ $good -eq 0 ] || kept=$k
+        else
+            good=0
+        fi
+    done
+    # A drive that starts over keeps each block, but at a second place too: its real size (1, 2, 4... GB) before it.
+    at=1024
+    while [ $good -eq 1 ] && [ $at -lt $((blocks - 1)) ]; do
+        if [ "$(dd if="$1" bs=$SWARMOS_MB count=1 skip=$((blocks - 1 - at)) 2>/dev/null | sha256sum)" = "$(sha256sum < "$work/new.16")" ]; then
+            good=0
+            again=$((at / 1024))
+        fi
+        at=$((at * 2))
+    done
+    for k in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do
+        dd if="$work/old.$k" of="$1" bs=$SWARMOS_MB count=1 seek=$((blocks * k / 16 - 1)) conv=notrunc 2>/dev/null
+    done
+    sync
+    rm -rf "$work"
+    if [ -n "$again" ]; then
+        echo "The drive starts over after $again GB: what is written behind that lands on what was there."
+    elif [ $good -eq 0 ]; then
+        echo "The drive loses what is written to it, from somewhere behind $(((SWARMOS_START / SWARMOS_MB + blocks * kept / 16) / 1024)) GB on."
+    fi
+    [ $good -eq 1 ]
 }
 
 # The label comes last, so a stick that was pulled out half way is simply made again.
@@ -62,6 +128,9 @@ swarmos_ask() {
     cryptsetup token export --token-id 0 "$1" 2>/dev/null |
         sed -n 's/.*"keymap" *: *"\([^"]*\)".*/\1/p' | sed 's/[\\]//g' | base64 -d | gunzip 2>/dev/null | loadkmap 2>/dev/null
     printf '\033[2J\033[H\n  \033[1;36mSwarmOS\033[0m\n\n  This SwarmOS has a password. Type it and press Enter.\n'
+    # Slot 7 is the linked SWARM account's (start-password).
+    ! cryptsetup luksDump "$1" 2>/dev/null | grep -q '^ *7: luks2' ||
+        printf '  The password of the SWARM account you linked opens it too.\n'
     printf '  Nothing shows while you type.\n\n  To start without your account, press only Enter. Then nothing is saved.\n'
     while :; do
         printf '\n  Password: '
@@ -114,9 +183,11 @@ swarmos_only_own_things() {
     local data=/swarmos-data image
     image=$(cat /conf/uuid.conf)
     mkdir -p $data
-    mount -t ext4 -o rw,noatime "$SWARMOS_DATA" $data || return 1
+    swarmos_tried "Opening the files" mount -t ext4 -o rw,noatime "$SWARMOS_DATA" $data || return 1
     if [ "$(cat $data/image 2>/dev/null)" = "$image" ] || {
-        mkdir -p $data/upper && swarmos_snaps $data/upper && swarmos_prune $data/upper "" && rm -rf $data/work &&
+        mkdir -p $data/upper && swarmos_snaps $data/upper &&
+            swarmos_tried "Taking the older SwarmOS away" swarmos_prune $data/upper "" &&
+            swarmos_tried "Clearing its workplace" rm -rf $data/work &&
             # Has the browser the person updated to put back, if the one in the image is older (swarmos-browser.service).
             { [ ! -d $data/upper/var/lib/swarmos/browser ] || touch $data/upper/var/lib/swarmos/browser/check; } &&
             sync && echo "$image" > $data/image
@@ -269,15 +340,19 @@ swarmos_update() {
 find_or_create_persistent_partition() {
     local part
     part=$(swarmos_enter "$1") || return 0
-    # What can't be read must not be taken for an empty stick.
-    dd if="$part" of=/dev/null bs=65536 count=256 2>/dev/null || return 0
-
     # From here on, warn-unsaved in the running system tells why nothing is kept.
     echo damaged > /run/swarmos-unsaved
+    # What can't be read must not be taken for an empty stick.
+    swarmos_tried "Reading the drive" dd if="$part" of=/dev/null bs=65536 count=256 || return 0
     if grep -qw swarmos-erase /proc/cmdline ||
         [ "$(cryptsetup luksDump "$part" 2>/dev/null | sed -n 's/^Label:[[:space:]]*//p')" != "$SWARMOS_LABEL" ]; then
+        swarmos_say "This is the first start from this drive." "SwarmOS is trying whether the drive keeps what is written to it. This takes a minute, longer on a slow stick."
+        if ! swarmos_tried "Trying the drive" swarmos_keeps "$part"; then
+            echo loses > /run/swarmos-unsaved
+            return 0
+        fi
         swarmos_say "This is the first start from this drive." "SwarmOS is making the place where your account is kept. This takes a moment."
-        swarmos_new "$part" || return 0
+        swarmos_tried "Making the place" swarmos_new "$part" || return 0
     elif ! swarmos_open "$part" < "$SWARMOS_NO_PASSWORD"; then
         if ! swarmos_ask "$part" < /dev/console > /dev/console; then
             echo locked > /run/swarmos-unsaved
@@ -285,9 +360,12 @@ find_or_create_persistent_partition() {
         fi
     fi
     # A stick that was pulled out is put right first.
-    e2fsck -p "$SWARMOS_DATA" >/dev/null 2>&1 || [ $? -lt 4 ] || e2fsck -y "$SWARMOS_DATA" >/dev/null 2>&1
+    swarmos_tried "Looking the files over" e2fsck -p "$SWARMOS_DATA" || [ $? -lt 4 ] ||
+        swarmos_tried "Putting them right" e2fsck -y "$SWARMOS_DATA"
     swarmos_update "$1" < /dev/console > /dev/console 2>&1
     if ! swarmos_only_own_things; then
+        # What Linux itself says of the drive, such as places that can't be read.
+        swarmos_tried "The last words of Linux" sh -c 'dmesg | tail -n 20'
         cryptsetup close swarmos-data
         return 0
     fi

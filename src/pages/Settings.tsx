@@ -900,7 +900,7 @@ const Settings = () => {
                             let privateKey = await getCachedPrivateKey();
                             if (!privateKey) {
                               try {
-                                privateKey = await loginUser(deletePassphrase || undefined);
+                                privateKey = await loginUser(deletePassphrase || undefined, { offerLink: false });
                               } catch {
                                 privateKey = null;
                               }

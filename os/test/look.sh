@@ -44,6 +44,12 @@ exec bash <<'LOOK'
     check 'the set-up comes all the same' within 180 welcome
     picture copied
     pkill -f '^yad --title=Nothing is saved'
+    # What the Update Manager's button opens: the same reason, with a way to save the SWARM account.
+    /usr/lib/swarmos/warn-unsaved --help-me &
+    helps() { pgrep -af '^yad --title=Nothing is saved' | grep 'copying' | grep -q 'Save my SWARM account'; }
+    check 'the Update Manager can say why, and what helps' within 30 helps
+    picture copied-help
+    pkill -f '^yad --title=Nothing is saved'
     pkill -f '^yad --title=Welcome to SWARM'
     page() { titles | grep -q 'Imagination.* - Swarm Browser'; }
     check 'and so does the browser' within 480 page
@@ -319,6 +325,8 @@ exec bash <<'LOOK'
   zoned=$(( $(cat /sys/class/rtc/rtc0/since_epoch) - $(cut -d. -f1 /proc/uptime) - zoned ))
   if [ "$zoned" -ge -5 ] && [ "$zoned" -le 5 ]; then say "ok   and the computer's own clock stays as it was"; else say "FAIL and the computer's own clock stays as it was: it moved by $zoned seconds"; fi
   check 'the stick keeps data' test -s /run/swarmos-part
+  say "the start said: $(tr '\n' ' ' < /run/swarmos-saved-place.log | cut -c1-300)"
+  check 'and the start wrote down how it opened the place' grep -q '^Opening the files: done' /run/swarmos-saved-place.log
   if [ -d /sys/firmware/efi ]; then
     check 'secure boot' sh -c 'od -An -tu1 /sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c | grep -q " 1$"'
   fi
@@ -333,6 +341,19 @@ exec bash <<'LOOK'
     check 'and without one the screen is not locked' sh -c '/usr/lib/swarmos/lock; ! pgrep -x xsecurelock'
     check 'a password can be chosen' sh -c 'printf "\nzyx87654\n" | pkexec /usr/lib/swarmos/start-password change de'
   fi
+  # A linked SWARM account opens the drive as well, and only with the start password can it be linked.
+  opens() { echo zyx87654 | sudo -S -k sh -c 'printf %s "$0" | cryptsetup open --test-passphrase --key-file - "$(cat /run/swarmos-part)"' "$1"; }
+  check 'a SWARM account is not linked with a wrong password' sh -c 'printf "wrong\nswarm-pass-1\n" | pkexec /usr/lib/swarmos/start-password link tester_1; [ $? = 2 ]'
+  check 'a SWARM account can be linked' sh -c 'printf "zyx87654\nswarm-pass-1\n" | pkexec /usr/lib/swarmos/start-password link tester_1'
+  check 'its password opens the stick' opens swarm-pass-1
+  check 'and the start password still does' opens zyx87654
+  check 'a changed SWARM password takes its place' sh -c 'printf "swarm-pass-1\nswarm-pass-2\n" | pkexec /usr/lib/swarmos/start-password relink tester_1'
+  check 'and opens the stick' opens swarm-pass-2
+  check 'but not without the one before' sh -c 'printf "wrong\nswarm-pass-3\n" | pkexec /usr/lib/swarmos/start-password relink tester_1; [ $? = 2 ]'
+  check 'it is not unlinked without a password' sh -c 'echo wrong | pkexec /usr/lib/swarmos/start-password unlink; [ $? = 2 ]'
+  check 'it can be unlinked' sh -c 'echo swarm-pass-2 | pkexec /usr/lib/swarmos/start-password unlink'
+  closed() { ! opens swarm-pass-1 && ! opens swarm-pass-2; }
+  check 'and opens nothing then' closed
   # The one password is the administrator's too. At a later start, and in a newer image, it has to be there again.
   check 'sudo takes the password' sh -c 'echo zyx87654 | sudo -S -k id -u | grep -qx 0'
   check 'and no other' sh -c '! echo zyx87655 | sudo -S -k true && ! echo | sudo -S -k true'

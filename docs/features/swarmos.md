@@ -162,6 +162,15 @@ A newer version is written to the stick the same way. The account stays (below),
   writing a newer image to the stick by hand, so the account stays for the same reason. It takes a few minutes and says so on the
   screen. It needs the image's size plus 256 MB free in the account until then, and an account at all: a start that saves nothing
   can't do it.
+- **At a start that saves nothing** the Update Manager says so, and that this is about the drive and not the SWARM account. Its button
+  *Why, and what helps* opens `warn-unsaved --help-me`: the reason (the start password was left out, *save nothing this time* was
+  chosen, the stick was made by copying files, the saved place is damaged, or there is none), what helps, a button to the
+  Recovery Link in Swarm Browser, and *Restart* where a restart helps, which asks first. The link alone is not enough: another device
+  has to be signed in with it before the computer is switched off, because a device must hold the account's vault. No button can make a
+  place to save while SwarmOS runs, as it is opened before the system starts.
+- **When the saved place is there but can't be used** (`damaged`), *What went wrong* in that window shows the steps of opening it and
+  what each said, with the last words of Linux (`swarmos_tried` in `data.sh`, `/run/swarmos-saved-place.log`). The start repairs the
+  files by itself first (`e2fsck`), so a button to repair would only do the same again. The log is gone with the next start.
 - **If the power fails while it writes**, the drive no longer starts. Write the image to it from another computer, as the first
   time: the account is still there. There is no second copy of the system to fall back on, because the 3 GB before the account
   hold one image.
@@ -174,6 +183,10 @@ A newer version is written to the stick the same way. The account stays (below),
 
 - The first start makes a partition named `SwarmOS-data` at 3 GB, far behind the image, and everything is kept there: the
   account, Wi-Fi passwords, downloads and new versions of the browser (`os/files/usr/lib/swarmos/data.sh`).
+- **A new drive is tried before the place is made** (`swarmos_keeps` in `data.sh`): blocks are written across all of it and read back.
+  Some drives are sold as larger than they are and lose, without a word, what lies behind their real size. bobdub's did on 29 December
+  2026: 250 GB, and the files' journal, about 134 GB in, came back as rubbish. SwarmOS makes no place on such a drive and says why
+  (`loses` in `warn-unsaved`).
 - **Writing a newer image keeps the account.** Programs that write images only touch the length of the image and the last megabyte, so
   that place survives and the next start enters the partition again. Files of two systems must not mix, so only the person's own
   things go along: the home folder, Wi-Fi, time zone and the browser. The rest is the new image's. If the image has an older
@@ -182,7 +195,8 @@ A newer version is written to the stick the same way. The account stays (below),
 - So writing an image does **not** erase an account. *Erase the saved account* in the start menu does.
 - `build.sh` refuses an image of more than 2.9 GB, which could run over the account. Never move the place at 3 GB.
 - Sticks made with the image of 28 December 2026 kept the account right behind the image. A newer image erases it, that once.
-- From a disc or in a virtual machine there is no such room. SwarmOS then says that nothing is saved.
+- From a disc or in a virtual machine there is no such room. SwarmOS then says that nothing is saved, and the set-up says so
+  again before a SWARM account is made.
 - Only the drive it was started from is used for this, never one that happens to have the same name.
 
 ## The password and the administrator
@@ -209,7 +223,20 @@ A newer version is written to the stick the same way. The account stays (below),
   (`/usr/share/swarmos/no-password`). Choosing one swaps only the key, so it takes a few seconds however much is kept. A flash drive may
   hold on to the old key somewhere, so somebody with a laboratory could undo it. Who needs more chooses the
   password at the first start, before there is an account.
-- **Nobody can replace a forgotten password.** The Recovery Link brings the account back after *Erase the saved account*.
+- **A SWARM account can be linked** (*Settings, SWARM account*; `swarm-account`, `start-password link`). bobdub asked for it on 29
+  December 2026, knowing that whoever has the drive and the SWARM password can then open it. It is off until the person links it.
+  - Its password is a second key to the drive, in slot 7 of LUKS. It is neither kept nor sent. So it works at the start, before there is a network.
+  - Linking, unlinking and changing need the password of now. The linked account's password can also choose a new start password, if that is forgotten.
+  - `sudo` and the locked screen keep asking for the start password. *Install on a disk* takes the account along without the link.
+  - **Swarm Browser offers it by itself** (`swarm-account from-browser`), as bobdub asked. When somebody signs up, unlocks their account or is signed in
+    already, SWARM's page says so to the app (`src/lib/app/swarmosLink.ts`, `/?swarmos-link` in `desktop/src/connection.cjs`), with the
+    password if it was just typed. The app hands it to `swarm-account` through a pipe (`desktop/src/swarmosLink.cjs`). SwarmOS then asks for the
+    SwarmOS password in a window of its own, once for each account, and links nothing without it.
+  - The page says a password only at `https://swarm.localhost`, which the app itself answers, and only after the app said that this is SwarmOS. Never
+    loosen that: on any other address the same request would go to a host. The app listens to no page but SWARM's own (`Origin`).
+  - When the password is changed in SWARM, the new one takes the older one's place without a question, if the older one was typed
+    there. Otherwise SwarmOS asks for the SwarmOS password, at most once a day.
+- **Without a linked account nobody can replace a forgotten password.** The Recovery Link brings the account back after *Erase the saved account*.
 - It is asked for before there is a desktop, on a console that knows only the American keyboard. So the person's keyboard is
   kept next to the key, and changes with the one in the settings.
 - The image itself is not encrypted, and nothing checks at the start whether somebody changed it. The password protects a lost stick, not

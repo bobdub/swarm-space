@@ -431,6 +431,11 @@ dist_upgrade_image() {
     echo "This SwarmOS is the newest that the last update found."
     return 0
   fi
+  if [ ! -s /run/swarmos-part ]; then
+    echo "SwarmOS $newest is there, but SwarmOS saves nothing this time, so it has nowhere to keep it. This is about the drive,"
+    echo "not your SWARM account. The Update Manager in the menu says why, and what helps."
+    return 1
+  fi
   echo "SwarmOS  $system_here -> $newest"
   echo "  What changed: https://github.com/bobdub/swarm-space/releases/tag/swarmos"
   echo "  To fetch: $(megabytes "$size") MB, into your account. It needs $(($(megabytes "$size") + 256)) MB free there until it is in place."
@@ -446,7 +451,7 @@ dist_upgrade_image() {
     0) echo "SwarmOS $newest is fetched and checked. Restart to put it in place. The computer has to stay on meanwhile." ;;
     2) echo "This SwarmOS is the newest." ;;
     3) echo "Your account has too little room for SwarmOS $newest. Take something away, such as a program you added, then try again."; return 1 ;;
-    4) echo "SwarmOS saves nothing this time, so it has nowhere to keep its newer version. Start it with your account, then try again."; return 1 ;;
+    4) echo "SwarmOS saves nothing this time, so it has nowhere to keep its newer version. The Update Manager in the menu says why, and what helps."; return 1 ;;
     *) echo "SwarmOS $newest could not be fetched. Nothing has changed, and what was fetched so far is kept for the next try."; return 1 ;;
   esac
 }
