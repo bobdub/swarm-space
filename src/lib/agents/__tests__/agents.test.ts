@@ -173,6 +173,14 @@ it('lets a session act only after the approval and its one-time code', async () 
   expect(net.seen.join()).not.toContain(slot.privateKey);
 });
 
+it('says hello once when its caretaker is there already, so no call is lost to a second session', async () => {
+  const slot = await createAgent('Claude');
+  net.link(`peer-${slot.nodeId}`);
+  const made = await arrives(slot);
+  await letIn(made, slot.id);
+  expect(net.seen.filter((wire) => wire.includes('"t\\":\\"hello') || wire.includes('"t":"hello'))).toHaveLength(1);
+});
+
 it('ends a session after five wrong codes', async () => {
   const slot = await createAgent('Claude');
   const made = await arrives(slot);

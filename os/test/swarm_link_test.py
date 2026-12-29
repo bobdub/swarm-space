@@ -215,6 +215,137 @@ class TheLink(unittest.TestCase):
             self.assertEqual(self.a.private(address), yes, address)
 
 
+class Files(unittest.TestCase):
+    def setUp(self):
+        self.a, self.b = computer(), computer()
+        paired(self.a, self.b)
+        self.folder = tempfile.mkdtemp()
+        os.environ["SWARM_LINK_DOWNLOADS"] = self.folder
+        self.asked, self.told, self.fired, self.answer = [], [], [], True
+        self.link = self.a.Link(lambda: STATE, lambda *f: self.fired.append(f), lambda *q: self.asked.append(q) or self.answer, lambda *t: self.told.append(t))
+        self.door = door(self.link)
+        self.who = next(iter(self.b.peers()))
+        self.there()
+        self.said = []
+
+    def tearDown(self):
+        self.door.close()
+        del os.environ["SWARM_LINK_DOWNLOADS"]
+
+    def there(self):
+        self.b.keep(os.path.join(self.b.RUN, "seen"), json.dumps({self.who: {"address": "127.0.0.1", "port": self.door.getsockname()[1]}}))
+
+    def file(self, content, name="holiday.jpg"):
+        path = os.path.join(tempfile.mkdtemp(), name)
+        with open(path, "wb") as file:
+            file.write(content)
+        os.chmod(path, 0o755)
+        return path
+
+    def refused(self, path, why):
+        with self.assertRaises(SystemExit) as end:
+            self.b.send("alpha", path, self.said.append)
+        self.assertIn(why, str(end.exception))
+        self.assertEqual(os.listdir(self.folder), [])
+
+    def test_a_file_that_is_taken_arrives_whole(self):
+        content = os.urandom(3_000_001)
+        path = self.file(content)
+        self.b.send("alpha", path, self.said.append)
+        self.b.send(self.who, path, self.said.append)
+        self.assertEqual(self.asked, [("beta", "holiday.jpg", len(content))] * 2)
+        self.assertEqual(sorted(os.listdir(self.folder)), ["holiday (2).jpg", "holiday.jpg"])  # never over another
+        for name in os.listdir(self.folder):
+            with open(os.path.join(self.folder, name), "rb") as file:
+                self.assertEqual(file.read(), content)
+            self.assertEqual(os.stat(os.path.join(self.folder, name)).st_mode & 0o777, 0o600)  # not a program, whatever it was
+        self.assertEqual(self.said[-1], "alpha has holiday.jpg.")
+        self.assertEqual(self.told[0], ("beta", "holiday.jpg", os.path.join(self.folder, "holiday.jpg")))
+        self.assertEqual(self.fired, [("link.file", 0, 0.15)] * 2)
+
+    def test_an_empty_file_arrives(self):
+        self.b.send("alpha", self.file(b"", "empty"), self.said.append)
+        self.assertEqual(os.listdir(self.folder), ["empty"])
+
+    def test_a_no_keeps_nothing_and_is_not_asked_again_at_once(self):
+        self.answer = False
+        self.refused(self.file(b"x"), "did not take it")
+        self.answer = True
+        self.refused(self.file(b"x"), "can't be asked just now")
+        self.assertEqual(len(self.asked), 1)
+
+    def test_one_question_at_a_time(self):
+        self.link.taking.acquire()
+        self.refused(self.file(b"x"), "can't be asked just now")
+        self.assertEqual(self.asked, [])
+
+    def test_a_file_that_does_not_fit_is_not_asked_about(self):
+        self.a.SPARE = 1 << 80
+        self.refused(self.file(b"x"), "not enough room")
+        self.assertEqual(self.asked, [])
+
+    def test_only_a_file(self):
+        self.refused(tempfile.mkdtemp(), "Only a file")
+        pipe = os.path.join(tempfile.mkdtemp(), "pipe")
+        os.mkfifo(pipe)
+        self.refused(pipe, "Only a file")
+        self.refused("/nowhere/at-all", "can't be read")
+        self.assertEqual(self.asked, [])
+
+    def test_a_computer_forgotten_while_it_asks_is_not_taken_from(self):
+        self.link.person = lambda *_: self.a.remove("beta") or True
+        self.refused(self.file(b"x"), "did not take it")
+
+    def raw(self, *lines, cert=None):
+        """What a computer sends that keeps to no rule, and what it hears."""
+        c = cert or self.b
+        context = self.b.guard(ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT), [self.a.own()[2]]) if not cert else ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        if cert:
+            context.check_hostname, context.verify_mode = False, ssl.CERT_NONE
+            context.load_cert_chain(*c.own()[:2])
+        heard = []
+        try:
+            with socket.create_connection(self.door.getsockname(), timeout=60) as link, context.wrap_socket(link) as safe:
+                for line in lines:
+                    safe.sendall(line)
+                    heard.append(safe.recv(4096))
+        except OSError:
+            pass
+        return heard
+
+    def test_a_file_that_breaks_off_leaves_nothing(self):
+        self.raw(b'{"ask":"file","name":"x","size":50}\n')
+        self.assertTrue(eventually(lambda: self.told == [("beta", "x", None)]))
+        self.assertTrue(eventually(lambda: os.listdir(self.folder) == []))
+        self.assertTrue(eventually(lambda: not self.link.taking.locked()))
+
+    def test_what_a_stopped_program_left_is_removed_at_the_next_start(self):
+        for name in (".swarm-link-0123456789abcdef.part", ".swarm-link-mine.part", "holiday.part"):
+            self.a.keep(os.path.join(self.folder, name), "x")
+        self.a.remove("beta")  # so that it ends by itself
+        self.link.run()
+        self.assertEqual(sorted(os.listdir(self.folder)), [".swarm-link-mine.part", "holiday.part"])
+
+    def test_a_stranger_can_not_ask(self):
+        stranger = computer()
+        self.raw(b'{"ask":"file","name":"x","size":5}\n', cert=stranger)
+        self.assertEqual((self.asked, os.listdir(self.folder)), ([], []))
+
+    def test_nonsense_is_not_asked_about(self):
+        for offer in ({"name": 5, "size": 5}, {"name": "x", "size": -1}, {"name": "x", "size": True}, {"name": "x", "size": "5"}, {"name": "x"}, {}):
+            self.raw(json.dumps({"ask": "file", **offer}).encode() + b"\n")
+        self.assertEqual(self.asked, [])
+
+    def test_a_name_stays_in_the_folder(self):
+        for given, kept in (("../../.bashrc", "bashrc"), ("/etc/passwd", "passwd"), ("C:\\x\\y.txt", "y.txt"), ("..", "file"), ("", "file"), (".", "file"),
+                            ("a\u202egpj.exe", "agpj.exe"), ("a\nb\x1b[2J.txt", "ab[2J.txt"), ("\u00e9t\u00e9.pdf", "\u00e9t\u00e9.pdf"), (" .x ", "x"), ("\ud800", "file")):
+            self.assertEqual(self.a.file_name(given), kept)
+        long = self.a.file_name("\u00e9" * 500 + ".tar")
+        self.assertTrue(len(long.encode()) <= 200 and long.endswith(".tar"))
+        self.assertLessEqual(len(self.a.file_name("x." + "y" * 900).encode()), 200)
+        self.assertIsNone(self.a.file_name(None))
+
+
 class TwoComputers(unittest.TestCase):
     """The programs as they are started, finding each other by their calls."""
 

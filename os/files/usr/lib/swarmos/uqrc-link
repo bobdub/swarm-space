@@ -8,6 +8,32 @@ icon=network-workgroup
 work=$(mktemp -d) || exit 1
 trap 'rm -rf "$work"' EXIT
 
+# What another computer named is shown as it is: no sign in it means anything to the window.
+plain() { sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g'; }
+
+about=${SWARM_LINK_RUN:-${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/swarmos-uqrc-link}
+case ${1-} in
+  # The link asks whether the person takes a file. Only a click on the button is a yes: the window comes by itself, so it
+  # takes no keys, which may be meant for what the person was typing.
+  --offer)
+    said=$(jq -r '"\(.from) wants to send you a file: \(.file)"' "$about/offer") || exit 1
+    size=$(numfmt --to=si --suffix=B "$(jq .size "$about/offer")") || exit 1
+    window --fixed --no-focus --image="$icon" --timeout="$(jq .seconds "$about/offer")" --button="No, thank you:1" --button="Take it:0" \
+      --text="$(words "$said ($size)" | plain)
+
+$(words "It is kept in your Downloads folder and nothing opens it. Take only what you expect.")"
+    exit ;;
+  --arrived)
+    from=$(jq -r .from "$about/arrived") file=$(jq -r .file "$about/arrived") path=$(jq -r '.path // empty' "$about/arrived")
+    if [ -z "$path" ]; then
+      window --fixed --image=dialog-error --button="Close:0" --text="$(words "$file from $from did not arrive whole, so nothing was kept." | plain)"
+    else
+      window --fixed --image="$icon" --button="Show it:2" --button="Close:0" --text="$(words "$from sent ${path##*/}. It is in your Downloads folder." | plain)"
+      [ $? = 2 ] && exec pcmanfm "${path%/*}"
+    fi
+    exit 0 ;;
+esac
+
 pair() {
   local job
   swarm-link pair > "$work/said" 2>&1 &
@@ -30,6 +56,20 @@ join() {
   [ -n "$stopped" ] || tell "$icon" "$(tail -n 1 "$work/said")"
 }
 
+send() {
+  local id file
+  id=$(swarm-link --json | jq -r '.computers[] | select(.here) | .id, .name' \
+    | window --list --width=420 --height=260 --column=id:HD --column="Send to" --print-column=1 --separator= --button="Cancel:1" --button="Choose a file:0") || return
+  [ -n "$id" ] || return
+  file=$(window --file --width=760 --height=520 --filename="$HOME/" --button="Cancel:1" --button="Send:0") || return
+  [ -n "$file" ] || return
+  if busy "Sending" swarm-link send "$id" "$file"; then
+    tell "$icon" "$(tail -n 1 "$work/said" | plain)"
+  else
+    failed "$(tail -n 1 "$work/said" | plain)"
+  fi
+}
+
 remove() {
   local id name
   id=$(swarm-link --json | jq -r '.computers[] | .id, .name' \
@@ -45,11 +85,12 @@ while :; do
   if [ "$(swarm-link --json | jq '.computers | length')" -gt 0 ]; then
     if [ "$(swarm-link --json | jq .on)" = true ]; then buttons+=(--button="Turn off:4"); else buttons+=(--button="Turn on:5"); fi
     buttons+=(--button="Remove:6")
+    [ "$(swarm-link --json | jq 'any(.computers[]; .here)')" = true ] && buttons+=(--button="Send a file:7")
   fi
   {
     swarm-link
     echo
-    words "Linked computers tell each other their name, whether they are calm or under stress, their Q_Score, and whether they have room for shared work. Nothing else, and nobody else is told. A linked computer can't start, slow or stop anything here."
+    words "Linked computers tell each other their name, whether they are calm or under stress, their Q_Score, and whether they have room for shared work. Nobody else is told. A linked computer can't start, slow or stop anything here. A file goes only when you send it, and is kept only when the person there takes it."
   } | window --text-info --fontname="Monospace 10" --width=720 --height=360 "${buttons[@]}" --button="Close:0"
   case $? in
     2) pair ;;
@@ -57,6 +98,7 @@ while :; do
     4) swarm-link off ;;
     5) swarm-link on ;;
     6) remove ;;
+    7) send ;;
     *) exit 0 ;;
   esac
 done

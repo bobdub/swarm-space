@@ -398,6 +398,32 @@ exec bash <<'LOOK'
   link one run & link two run &
   check 'both see each other' within 120 sh -c 'for one in one two; do SWARM_LINK_HOME=$0/$one/config SWARM_LINK_RUN=$0/$one/run swarm-link --json | jq -e ".computers[0].here" || exit 1; done' "$links"
   say "link: $(link one --json | jq -c '.computers[0] | del(.id)')"
+  # A file from one to the other: the desktop asks, and only a yes keeps it. yad takes the signal as its yes or its no.
+  echo 'from one to two' > "$links/%h & <b>.txt"
+  id=$(link one --json | jq -r '.computers[0].id')
+  link one send "$id" "$links/%h & <b>.txt" > "$links/sent" 2>&1 &
+  sending=$!
+  question() { pgrep -f '^yad --title=Linked computers.*wants to send you a file'; }
+  check 'a file from a linked computer is asked about' within 60 question
+  sleep 3
+  picture offer
+  check 'and is not there yet' sh -c '! ls "$(xdg-user-dir DOWNLOAD)" | grep -q "<b>"'
+  pkill -USR1 -f '^yad --title=Linked computers.*wants to send you a file'
+  check 'after a yes it is sent' wait $sending
+  check 'and lies in Downloads, whole and no program' sh -c 'f="$(xdg-user-dir DOWNLOAD)/%h & <b>.txt"; cmp "$0" "$f" && [ ! -x "$f" ]' "$links/%h & <b>.txt"
+  say "send: $(tr '\n' '|' < "$links/sent")"
+  arrived() { pgrep -f '^yad --title=Linked computers.*It is in your'; }
+  check 'and the desktop says so' within 60 arrived
+  sleep 3
+  picture arrived
+  pkill -f '^yad --title=Linked computers'
+  rm -f "$(xdg-user-dir DOWNLOAD)/%h & <b>.txt" # this look comes again at the next start, and home is kept
+  link one send "$id" "$links/said" > "$links/sent" 2>&1 &
+  sending=$!
+  check 'the next one is asked about too' within 60 question
+  pkill -USR2 -f '^yad --title=Linked computers.*wants to send you a file'
+  refused() { ! wait $sending && grep -q 'did not take it' "$links/sent" && [ ! -e "$(xdg-user-dir DOWNLOAD)/said" ]; }
+  check 'after a no it is not sent' refused
   pkill -f 'swarm-link run'
   # With the password the screen can be locked. Nobody types here, so the lock is taken away again as only the test can.
   /usr/lib/swarmos/lock &

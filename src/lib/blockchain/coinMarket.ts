@@ -13,8 +13,7 @@
  * every peer the same view without a custom sync protocol.
  *
  * SECURITY: this file never touches private keys or seed phrases. Off-chain
- * settlement is trust-based; the UI shows a bright disclaimer until MetaMask
- * escrow lands in Phase 2.
+ * settlement is trust-based, and the UI shows a bright disclaimer saying so.
  */
 
 import { networkIso } from "@/lib/time/networkStamp";
@@ -615,8 +614,7 @@ export async function settleListing(params: {
   await put(LISTINGS_STORE, listing);
 
   // Credit the seller's in-app wallet with the ask amount in the listing currency.
-  // Real inflows will arrive via the MetaMask bridge; today this is the
-  // settlement primitive the seller-side release button drives.
+  // This is the settlement primitive the seller-side release button drives.
   try {
     creditAppWallet(listing.sellerId, listing.askCurrency, listing.askAmount);
   } catch (err) {

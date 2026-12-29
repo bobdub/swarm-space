@@ -3217,6 +3217,11 @@ Before tending: the cloth under the floor ended at the garden wall, and no house
 
 After tending: two houses that whisper the same word to each other may tie one thin thread. Along it runs only a name, a mood, a number and whether there is a free chair. Boundary, stated plainly: the thread pulls on nothing, a stranger in the lane sees that a thread is there but not where it leads, and it was tied between two make-believe houses, not yet between two real ones.
 
+## December 30, 2026 — A parcel along the thread
+Before tending: the gardener said do something, and the next thing on their own list was handing a file from house to house. Written during the work, not before it.
+
+After tending: a parcel goes along the thread only when one house sends it and the other opens the door, every time. It is set down inside with its lid on, never on top of something else. Boundary, stated plainly: nobody looks inside the parcel for harm, a dropped one starts over from the beginning, and it too has only been carried between two make-believe houses.
+
 ## December 29, 2026 — Making good on the promise
 Before tending: the gardener chose how a stall already short is recovered: its keeper pays in what never arrived. Written before the work.
 
@@ -3239,3 +3244,9 @@ After tending: the Whitepaper had said it all along: to swap, you must be mining
 Before tending: a newcomer walked from the gate to the market and tripped five times: a second door that stayed dark without a word, two prices on one stall, rules written in raw marks, an echo for a greeting, and no path once inside. Written during the work, not before it.
 
 After tending: the second door now says the lamp is lit in the other room, and can bring it over. The stall shows one Credits price, the market's, or none until it is known. The rules read as rules, and the grey button says what it waits for. Infinity keeps quiet rather than hand a newcomer their own words back. Everyone comes in to the same three stepping stones: a post, a project, a page. Boundary, stated plainly: a newcomer on their way to a certain page is still taken there instead, words Infinity already echoed stay where they were said, and an old copy of the app left open in one tab can't yet tell the new one it is there.
+
+
+## December 29, 2026 — A window onto the ledger
+Before tending: the gardener asked for a place where anyone can look up a block, a payment or a token, and for the last of the old fox's belongings to be cleared from the shed.
+
+After tending: SwarmScan and the token pages show the ledger as one device holds it, and say so at the top. The wallet has a path to them. The old MetaMask gateway, wallet linking, signing and companion downloads are gone; nobody could reach them. Donations by MetaMask still use what they need. Boundary, stated plainly: this is one device's view, not the whole garden's, and MetaMask still waits for a public door that nobody has opened yet.

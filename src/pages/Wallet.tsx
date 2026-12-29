@@ -12,7 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import {
-  Coins, TrendingUp, History, Rocket, ArrowLeft, Wallet as WalletIcon,
+  Coins, TrendingUp, History, Rocket, ArrowLeft, ScanSearch, Wallet as WalletIcon,
   Trophy, Pickaxe, Globe, ArrowDownUp,
   Link2, Repeat, ImagePlus, Trash2, Store, BookOpen, ArrowRight,
 } from "lucide-react";
@@ -759,6 +759,13 @@ export default function Wallet() {
             <Link to="/cold-wallet-guide">
               <BookOpen className="mr-2 h-4 w-4 shrink-0" />
               Read the Native SWARM Wallet Guide
+              <ArrowRight className="ml-2 h-4 w-4 shrink-0" />
+            </Link>
+          </Button>
+          <Button asChild variant="link" size="sm" className="flex h-auto w-fit max-w-full whitespace-normal px-0 text-muted-foreground">
+            <Link to="/SwarmScan">
+              <ScanSearch className="mr-2 h-4 w-4 shrink-0" />
+              Look up blocks, transactions and tokens on SwarmScan
               <ArrowRight className="ml-2 h-4 w-4 shrink-0" />
             </Link>
           </Button>
