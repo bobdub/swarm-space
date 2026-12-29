@@ -15,8 +15,9 @@ export function ScreenReserve({ username }: { username: string }) {
   const me = getCurrentUser();
   const mine = !!holder && holder.ownerId === me?.id;
   const waiting = mine ? null : waitingSlot(me?.id);
-  /** Whoever comes after the one who has it now. */
-  const next = holder ? comingSlots().find((s) => s.ownerId !== me?.id) : undefined;
+  /** Whoever comes first after the one who has it now, the viewer included. */
+  const next = holder ? comingSlots()[0] : undefined;
+  const nextIsMe = !!next && next.ownerId === me?.id;
   /** Time paid for now begins here: later than now while the screen is taken. */
   const begins = nextSpot();
   const queued = !!holder && begins > holder.until;
@@ -54,8 +55,8 @@ export function ScreenReserve({ username }: { username: string }) {
           <span className="min-w-0 break-words">{mine ? `The screen is yours for ${minutesLeft(holder.until)}` : `Reserved by ${holder.name} for ${minutesLeft(holder.until)}`}</span>
         </p>
       )}
-      {next && <p className="text-xs">Next: {next.name}, in {minutesLeft(next.from)}.</p>}
-      {waiting && <p role="status" className="text-xs font-semibold text-amber-200">You have the next spot. Your time begins in {minutesLeft(waiting.from)}.</p>}
+      {next && !nextIsMe && <p className="text-xs">Next: {next.name}, in {minutesLeft(next.from)}.</p>}
+      {waiting && <p role="status" className="text-xs font-semibold text-amber-200">{nextIsMe || !next ? 'You have the next spot.' : 'You have a spot after that.'} Your time begins in {minutesLeft(waiting.from)}.</p>}
       {open && (
         <>
           <p className="text-xs font-semibold">{mine ? 'Add more time' : waiting ? 'Add more time to your spot' : holder ? 'Reserve the next spot' : 'Reserve the screen, so only you can change it'}</p>

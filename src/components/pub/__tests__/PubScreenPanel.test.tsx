@@ -61,6 +61,17 @@ it('says who is next, and tells whoever that is when their time begins', async (
   expect(screen.getByText('You have the next spot. Your time begins in 12 minutes.')).toBeTruthy();
   expect(screen.getByText('Add more time to your spot')).toBeTruthy();
   expect(screen.queryByText(/^Next:/)).toBeNull();
+  // Two are waiting: only the first has the next spot, and each sees who that is.
+  cleanup();
+  m.coming = [{ ownerId: 'bo', name: 'Bo', from: 1, until: 2 }, { ownerId: 'cy', name: 'Cy', from: 2, until: 3 }];
+  await show();
+  expect(screen.getByText('You have the next spot. Your time begins in 12 minutes.')).toBeTruthy();
+  expect(screen.queryByText(/^Next:/)).toBeNull();
+  cleanup();
+  m.coming = [{ ownerId: 'cy', name: 'Cy', from: 1, until: 2 }, { ownerId: 'bo', name: 'Bo', from: 2, until: 3 }];
+  await show();
+  expect(screen.getByText('Next: Cy, in 12 minutes.')).toBeTruthy();
+  expect(screen.getByText('You have a spot after that. Your time begins in 12 minutes.')).toBeTruthy();
 });
 
 it('keeps the remote with the holder, who can add time', async () => {
