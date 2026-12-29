@@ -15,7 +15,9 @@ vi.mock("../chain", () => ({ getSwarmChain: () => ({
 vi.mock("../token", () => ({
   getSwarmBalance: async () => state.swarm,
   transferSwarm: async (p: { from: string; to: string; amount: number; meta: Record<string, unknown> }) => {
-    state.added.push({ id: `swarm-${state.added.length}`, type: "token_transfer", from: p.from, to: p.to, amount: p.amount, meta: p.meta } as SwarmTransaction);
+    const tx = { id: `swarm-${state.added.length}`, type: "token_transfer", from: p.from, to: p.to, amount: p.amount, meta: p.meta } as SwarmTransaction;
+    state.added.push(tx);
+    return tx;
   },
 }));
 vi.mock("../storage", () => ({ derivePoolFromChain: async () => {} }));

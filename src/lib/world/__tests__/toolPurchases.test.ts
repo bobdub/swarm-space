@@ -27,7 +27,8 @@ vi.mock('@/lib/blockchain/token', () => ({
   },
 }));
 vi.mock('@/lib/credits', () => ({
-  deductCredits: async (_u: string, amount: number) => {
+  refundCharge: async () => false,
+  chargeCredits: async (_u: string, amount: number) => {
     if (wallet.credits < amount) throw new Error('Insufficient credits.');
     wallet.credits -= amount;
   },

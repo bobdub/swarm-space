@@ -116,6 +116,13 @@ async function addVaultLiquidityUnlocked(params: {
   };
   const { recordEntry } = await import("./memberSignature");
   await recordEntry(chain, tx);
+  // Shares of earlier deposits that older versions left in the vault go along.
+  const { passOnCommunityShare } = await import("./creatorVaultLedger");
+  const earlier = await passOnCommunityShare(tokenId, creatorId);
+  if (earlier > 0) {
+    vault.communityForwarded = round6((vault.communityForwarded ?? 0) + earlier);
+    await saveCreatorVault(vault);
+  }
   const { derivePoolFromChain } = await import("./storage");
   await derivePoolFromChain();
 

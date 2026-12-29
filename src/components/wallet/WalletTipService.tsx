@@ -24,5 +24,13 @@ export function WalletTipService() {
     void import("@/lib/announcements/alerts").then(({ startAlerts }) => { if (!gone) stop = startAlerts(); });
     return () => { gone = true; stop?.(); };
   }, []);
+  // A Credits purchase cut short by a closed tab gets its SWARM.
+  useEffect(() => {
+    const settle = () => void Promise.all([import("@/lib/auth"), import("@/lib/blockchain/creditTrades")])
+      .then(([{ getCurrentUser }, { settleCreditTrades }]) => { const me = getCurrentUser()?.id; return me ? settleCreditTrades(me) : undefined; }).catch(() => {});
+    settle();
+    window.addEventListener("wallet-lock-changed", settle);
+    return () => window.removeEventListener("wallet-lock-changed", settle);
+  }, []);
   return null;
 }

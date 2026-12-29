@@ -100,6 +100,8 @@ export async function lockIntoCreatorVault(params: {
   openingId?: string;
   /** Ties this payment to the entry it pays for, so the ledger takes both or neither. */
   operationId?: string;
+  /** Creator tokens this payment buys. Peers hold it to the token's maximum supply. */
+  tokens?: number;
   /** For a payment made once per account: see `transferSwarm`. */
   onceId?: string;
 }): Promise<void> {
@@ -123,7 +125,7 @@ export async function lockIntoCreatorVault(params: {
       from: fromId,
       to: creatorVaultAddress(tokenId),
       amount,
-      meta: { vaultCustody: true, direction: "lock", tokenId, split, reason, ...(params.operationId ? { operationId: params.operationId } : {}) },
+      meta: { vaultCustody: true, direction: "lock", tokenId, split, reason, ...(params.tokens ? { tokens: params.tokens } : {}), ...(params.operationId ? { operationId: params.operationId } : {}) },
       ...(params.onceId ? { onceId: params.onceId } : {}),
     });
   }
@@ -153,6 +155,10 @@ export async function releaseFromCreatorVault(params: {
   tokens?: number;
   /** Ties this payout to the entry that notes it, so the ledger lets go of both or neither. */
   operationId?: string;
+  /** SWARM coming back to the pool that no other entry counts for it (see `poolDeltaFromTx`). */
+  poolContribution?: number;
+  /** For a payout made once: see `transferSwarm`. */
+  onceId?: string;
 }): Promise<void> {
   const { tokenId, creatorUserId, toId, amount, layer, reason } = params;
   if (!(amount > 0) || !Number.isFinite(amount)) throw new Error("Amount must be > 0");
@@ -160,7 +166,9 @@ export async function releaseFromCreatorVault(params: {
   const vaultAddress = creatorVaultAddress(tokenId);
   const { getSwarmBalance, transferSwarm } = await import("./token");
   const held = await getSwarmBalance(vaultAddress);
-  if (held < amount) {
+  // The last SWARM of a vault can differ from its layers by what rounding left over many trades.
+  const paid = held < amount && amount - held <= 1e-4 ? Math.floor(held * 1e6) / 1e6 : amount;
+  if (held < paid || !(paid > 0)) {
     throw new Error(
       `Vault custody holds ${held.toFixed(4)} SWARM, cannot release ${amount.toFixed(4)}. ` +
         `Markets created before coin custody have no engraved funds to pay out.`,
@@ -170,8 +178,9 @@ export async function releaseFromCreatorVault(params: {
   await transferSwarm({
     from: vaultAddress,
     to: toId,
-    amount,
-    meta: { vaultCustody: true, direction: "release", tokenId, layer, reason, ...(params.tokens ? { tokens: params.tokens } : {}), ...(params.operationId ? { operationId: params.operationId } : {}) },
+    amount: paid,
+    meta: { vaultCustody: true, direction: "release", tokenId, layer, reason, ...(params.tokens ? { tokens: params.tokens } : {}), ...(params.operationId ? { operationId: params.operationId } : {}), ...(params.poolContribution ? { poolContribution: params.poolContribution } : {}) },
+    ...(params.onceId ? { onceId: params.onceId } : {}),
   });
 
   const coin = await ensureCreatorVaultCoin(tokenId, creatorUserId);

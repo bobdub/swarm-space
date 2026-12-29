@@ -5,6 +5,8 @@
  */
 import type { SwarmBlock, SwarmTransaction } from "./types";
 import { MARKET_VAULT_FLOOR_SHARE, type MarketVaultState } from "./marketVaultPricing";
+import { COMMUNITY_LAYER, CREATOR_VAULT_PREFIX } from "./creatorMarketLedger";
+import { usesBackedPrice } from "./creatorPricing";
 import { isCustomTokenTip } from "./deposits/customTokenTips";
 
 export const COMMUNITY_POOL = "community-pool";
@@ -34,6 +36,11 @@ export function poolDeltaFromTx(tx: SwarmTransaction): number {
       return numberFrom(split.community, numberFrom(meta.communityShare));
     }
     case "token_transfer":
+      // The community's share of SWARM the pool put into a creator vault for Credits. The share of other
+      // deposits is counted by the deposit's own entry. From 5 January, so every version reads the same until then.
+      if (meta.layer === COMMUNITY_LAYER && tx.to === "community-pool" && tx.from.startsWith(CREATOR_VAULT_PREFIX) && usesBackedPrice(tx.timestamp)) {
+        return Math.min(numberFrom(tx.amount), Math.max(0, numberFrom(meta.poolContribution)));
+      }
       return meta.marketVault === true && meta.direction === "vault-sell" && tx.to === "community-pool" ? numberFrom(tx.amount) : 0;
     case "profile_token_deploy":
     case "creator_token_deploy":

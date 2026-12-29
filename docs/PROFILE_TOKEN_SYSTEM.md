@@ -12,6 +12,8 @@ The Profile Token System is a user-owned token economy built on the SWARM blockc
 
 **Deployment Cost:** 100 SWARM (`CREATOR_TOKEN_SWARM_DEPLOY_COST` in `src/lib/blockchain/types.ts`), or in Credits what that SWARM costs at the SWARM Market at that moment, never below 10,000 (`creatorCreditsAtMarket` in `deployPricing.ts`). It does not grow with the community pool. Screens show no Credits price until the live one is known.
 
+**Where a payment goes:** every payment into a Creator Vault, in SWARM or Credits, is split 40% Buyback Reserve, 40% Stability Floor, 15% creator earnings and 5% community. The community's 5% is sent to the community pool with the payment. Shares left in a vault by versions before this go with the creator's next top-up, or when the market closes.
+
 **Initial Supply:** 4,000 tokens (40% of max, `CREATOR_TOKEN_INITIAL_UNLOCK_FRACTION = 0.4`)  
 **Maximum Supply:** 10,000 tokens
 

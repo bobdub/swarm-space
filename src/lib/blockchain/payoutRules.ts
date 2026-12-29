@@ -9,7 +9,8 @@
  * token is there to move is checked in chain.ts.
  */
 import { backedSellProceeds } from "./creatorPricing";
-import { CREATOR_CURRENCY_PREFIX, CREATOR_EARNINGS_LAYER, CREATOR_VAULT_PREFIX, creatorMarketOf, PAYOUT_SLIPPAGE, type CreatorMarket } from "./creatorMarketLedger";
+import { COMMUNITY_LAYER, CREATOR_CURRENCY_PREFIX, CREATOR_EARNINGS_LAYER, CREATOR_VAULT_PREFIX, creatorMarketOf, PAYOUT_SLIPPAGE, type CreatorMarket } from "./creatorMarketLedger";
+import { vaultFromLedger } from "./creatorVaultLedger";
 import { tokenRefFromCurrency } from "./deposits/tokenNetworks";
 import { blockRequiresProof, COMMUNITY_POOL, isMemberAddress } from "./issuance";
 import { isKeylessAccount } from "./ledgerRules";
@@ -175,13 +176,39 @@ function marketVaultPayoutStands(tx: SwarmTransaction, c: PayoutContext): boolea
     && amount <= paid / market.price * PAYOUT_SLIPPAGE;
 }
 
+/** Layer named on the Buyback Reserve a closing market gives to the community pool. */
+export const MARKET_CLOSE_LAYER = "market-close-dissolve";
+
+/**
+ * SWARM a creator vault may still pass to the community pool: what is left of
+ * the community share of its deposits, or, once, the Buyback Reserve when the
+ * market closes. The Stability Floor and the creator's share never go there,
+ * and a vault the ledger can't account for passes on nothing.
+ */
+export function creatorPoolPayoutLimit(ledger: readonly SwarmTransaction[], tokenId: string, layer: unknown): number {
+  const { vault, explained } = vaultFromLedger(ledger, tokenId);
+  if (!explained) return 0;
+  if (layer === COMMUNITY_LAYER) return Math.max(0, vault.communityContributed - (vault.communityForwarded ?? 0));
+  return layer === MARKET_CLOSE_LAYER && !vault.closed ? vault.buybackReserve : 0;
+}
+
+/** A closing market's payout to the pool. Its amount was right when it was signed; a sell-back that came first may have changed it. */
+export const isMarketCloseDissolve = (tx: SwarmTransaction): boolean =>
+  tx.type === "token_transfer" && tx.from.startsWith(CREATOR_VAULT_PREFIX) && tx.to === COMMUNITY_POOL && tx.meta?.layer === MARKET_CLOSE_LAYER;
+
+/** The community's share leaving a creator vault. It follows a deposit, and one that has to wait never holds that deposit back. */
+export const isCommunityShare = (tx: SwarmTransaction): boolean =>
+  tx.type === "token_transfer" && tx.from.startsWith(CREATOR_VAULT_PREFIX) && tx.to === COMMUNITY_POOL && tx.meta?.layer === COMMUNITY_LAYER;
+
 function creatorVaultPayoutStands(tx: SwarmTransaction, c: PayoutContext): boolean {
   if (tx.type !== "token_transfer") return false;
   const amount = Number(tx.amount);
   const market = creatorMarketOf(c.ledger, tx.from.slice(CREATOR_VAULT_PREFIX.length));
   if (!market.creator) return false;
-  // The community share of a top-up, or a market closing.
-  if (tx.to === COMMUNITY_POOL) return c.signer === market.creator;
+  if (tx.to === COMMUNITY_POOL) {
+    // The community's share can only go to the community, so whoever paid into the vault may pass it on. Closing is the creator's.
+    return (tx.meta?.layer === COMMUNITY_LAYER || c.signer === market.creator) && amount <= creatorPoolPayoutLimit(c.ledger, tx.from.slice(CREATOR_VAULT_PREFIX.length), tx.meta?.layer) + EPS / 2;
+  }
   if (tx.to !== c.signer) return false;
   if (tx.meta?.layer === CREATOR_EARNINGS_LAYER) {
     return c.signer === market.creator && market.earningsPaid + amount <= market.deposited * CREATOR_VAULT_CREATOR_SHARE + market.orphaned + 1e-4;

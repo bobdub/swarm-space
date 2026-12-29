@@ -201,7 +201,7 @@ Hyping a post costs credits (5 by default). 20% is burned and the rest goes to t
 3. Enter a SWARM amount and donate
 4. Deeper vault liquidity means tighter spreads for everyone on the mesh
 
-To swap at the SWARM Market you must be mining: start mining in the wallet first. Buying or selling a creator token for SWARM on a profile does not need it.
+To swap at the SWARM Market you must be mining: start mining in the wallet first. If you have just stopped, a block you mined in the last minute still counts. Buying or selling a creator token for SWARM on a profile does not need it.
 
 ---
 

@@ -26,8 +26,8 @@ import type { Endorsement } from "./endorsements";
 import { createBreather } from "@/lib/utils/breather";
 import { contradictsCheckpoint, holdsCheckpoint, NETWORK_CHECKPOINT, type ChainCheckpoint } from "./checkpoint";
 import { isProvenEntry, tokenIsThere } from "./ledgerRules";
-import { isCreatorSellBack, isCreditRelease, isKeylessPayout, payoutStands, recentReleases, type CreditRelease } from "./payoutRules";
-import { isStaleCreatorTrade } from "./creatorMarketLedger";
+import { isCommunityShare, isCreatorSellBack, isCreditRelease, isKeylessPayout, isMarketCloseDissolve, payoutStands, recentReleases, type CreditRelease } from "./payoutRules";
+import { CREATOR_PURCHASE_ID, isCreatorPurchase, isStaleCreatorTrade, purchaseFitsSupply } from "./creatorMarketLedger";
 import { unsignedEntryIds } from "./unsignedEntries";
 import { blockMayRecordWitnesses, latestCheckpoint, Participation, selectWitnesses, verifyWitnesses, witnessRoot } from "./witnesses";
 
@@ -1053,23 +1053,26 @@ export class SwarmChain {
       const at = kept.indexOf(problem.tx);
       if (at < 0 || problem.tx.type === "mining_reward") break;
       kept.splice(at, 1);
+      if (isCommunityShare(problem.tx)) continue;
       // A payout that has to wait keeps the rest of its trade waiting with it.
       const operation = isKeylessPayout(problem.tx) ? problem.tx.meta?.operationId : null;
       if (typeof operation === "string" && operation) {
         for (let i = kept.length - 1; i >= 0; i--) if (kept[i].meta?.operationId === operation) kept.splice(i, 1);
       }
-      // A creator token's deployment and its price wait, or go, together: never one mined without the other.
+      // A creator token's deployment and its price wait, or go, together: never one mined without the other. So do a purchase and its payment.
       const deployment = problem.tx.meta?.operationId;
-      if (typeof deployment === "string" && deployment.startsWith("creator-deploy:")) {
+      if (typeof deployment === "string" && (deployment.startsWith("creator-deploy:") || deployment.startsWith(CREATOR_PURCHASE_ID))) {
         for (let i = kept.length - 1; i >= 0; i--) {
           const mate = kept[i];
-          if (mate.meta?.operationId === deployment && (mate.from === problem.tx.from || mate.from === COMMUNITY_POOL)) kept.splice(i, 1);
+          if (mate.meta?.operationId === deployment && (mate.from === problem.tx.from || mate.from === COMMUNITY_POOL || isCommunityShare(mate))) kept.splice(i, 1);
         }
       }
       // A vault trade the vault can't honour (its coins or the price moved on) is called off whole.
       if (isNativeVaultPayment(problem.tx) || isNativeVaultPayout(problem.tx)) { unfundable.push(problem.tx); continue; }
       // So is a sell-back to a creator vault that another trade came before: its price is gone.
       if (isCreatorSellBack(problem.tx) && blockRequiresProof(draft)) { unfundable.push(problem.tx); continue; }
+      // And a closing payout or a purchase past the token's maximum supply: neither can stand later as signed.
+      if (blockRequiresProof(draft) && (isMarketCloseDissolve(problem.tx) || (isCreatorPurchase(problem.tx) && !problem.unfundable))) { unfundable.push(problem.tx); continue; }
       if (!problem.unfundable || !isCheckedSwarmSpend(problem.tx)) continue;
       // A payment to the spender that waits in pending (left out of this
       // block for now) may still fund it later: only let go when it can't.
@@ -1374,6 +1377,7 @@ export class SwarmChain {
       const checkEntries = blockRequiresProof(block);
       for (const tx of block.transactions) {
         if (checkEntries && (seen.has(tx.id) || !await isProvenEntry(tx) || !tokenIsThere(accepted, tx) || isStaleCreatorTrade(tx))) return fail(tx);
+        if (checkEntries && isCreatorPurchase(tx) && !purchaseFitsSupply(accepted, tx)) return fail(tx);
         if (checkEntries && isKeylessPayout(tx)) {
           const balance = balances.get(COMMUNITY_POOL) ?? 0;
           const terms = {
