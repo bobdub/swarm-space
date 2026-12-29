@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { getCurrentUser } from "@/lib/auth";
 import { getMarketVaultHistory, type VaultTradeReceipt } from "@/lib/blockchain/marketVaultHistory";
 import { MarketVaultPanel } from "./MarketVaultPanel";
+import { SealedCoinMarket } from "./SealedCoinMarket";
 import { VaultDonationCard } from "./VaultDonationCard";
 
 export function CoinMarketTab() {
@@ -24,6 +25,7 @@ export function CoinMarketTab() {
   return (
     <div className="space-y-6">
       <MarketVaultPanel />
+      <SealedCoinMarket userId={userId} />
       <Tabs defaultValue="buys" className="space-y-4">
         <TabsList className="grid grid-cols-2 gap-1 h-auto">
           <TabsTrigger value="buys">My purchases ({purchases.length})</TabsTrigger>

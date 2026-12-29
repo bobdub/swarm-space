@@ -16,13 +16,14 @@ import { blockRequiresProof, COMMUNITY_POOL, isMemberAddress } from "./issuance"
 import { isKeylessAccount } from "./ledgerRules";
 import { MARKET_VAULT_FLOOR_SHARE, MARKET_VAULT_MAX_TRADE_SHARE, TOKEN_VIRTUAL_RESERVE } from "./marketVaultPricing";
 import { isNativeVaultPayment, isNativeVaultPayout, isNativeVaultSale } from "./nativeVaultTrades";
+import { SALE_ESCROW_PREFIX, sealedCoinExitStands } from "./sealedCoinLedger";
 import { sharedPoolBalance, vaultCredits, vaultTokenHeld, vaultTotalsOf, VAULT_CREDITS_CURRENCY, type VaultLedgerSource } from "./poolLedger";
 import { CREATOR_VAULT_CREATOR_SHARE, CREDIT_TO_SWARM_RATIO, type SwarmBlock, type SwarmTransaction } from "./types";
 import { standPayoutStands } from "@/lib/world/tradingStand/standPayouts";
 import { STAND_ADDRESS_PREFIX } from "@/lib/world/tradingStand/standTotals";
 import { chestSpendStands, VILLAGE_CHEST_ADDRESS } from "@/lib/world/tradingStand/villageChest";
 
-export const MARKET_ESCROW_PREFIX = "market_escrow:";
+export const MARKET_ESCROW_PREFIX = SALE_ESCROW_PREFIX;
 export const PUB_ESCROW_PREFIX = "pub-escrow:";
 
 /**
@@ -228,6 +229,8 @@ export const isCreatorSellBack = (tx: SwarmTransaction): boolean =>
   tx.type === "token_transfer" && tx.from.startsWith(CREATOR_VAULT_PREFIX) && Number(tx.meta?.tokens) > 0 && tx.meta?.layer !== CREATOR_EARNINGS_LAYER;
 
 function saleEscrowPayoutStands(tx: SwarmTransaction, c: PayoutContext): boolean {
+  const sealed = sealedCoinExitStands(tx, c.ledger, c.signer);
+  if (sealed !== null) return sealed;
   const listing = c.ledger.find((t) => t.type === "coin_market_list" && t.to === tx.from && Number(t.amount) > 0);
   if (!listing || Number(tx.amount) > Number(listing.amount) + EPS) return false;
   // The seller releases what they listed to the buyer.

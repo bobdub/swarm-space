@@ -1,5 +1,6 @@
 import "fake-indexeddb/auto";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { SwarmCoin } from "../types";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const f = vi.hoisted(() => ({
   now: Date.parse("2027-02-01T12:00:00Z"), user: null as null | { id: string; publicKey: string }, key: null as string | null, chain: null as unknown,
@@ -20,7 +21,7 @@ const { signWalletTip } = await import("../wallets/tipSignature");
 const { headerFor, signerFromKeys } = await import("../blockHeader");
 const { SPEND_CHECK_CUTOFF_MS } = await import("../issuance");
 const { tokenCurrency } = await import("../deposits/tokenNetworks");
-const { put } = await import("../../store");
+const { getAll, put } = await import("../../store");
 const { creatorMarketOf } = await import("../creatorMarketLedger");
 const { creditReleaseRoom } = await import("../payoutRules");
 const market = await import("../marketVault");
@@ -30,6 +31,9 @@ const { deployProfileToken } = await import("../profileToken");
 const { getCreditBalance } = await import("../../credits");
 const { getProfileTokenHolding } = await import("../profileTokenBalance");
 const { listSwarmForSale, reserveListing, confirmPayment, settleListing, cancelListing } = await import("../coinMarket");
+const sealed = await import("../sealedCoinMarket");
+const { sealedCoinHistory } = await import("../sealedCoins");
+const { buildPayloadEntry, sealLocalContent } = await import("../contentPayload");
 const { payBuyIn, settleEscrow } = await import("@/lib/pub/stakes");
 const stands = await import("@/lib/world/tradingStand/tradingStandStore");
 const { VILLAGE_SHELF, villageStandScope } = await import("@/lib/world/tradingStand/villageStand");
@@ -130,6 +134,110 @@ describe("every trade the app makes is one peers accept", () => {
     await settles();
     await market.swapSwarmForToken(ann.userId, CONTRACT, 100);
     await settles();
+  });
+
+  describe("a sealed coin", () => {
+    type Wire = { broadcast(c: string, p: unknown): void; send(c: string, peer: string, p: unknown): boolean; onMessage(): () => void };
+    let sent: unknown[];
+    let stop: () => void = () => {};
+    const coins = () => getAll<SwarmCoin>("swarmCoins");
+    const swarm = (m: Member) => chain.getConfirmedBalance(m.userId);
+    /** Ann seals a 40 MB file and puts it on sale. */
+    async function onSale() {
+      sent = [];
+      const wire: Wire = { broadcast: (_c, p) => { sent.push(p); }, send: (_c, _peer, p) => { sent.push(p); return true; }, onMessage: () => () => {} };
+      stop();
+      stop = sealed.startSealedCoinMarket(wire);
+      await put("manifests", { fileId: "film", mime: "video/mp4", size: 40_000_000, chunks: ["c1", "c2"], key: "never sent" });
+      const entry = await buildPayloadEntry("posts", { id: "post-1", author: ann.userId, content: "A film", manifestIds: ["film"] });
+      await put("swarmCoins", { coinId: "mined:ann:0", ownerId: ann.userId, status: "wallet", weight: 0, maxWeight: 100, wrappedTokens: [], minedAt: "2027-01-01T00:00:00Z", fillState: "filling", payloadEntries: [entry], sealBytes: entry.sizeBytes } satisfies SwarmCoin);
+      expect(await sealLocalContent(ann.userId, "manual", "mined:ann:0")).toBe(1);
+      const saleId = await sealed.sellSealedCoin(ann.userId, "mined:ann:0");
+      await expect(sealed.sellSealedCoin(ann.userId, "mined:ann:0")).rejects.toThrow("Only a sealed coin");
+      await settles();
+      return saleId;
+    }
+    const offer = async (m: Member) => (await sealed.getSealedCoinView(m.userId)).offers[0];
+    const step = async (m: Member) => { as(m); await sealed.settleSealedCoins(m.userId); await sealed.settleSealedCoins(m.userId); };
+    afterEach(() => stop());
+
+    it("is locked until it sells, and pays its seller once the buyer holds it", async () => {
+      const saleId = await onSale();
+      expect(swarm(ann)).toBe(999);
+      expect(await sealedCoinHistory(await coins(), ann.userId)).toMatchObject([{ held: false }]);
+      as(ben);
+      const { price, bytes } = await offer(ben);
+      // 1 SWARM for the coin, and 40 MB of the 1,074 MB one coin can seal.
+      expect(price).toBeCloseTo(1 + bytes / 1_073_741_824, 3);
+      const orderId = await sealed.buySealedCoin(ben.userId, saleId, price);
+      await expect(sealed.buySealedCoin(ben.userId, saleId, price)).rejects.toThrow("already paid");
+      await settles();
+      // Nothing is handed over before the coin is released.
+      await sealed.onSealedCoinMessage("peer-ann", { t: "want", saleId });
+      expect(sent).toEqual([]);
+      await step(ann);
+      await settles();
+      expect([swarm(ann), swarm(ben)]).toEqual([999, expect.closeTo(1001 - price, 6)]);
+      await step(ben);
+      expect(sent).toContainEqual({ t: "want", saleId });
+      await expect(sealed.cancelSealedCoinOrder(ben.userId, orderId)).rejects.toThrow("can't be taken back");
+      as(ann);
+      sent = [];
+      await sealed.onSealedCoinMessage("peer-ben", { t: "want", saleId });
+      const parcel = sent[0] as { entries: { sizeBytes: number }[] };
+      expect(JSON.stringify(parcel)).not.toContain("never sent");
+      as(ben);
+      // Data that isn't what was listed pays nobody.
+      await sealed.onSealedCoinMessage("peer-ann", { ...parcel, entries: [{ ...parcel.entries[0], id: "another post" }] });
+      expect(sealedCoinHistory(await coins(), ben.userId)).toEqual([]);
+      await sealed.onSealedCoinMessage("peer-ann", parcel);
+      await step(ben);
+      await settles();
+      expect(swarm(ann)).toBeCloseTo(999 + price, 6);
+      expect(sealedCoinHistory(await coins(), ben.userId)).toMatchObject([{ held: true, bytes, entries: 1 }]);
+      await step(ann);
+      expect(sealedCoinHistory(await coins(), ann.userId)).toEqual([]);
+      expect(chain.getPendingTransactions()).toEqual([]);
+    });
+
+    it("goes to the first buyer, and gives the others their SWARM back", async () => {
+      const saleId = await onSale();
+      as(ben);
+      const { price } = await offer(ben);
+      await sealed.buySealedCoin(ben.userId, saleId, price);
+      // The seller changes their mind in the same block as the order.
+      as(ann);
+      await sealed.withdrawSealedCoin(ann.userId, saleId);
+      await settles();
+      await step(ann);
+      expect(sealedCoinHistory(await coins(), ann.userId)).toMatchObject([{ held: true }]);
+      await step(ben);
+      await settles();
+      expect([swarm(ann), swarm(ben)]).toEqual([1000, 1000]);
+    });
+
+    it("isn't released for less than its price, and an order called off in time leaves nothing waiting", async () => {
+      const saleId = await onSale();
+      expect(await accepts(await signed(ben, { type: "coin_market_list", to: "market_escrow:low", amount: 0.5, meta: { listingId: "low", kind: "sealed-coin-order", saleId } }))).toBe(true);
+      await step(ann);
+      expect(chain.getPendingTransactions()).toEqual([]);
+      as(ben);
+      const orderId = await sealed.buySealedCoin(ben.userId, saleId, (await offer(ben)).price).catch((e: Error) => e.message);
+      expect(orderId).toContain("already paid");
+      await sealed.cancelSealedCoinOrder(ben.userId, "low");
+      await settles();
+      const second = await sealed.buySealedCoin(ben.userId, saleId, (await offer(ben)).price);
+      await settles();
+      // Ben takes the order back while Ann releases the coin: his entry came first, so hers is called off.
+      await sealed.cancelSealedCoinOrder(ben.userId, second);
+      as(ann);
+      await sealed.settleSealedCoins(ann.userId);
+      f.now += 30_000;
+      await chain.minePendingTransactions(miner.userId, undefined, { signer: miner.signer });
+      expect(chain.getPendingTransactions()).toEqual([]);
+      expect([swarm(ann), swarm(ben)]).toEqual([999, 1000]);
+      expect((await offer(ben)).id).toBe(saleId);
+    });
   });
 
   it("no swap at the SWARM Market while the member isn't mining, and nothing is taken", async () => {
@@ -1023,6 +1131,36 @@ describe("payouts nobody owes are refused", () => {
     expect(await accepts(await signed(ben, { type: "coin_market_reserve", to: ann.userId, meta: { listingId: "L1" } }))).toBe(true);
     expect(await accepts(await signed(ben, { type: "coin_market_cancel", from, to: ann.userId, amount: 10 }))).toBe(true);
     expect(await accepts(await signed(ann, { type: "coin_market_settle", from, to: ben.userId, amount: 10 }))).toBe(false);
+  });
+
+  it("a sealed coin before its price is locked, or its price before the coin is the buyer's", async () => {
+    const hash = "ab".repeat(32);
+    const coin = "market_escrow:C1", price = "market_escrow:P1", late = "market_escrow:P2";
+    const sale = { listingId: "C1", kind: "sealed-coin" }, order = { listingId: "P1", kind: "sealed-coin-order", saleId: "C1" };
+    const offer = await signed(ann, { type: "coin_market_list", to: coin, amount: 1, meta: { ...sale, coinId: "x", bytes: 5_000_000, entries: 1, merkleRoot: hash, recordHash: hash } });
+    expect(await accepts(offer)).toBe(true);
+    const release = (by: Member, to: Member, orderId = "P1") => signed(by, { type: "coin_market_settle", from: coin, to: to.userId, amount: 1, meta: { ...sale, orderId } });
+    const pay = (by: Member, amount = 1.1) => signed(by, { type: "coin_market_settle", from: price, to: ann.userId, amount, meta: order });
+    const back = (by: Member, from = price) => signed(by, { type: "coin_market_cancel", from, to: ben.userId, amount: 1.1, meta: { ...order, listingId: from.slice(14) } });
+    expect(await accepts(await release(ann, ben))).toBe(false);
+    expect(await accepts(await signed(ben, { type: "coin_market_list", to: price, amount: 1.1, meta: order }), await signed(miner, { type: "coin_market_reserve", to: ben.userId, meta: { listingId: "P1" } }))).toBe(true);
+    // Not paid before the coin is released, not taken back by a stranger, not released to someone else or by the buyer.
+    expect(await accepts(await pay(ben))).toBe(false);
+    expect(await accepts(await back(miner))).toBe(false);
+    expect(await accepts(await release(ann, miner))).toBe(false);
+    expect(await accepts(await release(ben, ben))).toBe(false);
+    // Nor under another sale's rules.
+    expect(await accepts(await signed(ben, { type: "coin_market_settle", from: price, to: miner.userId, amount: 1.1 }))).toBe(false);
+    expect(await accepts(await release(ann, ben))).toBe(true);
+    // The buyer has the coin, so the price is no longer theirs to take back, nor the seller's to take.
+    expect(await accepts(await back(ben))).toBe(false);
+    expect(await accepts(await pay(ann))).toBe(false);
+    expect(await accepts(await pay(ben, 0.5))).toBe(false);
+    expect(await accepts(await signed(ann, { type: "coin_market_cancel", from: coin, to: ann.userId, amount: 1, meta: sale }))).toBe(false);
+    // An order that came late is still the buyer's.
+    expect(await accepts(await signed(ben, { type: "coin_market_list", to: late, amount: 1.1, meta: { ...order, listingId: "P2" } }), await back(ben, late))).toBe(true);
+    expect(await accepts(await pay(ben))).toBe(true);
+    expect(await accepts(await back(ann))).toBe(false);
   });
 
   it("from a pub table to its own signer or to someone who never bought in", async () => {
