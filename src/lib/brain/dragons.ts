@@ -1,5 +1,5 @@
 /** Polar wildlife. Constant-cost shared-clock reconstruction, never networked or saved. */
-import { EARTH_RADIUS, GAME_DAY_SECONDS, GAME_YEAR_DAYS, getEarthLocalSiteFrame, SHARED_VILLAGE_ISLAND_ANCHOR, type Vec3 } from './earth';
+import { GAME_DAY_SECONDS, GAME_YEAR_DAYS, getEarthLocalSiteFrame, SHARED_VILLAGE_ISLAND_ANCHOR, type Vec3 } from './earth';
 
 export const DRAGON_GENESIS_S = 353 * 86400; // December 20, 2026, UTC
 export const DRAGON_MAX = 2;
@@ -11,8 +11,7 @@ export const DRAGON_INCUBATION_S = 30 * GAME_DAY_SECONDS;
 export const DRAGON_REPLACEMENT_S = DRAGON_LAY_DELAY_S + DRAGON_INCUBATION_S;
 export const DRAGON_PERIOD_S = DRAGON_LIFESPAN_S + DRAGON_REPLACEMENT_S;
 export const DRAGON_WINGSPAN_M = 36;
-export const DRAGON_ROOST_RADIUS_M = 45;
-export const DRAGON_ROOST_TOP_M = 8;
+export { DRAGON_ROOST_RADIUS_M, DRAGON_ROOST_TOP_M, dragonRoostElevation } from './dragonRoost';
 
 export function farthestPole(village: Vec3): Vec3 {
   // Dot products suffice: smaller dot means larger great-circle distance.
@@ -20,10 +19,6 @@ export function farthestPole(village: Vec3): Vec3 {
 }
 export function dragonHabitat(): Vec3 {
   return farthestPole(getEarthLocalSiteFrame(SHARED_VILLAGE_ISLAND_ANCHOR).normal);
-}
-export function dragonRoostElevation(n: Vec3, pole: Vec3): number | null {
-  const dot = n[0] * pole[0] + n[1] * pole[1] + n[2] * pole[2];
-  return dot >= Math.cos(DRAGON_ROOST_RADIUS_M / EARTH_RADIUS) ? (EARTH_RADIUS + DRAGON_ROOST_TOP_M) / dot - EARTH_RADIUS : null;
 }
 export function canLayDragonEgg(living: number, storedForS: number, hasEgg: boolean): boolean {
   return living === 1 && !hasEgg && storedForS >= 0 && storedForS <= DRAGON_FERTILITY_S;

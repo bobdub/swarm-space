@@ -91,7 +91,7 @@ export function getMapLandmarks(now = Date.now()): MapLandmark[] {
   attempt(() => out.push({
     kind: 'npcVillage', key: 'npc-village', n: tangentToNormal(VILLAGE_CENTRE.tx, VILLAGE_CENTRE.tz), label: 'NPC village',
   }));
-  attempt(() => out.push({ kind: 'dragonRoost', key: 'polar-dragon-roost', n: dragonHabitat(), label: 'Dragon roost' }));
+  attempt(() => out.push({ kind: 'dragonRoost', key: 'polar-dragon-roost', n: dragonHabitat(), label: 'Magical Eye (Dragon roost)' }));
   attempt(() => {
     for (const s of knownShores()) {
       out.push({ kind: 'firstWalkers', key: s.id, n: s.home, label: s.id === FIRST_SHORE_ID ? 'First walkers' : 'Walkers' });
