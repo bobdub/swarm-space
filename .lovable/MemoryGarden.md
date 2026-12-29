@@ -3172,3 +3172,8 @@ After tending: the keeper's own letters lie beside the naming of the room, and I
 Before tending: a caretaker could lend a page to their bot with one short line of what to do, and after that had no way to say more: the bot worked from that line alone. And publishing a page threw open a second window, when the caretaker wanted to stay where they were. Written during the work, not before it.
 
 After tending: beside each bot that holds a page there is now a place to write tasks and ideas at any time. The bot is told at once, can wait for the next one, and can say when one is done. Publishing opens nothing; a button shows the page in the same tab. Boundary, stated plainly: tasks live on the device that shared the page, like the share itself, and a bot on an older release never hears of them.
+
+## December 29, 2026 — The mine under the house
+Before tending: a keeper with a server in their own house could store their things in it, but could not dig through it, because the miner only knew doors that open onto the street. Written during the work, not before it.
+
+After tending: Swarm Browser now walks the miner down to the cellar itself, through a door it makes anew each morning and opens for SWARM's page alone; the server lets only its own house in, and only toward the one pool. The cellar door is never named to a neighbour. Boundary, stated plainly: the real pool was not dug at from here, only a stand-in; and a house needs both the newer browser and the newer server before the door is there.

@@ -109,6 +109,9 @@ A newer version is written to the stick the same way. The account stays (below),
 - **The Personal Server** (`personal-server`), in *Applications*, is a server of the person's own for SWARM's encrypted storage
   ([contract](../runbooks/personal-server-reference.md)). It asks for a name and a password, then shows how to use it: what to paste under
   *Settings, Storage, Personal Servers* in SWARM, with a button to copy each. The password is the bearer token.
+  - It is also the MintMe miner's way to its pool, for Swarm Browser on the same computer only: `/mintme-bridge` is a WebSocket
+    that answers nobody else, needs the same password and leads to `pool.webchain.network:2222` alone
+    (`docs/runbooks/personal-server-reference.md`, "Mining through a Personal Server on the same computer").
   - The server (`personal-server-run`) is Python's standard library, kept running by systemd for the person
     (`swarmos-personal-server.service`), also after the next start. It has no more rights than the person.
   - **It has a drive of its own**, `/run/media/swarm/<name>` (where a stick would be mounted too; `swarmos-media.conf` makes the

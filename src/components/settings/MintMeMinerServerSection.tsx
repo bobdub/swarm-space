@@ -10,6 +10,8 @@ import {
   getMintMeMinerServerId,
   setMintMeMinerServerId,
   mintMeBridgeUrlForServer,
+  mintMeLocalBridgeForServer,
+  isLocalSwarmOsServer,
 } from "@/lib/mining/mintmeMinerPreference";
 import { getMintMeMiner } from "@/lib/blockchain/mintmeMiner/miner";
 import { MINTME_POOL_LOW_DIFF } from "@/lib/blockchain/mintmeMiner/stratum";
@@ -25,7 +27,10 @@ export function MintMeMinerServerSection({ servers }: { servers: PersonalServer[
 
   const server = servers.find((s) => s.id === serverId) ?? servers[0];
   if (!server) return null;
-  const bridge = mintMeBridgeUrlForServer(server);
+  const shared = mintMeBridgeUrlForServer(server);
+  // A Personal Server on this computer, which only Swarm Browser can mine through.
+  const local = shared ? null : mintMeLocalBridgeForServer(server);
+  const bridge = shared ?? local;
   const status = !enabled
     ? "Miner off"
     : snapshot.message || (snapshot.status === "mining" ? "Mining" : "Getting ready to mine");
@@ -70,10 +75,16 @@ export function MintMeMinerServerSection({ servers }: { servers: PersonalServer[
           <p className="text-amber-400/90">
             This server uses a local or non-HTTPS address, so the miner cannot use it.
             Expose it over public HTTPS to mine.
+            {isLocalSwarmOsServer(server) ? " A Personal Server on this computer can also be mined through from Swarm Browser on SwarmOS." : ""}
           </p>
         ) : null}
         <p role="status">{status}</p>
-        {bridge ? (
+        {local ? (
+          <p>
+            Mines locally via Swarm Browser (swarm:// local bridge): only this computer uses it, and it is not shared with peers.
+          </p>
+        ) : null}
+        {shared ? (
           <p>
             {server.sharePublic
               ? "Shared: while you are mining, connected peers can mine through this bridge too. Each peer turns on their own miner in Wallet → Mining. Most of what they mine goes to you."
@@ -82,7 +93,7 @@ export function MintMeMinerServerSection({ servers }: { servers: PersonalServer[
         ) : null}
         <p>Pool: {MINTME_POOL_LOW_DIFF} · difficulty 12,500</p>
         <p className="break-all">Community pool address: {getMintMeCommunityVaultAddress() ?? "Not configured"}</p>
-        <p>Your server needs a WebSocket to pool bridge at the path shown above.</p>
+        {local ? null : <p>Your server needs a WebSocket to pool bridge at the path shown above.</p>}
       </div>
     </div>
   );

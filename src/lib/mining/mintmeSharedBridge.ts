@@ -3,7 +3,8 @@
  * so a peer without a server can mine through it.
  *
  * Only the public wss address and the server owner's public MintMe receiving
- * address travel, never credentials. An offer lasts as
+ * address travel, never credentials. A bridge on the member's own computer
+ * (MINTME_LOCAL_BRIDGE, or any local address) is never offered and never taken. An offer lasts as
  * long as the link to the peer that made it. Receiving one never starts mining:
  * the peer's own miner switch still decides, because mining uses their computer.
  */
@@ -55,7 +56,8 @@ function offeredUrl(value: unknown): string | null {
 export function shareableMintMeBridgeUrl(status: MinerStatus): string | null {
   const server = getMintMeMinerServer();
   if (status !== "mining" || !getMintMeMinerEnabled() || !server?.sharePublic || server.paused) return null;
-  return getMintMeBridgeUrl();
+  // Checked again here, whatever the preference gives: only a public wss address ever leaves this device.
+  return offeredUrl(getMintMeBridgeUrl());
 }
 
 export class MintMeBridgeSharing {
@@ -70,6 +72,8 @@ export class MintMeBridgeSharing {
 
   /** Tell connected peers when this device's bridge becomes available, moves or goes away. */
   share(bridge: SharedBridge | null): void {
+    // The last gate before the mesh: what is no public bridge is not said at all.
+    if (bridge && offeredUrl(bridge.url) !== bridge.url) bridge = null;
     if (bridge?.url === this.shared?.url && bridge?.owner === this.shared?.owner) return;
     this.shared = bridge;
     this.mesh.broadcast(MINTME_BRIDGE_CHANNEL, this.answer());
