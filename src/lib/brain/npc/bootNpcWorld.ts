@@ -53,6 +53,7 @@ export function bootNpcWorld(anchorPeerId?: string): Promise<void> {
 
       const sched = await import('./npcTickScheduler');
       sched.startNpcTickScheduler();
+      (await import('./villagerNaming')).startVillagerNaming();
 
       scheduleLocalAnchorHeal(anchor);
 

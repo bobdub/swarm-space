@@ -81,7 +81,7 @@ export type SkillKey = string;
 
 export interface Npc {
   id: string;
-  /** Display name — derived from seed string, never edited. */
+  /** Birth name, never changed: the id, looks and routine come from it. Show people `villagerLabel(name)`. */
   name: string;
   sex: NpcSex;
   seed: PersonalitySeed;

@@ -5,6 +5,7 @@ import type { Npc } from '@/lib/brain/npc/npcTypes';
 import { npcIdForName } from '@/lib/brain/npc/npcIdentity';
 import { seedFromString } from '@/lib/brain/npc/personalitySeed';
 import { _resetRegistryForTest, register } from '@/lib/brain/npc/npcRegistry';
+import { _resetVillagerNamesForTest, bornHere, mergeVillagerName } from '@/lib/brain/npc/villagerNames';
 
 const closed = vi.hoisted(() => ({ talk: vi.fn() }));
 vi.mock('@/lib/brain/npc/talk/conversation', () => ({ closeTalk: closed.talk, tell: () => true, MAX_SAID: 200 }));
@@ -84,4 +85,18 @@ it('still closes from its X without starting a move', () => {
   expect(place()).toEqual({ x: 464, y: 64, w: 352, h: 320 });
   fireEvent.click(x);
   expect(closed.talk).toHaveBeenCalled();
+});
+
+it('calls a villager born here by its friendlier name, also when that is settled during the talk', () => {
+  const now = Date.now();
+  const { name, seed } = bornHere(now)[0];
+  const id = npcIdForName(name);
+  register({ ...aria, id, name, seed });
+  act(() => setTalk({ npcId: id, near: true, lines: [], mood: 'listening' }));
+  render(<NpcTalkPanel playerId="me" />);
+  expect(screen.getByRole('dialog', { name: `Talking to ${name}` })).toBeTruthy();
+  act(() => { mergeVillagerName({ villager: name, name: 'Ember', namedAt: now }, now); });
+  expect(screen.getByRole('dialog', { name: 'Talking to Ember' })).toBeTruthy();
+  expect(screen.getByPlaceholderText('Say something to Ember')).toBeTruthy();
+  act(() => _resetVillagerNamesForTest());
 });

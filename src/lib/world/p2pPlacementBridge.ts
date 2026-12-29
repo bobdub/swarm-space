@@ -85,6 +85,7 @@ import {
   type DroppedToolFact,
 } from '@/lib/world/droppedToolsStore';
 import { acceptSpeciesNameMessage, attachSpeciesNameGossip } from '@/lib/world/speciesNameLookup';
+import { acceptVillagerNames, attachVillagerNames } from '@/lib/brain/npc/villagerNaming';
 
 const PLACEMENT_CHANNEL = 'world:placement';
 /**
@@ -113,6 +114,7 @@ const FIRE_CHANNEL = 'fire:event';
 const FIRE_SYNC_REQUEST = 'fire:events:sync-request';
 const FIRE_SYNC_RESPONSE = 'fire:events:sync-response';
 const SPECIES_NAME_CHANNEL = 'species:name';
+const VILLAGER_NAMES_CHANNEL = 'npc:names';
 const TOOL_FATE_CHANNEL = 'world:tool:fate';
 const TOOL_FATE_SYNC_REQUEST = 'world:tool:fates:sync-request';
 const TOOL_FATE_SYNC_RESPONSE = 'world:tool:fates:sync-response';
@@ -266,6 +268,16 @@ export function bootPlacementGossipBridge(): void {
     mesh.onMessage(SPECIES_NAME_CHANNEL, (peerId, payload) => {
       try {
         acceptSpeciesNameMessage(payload, (msg) => { void mesh!.send(SPECIES_NAME_CHANNEL, peerId, msg); });
+      } catch { /* noop */ }
+    });
+
+    // What the villagers born here are called.
+    attachVillagerNames((msg) => {
+      try { mesh!.broadcast(VILLAGER_NAMES_CHANNEL, msg); } catch { /* noop */ }
+    });
+    mesh.onMessage(VILLAGER_NAMES_CHANNEL, (peerId, payload) => {
+      try {
+        acceptVillagerNames(payload, (msg) => { void mesh!.send(VILLAGER_NAMES_CHANNEL, peerId, msg); });
       } catch { /* noop */ }
     });
 

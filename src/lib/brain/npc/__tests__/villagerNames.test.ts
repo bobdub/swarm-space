@@ -1,0 +1,159 @@
+/** Friendlier names for villagers born here: which words qualify, who gets which, and how players settle on one. */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { seedInfinityCanon } from '@/lib/brain/infinityCorpus';
+import { LanguageLearner } from '@/lib/p2p/languageLearner';
+import { _resetPlayModeForTest, setMeshOnline } from '@/lib/world/playMode';
+import { npcIdForName } from '../npcIdentity';
+import { VILLAGE_FOUNDED_MS } from '../villageArrival';
+import { NPC_CAP } from '../npcTypes';
+import { INITIAL_NPCS } from '../seedCommunity';
+
+const mind = vi.hoisted(() => ({ learner: null as unknown }));
+vi.mock('@/lib/p2p/sharedNeuralEngine', () => ({ getSharedNeuralEngine: () => ({ getDualLearning: () => ({ languageLearner: mind.learner }) }) }));
+
+import { _resetVillagerNamesForTest, bornHere, isVillagerName, livingNames, mergeVillagerName, villagerLabel } from '../villagerNames';
+import {
+  _resetVillagerNamingForTest, acceptVillagerNames, ANSWER_WAIT_MS, attachVillagerNames, CHECK_MS, FIRST_CHECK_MS, learnedThings, nameTheUnnamed,
+  pickName, startVillagerNaming, type VillagerNamesMessage,
+} from '../villagerNaming';
+
+const NOW = VILLAGE_FOUNDED_MS + 9.5 * 86_400_000;
+const child = () => bornHere(NOW)[0].name;
+const words = (...texts: string[]) => learnedThings(texts.map((text) => ({ text, weight: 1, source: 'memory' as const }))).map((t) => t.word);
+const sent: VillagerNamesMessage[] = [];
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(NOW);
+  sent.length = 0;
+  _resetVillagerNamesForTest();
+  _resetVillagerNamingForTest();
+  _resetPlayModeForTest({ online: true });
+  const learner = new LanguageLearner();
+  seedInfinityCanon(learner, 'network-entity');
+  mind.learner = learner;
+});
+afterEach(() => { _resetVillagerNamingForTest(); vi.useRealTimers(); });
+
+describe('words fit for a name', () => {
+  it('are the things talked about, not what describes them', () => {
+    expect(words('We lit the rusty lantern, by the river.', 'My garden is a quiet green meadow!')).toEqual(['lantern', 'river', 'garden', 'meadow']);
+    expect(words('She was the best and a very kind and patient one, in the evening.', 'The dragon flew over the hills.')).toEqual([]);
+  });
+
+  it('are never people, addresses or unkind words', () => {
+    expect(words('Ask the Smiths or my @marigold about the marigold.example.com page and the #willow tag.')).not.toEqual(
+      expect.arrayContaining([expect.stringMatching(/smith|marigold|willow|example/i)]));
+    expect(words('What a bastard.', 'You are an idiot.')).toEqual([]);
+    for (const bad of ['ember', 'EMBER', 'Em', 'Em ber', 'Ember2', 'Emberemberember', 'Bitch', '<b>', 4, null]) expect(isVillagerName(bad)).toBe(false);
+    expect(isVillagerName('Ember')).toBe(true);
+  });
+});
+
+describe('naming', () => {
+  it('takes what people talk about before what Infinity starts out with', () => {
+    const learner = mind.learner as LanguageLearner;
+    const talked = ['lantern', 'river', 'meadow', 'window', 'mountain', 'harbour', 'candle', 'pebble', 'willow', 'feather', 'thunder', 'marble'];
+    for (const word of talked) learner.ingestText(`I went to look at the ${word}.`, 0.5, 60, 'ann');
+    nameTheUnnamed(NOW);
+    const people = livingNames(NOW).filter((r) => talked.includes(r.name.toLowerCase()));
+    expect(people.length).toBeGreaterThan(livingNames(NOW).length / 2);
+  });
+
+  it('finds enough words in what Infinity starts out with for a full village', () => {
+    const things = learnedThings((mind.learner as LanguageLearner).getExpressions());
+    expect(things.length).toBeGreaterThanOrEqual(NPC_CAP - INITIAL_NPCS.length);
+  });
+
+  it('gives everybody born here their own word, and leaves founders and birth names alone', () => {
+    nameTheUnnamed(NOW);
+    const named = livingNames(NOW);
+    expect(named.map((r) => r.villager)).toEqual(bornHere(NOW).map((v) => v.name));
+    expect(new Set(named.map((r) => r.name)).size).toBe(named.length);
+    expect(villagerLabel(child())).toBe(named[0].name);
+    expect(npcIdForName(bornHere(NOW)[0].name)).toBe(npcIdForName(named[0].villager));
+    for (const { name } of INITIAL_NPCS) expect(villagerLabel(name)).toBe(name);
+  });
+
+  it('keeps the name through a reload and later learning', () => {
+    nameTheUnnamed(NOW);
+    const before = livingNames(NOW);
+    (mind.learner as LanguageLearner).ingestText('The lantern is by the river.', 1, 100);
+    _resetVillagerNamesForTest(false);
+    nameTheUnnamed(NOW);
+    expect(livingNames(NOW)).toEqual(before);
+  });
+
+  it('leaves the birth name while nothing has been learned', () => {
+    mind.learner = new LanguageLearner();
+    nameTheUnnamed(NOW);
+    expect(villagerLabel(child())).toBe(child());
+  });
+
+  it('leans to what the villager is drawn to', () => {
+    const things = learnedThings([{ text: 'The mountain is home to a brave dragon.', weight: 1, source: 'memory' }, { text: 'We sat down by the window.', weight: 1, source: 'memory' }]);
+    const seed = { curiosity: 0, empathy: 0, riskTolerance: 1, inventiveHarmony: 0, relationalWarmth: 0 };
+    const picks = (risk: number) => Array.from({ length: 200 }, (_, i) => pickName({ name: `AB-${i}`, seed: { ...seed, riskTolerance: risk } }, things, new Set())).filter((n) => n === 'Window').length;
+    expect(picks(1)).toBeLessThan(picks(-1));
+    expect(pickName({ name: 'AB-1', seed }, things, new Set(['Dragon', 'Mountain', 'Window']))).toBeNull();
+  });
+});
+
+describe('between players', () => {
+  const rec = (name: string, namedAt: number) => ({ villager: child(), name, namedAt });
+
+  it('the earliest name wins in either order', () => {
+    const all = [rec('Ember', NOW - 50), rec('River', NOW), rec('Cedar', NOW - 50)];
+    for (const order of [all, [...all].reverse()]) {
+      _resetVillagerNamesForTest();
+      for (const r of order) mergeVillagerName(r, NOW);
+      expect(villagerLabel(child())).toBe('Cedar');
+    }
+  });
+
+  it('refuses names for founders, strangers and the unborn, and times that cannot be true', () => {
+    for (const bad of [{ ...rec('Ember', NOW), villager: 'Aria' }, { ...rec('Ember', NOW), villager: 'ZZ-apc0' }, rec('Ember', 0), rec('Ember', NOW + 3_600_000), rec('two words', NOW), null, 'x']) {
+      expect(mergeVillagerName(bad, NOW)).toBe(false);
+    }
+  });
+
+  it('answers only what the asker lacks or holds later', () => {
+    const reply = vi.fn();
+    mergeVillagerName(rec('Ember', NOW - 50), NOW);
+    acceptVillagerNames({ type: 'villager-names', names: [rec('Ember', NOW - 50)], ask: true }, reply);
+    expect(reply).not.toHaveBeenCalled();
+    acceptVillagerNames({ type: 'villager-names', names: [null, rec('River', NOW)], ask: true }, reply);
+    expect(reply).toHaveBeenCalledWith({ type: 'villager-names', names: [rec('Ember', NOW - 50)], ask: false });
+    acceptVillagerNames({ type: 'villager-names', names: [rec('Cedar', NOW - 90)], ask: false }, reply);
+    expect(villagerLabel(child())).toBe('Cedar');
+    expect(reply).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks before it names, and takes the answer', () => {
+    attachVillagerNames((m) => sent.push(m));
+    startVillagerNaming();
+    vi.advanceTimersByTime(FIRST_CHECK_MS);
+    expect(sent).toEqual([{ type: 'villager-names', names: [], ask: true }]);
+    acceptVillagerNames({ type: 'villager-names', names: [rec('Ember', NOW)], ask: false }, () => {});
+    vi.advanceTimersByTime(ANSWER_WAIT_MS);
+    expect(villagerLabel(child())).toBe('Ember');
+    expect(livingNames(NOW)).toHaveLength(bornHere(NOW).length);
+    // It tells what it named, and then has no reason to go on.
+    expect(sent).toHaveLength(2);
+    vi.advanceTimersByTime(2 * CHECK_MS);
+    expect(sent).toHaveLength(2);
+  });
+
+  it('names alone when nobody is connected, and compares once somebody is', () => {
+    setMeshOnline(false);
+    attachVillagerNames((m) => sent.push(m));
+    startVillagerNaming();
+    vi.advanceTimersByTime(FIRST_CHECK_MS + 1);
+    expect(villagerLabel(child())).not.toBe(child());
+    expect(sent).toEqual([]);
+    setMeshOnline(true);
+    vi.advanceTimersByTime(CHECK_MS);
+    expect(sent).toHaveLength(1);
+    expect(sent[0].names).toHaveLength(bornHere(NOW).length);
+  });
+});
