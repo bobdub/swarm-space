@@ -3116,6 +3116,15 @@ Before tending: six carts left for the market together or not at all. One needed
 
 After tending: the carts for Windows and Linux still leave together, because the guest house lives from them. The two for the Mac may follow when their horse comes, and a late cart never unloads over a newer one. Boundary, stated plainly: nobody is sent for the horse. Somebody has to start the waiting cart again by hand, or the next market day brings it.
 
+## December 28, 2026 — Two words at every gate
+Before tending: each house of the garden had its own way to ask for news. One had a window with buttons, one waited to be carried in again by hand, and the newest house on the far hill had no way at all. This reflection was written during the work, not before it.
+
+After tending: at every gate the same two words are spoken. The first asks what is new and touches nothing. The second brings it in, and only what bears the garden's own seal and is newer than what stands there. Whoever names a stranger's parcel is turned away kindly. Boundary, stated plainly: the words were tried for real on the house that keeps its own ground, and brought the true browser in. In the house that travels on a stick only the asking and the finding were tried, and the list for the far hill is not written yet, so there the gate says that nothing is published.
+
+Extended the same day, when the keeper brought the whole list of words: the gate now has eight. One asks, two bring in (the small things, and the house itself), two tidy, one mends, one tells how the house is, and one calls the dragon, who comes for anybody. Every word that changes something first says what it will do and waits for a yes. Boundary, stated plainly: in a house that stands on another's ground the words touch only what the garden brought, and say so. A ninth word, to walk a step back along one's own footprints, was written and then taken out again at the keeper's word, so nothing here walks backwards. The tidying of open windows was tried on a made-up screen, not yet in the stick's own.
+
+And once more that day: the keeper said that every house of ours should run the same, and that the ground under it, Ubuntu or Fedora, is not ours to dig in, even where we laid it ourselves. So the tidying words no longer reach below the floor, and the cleaning word now closes everything, the great window too, before it sweeps. And the keeper showed what the second word is truly for: a new room should not need the whole house rebuilt. So the word that brings what is newer now also brings what is new, from one signed list of our own rooms, and the house on the stick remembers them when it is built anew. The first room to travel this road is the Personal Server: it stays in the house from the first day, and now also carries a number of its own, so that it can be renewed without moving the walls.
+
 ## December 28, 2026 — The lantern hung in the orchard next door
 Before tending: the garden's lantern had a hook in two neighbours' orchards, and none in the third, where the trees are tended by one careful hand and nobody may dig. Written before the work.
 

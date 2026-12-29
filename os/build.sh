@@ -124,11 +124,15 @@ echo '. /usr/lib/swarmos/data.sh' >> "$root/usr/share/initramfs-tools/scripts/ca
 # Typed without its capitals, swarm-UQRC is the same. The link is made here because two files whose names differ only in
 # their case can't lie side by side where this is checked out on Windows or a Mac.
 ln -s swarm-UQRC "$root/usr/bin/swarm-uqrc"
-chroot "$root" systemctl enable swarmos-browser swarmos-snaps swarmos-name swarmos-admin swarmos-uqrc swarmos-window NetworkManager systemd-resolved systemd-timesyncd apparmor
+chroot "$root" systemctl enable swarmos-browser swarmos-apps swarmos-snaps swarmos-name swarmos-admin swarmos-uqrc swarmos-window NetworkManager systemd-resolved systemd-timesyncd apparmor
 chroot "$root" env CASPER_GENERATE_UUID=1 update-initramfs -u -k all
 rm -f "$root/etc/machine-id" "$root/var/lib/dbus/machine-id"
 : > "$root/etc/machine-id"
 ln -sf ../run/systemd/resolve/stub-resolv.conf "$root/etc/resolv.conf"
+# The Personal Server is in the image and is also a package of its own, so that a newer one reaches a SwarmOS in use
+# through "sudo swarm-get upgrade" (os/apps/personal-server). Installed here, the system knows which version it has.
+bash "$here/apps/personal-server/build.sh" "$root/tmp" > /dev/null
+chroot "$root" dpkg --install /tmp/Swarm-Personal-Server.deb > /dev/null
 rm -rf "$root"/var/lib/apt/lists/* "$root"/var/cache/apt/*.bin "$root"/var/log/*.log "$root"/tmp/*
 chroot "$root" dpkg-query -W -f '${Package} ${Version}\n' > "$out/SwarmOS$suffix.packages.txt"
 

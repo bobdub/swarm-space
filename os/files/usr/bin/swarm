@@ -1,0 +1,3 @@
+#!/bin/sh
+# "swarm" is swarm-get under a shorter name, as in bobdub's list: sudo swarm auto-remove.
+exec /usr/bin/swarm-get "$@"

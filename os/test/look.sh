@@ -19,7 +19,7 @@ exec bash <<'LOOK'
   # boot.sh takes a picture of the screen when it reads this, which can take it a few seconds.
   picture() { say "picture $1"; sleep 8; }
   # Whether a window has these words in its name.
-  shown() { for id in $(xprop -root _NET_CLIENT_LIST | grep -o '0x[0-9a-f]*'); do xprop -id "$id" _NET_WM_NAME; done | grep -q "$1"; }
+  shown() { for id in $(xprop -root _NET_CLIENT_LIST | grep -o '0x[0-9a-f]*'); do xprop -id "$id" _NET_WM_NAME; done | grep -q "$@"; }
   say "$(. /etc/os-release; echo "$PRETTY_NAME")"
   if grep -qw swarmos-install /proc/cmdline; then
     disk=$(lsblk -dnro NAME,SIZE | sed -n 's/ 9G$//p')
@@ -133,7 +133,6 @@ exec bash <<'LOOK'
     fetch() { pkexec /usr/lib/swarmos/install-system > /tmp/fetched.said 2>&1 || { say "install-system said: $(tail -n 3 /tmp/fetched.said | tr '\n' ' ' | cut -c1-300)"; return 1; }; }
     check 'and fetches it' fetch
     check 'it lies ready for the next start' grep -q '^9999' /var/lib/swarmos/system/ready
-    say "room left beside it: $(df --output=avail -BM "$HOME" | tail -1 | tr -d ' ')"
   else
     # Asked without need, it keeps nothing: what is published is not newer than this one, or there is none.
     check 'no SwarmOS is fetched that is not newer' sh -c 'pkexec /usr/lib/swarmos/install-system; [ $? != 0 ] && [ ! -e /var/lib/swarmos/system/ready ]'
@@ -249,6 +248,7 @@ exec bash <<'LOOK'
   in_files() { gio mount -l | grep -q '^Mount.*: Test one -> file:///run/media/.*/Test%20one$'; }
   how_to() { pgrep -f '^yad --title=Personal Server.*To use it in SWARM.*To unmount it' && shown 'Personal Server'; }
   holds() { [ "$(ask_server "http://localhost:7777/chunks/$piece")" = swarm ]; }
+  check 'the Personal Server is an app of its own, which an upgrade can renew' sh -c 'dpkg-query -W -f "\${Version}" swarm-personal-server | grep -Eq "^[0-9]+\.[0-9]+\.[0-9]+$"'
   check 'the menu has the Personal Server' listed 'Personal Server,/usr/lib/swarmos/personal-server,'
   if [ ! -e "$HOME/kept" ]; then
     # Its real windows, one after the other. Only the form is filled in by this stand-in, since nobody types here.
@@ -333,6 +333,31 @@ exec bash <<'LOOK'
   check 'sudo takes the password' sh -c 'echo zyx87654 | sudo -S -k id -u | grep -qx 0'
   check 'and no other' sh -c '! echo zyx87655 | sudo -S -k true && ! echo | sudo -S -k true'
   check 'and asks under the user name' sh -c 'echo | sudo -S -k true 2>&1 | grep -q "password for tester-1"'
+  # The terminal words. They take the administrator's password, and nothing that names a program or a file.
+  check 'swarm-get status needs no password' sh -c 'swarm-get status | grep "^SwarmOS .* the whole system"'
+  check 'swarm-get moo summons the dragon' sh -c 'swarm-get moo | grep -q "SWARM Dragon"'
+  check 'swarm-get changes nothing without the password' sh -c '! swarm-get update < /dev/null && ! echo zyx87655 | sudo -S -k swarm-get update'
+  check 'swarm-get installs nothing that somebody names' sh -c '! echo zyx87654 | sudo -S -k swarm-get install vim && ! echo zyx87654 | sudo -S -k swarm-get upgrade /tmp/unsigned.json'
+  check 'swarm-get update asks our releases' sh -c 'echo zyx87654 | sudo -S -k swarm-get update | grep "^Swarm Browser "'
+  check 'swarm-get auto-remove says what it freed' sh -c 'echo zyx87654 | sudo -S -k swarm-get auto-remove | grep -q "^Freed: "'
+  if [ ! -e /var/lib/swarmos/system ]; then
+    check 'and removes a fetched SwarmOS that is older than this one, after a yes' sh -c 'echo zyx87654 | sudo -S -k sh -c "mkdir /var/lib/swarmos/system && echo 2001.01.01.0000 1 > /var/lib/swarmos/system/ready" &&
+      echo zyx87654 | sudo -S -k swarm-get auto-remove | grep -q "the fetched SwarmOS 2001.01.01.0000" && [ -e /var/lib/swarmos/system ] && echo zyx87654 | sudo -S -k swarm-get auto-remove -y && [ ! -e /var/lib/swarmos/system ]'
+  fi
+  check 'swarm auto-remove is the same word' sh -c 'echo zyx87654 | sudo -S -k swarm auto-remove | grep -q "^Freed: "'
+  check 'swarm-get repair finds the browser whole' sh -c 'echo zyx87654 | sudo -S -k swarm-get repair | grep "^Swarm Browser .* Every file is as it was installed"'
+  if [ -e /etc/swarmos-test-update ]; then
+    check 'swarm-get update finds the newer SwarmOS' sh -c 'echo zyx87654 | sudo -S -k swarm-get update | grep "^SwarmOS .* 9999[0-9.]* is ready"'
+    check 'swarm-get dist-upgrade does not fetch it unasked' sh -c 'echo zyx87654 | sudo -S -k swarm-get dist-upgrade | grep -q "Nobody is here to answer"'
+    check 'and has it ready after a yes' sh -c 'echo zyx87654 | sudo -S -k swarm-get dist-upgrade -y | grep "is fetched and checked"'
+    # An app arrives with no new image: the Personal Server that boot.sh published is newer than the one in the image.
+    check 'swarm-get update finds the newer Personal Server' sh -c 'echo zyx87654 | sudo -S -k swarm-get update | grep "^Personal Server  *1[0-9.]*  *9999.0.0 is ready: sudo swarm-get upgrade"'
+    check 'swarm-get upgrade does not install it unasked' sh -c 'echo zyx87654 | sudo -S -k swarm-get upgrade | grep -q "Nobody is here to answer" && dpkg-query -W -f "\${Version}" swarm-personal-server | grep -q "^1\."'
+    check 'and installs it after a yes' sh -c 'echo zyx87654 | sudo -S -k swarm-get upgrade -y | grep "Personal Server 9999.0.0 is installed" && [ "$(dpkg-query -W -f "\${Version}" swarm-personal-server)" = 9999.0.0 ]'
+    check 'the Personal Server still holds the piece after its upgrade' holds
+    check 'and it is kept for a newer image' sh -c 'ls /var/lib/swarmos/apps/swarm-personal-server/Swarm-Personal-Server*.deb && test -e /var/lib/swarmos/apps/swarm-personal-server/swarm-apps.json'
+    check 'swarm-get auto-remove leaves the newer SwarmOS that waits' sh -c 'echo zyx87654 | sudo -S -k swarm-get auto-remove -y > /dev/null; grep -q "^9999" /var/lib/swarmos/system/ready'
+  fi
   check 'nobody else reads the kept password' sh -c '[ -e /var/lib/swarmos/admin-key ] && ! cat /var/lib/swarmos/admin-key'
   # The manifold (uqrcd): it runs, knows the computer's pressures and what opened on the desktop, and only advises.
   check 'the manifold runs' systemctl is-active swarmos-uqrc
@@ -365,6 +390,13 @@ exec bash <<'LOOK'
   unlocked() { ! pgrep -x xsecurelock; }
   check 'and the lock is gone again' within 10 unlocked
   check 'the menu has: Lock' listed 'Lock,/usr/lib/swarmos/lock --say,'
+  # Last of all, because it closes everything that is open, the browser too.
+  galculator &
+  check 'a program is open' within 30 shown -i galculator
+  check 'swarm-get autoclean names it, and closes nothing unasked' sh -c 'echo zyx87654 | sudo -S -k swarm-get autoclean > /tmp/clean.said; grep -qi "^  .*galculator" /tmp/clean.said && grep -q "Nothing was closed or cleared" /tmp/clean.said && pgrep -x galculator && pgrep -x swarm-browser'
+  check 'and after a yes it closes all of it, the browser too' sh -c 'echo zyx87654 | sudo -S -k swarm-get autoclean -y > /tmp/clean.said; grep -q "^Freed: " /tmp/clean.said && ! pgrep -x galculator && ! pgrep -x swarm-browser'
+  say "autoclean said: $(tr '\n' '|' < /tmp/clean.said | cut -c1-400)"
+  check 'but not the bar' pgrep -x tint2
   [ -e "$HOME/installed-from-here" ] && say 'this is the stick it was installed from'
   [ -e /etc/swarmos-first-start ] && say 'files of the first image are there'
   sync
