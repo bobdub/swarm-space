@@ -3233,3 +3233,9 @@ After tending: a keeper can add imported tokens, MINTME, ETH or another keeper's
 Before tending: the gardener was asked for a daily limit on swaps and for a sealed coin's worth, and answered: check the documents.
 
 After tending: the Whitepaper had said it all along: to swap, you must be mining. The deploys and wraps kept that rule and the SWARM Market did not; now every swap there does, and says so before anything is taken. No daily limit was added, for no document asks for one. A sealed coin stays one SWARM on the ledger; its weight is what is wrapped inside it, and the garden names no figure for more. Boundary, stated plainly: peers can't see who digs, so an altered app could step round this, and a made-up token can still be swapped by someone who is mining.
+
+
+## December 29, 2026 — A window onto the ledger
+Before tending: the gardener asked for a place where anyone can look up a block, a payment or a token, and for the last of the old fox's belongings to be cleared from the shed.
+
+After tending: SwarmScan and the token pages show the ledger as one device holds it, and say so at the top. The wallet has a path to them. The old MetaMask gateway, wallet linking, signing and companion downloads are gone; nobody could reach them. Donations by MetaMask still use what they need. Boundary, stated plainly: this is one device's view, not the whole garden's, and MetaMask still waits for a public door that nobody has opened yet.

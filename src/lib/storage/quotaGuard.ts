@@ -13,7 +13,7 @@ export class StorageFullError extends Error {
   readonly percent: number;
   constructor(percent: number) {
     super(
-      `Local storage is ${percent}% full — export or withdraw assets to MetaMask before continuing.`,
+      `Local storage is ${percent}% full — export a backup or free some space before continuing.`,
     );
     this.name = "StorageFullError";
     this.percent = percent;

@@ -367,7 +367,6 @@ Non-members see the built world but can't enter Build Mode.
 - **Token trading marketplace** for profile tokens
 - **NFT image marketplace** for collectibles
 - **Cross-chain bridges** to other blockchains
-- **Metamask integration** for Web3 wallet support
 - **Enhanced discovery** for finding projects and people
 
 ### Long-Term Vision

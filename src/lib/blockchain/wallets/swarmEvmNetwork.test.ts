@@ -23,7 +23,7 @@ vi.mock("./metaMaskSdk", () => ({
     },
   }),
 }));
-const { addSwarmNetworkToMetaMask, switchToSwarmNetwork } = await import("./swarmEvmNetwork");
+const { addSwarmNetworkToMetaMask, switchToSwarmNetwork, swarmPageLinks } = await import("./swarmEvmNetwork");
 
 beforeEach(() => { state.calls.length = 0; state.missingChain = false; state.rejectAdd = false; rpcResult = "0x123fb"; rpcUnavailable = false; });
 
@@ -31,7 +31,7 @@ test("registers SWARM with the external wallet and the canonical chain ID", asyn
   await addSwarmNetworkToMetaMask();
   expect(state.calls).toEqual([{
     method: "wallet_addEthereumChain",
-    params: [{ chainId: "0x123fb", chainName: "Swarm-Space", nativeCurrency: { name: "SWARM", symbol: "SWARM", decimals: 18 }, rpcUrls: ["https://rpc.swarm-space.lovable.app"], blockExplorerUrls: ["https://swarm-space.lovable.app/explorer"] }],
+    params: [{ chainId: "0x123fb", chainName: "Swarm-Space", nativeCurrency: { name: "SWARM", symbol: "SWARM", decimals: 18 }, rpcUrls: ["https://rpc.swarm-space.lovable.app"], blockExplorerUrls: ["https://swarm-space.lovable.app/SwarmScan"] }],
   }]);
 });
 
@@ -56,4 +56,12 @@ test("never switches MetaMask when the public chain ID is not SWARM", async () =
   rpcResult = "0x1";
   await expect(switchToSwarmNetwork()).rejects.toThrow("does not match SWARM");
   expect(state.calls).toHaveLength(0);
+});
+
+test("links open in Swarm Browser there, and on the web elsewhere", () => {
+  const web = "https://swarm-space.lovable.app/SwarmScan";
+  const app = "swarm://home/SwarmScan";
+  expect(swarmPageLinks()).toEqual({ web, app, here: web });
+  vi.stubGlobal("swarmNearbyPort", 1);
+  try { expect(swarmPageLinks().here).toBe(app); } finally { vi.unstubAllGlobals(); }
 });

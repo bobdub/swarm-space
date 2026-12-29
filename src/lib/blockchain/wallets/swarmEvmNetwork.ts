@@ -11,6 +11,8 @@
 
 import { getExternalMetaMaskProvider } from "./metaMaskSdk";
 import { validatePublicRpc } from "./publicRpcValidation";
+import { appLinkOf, inSwarmBrowser } from "@/lib/routing/appLink";
+import { PUBLIC_ORIGIN } from "@/lib/routing/publicOrigin";
 
 async function requestWallet(method: string, params: unknown[]): Promise<void> {
   const wallet = await getExternalMetaMaskProvider();
@@ -21,6 +23,18 @@ async function requestWallet(method: string, params: unknown[]): Promise<void> {
 export const SWARM_EVM_CHAIN_ID_DEC = 74747;
 export const SWARM_EVM_CHAIN_ID_HEX = "0x123fb"; // 74747
 
+/** The explorer page, as an app route. */
+export const SWARM_SCAN_PATH = "/SwarmScan";
+/** MetaMask takes only an https explorer address. */
+export const SWARM_EXPLORER_URL = `${PUBLIC_ORIGIN}${SWARM_SCAN_PATH}`;
+
+/** Both addresses of a public SWARM page, and the one that opens where this app is running. */
+export function swarmPageLinks(path: string = SWARM_SCAN_PATH): { web: string; app: string; here: string } {
+  const web = `${PUBLIC_ORIGIN}${path}`;
+  const app = appLinkOf(web);
+  return { web, app, here: inSwarmBrowser() ? app : web };
+}
+
 export const SWARM_EVM_NETWORK = {
   chainId: SWARM_EVM_CHAIN_ID_HEX,
   chainName: "Swarm-Space",
@@ -30,7 +44,7 @@ export const SWARM_EVM_NETWORK = {
     decimals: 18,
   },
   rpcUrls: ["https://rpc.swarm-space.lovable.app"],
-  blockExplorerUrls: ["https://swarm-space.lovable.app/explorer"],
+  blockExplorerUrls: [SWARM_EXPLORER_URL],
 } as const;
 
 /** A successful preflight proves reachability/chain ID, not full EVM compatibility. */
