@@ -4,6 +4,8 @@ import { readSealTier, type EngravingTier } from "./engravingTiers";
 
 export interface SealedCoinRecord {
   coinId: string; tier: EngravingTier; bytes: number; entries: number; sealedAt: string; merkleRoot?: string;
+  /** In the wallet, rather than on sale or locked away. */
+  held: boolean;
 }
 
 export function sealedCoinHistory(coins: SwarmCoin[], userId: string): SealedCoinRecord[] {
@@ -15,6 +17,7 @@ export function sealedCoinHistory(coins: SwarmCoin[], userId: string): SealedCoi
       entries: c.payloadEntries?.length ?? 0,
       sealedAt: c.creatorProof?.sealedAt ?? c.sealedAt ?? "",
       merkleRoot: c.creatorProof?.merkleRoot,
+      held: c.status === "wallet" && !c.locked,
     }))
     .sort((a, b) => Date.parse(b.sealedAt || "0") - Date.parse(a.sealedAt || "0"));
 }

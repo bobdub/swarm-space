@@ -281,6 +281,7 @@ const Whitepaper = () => {
                 </ul>
                 <P><B>Weight & Value:</B> Coins with higher wrapped weight become <B>organically more valuable</B> across the network — all tokens can be swapped for SWARM or used for features across the mesh. The system may pay users with any coin, including wrapped ones.</P>
                 <P><B>Sealed Data:</B> A sealed coin weighs at least the data on it: 200 MB sealed is 200 MB of weight. The time it takes to travel between peers, averaged each time it changes hands, can add up to a fifth. A 200 MB Media Coin takes about 10 to 15 minutes to arrive and be put together; slower than that adds nothing more. A hollow coin carries no data and has almost no weight.</P>
+                <P><B>Selling Sealed Coins:</B> From 5 January 2027 a sealed coin can be sold in the SWARM Market by its weight. Its price is the 1 SWARM in the coin plus its sealed data, where 1 SWARM can seal 1 GiB; the more weight is waiting to be sold against the vault's liquid SWARM, the less each MB is worth. The coin stays locked until it sells. The buyer's SWARM is locked too and goes to the seller once the coin has arrived and matches what was listed. Transfer time is shown but does not set the price, because only the devices themselves can measure it.</P>
                 <P><B>Graveyard Throttle:</B> To swap, you must be mining. The 5% mining tax always seeds an <B>empty coin</B> into the community pool, guaranteeing the pool never runs out of wrappers.</P>
               </SubCard>
 
