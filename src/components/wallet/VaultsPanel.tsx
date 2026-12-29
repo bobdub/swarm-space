@@ -57,6 +57,8 @@ export function VaultsPanel() {
       const [held, coin] = await Promise.all([getSwarmBalance(creatorVaultAddress(t.tokenId)).catch(() => 0), getCreatorVaultCoin(t.tokenId)]);
       setCustodyBalance(held);
       setCoinId(coin?.coinId ?? null);
+      // Take up trades made on other devices; a change announces itself and comes back here.
+      void import("@/lib/blockchain/creatorVaultLedger").then((m) => m.reconcileCreatorVault(t.tokenId)).catch(() => {});
     }
   }, [user?.id]);
 
@@ -94,7 +96,7 @@ export function VaultsPanel() {
       setAddAmount("");
       await refresh();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Top-up failed");
+      toast.error(e instanceof Error ? e.message : "The liquidity could not be added");
     } finally { setBusy(false); }
   };
 
@@ -153,7 +155,7 @@ export function VaultsPanel() {
         </CardHeader>
         <CardContent className="space-y-4">
           {!vault ? (
-            <p className="text-sm text-muted-foreground">Vault initializes on first buy.</p>
+            <p className="text-sm text-muted-foreground">Your vault opens with the first purchase of {token.ticker}. After that you can create liquidity here.</p>
           ) : (
             <>
               <div className="grid gap-3 sm:grid-cols-2">
@@ -188,10 +190,15 @@ export function VaultsPanel() {
               </div>
 
               <div className="rounded-md border p-3 space-y-2">
-                <Label className="text-xs flex items-center gap-1"><Plus className="h-3 w-3" /> Add liquidity to the vault</Label>
-                <p className="text-[11px] text-muted-foreground">
-                  Splits 40/40/15/5 across the layers, same as a purchase — lifting the Buyback Ladder while
-                  strengthening the floor, your earnings and the community pool. Your SWARM: {fmt(swarmBal)}.
+                <Label className="text-sm flex items-center gap-1"><Plus className="h-3 w-3" /> Create Liquidity</Label>
+                <p className="text-xs text-muted-foreground">
+                  Put some of your own SWARM behind {token.ticker}. Liquidity is what pays people when they sell your
+                  token back, so the more there is, the more holders can cash out and the steadier the price. You get
+                  no new tokens for it.
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Of every 100 SWARM you add: 40 pay sell-backs, 40 are kept as a safety floor, 15 come back to you as
+                  earnings and 5 go to the community pool. Your SWARM: {fmt(swarmBal)}.
                 </p>
                 <Select value={asset} onValueChange={setAsset}>
                   <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
@@ -210,7 +217,7 @@ export function VaultsPanel() {
                     onChange={(e) => setAddAmount(e.target.value.replace(/[^0-9.]/g, ""))}
                   />
                   <Button type="button" onClick={onAddLiquidity} disabled={busy || !addAmount || vault.closed}>
-                    Top up
+                    Create liquidity
                   </Button>
                 </div>
               </div>

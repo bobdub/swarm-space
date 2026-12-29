@@ -38,6 +38,8 @@ function fmt(n: number, digits = 4) {
 export function CreatorMarketTab({ profileUserId, isOwnProfile, viewerId }: Props) {
   const { toast } = useToast();
   const [token, setToken] = useState<CreatorToken | null>(null);
+  /** False until the first read answers: an unread market is not an undeployed one. */
+  const [loaded, setLoaded] = useState(false);
   const [vault, setVault] = useState<CreatorVault | null>(null);
   const [swarm, setSwarm] = useState(0);
   const [custody, setCustody] = useState(0);
@@ -51,20 +53,26 @@ export function CreatorMarketTab({ profileUserId, isOwnProfile, viewerId }: Prop
 
   const refresh = useCallback(async () => {
     const version = ++refreshVersion.current;
-    const t = await getProfileToken(profileUserId);
-    // Take up trades made on other devices before showing the vault.
-    if (t) await reconcileCreatorVault(t.tokenId);
+    const t = await getProfileToken(profileUserId).catch(() => undefined);
+    if (version !== refreshVersion.current) return;
+    // A failed read keeps what is on screen.
+    if (t === undefined) return;
+    // The token is shown at once: nothing below may leave the market looking undeployed.
+    setToken(t); setLoaded(true);
+    const read = <T,>(p: Promise<T>, fallback: T) => p.catch(() => fallback);
     const [v, holding, ownerHolding, balance, held] = await Promise.all([
-      t ? getCreatorVault(t.tokenId) : Promise.resolve(null),
-      t && viewerId ? getProfileTokenHolding(viewerId, t.tokenId) : Promise.resolve(null),
-      t ? getProfileTokenHolding(t.userId, t.tokenId) : Promise.resolve(null),
-      viewerId ? getSwarmBalance(viewerId) : Promise.resolve(0),
-      t ? getSwarmBalance(creatorVaultAddress(t.tokenId)) : Promise.resolve(0),
+      t ? read(getCreatorVault(t.tokenId), null) : Promise.resolve(null),
+      t && viewerId ? read(getProfileTokenHolding(viewerId, t.tokenId), null) : Promise.resolve(null),
+      t ? read(getProfileTokenHolding(t.userId, t.tokenId), null) : Promise.resolve(null),
+      viewerId ? read(getSwarmBalance(viewerId), 0) : Promise.resolve(0),
+      t ? read(getSwarmBalance(creatorVaultAddress(t.tokenId)), 0) : Promise.resolve(0),
     ]);
     if (version !== refreshVersion.current) return;
-    setToken(t); setVault(v); setHeldTokens(holding?.amount ?? 0);
+    setVault(v); setHeldTokens(holding?.amount ?? 0);
     setOwnerHeld(ownerHolding?.amount ?? 0);
     setSwarm(balance); setCustody(held);
+    // Take up trades made on other devices; a change announces itself and comes back here.
+    if (t) void reconcileCreatorVault(t.tokenId);
   }, [profileUserId, viewerId]);
 
   useEffect(() => {
@@ -160,6 +168,9 @@ export function CreatorMarketTab({ profileUserId, isOwnProfile, viewerId }: Prop
     }
   };
 
+  if (!token && !loaded) {
+    return <div className="px-6 py-16 text-center text-sm text-foreground/70" role="status">Loading market…</div>;
+  }
   if (!token) {
     return (
       <div className="rounded-md border border-dashed border-border bg-muted/30 px-6 py-16 text-center text-sm text-foreground/70 backdrop-blur-xl">
