@@ -15,8 +15,10 @@ const EMPTY = {
 const CLEAR = { history: 'Clear history', downloads: 'Clear this list (files stay)' }
 const STATES = { cancelled: 'Cancelled', failed: 'Not saved' }
 const CROSS = document.querySelector('#closepanel svg')
+/** The sign of a private tab, as on the button that opens one. */
+const PRIVATE = document.querySelector('#newprivate svg')
 
-for (const name of ['back', 'forward', 'home', 'newtab', 'menu']) $(name).addEventListener('click', () => bar.send(name))
+for (const name of ['back', 'forward', 'home', 'newtab', 'newprivate', 'menu']) $(name).addEventListener('click', () => bar.send(name))
 $('reload').addEventListener('click', () => bar.send(loading ? 'stop' : 'reload'))
 $('form').addEventListener('submit', (event) => {
   event.preventDefault()
@@ -64,12 +66,13 @@ function draw(holder, items, one) {
   return true
 }
 
-function drawTab({ id, title, active }) {
-  const tab = make('div', 'tab')
+function drawTab({ id, title, active, private: isPrivate }) {
+  const tab = make('div', isPrivate ? 'tab private' : 'tab')
   tab.role = 'tab'
   tab.tabIndex = 0
-  tab.title = title
+  tab.title = isPrivate ? `${title} (private tab)` : title
   tab.ariaSelected = String(active)
+  if (isPrivate) tab.append(PRIVATE.cloneNode(true))
   tab.append(make('span', '', title), cross('Close tab', () => bar.send('closetab', id)))
   tab.addEventListener('click', () => bar.send('tab', id))
   tab.addEventListener('keydown', (event) => { if (event.key === 'Enter' && event.target === tab) bar.send('tab', id) })
@@ -118,6 +121,9 @@ bar.onState((state) => {
   $('back').disabled = !state.canGoBack
   $('forward').disabled = !state.canGoForward
   $('note').textContent = state.note
+  document.body.classList.toggle('private', state.private)
+  $('private').hidden = !state.private
+  input.placeholder = state.private ? 'Private tab: type an address, or home' : "Type a site's address, or home"
   $('update').hidden = !state.update
   $('update').title = state.update ? `Swarm Browser ${state.update} is ready` : ''
   $('star').disabled = !state.canStar

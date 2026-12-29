@@ -63,6 +63,28 @@ processes than the account's, no preload, no Node, and no permission but full sc
 - Closing the window to go on sharing ends them; they load again when the window is back.
 - Links for other apps (`app.link`, `page.link`) go to the system. Clearing the history doesn't clear cookies.
 
+## Private tabs
+
+A private tab starts as nobody. The button with the crossed eye beside +, **New private tab** in the menu and
+Ctrl/Cmd+Shift+N open one, and a right click on a link has **Open in private tab**. Its tab is purple and the bar
+says **Private**.
+
+- It has a page and a session of its own, in memory only (`src/webTabs.cjs`). SWARM finds no account there, so it
+  runs as a guest, or as an account made or signed in to there, with a peer id and peers of its own, while the
+  member's own page goes on beneath. This is the way to try SWARM as a second person on one computer.
+- It shows SWARM and websites alike, and stays private wherever it goes: Home, Settings and a bookmark open in it.
+- A website that SWARM opens there gets a tab that shares the session, and so does a window a website opens.
+  SWARM runs in one tab of a session only, so a link to SWARM goes to that tab. Each new private tab is
+  somebody else again.
+- When the last tab of a session is closed, its account, cookies and storage are cleared. So make a backup
+  or note the recovery details first if the account is to be kept. Nothing of it is in the history, the saved
+  tabs or the downloads list, and it can't be reopened. A file it saved stays where it was saved.
+- SWARM gets what it gets in its own tab (microphone, camera, screen, members' sites); a website gets what any
+  website gets. SWARM's files are answered only to SWARM's own page, never to a website in the tab.
+- There are none where websites are not shown (the AppImage case below), and none go on with the window closed.
+- It hides nothing from the network: peers and websites see the same IP address.
+- The Android app has no private tabs yet.
+
 ## Always from this device
 
 The app never opens the hosted site. `connection.cjs` answers SWARM's address from the

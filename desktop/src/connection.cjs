@@ -123,10 +123,14 @@ class Connection {
     return this.saving
   }
 
-  /** Answers for a page from now on. Load nothing in it before this has resolved. */
-  async watch(contents) {
+  /**
+   * Answers for a page from now on. Load nothing in it before this has resolved. `only` is for a page that also
+   * shows websites: it is given what kind of file is asked for, and what it turns away is not answered at all.
+   */
+  async watch(contents, { only = null } = {}) {
     const { debugger: line } = contents
     const fulfil = async ({ requestId, request, resourceType }) => {
+      if (only && !only(resourceType)) return line.sendCommand('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' })
       let res
       try {
         res = await this.answer(request.url, { method: request.method, isPage: resourceType === 'Document' })

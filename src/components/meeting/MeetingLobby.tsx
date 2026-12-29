@@ -11,6 +11,24 @@ import { ensureGuestIdentity, isGuestUser, setGuestName } from '@/lib/preview/gu
 import { getCurrentUser } from '@/lib/auth';
 import { meetingNameToSlug, meetingPath, meetingRoomId, meetingTitle } from '@/lib/meeting/meetingRoom';
 import { markMeetingStarted } from '@/lib/meeting/meetingStart';
+import { Direct, useMeetingDirect } from './MeetingDirect';
+
+const NOBODY: readonly string[] = [];
+
+/** A member's direct messages, at hand before the meeting exists. */
+function SetupMessages({ userId }: { userId: string }) {
+  const direct = useMeetingDirect(userId, NOBODY);
+  if (!direct.messenger) return null;
+  return (
+    <section aria-labelledby="meeting-setup-messages" className="mt-10">
+      <h2 id="meeting-setup-messages" className="text-base font-semibold text-foreground">
+        Direct messages{direct.unread > 0 && <span className="ml-2 rounded-full bg-primary px-1.5 text-xs text-primary-foreground">{direct.unread}</span>}
+      </h2>
+      <p className="mt-1 text-sm text-foreground/60">Write to somebody you are connected to before you start. Once the meeting is open, Invite sends them its link.</p>
+      <div className="mt-3 h-80 overflow-hidden rounded-lg border border-border"><Direct direct={direct} /></div>
+    </section>
+  );
+}
 
 export function MeetingLobby({ initialName = '', brokenLink = false }: { initialName?: string; brokenLink?: boolean }) {
   const navigate = useNavigate();
@@ -96,6 +114,7 @@ export function MeetingLobby({ initialName = '', brokenLink = false }: { initial
             Your microphone and camera stay off until you turn them on. Anyone with the link can join.
           </p>
         </form>
+        {user && !asGuest && <SetupMessages userId={user.id} />}
       </main>
     </div>
   );
