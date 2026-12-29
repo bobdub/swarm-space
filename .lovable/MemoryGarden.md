@@ -3250,3 +3250,9 @@ After tending: the second door now says the lamp is lit in the other room, and c
 Before tending: the gardener asked for a place where anyone can look up a block, a payment or a token, and for the last of the old fox's belongings to be cleared from the shed.
 
 After tending: SwarmScan and the token pages show the ledger as one device holds it, and say so at the top. The wallet has a path to them. The old MetaMask gateway, wallet linking, signing and companion downloads are gone; nobody could reach them. Donations by MetaMask still use what they need. Boundary, stated plainly: this is one device's view, not the whole garden's, and MetaMask still waits for a public door that nobody has opened yet.
+
+
+## December 29, 2026 — The scale that answers the hand
+Before tending: the gardener looked at the stalls and saw two mistakes. The price stood still whoever bought or sold, and a keeper who had paid in Credits was stopped at the door and asked for SWARM as well.
+
+After tending: each purchase now lifts the price and each sale lowers it, along one path, so the order of trades never matters and the vault can pay for every token out. A stall opened with Credits is a stall that is paid for: it opens on those Credits, the common pool turns them into SWARM when it can, and the keeper is asked for nothing. When two hands reach at once, the second buys what its coin buys at the new price, and a sale that came too late is called off and the tokens given back. Boundary, stated plainly: this begins on 5 January for everyone who has updated by then; nobody can check Credits from outside, so the keeper's own first hundred tokens wait for that SWARM before they can be sold; what a coin weighs is not part of any price yet.

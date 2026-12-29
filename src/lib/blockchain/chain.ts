@@ -26,7 +26,7 @@ import type { Endorsement } from "./endorsements";
 import { createBreather } from "@/lib/utils/breather";
 import { contradictsCheckpoint, holdsCheckpoint, NETWORK_CHECKPOINT, type ChainCheckpoint } from "./checkpoint";
 import { isProvenEntry, tokenIsThere } from "./ledgerRules";
-import { isCreditRelease, isKeylessPayout, payoutStands, recentReleases, type CreditRelease } from "./payoutRules";
+import { isCreatorSellBack, isCreditRelease, isKeylessPayout, payoutStands, recentReleases, type CreditRelease } from "./payoutRules";
 import { isStaleCreatorTrade } from "./creatorMarketLedger";
 import { unsignedEntryIds } from "./unsignedEntries";
 import { blockMayRecordWitnesses, latestCheckpoint, Participation, selectWitnesses, verifyWitnesses, witnessRoot } from "./witnesses";
@@ -1068,6 +1068,8 @@ export class SwarmChain {
       }
       // A vault trade the vault can't honour (its coins or the price moved on) is called off whole.
       if (isNativeVaultPayment(problem.tx) || isNativeVaultPayout(problem.tx)) { unfundable.push(problem.tx); continue; }
+      // So is a sell-back to a creator vault that another trade came before: its price is gone.
+      if (isCreatorSellBack(problem.tx) && blockRequiresProof(draft)) { unfundable.push(problem.tx); continue; }
       if (!problem.unfundable || !isCheckedSwarmSpend(problem.tx)) continue;
       // A payment to the spender that waits in pending (left out of this
       // block for now) may still fund it later: only let go when it can't.

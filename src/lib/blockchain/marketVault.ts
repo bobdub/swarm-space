@@ -5,7 +5,7 @@ import { tokenCurrency } from "./deposits/tokenNetworks";
 import { quoteNativeForSwarm, quoteSwarmForCreatorToken, quoteSwarmForNative, quoteVaultBuy, type MarketVaultState, type NativeVaultCoin } from "./marketVaultPricing";
 import { releaseMinedPoolSwarm } from "./creditWrapping";
 import { assertVaultCanRelease, confirmedTransactions, confirmedVaultTotals, localVaultTotals, sharedMarketVaultState, unminedVaultTransactions, vaultCredits, vaultTokenHeld, vaultTotalsOf, VAULT_CREDITS_CURRENCY } from "./poolLedger";
-import { getCreatorVault, vaultPrice } from "./creatorVault";
+import { getCreatorVault, tokensForWorth, tokensWorth, vaultPrice } from "./creatorVault";
 import { getProfileTokenHolding, transferProfileTokens } from "./profileTokenBalance";
 import { quoteCreatorTokenForSwarm } from "./marketVaultPricing";
 import { creatorMarketOf } from "./creatorMarketLedger";
@@ -13,13 +13,32 @@ import { provenHolding, proofRequiredNow } from "./provenHolding";
 import { assertCreditReleaseRoom } from "./payoutRules";
 import { networkNow } from "@/lib/time/networkClock";
 
-export async function getCreatorMarketRate(tokenId: string): Promise<number> {
+async function openCreatorVault(tokenId: string) {
   const vault = await getCreatorVault(tokenId);
   if (!vault || vault.closed || !Number.isFinite(vault.circulatingSupply)) throw new Error("Creator market rate is unavailable.");
-  return vaultPrice(vault);
+  if (!proofRequiredNow()) return vault;
+  // What this market bought already lowers what it pays next, also when it was bought a moment ago.
+  const chain = await readyChain();
+  const market = creatorMarketOf([...confirmedTransactions(chain), ...chain.getPendingTransactions()], tokenId);
+  return { ...vault, marketHeld: market.held(POOL) };
 }
 
-/** Transfer existing creator holdings into pool custody at the live profile spot. */
+/**
+ * SWARM per creator token: the price of the next one, or, when `selling` that
+ * many, what they fetch each. Selling lowers the price as it goes, so many
+ * tokens are worth less each than one.
+ */
+export async function getCreatorMarketRate(tokenId: string, selling = 0): Promise<number> {
+  const vault = await openCreatorVault(tokenId);
+  return selling > 0 && Number.isFinite(selling) ? tokensWorth(vault, selling) / selling : vaultPrice(vault);
+}
+
+/** Creator tokens to pay for `swarm` SWARM, or null when all of them are worth less. */
+export async function getCreatorTokensWorth(tokenId: string, swarm: number): Promise<number | null> {
+  return tokensForWorth(await openCreatorVault(tokenId), swarm);
+}
+
+/** Transfer existing creator holdings into pool custody for what the vault behind them would pay. `expectedRate` is the rate for this amount. */
 export async function swapCreatorTokenForSwarm(userId: string, tokenId: string, amount: number, expectedRate: number) {
   await assertMaySwap(userId);
   return withCreatorMarketOperation("swarm-market-vault", () => withCreatorMarketOperation(tokenId, async () => {
@@ -30,7 +49,7 @@ export async function swapCreatorTokenForSwarm(userId: string, tokenId: string, 
     if (!user || user.id !== userId) throw new Error("Sign in to use your Native tokens.");
     const privateKey = await getCachedPrivateKey();
     if (!privateKey) throw new Error("Your signing vault is locked. Sign in again to unlock it; no tokens have moved.");
-    const [state, holding, rate] = await Promise.all([getMarketVaultState(), getProfileTokenHolding(userId, tokenId), getCreatorMarketRate(tokenId)]);
+    const [state, holding, rate] = await Promise.all([getMarketVaultState(), getProfileTokenHolding(userId, tokenId), getCreatorMarketRate(tokenId, amount)]);
     if (rate !== expectedRate) throw new Error("Creator market rate changed. Review the updated quote and retry.");
     const quote = quoteCreatorTokenForSwarm(state, rate, amount, await provenHolding(userId, tokenId, holding?.amount ?? 0));
     if (quote.error) throw new Error(quote.error);

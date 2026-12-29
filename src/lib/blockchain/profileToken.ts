@@ -1,6 +1,8 @@
 // Creator Token Deployment on SWARM blockchain
 // One per account, 10,000 max supply; Credits OR SWARM fund the same market.
 import { networkIso } from "@/lib/time/networkStamp";
+import { networkNow } from "@/lib/time/networkClock";
+import { usesBackedPrice } from "./creatorPricing";
 import {
   CreatorToken,
   SwarmTransaction,
@@ -51,6 +53,7 @@ async function deployProfileTokenUnlocked(params: {
   const { getCreditBalance, deductCredits, awardVaultCredits } = await import("../credits");
   const { getDeployPricing } = await import("./deployPricing");
   const pricing = await getDeployPricing();
+  const onCredits = paymentAsset === "credits" && usesBackedPrice(networkNow());
   if (paymentAsset === "credits") {
     // Recheck the live market just before payment; the vault's limits must allow the release.
     const [{ getMarketVaultState }, { quoteVaultBuy }] = await Promise.all([import("./marketVault"), import("./marketVaultPricing")]);
@@ -60,8 +63,11 @@ async function deployProfileTokenUnlocked(params: {
     if (balance < pricing.creatorTokenCredits) {
       throw new Error(`Insufficient Credits. Need ${pricing.creatorTokenCredits} Credits to deploy a Creator Token.`);
     }
-    if (quote.error) throw new Error(quote.error);
-    await (await import("./creditWrapping")).assertRoomForCredits(pricing.creatorTokenSwarm);
+    // From the fork on the market opens on the Credits themselves, so the vault's limits only decide when its SWARM follows.
+    if (!onCredits) {
+      if (quote.error) throw new Error(quote.error);
+      await (await import("./creditWrapping")).assertRoomForCredits(pricing.creatorTokenSwarm);
+    }
   } else {
     const { getSwarmBalance } = await import("./token");
     const swarmBalance = await getSwarmBalance(params.userId);
@@ -129,7 +135,8 @@ async function deployProfileTokenUnlocked(params: {
       paymentAsset,
       paidAmount: paymentAsset === "credits" ? pricing.creatorTokenCredits : pricing.creatorTokenSwarm,
       // Shared with the payment into the vault: the ledger takes both or neither.
-      operationId: deploymentOperation(tokenId),
+      // Credits are the payment themselves: the SWARM released for them may follow later.
+      ...(onCredits ? {} : { operationId: deploymentOperation(tokenId) }),
     },
   };
 
@@ -146,21 +153,27 @@ async function deployProfileTokenUnlocked(params: {
   const community = Math.round((swarmSeed - buyback - stability - creatorEarn) * 1e6) / 1e6;
 
   const { lockIntoCreatorVault } = await import("./creatorVaultCustody");
-  // Credits are collected first; if mined backing cannot enter custody they are returned.
+  const chain = getSwarmChain();
+  let transaction: SwarmTransaction | null = null;
+  // Credits are collected first; if the deployment cannot be written they are returned.
   if (paymentAsset === "credits") {
     await deductCredits(params.userId, pricing.creatorTokenCredits, "Creator Token Deployment");
   }
   try {
-    await lockIntoCreatorVault({
-      fromId: paymentAsset === "credits" ? "community-pool" : params.userId,
-      tokenId,
-      creatorUserId: params.userId,
-      amount: swarmSeed,
-      split: { buyback, stability, creator: creatorEarn, community },
-      reason: "Creator Token market launch fee",
-      operationId: deploymentOperation(tokenId),
-      ...(paymentAsset === "credits" ? { creditsLocked: pricing.creatorTokenCredits } : {}),
-    });
+    if (onCredits) {
+      transaction = await recordEntry(chain, unsigned);
+    } else {
+      await lockIntoCreatorVault({
+        fromId: paymentAsset === "credits" ? "community-pool" : params.userId,
+        tokenId,
+        creatorUserId: params.userId,
+        amount: swarmSeed,
+        split: { buyback, stability, creator: creatorEarn, community },
+        reason: "Creator Token market launch fee",
+        operationId: deploymentOperation(tokenId),
+        ...(paymentAsset === "credits" ? { creditsLocked: pricing.creatorTokenCredits } : {}),
+      });
+    }
   } catch (error) {
     if (paymentAsset === "credits") {
       await awardVaultCredits(params.userId, pricing.creatorTokenCredits, "Creator Token deployment refund");
@@ -168,17 +181,21 @@ async function deployProfileTokenUnlocked(params: {
     throw error;
   }
   const vault = await ensureCreatorVault(tokenId, params.userId);
-  vault.buybackReserve += buyback;
-  vault.stabilityFloor += stability;
-  vault.creatorEarnings += creatorEarn;
-  vault.communityContributed += community;
-  vault.totalDeposited += swarmSeed;
+  if (onCredits) {
+    // The layers follow from the ledger: the liquidity is in Credits until the Market Vault releases SWARM for it.
+    vault.creditBacking = Math.round((vault.creditBacking ?? 0) * 1e6 + (buyback + stability) * 1e6) / 1e6;
+  } else {
+    vault.buybackReserve += buyback;
+    vault.stabilityFloor += stability;
+    vault.creatorEarnings += creatorEarn;
+    vault.communityContributed += community;
+    vault.totalDeposited += swarmSeed;
+  }
   vault.circulatingSupply += creatorSeed;
   vault.currentTier = computeTier(vault);
   await saveCreatorVault(vault);
 
-  const chain = getSwarmChain();
-  const transaction = await recordEntry(chain, unsigned);
+  transaction ??= await recordEntry(chain, unsigned);
 
   await saveProfileToken(profileToken);
 
@@ -192,6 +209,15 @@ async function deployProfileTokenUnlocked(params: {
     creatorUserId: params.userId,
     amount: creatorSeed,
   });
+
+  if (onCredits) {
+    try {
+      const { settleOpeningCredits } = await import("./creatorVaultLedger");
+      await settleOpeningCredits(params.userId, tokenId);
+    } catch (err) {
+      console.log("[CreatorToken] The market opens on Credits; its SWARM follows when the Market Vault can release it:", (err as Error).message);
+    }
+  }
 
   // Record deployment state for gradual unlock
   const { recordTokenDeploymentCredits } = await import("./profileTokenUnlock");

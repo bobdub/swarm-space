@@ -183,6 +183,13 @@ export function VaultsPanel() {
                 <VaultBucket label="Community Pool · 5%" value={vault.communityContributed} total={total} tone="violet" />
               </div>
 
+              {(vault.creditBacking ?? 0) > 0 && (
+                <p className="text-xs text-muted-foreground">
+                  Backing worth {fmt(vault.creditBacking ?? 0)} SWARM is held in the Credits you deployed with. It counts in the price now,
+                  and becomes SWARM here by itself when the Market Vault can release it.
+                </p>
+              )}
+
               <div className="grid gap-3 sm:grid-cols-3 text-xs">
                 <Stat label="Total deposited" value={`${fmt(total)} SWARM`} icon={<TrendingUp className="h-3 w-3" />} />
                 <Stat label="Lifetime buybacks paid" value={`${fmt(vault.lifetimeBuybacks)} SWARM`} icon={<Coins className="h-3 w-3" />} />

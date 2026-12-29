@@ -312,6 +312,10 @@ export interface CreatorVault {
   lifetimeBuybacks: number;    // lifetime SWARM paid out via sell-back
   circulatingSupply: number;   // tokens purchased − tokens sold back
   currentTier: number;         // 0 (none) … 5
+  /** Backing still held in Credits, until the Market Vault releases SWARM for them. Priced, never paid out. */
+  creditBacking?: number;
+  /** Tokens the SWARM Market holds. A sale is priced as if they had been sold first. */
+  marketHeld?: number;
   updatedAt: string;
   /** Marked true when the market is closed; blocks buy/sell/list. */
   closed?: boolean;

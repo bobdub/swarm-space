@@ -47,7 +47,7 @@ export function MarketVaultPanel() {
   const payCoin = COINS.find((coin) => payment?.kind === "external" && payment.id === coin);
   const unsupportedPayment = payment?.kind === "external" && !payCoin;
   const creatorId = payment?.kind === "creator" ? payment.id.slice("creator:".length) : "";
-  const liveRate = useCreatorMarketRate(creatorId);
+  const liveRate = useCreatorMarketRate(creatorId, Number(amount) || 0);
   const creatorQuote = state && creatorId ? quoteCreatorTokenForSwarm(state, liveRate, Number(amount), payment?.available ?? 0) : null;
   const tokens: CustomToken[] = useMemo(() => (user?.id ? listCustomTokens(user.id) : []), [user?.id, state]);
 

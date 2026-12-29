@@ -136,13 +136,15 @@ export async function quotePay(userId: string, asset: MarketAsset, swarm: number
     }
     return { amount: 0, error: "This amount could not be priced. Try a different amount." };
   }
-  const rate = await m.getCreatorMarketRate(asset.tokenId).catch(() => 0);
-  if (!(rate > 0)) return { amount: 0, error: "That token's market rate is unavailable." };
+  if (!((await m.getCreatorMarketRate(asset.tokenId).catch(() => 0)) > 0)) return { amount: 0, error: "That token's market rate is unavailable." };
+  const needed = await m.getCreatorTokensWorth(asset.tokenId, swarm).catch(() => null);
+  if (needed === null) return { amount: 0, error: "All of that token together is worth less than this purchase." };
   const { getProfileTokenHolding } = await import("./profileTokenBalance");
   const { provenHolding } = await import("./provenHolding");
   const mine = await provenHolding(userId, asset.tokenId, (await getProfileTokenHolding(userId, asset.tokenId))?.amount ?? 0);
   for (let step = 0; step < 6; step++) {
-    const amount = nudged(swarm / rate, 6, step);
+    const amount = nudged(needed, 6, step);
+    const rate = await m.getCreatorMarketRate(asset.tokenId, amount);
     const quote = quoteCreatorTokenForSwarm(state, rate, amount, mine);
     if (quote.error || quote.out >= swarm) return { amount, error: quote.error, rate };
   }
@@ -178,7 +180,7 @@ export async function quoteSwap(userId: string, asset: Exclude<MarketAsset, { ki
     const quote = quoteNativeForSwarm(state, asset.coin, figures.held, amount, figures.mine);
     return { amount: quote.out, error: quote.error };
   }
-  const rate = await m.getCreatorMarketRate(asset.tokenId).catch(() => 0);
+  const rate = await m.getCreatorMarketRate(asset.tokenId, amount).catch(() => 0);
   const { getProfileTokenHolding } = await import("./profileTokenBalance");
   const { provenHolding } = await import("./provenHolding");
   const mine = await provenHolding(userId, asset.tokenId, (await getProfileTokenHolding(userId, asset.tokenId))?.amount ?? 0);

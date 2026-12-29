@@ -165,17 +165,21 @@ describe("every trade the app makes is one peers accept", () => {
     await settles();
     await addVaultLiquidity({ creatorId: ann.userId, tokenId: token.tokenId, amount: 50 });
     as(ben);
-    await vaults.buyCreatorTokens({ buyerId: ben.userId, tokenId: token.tokenId, tokens: 200 });
+    await vaults.buyCreatorTokens({ buyerId: ben.userId, tokenId: token.tokenId, tokens: 140 });
     await settles();
-    expect(creatorMarketOf(ledger(), token.tokenId)).toMatchObject({ creator: ann.userId, circulating: 300 });
+    expect(creatorMarketOf(ledger(), token.tokenId).creator).toBe(ann.userId);
+    expect(creatorMarketOf(ledger(), token.tokenId).circulating).toBeCloseTo(240, 6);
     await vaults.sellCreatorTokens({ sellerId: ben.userId, tokenId: token.tokenId, tokens: 40 });
     await settles();
-    const rate = await market.getCreatorMarketRate(token.tokenId);
+    const spot = await market.getCreatorMarketRate(token.tokenId);
+    const rate = await market.getCreatorMarketRate(token.tokenId, 60);
+    // Sixty at once are worth less each than one.
+    expect(rate).toBeLessThan(spot);
     await market.swapCreatorTokenForSwarm(ben.userId, token.tokenId, 60, rate);
     await settles();
-    expect(creatorMarketOf(ledger(), token.tokenId).held(ben.userId)).toBeCloseTo(100, 6);
-    expect((await getProfileTokenHolding(ben.userId, token.tokenId))?.amount).toBeCloseTo(100, 6);
-    await market.swapSwarmForCreatorToken(ben.userId, token.tokenId, 1, rate);
+    expect(creatorMarketOf(ledger(), token.tokenId).held(ben.userId)).toBeCloseTo(40, 6);
+    expect((await getProfileTokenHolding(ben.userId, token.tokenId))?.amount).toBeCloseTo(40, 6);
+    await market.swapSwarmForCreatorToken(ben.userId, token.tokenId, 1, await market.getCreatorMarketRate(token.tokenId));
     await settles();
     as(ann);
     const vault = await vaults.getCreatorVault(token.tokenId);
@@ -184,31 +188,31 @@ describe("every trade the app makes is one peers accept", () => {
     await settles();
   });
 
-  it("a creator token at its vault-backed price: steady under a buy and a sell, lifted by added liquidity", async () => {
+  it("a creator token at its vault-backed price: raised by a buy, lowered by a sell, lifted by added liquidity", async () => {
     const { vaultFromLedger, sameAsLedger } = await import("../creatorVaultLedger");
     const { token } = await deployProfileToken({ userId: ann.userId, name: "Ann", ticker: "ANN", paymentAsset: "swarm" });
     await settles();
     const price = () => creatorMarketOf(ledger(), token.tokenId).price;
-    expect(price()).toBeCloseTo(0.8, 9);
+    expect(price()).toBeCloseTo(1.6, 9);
     as(ben);
     const swarm = chain.getBalance(ben.userId);
     const { cost } = await vaults.buyCreatorTokens({ buyerId: ben.userId, tokenId: token.tokenId, tokens: 10 });
     await settles();
-    expect(cost).toBeCloseTo(10, 6);
+    expect(cost).toBeCloseTo(21, 6);
     expect(creatorMarketOf(ledger(), token.tokenId).held(ben.userId)).toBeCloseTo(10, 6);
-    expect(price()).toBeCloseTo(0.8, 9);
+    expect(price()).toBeCloseTo(1.76, 6);
     as(ann);
     await addVaultLiquidity({ creatorId: ann.userId, tokenId: token.tokenId, amount: 20 });
     await settles();
     expect(creatorMarketOf(ledger(), token.tokenId).circulating).toBeCloseTo(110, 6);
-    expect(price()).toBeCloseTo(104 / 110, 9);
+    expect(price()).toBeCloseTo((2 * 112.8) / 110, 6);
     as(ben);
     const { proceeds, source } = await vaults.sellCreatorTokens({ sellerId: ben.userId, tokenId: token.tokenId, tokens: 10 });
     await settles();
     expect(source).toBe("backing");
-    expect(proceeds).toBeCloseTo(10 * 104 / 110, 5);
+    expect(proceeds).toBeCloseTo(112.8 * (1 - (100 / 110) ** 2), 5);
     expect(chain.getBalance(ben.userId)).toBeCloseTo(swarm - cost + proceeds, 5);
-    expect(price()).toBeCloseTo(104 / 110, 5);
+    expect(price()).toBeCloseTo((2 * 112.8 * (100 / 110) ** 2) / 100, 5);
     // The device's record is the one the ledger gives every peer.
     const view = vaultFromLedger(ledger(), token.tokenId);
     expect(view.explained).toBe(true);
@@ -225,9 +229,9 @@ describe("every trade the app makes is one peers accept", () => {
     // Dreams is in her wallet's list, as asset discovery leaves it.
     localStorage.setItem(`swarm-custom-tokens:${ann.userId}`, JSON.stringify([{ address: CONTRACT, symbol: "DREAMS", decimals: 12 }]));
     expect((await assets.listPayAssets(ann.userId, token.tokenId)).map((a) => a.key)).toContain(`token:${CONTRACT}`);
-    // Half a token costs 0.5 SWARM: 0.4 to back it at 0.8 a token, the rest the creator's and the community's. Ann pays it in Dreams.
+    // Half a token takes the backing from 80 to 80 · 1.005² = 80.802; the rest is the creator's and the community's. Ann pays it in Dreams.
     const cost = vaults.quoteBuy(await vaults.getCreatorVault(token.tokenId), 0.5).cost;
-    expect(cost).toBeCloseTo(0.5, 6);
+    expect(cost).toBeCloseTo(1.0025, 6);
     const quote = await assets.quotePay(ann.userId, { kind: "token", ref: CONTRACT }, cost);
     expect(quote.error).toBeNull();
     const swarmBefore = chain.getBalance(ann.userId);
@@ -240,12 +244,12 @@ describe("every trade the app makes is one peers accept", () => {
     expect(chain.getBalance(ann.userId) - swarmBefore).toBeGreaterThanOrEqual(0);
     expect(chain.getBalance(ann.userId) - swarmBefore).toBeLessThan(0.001);
     expect(creatorMarketOf(ledger(), token.tokenId).held(ann.userId)).toBeCloseTo(0.5, 6);
-    // The purchase left the price where it was.
-    expect(creatorMarketOf(ledger(), token.tokenId).price).toBeCloseTo(0.8, 6);
+    // The purchase raised the price.
+    expect(creatorMarketOf(ledger(), token.tokenId).price).toBeCloseTo(1.608, 5);
 
     expect((await assets.listReceiveAssets(ann.userId, token.tokenId)).map((a) => a.key)).toContain(`token:${CONTRACT}`);
     const { proceeds } = await vaults.sellCreatorTokens({ sellerId: ann.userId, tokenId: token.tokenId, tokens: 0.25 });
-    expect(proceeds).toBeCloseTo(0.2, 6);
+    expect(proceeds).toBeCloseTo(80.802 * (1 - (100.25 / 100.5) ** 2), 5);
     const offered = await assets.quoteReceive(ann.userId, { kind: "token", ref: CONTRACT }, proceeds);
     expect(offered.error).toBeNull();
     const dreamsBefore = getAvailableTokenBalance(ann.userId, CONTRACT);
@@ -253,7 +257,7 @@ describe("every trade the app makes is one peers accept", () => {
     await settles();
     expect(getAvailableTokenBalance(ann.userId, CONTRACT) - dreamsBefore).toBeCloseTo(offered.amount, 6);
     expect(creatorMarketOf(ledger(), token.tokenId).held(ann.userId)).toBeCloseTo(0.25, 6);
-    expect(creatorMarketOf(ledger(), token.tokenId).price).toBeCloseTo(0.8, 6);
+    expect(creatorMarketOf(ledger(), token.tokenId).price).toBeCloseTo(1.604, 5);
   });
 
   it("another asset added to a creator vault becomes SWARM in its layers, lifts the price and mints nothing", async () => {
@@ -352,8 +356,152 @@ describe("every trade the app makes is one peers accept", () => {
 
   it("a creator market launched with Credits", async () => {
     await credits(ann, 100_000);
-    await deployProfileToken({ userId: ann.userId, name: "Ann", ticker: "ANN", paymentAsset: "credits" });
+    const { token } = await deployProfileToken({ userId: ann.userId, name: "Ann", ticker: "ANN", paymentAsset: "credits" });
     await settles();
+    expect(creatorMarketOf(ledger(), token.tokenId)).toMatchObject({ circulating: 100, backing: 80, creditBacking: 0, creditsDue: 0 });
+  });
+
+  it("a creator market launched with Credits on a day the Market Vault can release none: open at once, never asked for SWARM", async () => {
+    const { openingDueOf, creditsDueOf, settleOpeningCredits, payOpeningDue, reconcileCreatorVault, vaultFromLedger, sameAsLedger } = await import("../creatorVaultLedger");
+    await credits(ben, 1_000_000); as(ben);
+    await market.buySwarmFromVault(ben.userId, 560);
+    await settles();
+    as(ann);
+    await credits(ann, 100_000);
+    const { token } = await deployProfileToken({ userId: ann.userId, name: "Ann", ticker: "ANN", paymentAsset: "credits" });
+    const { tokenId } = token;
+    const paid = 100_000 - await getCreditBalance(ann.userId);
+    expect(paid).toBeGreaterThanOrEqual(10_000);
+    // The deployment is mined by itself; nothing is left waiting with it.
+    await settles();
+    expect(await openingDueOf(tokenId)).toBe(0);
+    expect(await creditsDueOf(tokenId)).toBe(100);
+    const swarm = chain.getBalance(ann.userId);
+    await expect(payOpeningDue(ann.userId, tokenId)).rejects.toThrow(/nothing more to pay/);
+    // Buyers come and go meanwhile, paid out of what buyers put in.
+    as(ben);
+    await vaults.buyCreatorTokens({ buyerId: ben.userId, tokenId, tokens: 20 });
+    await settles();
+    await vaults.sellCreatorTokens({ sellerId: ben.userId, tokenId, tokens: 5 });
+    await settles();
+    as(ann);
+    await expect(vaults.sellCreatorTokens({ sellerId: ann.userId, tokenId, tokens: 1 })).rejects.toThrow(/once the Market Vault has released/);
+    await expect(settleOpeningCredits(ann.userId, tokenId)).rejects.toThrow(/more SWARM for Credits today/);
+    const price = creatorMarketOf(ledger(), tokenId).price;
+
+    // The next day her own visit to the market settles it, once, for nothing more.
+    f.now += DAY;
+    await reconcileCreatorVault(tokenId);
+    await reconcileCreatorVault(tokenId);
+    await settles();
+    expect(ledger().filter((tx) => tx.id === `creator-credits:${tokenId}`)).toHaveLength(1);
+    expect(await creditsDueOf(tokenId)).toBe(0);
+    expect(creatorMarketOf(ledger(), tokenId).price).toBeCloseTo(price, 6);
+    expect(await getCreditBalance(ann.userId)).toBe(100_000 - paid);
+    expect(chain.getBalance(ann.userId)).toBe(swarm);
+    const view = vaultFromLedger(ledger(), tokenId);
+    expect(view.explained).toBe(true);
+    expect(sameAsLedger((await vaults.getCreatorVault(tokenId))!, view.vault)).toBe(true);
+    expect((await vaults.sellCreatorTokens({ sellerId: ann.userId, tokenId, tokens: 1 })).proceeds).toBeGreaterThan(1.5);
+    await settles();
+  });
+
+  it("a sell-back whose price another trade took is called off, and the seller keeps the tokens", async () => {
+    const { token } = await deployProfileToken({ userId: ann.userId, name: "Ann", ticker: "ANN", paymentAsset: "swarm" });
+    const { tokenId } = token;
+    await settles();
+    as(ben);
+    await vaults.buyCreatorTokens({ buyerId: ben.userId, tokenId, tokens: 20 });
+    await settles();
+    const swarm = chain.getBalance(ben.userId);
+    const { proceeds } = await vaults.sellCreatorTokens({ sellerId: ben.userId, tokenId, tokens: 10 });
+    const his = chain.getPendingTransactions();
+    // Ann's sale, made on her device, is mined by a peer first, after Ben signed out of this one and Ann in.
+    as(ann);
+    const before = creatorMarketOf(ledger(), tokenId);
+    const { backedSellProceeds } = await import("../creatorPricing");
+    const hers = backedSellProceeds(before, 40);
+    expect(await accepts(await signed(ann, { from: `vault:creator:${tokenId}`, to: ann.userId, amount: hers, meta: { vaultCustody: true, direction: "release", tokenId, layer: "backing", tokens: 40 } as never }))).toBe(true);
+    await vi.waitFor(async () => expect((await getProfileTokenHolding(ben.userId, tokenId))?.amount).toBeCloseTo(20, 6));
+    expect(chain.getPendingTransactions()).toEqual([]);
+    expect(chain.getBalance(ben.userId)).toBeCloseTo(swarm, 6);
+    // Announced again by a peer that lags behind, or made on another device: this one gives nothing back.
+    expect(await vaults.undoRefusedSales(his)).toBe(0);
+    expect(await vaults.undoRefusedSales(his.map((tx) => ({ ...tx, meta: { ...tx.meta, operationId: "creator-sell:elsewhere" } })))).toBe(0);
+    expect((await getProfileTokenHolding(ben.userId, tokenId))?.amount).toBeCloseTo(20, 6);
+    // Signed in again, he can sell at the price that sale left.
+    as(ben);
+    const again = await vaults.sellCreatorTokens({ sellerId: ben.userId, tokenId, tokens: 10 });
+    expect(again.proceeds).toBeLessThan(proceeds);
+    await settles();
+    expect(chain.getBalance(ben.userId)).toBeCloseTo(swarm + again.proceeds, 6);
+  });
+
+  it("a sell-back called off before the seller's device has finished writing it leaves the tokens with the seller, and no note", async () => {
+    const { token } = await deployProfileToken({ userId: ann.userId, name: "Ann", ticker: "ANN", paymentAsset: "swarm" });
+    const { tokenId } = token;
+    await settles();
+    as(ben);
+    await vaults.buyCreatorTokens({ buyerId: ben.userId, tokenId, tokens: 20 });
+    await settles();
+    const custody = await import("../creatorVaultCustody");
+    const { backedSellProceeds } = await import("../creatorPricing");
+    const hers = backedSellProceeds(creatorMarketOf(ledger(), tokenId), 40);
+    const release = custody.releaseFromCreatorVault;
+    const spy = vi.spyOn(custody, "releaseFromCreatorVault").mockImplementationOnce(async (params) => {
+      await release(params);
+      expect(chain.getPendingTransactions()).toHaveLength(1);
+      expect(await accepts(await signed(ann, { from: `vault:creator:${tokenId}`, to: ann.userId, amount: hers, meta: { vaultCustody: true, direction: "release", tokenId, layer: "backing", tokens: 40 } as never }))).toBe(true);
+      expect(chain.getPendingTransactions()).toEqual([]);
+    });
+    await vaults.sellCreatorTokens({ sellerId: ben.userId, tokenId, tokens: 10 });
+    spy.mockRestore();
+    await vi.waitFor(async () => expect((await getProfileTokenHolding(ben.userId, tokenId))?.amount).toBeCloseTo(20, 6));
+    expect(chain.getPendingTransactions()).toEqual([]);
+  });
+
+  it("creator tokens sold to the SWARM Market fetch no more than their vault would pay, so buying many to sell them there gains nothing", async () => {
+    const { token } = await deployProfileToken({ userId: ann.userId, name: "Ann", ticker: "ANN", paymentAsset: "swarm" });
+    await settles();
+    as(ben);
+    const { cost } = await vaults.buyCreatorTokens({ buyerId: ben.userId, tokenId: token.tokenId, tokens: 150 });
+    await settles();
+    const quote = await (await import("../creatorMarketAssets")).quoteSwap(ben.userId, { kind: "creator", tokenId: token.tokenId }, 150);
+    expect(quote.error).toBeNull();
+    expect(quote.amount).toBeCloseTo(cost * 0.8, 4);
+    // Priced one by one they would fetch more than they cost, and peers don't take that payout.
+    const atSpot = 150 * creatorMarketOf(ledger(), token.tokenId).price;
+    expect(atSpot).toBeGreaterThan(cost);
+    const payment = await signed(ben, { type: "custom_token_transfer", to: POOL, amount: 150, tokenId: token.tokenId, meta: { currency: `CREATOR:${token.tokenId}`, marketVault: true, operationId: "op-spot", tradeLeg: "payment" } as never });
+    const payout = await signed(ben, { type: "credit_lock", from: POOL, to: ben.userId, amount: atSpot, meta: { marketVault: true, operationId: "op-spot", tradeLeg: "payout", creditsLocked: 0 } as never });
+    expect(await accepts(payment, payout)).toBe(false);
+  });
+
+  it("a sale to the SWARM Market split in parts, or shared with the creator vault, still fetches less than the tokens cost", async () => {
+    const { token: { tokenId } } = await deployProfileToken({ userId: ann.userId, name: "Ann", ticker: "ANN", paymentAsset: "swarm" });
+    await settles();
+    as(ben);
+    const { cost } = await vaults.buyCreatorTokens({ buyerId: ben.userId, tokenId, tokens: 150 });
+    await settles();
+    let got = 0;
+    const rates: number[] = [];
+    for (let i = 0; i < 2; i++) {
+      const rate = await market.getCreatorMarketRate(tokenId, 50);
+      rates.push(rate);
+      got += (await market.swapCreatorTokenForSwarm(ben.userId, tokenId, 50, rate)).out;
+      if (i) await settles(); // the second part is priced while the first still waits for a block
+    }
+    expect(rates[1]).toBeLessThan(rates[0]);
+    got += (await vaults.sellCreatorTokens({ sellerId: ben.userId, tokenId, tokens: 50 })).proceeds;
+    await settles();
+    expect(got).toBeCloseTo(cost * 0.8, 3);
+    // Peers refuse a part priced as if the Market held none.
+    const again = creatorMarketOf(ledger(), tokenId);
+    expect(again.held(POOL)).toBeCloseTo(100, 6);
+    const { backedSellProceeds } = await import("../creatorPricing");
+    const forgetful = backedSellProceeds({ backing: again.backing, circulating: again.circulating }, 50);
+    as(ann);
+    expect(await accepts(await signed(ann, { from: `vault:creator:${tokenId}`, to: ann.userId, amount: forgetful, meta: { vaultCustody: true, direction: "release", tokenId, layer: "backing", tokens: 50 } as never }))).toBe(false);
   });
 
   it("SWARM listed on the coin market: sold, and called off", async () => {
@@ -554,8 +702,8 @@ describe("payouts nobody owes are refused", () => {
     expect(await accepts(await pay(ben, 5, { layer: "creator-earnings" }))).toBe(false);
     expect(await accepts(await pay(ben, 5, {}, POOL))).toBe(false);
     expect(await accepts(await pay(ann, 15.5, { layer: "creator-earnings" }))).toBe(false);
-    // Fifty of her hundred tokens are worth half the 80 SWARM backing them, and no more.
-    expect(await accepts(await pay(ann, 41, { tokens: 50, layer: "floor" }))).toBe(false);
+    // Selling fifty of her hundred tokens takes 60 of the 80 SWARM backing them, and no more.
+    expect(await accepts(await pay(ann, 60.1, { tokens: 50, layer: "floor" }))).toBe(false);
     // A purchase stamped before the vault-backed price began would be counted on the old curve.
     expect(await accepts(await signed(ben, { type: "creator_token_buy", to: ann.userId, amount: 5, timestamp: "2027-01-04T23:00:00.000Z", meta: { tokenId: token.tokenId, tokens: 50 } }))).toBe(false);
     // Tokens nobody paid for don't count, whoever says they hold them.
