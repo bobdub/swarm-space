@@ -603,6 +603,14 @@ the other (`swarm-link join <code>`).
     (`dropped` in `personal-server-run`). So it is not a way to delete something everywhere.
   - A computer gives on what it got to others that it syncs with. All of a server is copied, not a choice of it.
   - The other computer's SWARM can only read pieces it has the keys for.
+- **Chat**: *Chat* in that window, or `swarm-link chat <name> on` and `swarm-link say <name> <words>`. One person writes to one
+  other, straight from computer to computer over the same TLS link. It is off for each linked computer until both people turn it
+  on. There are no groups, no feed and nothing public.
+  - A message is words, at most 2000 bytes. Nothing in it is opened, run or made into a link. The desktop says who wrote, not what.
+  - It is delivered or it is not: with the other computer away the words stay in the field, and nothing sends them later.
+  - Each computer keeps the last 1000 or more in `~/.config/swarmos-uqrc-link/chat`, readable for its person alone. That file is
+    not encrypted by itself. *Delete chat* deletes it on this computer only, and so does removing the computer.
+  - No more than 20 messages in ten seconds are taken from one computer.
 - **Who may know**: only paired computers. Pairing exchanges the certificates of both, proven with the code, which is never
   sent. Then they speak TLS 1.3 and take only those certificates.
 - **What others on the network can see**: that some computer has a link turned on. The calls by which computers find each
@@ -613,9 +621,29 @@ the other (`swarm-link join <code>`).
   calls go no further, and it answers only private addresses.
 - **Limits**: both computers have to be on the same network, and one that keeps its devices apart (guest Wi-Fi) hides them
   from each other. SwarmOS installed from a stick has the stick's account, and with it the same key: pair only one of them.
-  Shared tasks and calls are not built on it yet.
+  Shared tasks, calls and screen sharing are not built on it yet.
 
 `os/test/swarm_link_test.py` holds this with several computers made up on one. Two real ones have not been tried.
+
+### Torrents
+
+*Applications → Torrents*, a magnet link or a `.torrent` file opens Transmission, the program from Ubuntu's packages, through
+`os/files/usr/lib/swarmos/torrents`. It is the content mesh of the manifold's second stage.
+
+- **Off until the person says yes once.** The question says that others in the same torrent see the internet address and what is
+  fetched. It never starts by itself, and closing the window ends it.
+- **Queue and caps** it starts with: three downloads and three that are given on at a time, as much given as taken (or half an hour
+  without anybody asking) and then no more, 500 KB/s up. The person can change them in its preferences, and they stay changed.
+- **Slowing down**: while it is open, the gate is asked every ten seconds. At *throttle* it goes on with 500 KB/s down and 50 up, at
+  *defer* with 100 and 10, and at full speed again after half a minute of calm. Nothing is stopped. The turtle in its window shows
+  it. Whoever clicks the turtle gets the full speed until the computer was calm once, and whoever turned it on keeps it.
+  Pressure is what `uqrcd` measures (processor, memory, battery, heat, drive). It doesn't know of a call in the browser.
+- **What it does not do**: it hides nothing (no VPN), opens no port on the router, tells the local network nothing, and does not check
+  files for anything harmful. It is not joined with linked computers: they don't hear of it.
+- `transmission-gtk` typed by its name is the same (`bin/transmission-gtk`), because Transmission registers itself under
+  that name for magnet links. It is spoken to over a socket in the person's own run folder, never over the network.
+
+`os/test/torrents_test.py` holds the slowing down, and the test of the image runs it with Transmission. No torrent is fetched in a test.
 
 ## Safety
 

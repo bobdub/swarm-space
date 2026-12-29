@@ -7,6 +7,9 @@
     swarm-link remove <name>    forgets a computer
     swarm-link send <name> <file>   sends it a file, if the person there takes it
     swarm-link sync <name> on | off   copies of each other's Personal Server, once both computers have it on
+    swarm-link chat <name> on | off   messages between the two people, once both computers have it on
+    swarm-link say <name> [words]     sends a message. Without words it reads them from what is piped into it
+    swarm-link chat <name> [forget]   what was said, or deletes that on this computer
     swarm-link on | off         both are the person's: it is off until the first computer is paired
     swarm-link --json           the linked computers as JSON
     swarm-link run              what systemd starts (swarmos-uqrc-link.service)
@@ -22,6 +25,10 @@ The pieces of the Personal Servers go only between two computers that both have 
 what it lacks, so both end up with all of it. SWARM encrypted the pieces before a server got them, and each is checked
 against its hash. What a computer has it also gives on to others that it has this on with. Nothing is ever deleted by it: a piece deleted on one computer stays on the other, and does not come back.
 
+A message goes only when the person here sends it, and only between two computers that both have chat turned on for each other. It
+is words and nothing else: nothing in it is opened, run or made into a link. Each computer keeps what was said for its person
+alone. One that can't be delivered is not kept waiting: the person is told, and sends it again.
+
 Who may know. Each computer has a key of its own. Pairing exchanges the certificates of both, proven with the code, which is
 never sent. After that they speak TLS 1.3 and each takes only the certificates it was paired with. On the network a computer
 calls out every ten seconds so that they find each other, with marks that only a paired computer can recognise. Somebody on
@@ -30,6 +37,7 @@ the same network can see that a computer has a link turned on, not whose it is o
 It runs as the person, needs no more rights than that, and listens only while it is on and a computer is paired.
 """
 import base64
+import collections
 import fcntl
 import hashlib
 import hmac
@@ -81,6 +89,9 @@ ONE_ROUND = 10000  # and so many of those that are missing are remembered at onc
 SERVER = os.environ.get("SWARM_LINK_SERVER")  # a test's own, instead of the person's
 SERVER_SETTINGS = SERVER + "/settings" if SERVER else os.path.expanduser("~/.config/swarmos-personal-server")
 SERVER_KEPT = SERVER + "/kept" if SERVER else os.path.expanduser("~/.local/share/swarmos-personal-server")
+MESSAGE_BYTES = 2000  # with each sign escaped it still fits in a line
+CHAT_KEPT = 1000  # so many messages are kept for each computer, and up to twice that between two clearings
+CHAT_BURST = (20, 10)  # no more messages than this from one computer in so many seconds
 STRESS = ("calm", "raised", "severe")
 NO_CHECK_TIME = 0x200000  # X509_V_FLAG_NO_CHECK_TIME
 
@@ -259,11 +270,13 @@ def sweep():
 
 def window(kind, about, wait):
     """Opens a window of uqrc-link on the desktop, in a unit of its own: this one is kept small. What it is about goes in a
-    file, because systemd reads signs such as % and $ in what it is told to start."""
-    keep(os.path.join(RUN, kind), json.dumps(about))
+    file, because systemd reads signs such as % and $ in what it is told to start. Each has a file of its own, which the window
+    removes once it read it: two can open at once."""
+    file = os.path.join(RUN, f"about-{secrets.token_hex(8)}")
+    keep(file, json.dumps(about))
     try:
         return subprocess.run(["systemd-run", "--user", "--quiet", "--collect", "-E", f"SWARM_LINK_RUN={RUN}", *(["--wait", "-p", f"RuntimeMaxSec={ASK_SECONDS + 10}"] if wait else []),
-                               "/usr/lib/swarmos/uqrc-link", f"--{kind}"], capture_output=True, timeout=ASK_SECONDS + 20).returncode == 0
+                               "/usr/lib/swarmos/uqrc-link", f"--{kind}", file], capture_output=True, timeout=ASK_SECONDS + 20).returncode == 0
     except (OSError, subprocess.SubprocessError):
         return False
 
@@ -275,6 +288,98 @@ def person(name, file, size):
 
 def tell_person(name, file, path):
     window("arrived", {"from": name, "file": file, "path": path}, False)
+
+
+# ── Messages ────────────────────────────────────────────────────────────────────────────────────────────────────────
+def message_text(text):
+    """The words of a message: no sign that moves a cursor or turns the words around it. The two that join letters and
+    pictures (ZWNJ and ZWJ) stay, because Persian and many emoji are not themselves without them."""
+    if not isinstance(text, str):
+        return ""
+    text = re.sub("\r\n|[\r\u2028\u2029]", "\n", text).replace("\t", " ")
+    return "".join(c for c in text if c in "\n\u200c\u200d" or unicodedata.category(c)[0] != "C").strip()
+
+
+def chats_with(who):
+    return os.path.exists(os.path.join(HOME, "chat", who + ".on"))
+
+
+class Chat:
+    """What was said with one computer: a line for each message, in a file that only the person can read."""
+
+    def __init__(self, who):
+        self.path = os.path.join(HOME, "chat", who)
+
+    def alone(self):
+        """The link and the person's own commands both write here."""
+        os.makedirs(os.path.dirname(self.path), mode=0o700, exist_ok=True)
+        lock = open(os.open(self.path + ".lock", os.O_WRONLY | os.O_CREAT, 0o600), "wb")
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return lock
+
+    def said(self):
+        try:
+            with open(self.path, encoding="utf-8") as file:
+                lines = file.read().split("\n")
+        except OSError:
+            return []
+        found = []
+        for line in lines:
+            try:
+                one = json.loads(line)
+                found.append({"id": str(one["id"]), "at": int(one["at"]), "mine": one["mine"] is True, "text": message_text(one["text"])})
+            except (ValueError, KeyError, TypeError):
+                continue  # a line that broke off when the computer lost its power
+        return found
+
+    def add(self, number, mine, text):
+        """Keeps a message once, and says whether chat was still on: turned off, or the computer forgotten, nothing is kept."""
+        with self.alone():
+            if not os.path.exists(self.path + ".on"):
+                return False
+            before = self.said()
+            if any(m["id"] == number and m["mine"] == mine for m in before):
+                return True  # it came before, and only the answer was lost
+            now = json.dumps({"id": number, "at": int(time.time()), "mine": mine, "text": text})
+            if len(before) >= 2 * CHAT_KEPT:
+                keep(self.path, "".join(json.dumps(m) + "\n" for m in before[1 - CHAT_KEPT:]) + now + "\n")
+            else:
+                with open(os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600), "w") as file:
+                    # On a line of its own, also after one that broke off. An empty line is nothing.
+                    file.write("\n" + now + "\n")
+                    file.flush()
+                    os.fsync(file.fileno())  # the other computer is told that it is kept
+            return True
+
+    def turn(self, on):
+        with self.alone():
+            if on:
+                keep(self.path + ".on", "")
+            elif os.path.exists(self.path + ".on"):
+                os.remove(self.path + ".on")
+
+    def forget(self):
+        with self.alone():
+            if os.path.exists(self.path):
+                os.remove(self.path)
+
+
+def open_now(what):
+    """Whether a window holds this lock: the chat with a computer, or the one that says that somebody wrote."""
+    try:
+        with open(os.path.join(RUN, what), "rb") as file:
+            fcntl.flock(file, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        return False
+    except BlockingIOError:
+        return True
+    except OSError:
+        return False
+
+
+def tell_message(who, name):
+    """Says that somebody wrote, not what. With the chat open the person sees it there."""
+    if not open_now(f"chat-{who}") and not open_now(f"wrote-{who}"):
+        window("wrote", {"id": who, "from": name}, False)
 
 
 # ── The pieces of the Personal Server ───────────────────────────────────────────────────────────────────────────────
@@ -630,8 +735,10 @@ def called(key, nonce, who):
 
 
 class Link:
-    def __init__(self, state, fire, person=person, tell_person=tell_person, gate=lambda: "allow"):
+    def __init__(self, state, fire, person=person, tell_person=tell_person, gate=lambda: "allow", tell_message=tell_message):
         self.state, self.fire, self.person, self.tell_person, self.gate = state, fire, person, tell_person, gate
+        self.tell_message = tell_message
+        self.wrote = collections.defaultdict(collections.deque)  # mark -> when its last messages came
         self.syncs = {}  # mark -> how its Personal Server and the one here stand
         self.due = {}  # mark -> when they are compared next, and never while that is under way
         self.taking = threading.Lock()  # one file at a time, so one question at a time
@@ -660,6 +767,9 @@ class Link:
                     elif isinstance(asked, dict) and asked.get("ask") == "file":
                         who = mark(safe.getpeercert(True))
                         self.offered(safe, who, known[who]["name"], asked)
+                    elif isinstance(asked, dict) and asked.get("ask") == "message":
+                        who = mark(safe.getpeercert(True))
+                        self.written(safe, who, known[who]["name"], asked)
                     elif asked == {"ask": "pieces"}:
                         who = mark(safe.getpeercert(True))
                         may = lambda: synced_with(who) and who in peers()
@@ -702,6 +812,30 @@ class Link:
             say(answer="kept")
         finally:
             self.taking.release()
+
+    def written(self, safe, who, sender, asked):
+        """Another computer's person says something to the person here."""
+        number, text = asked.get("id"), message_text(asked.get("text"))
+        if not isinstance(number, str) or not re.fullmatch(r"[0-9a-f]{32}", number) or not text or len(text.encode()) > MESSAGE_BYTES:
+            return
+        most, seconds = CHAT_BURST
+        with self.lock:
+            times, now = self.wrote[who], time.monotonic()
+            while times and now - times[0] > seconds:
+                times.popleft()
+            many = len(times) >= most
+            if not many:
+                times.append(now)
+        if not chats_with(who) or who not in peers():
+            said = "off"
+        elif many:
+            said = "busy"
+        else:
+            said = "kept" if Chat(who).add(number, False, text) else "off"
+        safe.sendall(json.dumps({"answer": said}).encode() + b"\n")
+        if said == "kept":
+            self.fire("link.message", 0, 0.15)
+            self.tell_message(who, sender)
 
     def ask(self, who, peer, address, port):
         try:
@@ -875,7 +1009,7 @@ def seen_now(what="seen"):
 def linked():
     seen, syncs = seen_now(), seen_now("syncs")
     return [{"id": who, "name": peer["name"], "here": who in seen, **{k: seen.get(who, {}).get(k) for k in ("stress", "q", "room", "ms")},
-             "sync": syncs.get(who, {"state": "waiting", "came": 0}) if synced_with(who) else None}
+             "sync": syncs.get(who, {"state": "waiting", "came": 0}) if synced_with(who) else None, "chat": chats_with(who)}
             for who, peer in peers().items()]
 
 
@@ -963,6 +1097,48 @@ def send(name, path, say=print):
     say(f"{name} has {shown}.")
 
 
+def tell(name, text, say=print):
+    """Sends a message, and gives up after a few seconds: the person is there and can send it again."""
+    who = the_one(name)
+    peer, there = peers()[who], seen_now().get(who)
+    name, text = peer["name"], message_text(text)
+    if not chats_with(who):
+        raise SystemExit(f"Chat with {name} is off here. swarm-link chat {name} on turns it on.")
+    if not text:
+        raise SystemExit("There are no words in it.")
+    if len(text.encode()) > MESSAGE_BYTES:
+        raise SystemExit(f"That is too long for one message: {len(text.encode())} bytes, and {MESSAGE_BYTES} fit. Send it in parts, or as a file.")
+    if not there:
+        raise SystemExit(f"{name} is not seen now, so it was not sent. Is it on, and on the same network?")
+    # The same number each time: what arrived although its answer was lost is not kept there twice.
+    number, answer = secrets.token_hex(16), None
+    for _ in range(2):
+        try:
+            with socket.create_connection((there["address"], there["port"]), timeout=5) as link:
+                with guard(ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT), [peer["certificate"]]).wrap_socket(link) as safe:
+                    if mark(safe.getpeercert(True)) != who:
+                        raise OSError("another computer")
+                    safe.sendall(json.dumps({"ask": "message", "id": number, "text": text}, ensure_ascii=False).encode() + b"\n")
+                    said = json.loads(line_from(safe, time.monotonic() + 10))
+                    answer = said.get("answer") if isinstance(said, dict) else None
+                    break
+        except (OSError, ValueError, RecursionError):
+            continue
+    if answer != "kept":
+        raise SystemExit({"off": f"Chat is not turned on at {name} yet, so it was not sent.", "busy": f"{name} takes no more messages for a moment. Try again soon."}
+                         .get(answer, f"{name} gave no answer, so it may not have arrived. Its SwarmOS may be too old for chat."))
+    Chat(who).add(number, True, text)
+    say(f"{name} has it.")
+
+
+def chat_shown(name):
+    who = the_one(name)
+    name, said = peers()[who]["name"], Chat(who).said()
+    if not said:
+        return f"Nothing was said with {name} yet. Chat is {'on' if chats_with(who) else 'off'} here."
+    return "\n".join(f"{time.strftime('%d %b %H:%M', time.localtime(m['at']))}  {'you' if m['mine'] else name}: " + m["text"].replace("\n", "\n    ") for m in said)
+
+
 def sync(name, on):
     who = the_one(name)
     if on:
@@ -974,6 +1150,9 @@ def sync(name, on):
 def remove(name):
     who = the_one(name)
     sync(who, False)  # paired again, it is off
+    chat = Chat(who)
+    chat.turn(False)
+    chat.forget()
     os.remove(os.path.join(HOME, "computers", who))
     if not peers():
         service("disable", "--now")
@@ -996,6 +1175,14 @@ def main(words):
             remove(name)
         case ["sync", name, "on" | "off" as which]:
             sync(name, which == "on")
+        case ["chat", name]:
+            say(chat_shown(name))
+        case ["chat", name, "on" | "off" as which]:
+            Chat(the_one(name)).turn(which == "on")
+        case ["chat", name, "forget"]:
+            Chat(the_one(name)).forget()
+        case ["say", name, *words]:
+            tell(name, " ".join(words) if words else sys.stdin.read(MESSAGE_BYTES * 4), say)
         case ["send", name, path]:
             send(name, path, say)
         case ["on"]:

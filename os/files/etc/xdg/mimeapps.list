@@ -5,6 +5,9 @@
 x-scheme-handler/http=swarmos-web.desktop
 x-scheme-handler/https=swarmos-web.desktop
 x-scheme-handler/swarm=swarmos-web.desktop
+# By its name it starts through torrents (bin/transmission-gtk).
+x-scheme-handler/magnet=transmission-gtk.desktop
+application/x-bittorrent=transmission-gtk.desktop
 application/pdf=org.gnome.Evince.desktop
 image/vnd.djvu=org.gnome.Evince.desktop
 application/postscript=org.gnome.Evince.desktop

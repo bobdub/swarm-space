@@ -59,6 +59,9 @@ jgmenu
 feh
 dunst
 yad
+transmission-gtk
+python3-gi
+gir1.2-gtk-3.0
 xclip
 wmctrl
 arandr

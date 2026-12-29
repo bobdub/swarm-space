@@ -350,6 +350,151 @@ class Files(unittest.TestCase):
         self.assertIsNone(self.a.file_name(None))
 
 
+class Messages(unittest.TestCase):
+    def setUp(self):
+        self.a, self.b = computer(), computer()
+        paired(self.a, self.b)
+        self.told, self.fired, self.said = [], [], []
+        self.link = self.a.Link(lambda: STATE, lambda *f: self.fired.append(f), tell_message=lambda *t: self.told.append(t))
+        self.door = door(self.link)
+        self.at_b, self.at_a = next(iter(self.b.peers())), next(iter(self.a.peers()))  # alpha as beta knows it, and the other way round
+        self.b.keep(os.path.join(self.b.RUN, "seen"), json.dumps({self.at_b: {"address": "127.0.0.1", "port": self.door.getsockname()[1]}}))
+        self.here, self.there = self.b.Chat(self.at_b), self.a.Chat(self.at_a)
+
+    def tearDown(self):
+        self.door.close()
+
+    def on(self):
+        self.here.turn(True)
+        self.there.turn(True)
+
+    def refused(self, text, why):
+        with self.assertRaises(SystemExit) as end:
+            self.b.tell("alpha", text, self.said.append)
+        self.assertIn(why, str(end.exception))
+
+    def texts(self, chat):
+        return [(m["mine"], m["text"]) for m in chat.said()]
+
+    def test_both_have_to_turn_it_on(self):
+        self.refused("hello", "is off here")
+        self.here.turn(True)
+        self.refused("hello", "not turned on at alpha")
+        self.assertEqual((self.texts(self.here), self.texts(self.there), self.told), ([], [], []))
+        self.there.turn(True)
+        self.b.tell("alpha", "hello", self.said.append)
+        self.assertEqual((self.texts(self.here), self.texts(self.there)), ([(True, "hello")], [(False, "hello")]))
+        self.assertEqual((self.said, self.fired), (["alpha has it."], [("link.message", 0, 0.15)]))
+        self.assertTrue(eventually(lambda: self.told == [(self.at_a, "beta")]))  # who wrote, not what
+        self.there.turn(False)
+        self.refused("again", "not turned on at alpha")
+        self.assertEqual(os.stat(self.there.path).st_mode & 0o777, 0o600)
+
+    def test_words_arrive_as_they_were_and_nothing_else(self):
+        self.on()
+        for given, kept in (("T\u00eana koe \U0001f469\u200d\U0001f680\r\n  two", "T\u00eana koe \U0001f469\u200d\U0001f680\n  two"),
+                            ("\u202egpj.exe\x1b[2J\x07 \ud800", "gpj.exe[2J"), ("<b>&amp; %h $(reboot)", "<b>&amp; %h $(reboot)"), ('"\\\n' * 660, ('"\\\n' * 660).strip())):
+            self.b.tell("alpha", given, self.said.append)
+            self.assertEqual((self.texts(self.here)[-1], self.texts(self.there)[-1]), ((True, kept), (False, kept)))
+        for nothing in ("", " \n ", "\u202e"):
+            self.refused(nothing, "no words")
+        self.refused("\u00e9" * 1001, "too long")
+
+    def raw(self, asked, c=None):
+        c = c or self.b
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        context.check_hostname, context.verify_mode = False, ssl.CERT_NONE
+        context.load_cert_chain(*c.own()[:2])
+        try:
+            with socket.create_connection(self.door.getsockname(), timeout=60) as link, context.wrap_socket(link) as safe:
+                safe.sendall(json.dumps(asked).encode() + b"\n")
+                return safe.recv(4096)
+        except OSError:
+            return b""
+
+    def test_nonsense_and_strangers_are_left(self):
+        self.on()
+        good = {"ask": "message", "id": "ab" * 16, "text": "x"}
+        self.assertEqual(self.raw(good, computer()), b"")
+        for bad in ({"id": 5}, {"id": "../x"}, {"id": None}, {"text": 5}, {"text": ""}, {"text": "\x07"}, {"text": "y" * 2001}, {"text": ["x"]}):
+            self.assertEqual(self.raw({**good, **bad}), b"", bad)
+        self.assertEqual((self.texts(self.there), self.told), ([], []))
+        # The same one twice, because its answer was lost, is kept once.
+        for _ in range(2):
+            self.assertIn(b"kept", self.raw(good))
+        self.assertEqual(self.texts(self.there), [(False, "x")])
+
+    def test_a_flood_is_not_taken(self):
+        self.on()
+        self.a.CHAT_BURST = (3, 3600)
+        for n in range(3):
+            self.b.tell("alpha", str(n), self.said.append)
+        self.refused("one more", "no more messages")
+        self.assertEqual(len(self.texts(self.there)), 3)
+
+    def test_what_did_not_arrive_is_not_kept_as_sent(self):
+        self.on()
+        with socket.create_server(("127.0.0.1", 0)) as gone:
+            port = gone.getsockname()[1]
+        self.b.keep(os.path.join(self.b.RUN, "seen"), json.dumps({self.at_b: {"address": "127.0.0.1", "port": port}}))
+        self.refused("hello", "may not have arrived")
+        self.b.keep(os.path.join(self.b.RUN, "seen"), "{}")
+        self.refused("hello", "not seen now")
+        self.assertEqual(self.texts(self.here), [])
+
+    def test_only_the_last_ones_are_kept(self):
+        self.on()
+        self.a.CHAT_KEPT = 10
+        for n in range(25):
+            self.there.add(f"{n:032x}", False, str(n))
+        kept = [int(text) for _, text in self.texts(self.there)]
+        self.assertEqual(kept, list(range(kept[0], 25)))
+        self.assertTrue(10 <= len(kept) <= 20)
+
+    def test_a_line_that_broke_off_spoils_no_other(self):
+        self.on()
+        for first in ("0", "1"):  # broken off at the very beginning, and later
+            with open(self.there.path, "a") as file:
+                file.write('{"id": "1", "at": 1, "mi')
+            self.there.add(first * 32, False, first)
+        self.assertEqual(self.texts(self.there), [(False, "0"), (False, "1")])
+
+    def test_forgotten_with_the_computer(self):
+        self.on()
+        self.b.tell("alpha", "hello", self.said.append)
+        self.here.forget()
+        self.assertEqual((self.texts(self.here), self.texts(self.there)), ([], [(False, "hello")]))
+        self.a.remove("beta")
+        self.assertEqual((self.texts(self.there), self.a.chats_with(self.at_a)), ([], False))
+        self.assertFalse(self.there.add("3" * 32, False, "late"))  # one that was on its way
+
+    def test_nobody_is_told_while_the_chat_is_open(self):
+        opened = []
+        self.a.window = lambda *w: opened.append(w)
+        os.makedirs(self.a.RUN, exist_ok=True)
+        for lock in ("chat-", "wrote-"):
+            with open(os.path.join(self.a.RUN, lock + self.at_a), "wb") as held:
+                self.a.fcntl.flock(held, self.a.fcntl.LOCK_EX)
+                self.a.tell_message(self.at_a, "beta")
+        self.assertEqual(opened, [])
+        self.a.tell_message(self.at_a, "beta")
+        self.assertEqual(opened, [("wrote", {"id": self.at_a, "from": "beta"}, False)])
+
+
+class Windows(unittest.TestCase):
+    def test_two_at_once_are_each_about_their_own(self):
+        a, started = computer(), []
+        a.subprocess = type("S", (), {"run": staticmethod(lambda words, **_: started.append(words) or type("Done", (), {"returncode": 0})), "SubprocessError": Exception})
+        for name in ("beta", "gamma"):
+            a.window("wrote", {"from": name}, False)
+        read = []
+        for words in started:
+            self.assertEqual(words[-2], "--wrote")
+            with open(words[-1]) as file:
+                read.append(json.load(file)["from"])
+        self.assertEqual(read, ["beta", "gamma"])
+
+
 def program(path):
     loader = importlib.machinery.SourceFileLoader("server", path)
     module = importlib.util.module_from_spec(importlib.util.spec_from_loader("server", loader))

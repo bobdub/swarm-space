@@ -1,0 +1,196 @@
+#!/usr/bin/python3 -I
+"""The window for messages with one linked computer: uqrc-chat <id>, as swarm-link --json shows it.
+
+It keeps and sends nothing itself. It shows what swarm-link kept and hands it what the person typed. Everything in a message is
+words: nothing in it becomes a link or a button.
+"""
+import fcntl
+import importlib.machinery
+import importlib.util
+import os
+import subprocess
+import sys
+import threading
+import time
+
+import gi
+
+gi.require_version("Gdk", "3.0")
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
+
+PROGRAM = os.environ.get("SWARM_LINK_PROGRAM") or "/usr/bin/swarm-link"
+
+
+def program():
+    sys.dont_write_bytecode = True
+    loader = importlib.machinery.SourceFileLoader("swarm_link", PROGRAM)
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader("swarm_link", loader))
+    loader.exec_module(module)
+    return module
+
+
+class Window(Gtk.ApplicationWindow):
+    def __init__(self, app, link, who):
+        self.link, self.who, self.chat = link, who, link.Chat(who)
+        self.name = link.peers()[who]["name"]
+        super().__init__(application=app, title=f"Chat with {self.name}", icon_name="network-workgroup", default_width=480, default_height=520)
+        self.shown, self.sending = None, False
+        rows = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin=10)
+        self.add(rows)
+
+        top = Gtk.Box(spacing=8)
+        self.how = Gtk.Label(xalign=0, ellipsize=Pango.EllipsizeMode.END)
+        self.switch = Gtk.Button()
+        self.switch.connect("clicked", self.turn)
+        clear = Gtk.Button(label="Delete chat")
+        clear.connect("clicked", self.forget)
+        top.pack_start(self.how, True, True, 0)
+        top.pack_start(clear, False, False, 0)
+        top.pack_start(self.switch, False, False, 0)
+        rows.pack_start(top, False, False, 0)
+
+        self.words = Gtk.TextView(editable=False, cursor_visible=False, wrap_mode=Gtk.WrapMode.WORD_CHAR, left_margin=8, right_margin=8, top_margin=8, bottom_margin=8)
+        self.text = self.words.get_buffer()
+        self.text.create_tag("who", weight=Pango.Weight.BOLD, pixels_above_lines=8)
+        self.text.create_tag("when", scale=0.85, foreground="#8a94a0")
+        self.scroll = Gtk.ScrolledWindow(shadow_type=Gtk.ShadowType.IN)
+        self.scroll.add(self.words)
+        rows.pack_start(self.scroll, True, True, 0)
+
+        self.wrong = Gtk.Label(xalign=0, wrap=True, max_width_chars=50, no_show_all=True)
+        rows.pack_start(self.wrong, False, False, 0)
+        bottom = Gtk.Box(spacing=8)
+        self.entry = Gtk.Entry(placeholder_text="Write a message")
+        self.button = Gtk.Button(label="Send")
+        for part in (self.entry, self.button):
+            part.connect("activate" if part is self.entry else "clicked", self.send)
+        bottom.pack_start(self.entry, True, True, 0)
+        bottom.pack_start(self.button, False, False, 0)
+        rows.pack_start(bottom, False, False, 0)
+        self.connect("focus-in-event", lambda *_: self.set_urgency_hint(False))
+        self.show_all()
+        self.look()
+        GLib.timeout_add_seconds(1, self.look)
+
+    def stamp(self):
+        try:
+            about = os.stat(self.chat.path)
+            return about.st_mtime_ns, about.st_size, about.st_ino
+        except OSError:
+            return None
+
+    def look(self):
+        """Once a second: how the other computer is, and what is new."""
+        if self.who not in self.link.peers():
+            self.close()  # forgotten meanwhile
+            return False
+        on, here = self.link.chats_with(self.who), self.who in self.link.seen_now()
+        self.how.set_text(f"{self.name} is here" if here else f"{self.name} is not seen now")
+        self.switch.set_label("Turn off" if on else "Turn on")
+        self.entry.set_sensitive(on)  # also while one is on its way: the next can be typed meanwhile
+        self.button.set_sensitive(on and not self.sending)
+        now = (on, self.stamp())
+        if now != self.shown:
+            self.fill(on, self.shown is not None)
+            if self.shown is None or on != self.shown[0]:
+                # Left to itself the focus goes to the first button, and what is typed would press Delete chat.
+                (self.entry if on else self.switch).grab_focus()
+            self.shown = now
+        return True
+
+    def fill(self, on, later):
+        said = self.chat.said()
+        self.text.set_text("")
+        put = lambda words, *tags: self.text.insert_with_tags_by_name(self.text.get_end_iter(), words, *tags)
+        if not on:
+            put(f"Chat with {self.name} is off. Once it is on here and there, the two of you can write to each other. The words go straight from "
+                "computer to computer, encrypted, and only while both are on the same network. Each computer keeps what was said.\n")
+        elif not said:
+            put(f"Nothing was said yet. {self.name} has to turn chat on too.\n")
+        for m in said[-self.link.CHAT_KEPT:]:
+            put("You" if m["mine"] else self.name, "who")
+            put(time.strftime("  %d %b %H:%M\n", time.localtime(m["at"])), "when")
+            put(m["text"] + "\n")
+        GLib.idle_add(self.down)
+        if later and said and not said[-1]["mine"] and not self.is_active():
+            self.set_urgency_hint(True)
+
+    def down(self):
+        end = self.text.create_mark(None, self.text.get_end_iter(), False)
+        self.words.scroll_to_mark(end, 0, False, 0, 0)
+        self.text.delete_mark(end)
+
+    def say(self, wrong):
+        self.wrong.set_text(wrong)
+        self.wrong.set_visible(bool(wrong))
+
+    def turn(self, *_):
+        self.chat.turn(not self.link.chats_with(self.who))
+        self.say("")
+        self.look()
+
+    def forget(self, *_):
+        ask = Gtk.MessageDialog(transient_for=self, modal=True, message_type=Gtk.MessageType.QUESTION, text="Delete what was said, on this computer?",
+                                secondary_text=f"{self.name} keeps its own copy.")
+        ask.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Delete", Gtk.ResponseType.OK)
+        ask.set_default_response(Gtk.ResponseType.CANCEL)
+        if ask.run() == Gtk.ResponseType.OK:
+            self.chat.forget()
+        ask.destroy()
+        self.look()
+
+    def send(self, *_):
+        words = self.entry.get_text()
+        if self.sending or not words.strip():
+            return
+        self.sending = True
+        self.entry.set_text("")
+        self.say("")
+        self.look()
+        threading.Thread(target=self.sent, args=(words,), daemon=True).start()
+
+    def sent(self, words):
+        # By the pipe: what is on a command line can be read by everybody on this computer.
+        try:
+            done = subprocess.run([PROGRAM, "say", self.who], input=words, capture_output=True, text=True, timeout=60)
+            wrong = "" if done.returncode == 0 else (done.stderr.strip().splitlines() or ["It was not sent."])[-1]
+        except (OSError, subprocess.SubprocessError):
+            wrong = "It was not sent."
+        GLib.idle_add(self.done, words, wrong)
+
+    def done(self, words, wrong):
+        self.sending = False
+        if wrong:  # back to where it was, before what was typed meanwhile
+            self.entry.set_text(" ".join(filter(None, (words, self.entry.get_text()))))
+            self.entry.set_position(-1)
+        self.say(wrong)
+        self.look()
+
+
+def main():
+    link = program()
+    who = sys.argv[1] if len(sys.argv) == 2 else ""
+    if who not in link.peers():
+        raise SystemExit("No such computer is linked.")
+    # While this lock is held, no other window says that somebody wrote (swarm-link's tell_message).
+    os.makedirs(link.RUN, mode=0o700, exist_ok=True)
+    held = open(os.path.join(link.RUN, f"chat-{who}"), "wb")
+
+    def show(app):
+        if not app.get_windows():
+            try:
+                fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError:
+                pass
+            Window(app, link, who)
+        app.get_windows()[-1].present_with_time(Gdk.CURRENT_TIME)
+
+    # Opened twice, the window that is there comes to the front.
+    app = Gtk.Application(application_id=f"swarmos.chat.c{who[:32]}", flags=Gio.ApplicationFlags.FLAGS_NONE)
+    app.connect("activate", show)
+    return app.run([])
+
+
+if __name__ == "__main__":
+    sys.exit(main())
