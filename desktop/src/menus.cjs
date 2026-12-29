@@ -60,8 +60,9 @@ function showMainMenu(swarmWindow) {
   // Where there is no room below, the menu opens upwards from here.
   const y = barAtBottom() ? height - 44 : 80
   Menu.buildFromTemplate([
+    { label: 'New private tab', accelerator: 'CmdOrCtrl+Shift+N', registerAccelerator: false, click: () => swarmWindow.newPrivateTab() },
     ...listItems(() => swarmWindow),
-    ...(swarmWindow.web.page ? [{ label: 'Open in another browser', click: () => swarmWindow.openOutside(swarmWindow.tabs.active.path) }] : []),
+    ...(swarmWindow.tabs.active.isWeb ? [{ label: 'Open in another browser', click: () => swarmWindow.openOutside(swarmWindow.tabs.active.path) }] : []),
     { type: 'separator' },
     ...moreItems((page) => swarmWindow.open(page), () => swarmWindow.getNewest())
   ]).popup({ window, x: Math.max(0, width - 220), y })
@@ -80,6 +81,7 @@ function appMenu({ current, openWindow }) {
       label: 'File',
       submenu: [
         { label: 'New tab', accelerator: 'CmdOrCtrl+T', click: on((w) => w.newTab()) },
+        { label: 'New private tab', accelerator: 'CmdOrCtrl+Shift+N', click: on((w) => w.newPrivateTab()) },
         { label: 'New window', accelerator: 'CmdOrCtrl+N', click: () => openWindow() },
         { label: 'Go to address', accelerator: 'CmdOrCtrl+L', click: on((w) => w.focusAddress()) },
         { type: 'separator' },
@@ -146,8 +148,15 @@ function showContextMenu(swarmWindow, page, params) {
     )
   }
   const appLink = linkURL && toAppUrl(linkURL)
-  if (appLink) items.push({ label: 'Open in new tab', click: () => swarmWindow.openTab(appLink.slice(APP_ORIGIN.length), { behind: true }) })
+  // A private tab's links stay in its session, where SWARM runs in one tab only.
+  const within = swarmWindow.web.tabOf(page)
+  const privately = within?.private ?? null
+  if (appLink && !privately) items.push({ label: 'Open in new tab', click: () => swarmWindow.openTab(appLink.slice(APP_ORIGIN.length), { behind: true }) })
+  else if (linkURL && isWeb(linkURL) && privately) items.push({ label: 'Open in new tab', click: () => swarmWindow.openTab(linkURL, { behind: true, from: within, private: privately }) })
   else if (linkURL && isWeb(linkURL)) items.push({ label: 'Open in new tab', click: () => swarmWindow.openWeb(linkURL, { behind: true }) })
+  if ((appLink || (linkURL && isWeb(linkURL))) && !privately) {
+    items.push({ label: 'Open in private tab', click: () => swarmWindow.newPrivateTab(appLink ? appLink.slice(APP_ORIGIN.length) : linkURL) })
+  }
   if (linkURL) items.push({ label: 'Copy link', click: () => clipboard.writeText(linkURL) })
   if (mediaType === 'image') items.push({ label: 'Copy image', click: () => page.copyImageAt(params.x, params.y) })
   if (items.length) Menu.buildFromTemplate(items).popup({ window })

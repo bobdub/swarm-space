@@ -8,7 +8,7 @@ const { SwarmWindow, connectLibrary, everyWindow, showAnyWindow, windowOfPage } 
 const { getLibrary } = require('./library.cjs')
 const { appMenu } = require('./menus.cjs')
 const { SiteSandbox } = require('./siteSandbox.cjs')
-const { connectWeb, isWebPage } = require('./webTabs.cjs')
+const { connectWeb, isWebPage, isPrivatePage } = require('./webTabs.cjs')
 const { getAppUpdate } = require('./appUpdate.cjs')
 const { startNearby } = require('./nearby/index.cjs')
 const { linkPath, pathIn, withLink, registerLinks } = require('./links.cjs')
@@ -31,6 +31,8 @@ function guardNavigation(connection, sites) {
   app.on('web-contents-created', (_event, contents) => {
     if (isWebPage(contents)) return
     if (sites.watch(contents)) return
+    // A private tab has rules of its own for where it goes (webTabs.cjs), and members' sites as SWARM's tab has them.
+    if (isPrivatePage(contents)) return
     contents.setWindowOpenHandler(({ url, disposition }) => {
       const page = toAppUrl(url)
       const opener = windowOfPage(contents)
@@ -117,9 +119,10 @@ async function start({ links }) {
   // Without Chromium's own sandbox a member's site is one browser bug away from the computer.
   const refuse = app.commandLine.hasSwitch('no-sandbox')
   const sites = new SiteSandbox({ refuse })
-  const web = connectWeb({ refuse })
+  const sharesScreen = (each) => installScreenPicker(each, { isAppUrl, windowFor: (contents) => windowOfPage(contents)?.window ?? null })
+  const web = connectWeb({ refuse, forPrivate: (each) => { sharesScreen(each); connectLibrary(each, { listed: false }) } })
   guardNavigation(connection, sites)
-  installScreenPicker(ses, { isAppUrl, windowFor: (contents) => windowOfPage(contents)?.window ?? null })
+  sharesScreen(ses)
   connectLibrary(ses)
   connectLibrary(web)
   const openWindow = (options) => new SwarmWindow(connection, HOME, options)

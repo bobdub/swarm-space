@@ -3139,3 +3139,8 @@ After the lantern was lit: it showed the cause on its first night. The ledger gi
 Before tending: two travellers sometimes spoke at the same breath on entering a room, and the politer one took back its words. After that its window stayed dark: the other's face came down the path, was received at the door, and was shown to nobody. About one entry in three went so. Written during the work, not before it.
 
 After tending: the host no longer says its greeting twice, so the breaths rarely cross, and a window that took back its words and then stays dark over a face that has arrived is rebuilt once, by itself. Boundary, stated plainly: the darkness itself is the browser's and was not mended, only walked around; the rebuilt window costs a moment of sound, and this was tried with made-up cameras on one machine, sixteen entries, not yet between real houses.
+
+## December 29, 2026 — A room with no memory
+Before tending: the house has one door, and whoever comes through it is the keeper. A guest who wanted to try the house under another name had to borrow a stranger's house to do it. Written before the work.
+
+After tending: beside the keeper's door there is now a room that remembers nobody. Whoever steps in is a stranger with a name of their own, the keeper's rooms go on as they were, and when the room is left it is swept bare. Boundary, stated plainly: it was walked through in the real house on one machine, where the stranger had a different name on the mesh, but two of them were never seen meeting over a real network; the phone's house has no such room yet; and the room hides nobody's street address.
