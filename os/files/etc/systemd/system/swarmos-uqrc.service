@@ -6,8 +6,6 @@ Description=The UQRC manifold of SwarmOS
 
 [Service]
 ExecStart=/usr/lib/swarmos/uqrcd /run/uqrc/manifold.sock
-# As root, which alone may hold a place still: what the system knows to be in order.
-ExecStartPost=+/usr/lib/swarmos/uqrc-facts
 DynamicUser=yes
 RuntimeDirectory=uqrc
 RuntimeDirectoryMode=0755

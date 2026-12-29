@@ -451,7 +451,7 @@ changes nothing, works when the manifold is stopped, and `swarm-UQRC --json` giv
 - **Synapses.** A part of the system fires one by its name over `/run/uqrc/manifold.sock`, one line of JSON each way
   (`uqrc fire <name>`). A name has its place by the same hash as `textSites()` in the app. Today these fire: the kinds of
   windows that open, close and take the focus (`uqrc watch`: only the program's kind, never a title), the Update Manager's
-  look for a newer version, the Software Manager, and the restoring of snaps. Root holds three facts still (`uqrc-facts`):
+  look for a newer version, the Software Manager, and the restoring of snaps. The daemon holds three facts still itself:
   that the system started, whether the drive is open, and whether it has a password.
 - **Pressures.** Once a second the daemon reads the load on the processors, the memory in use, the warmest sensor, a
   draining battery and a full drive, each as 0 to 1, and holds it on the context axis as `pressure.<name>`. Nothing else

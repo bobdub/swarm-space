@@ -182,6 +182,7 @@ class Manifold:
         self.links = {}  # (a, b) -> [weight, at]
         self.recent = []  # (at, id)
         self.pressure = {}  # sensor -> 0..1
+        self.known = set()  # the facts held calm (know)
         self.held = {}  # site -> {sensor: level}: the places of the context axis that the pressures hold
         self.buckets = {}  # pid -> [tokens, at]
         self.dropped = 0
@@ -254,6 +255,20 @@ class Manifold:
         # Two names can have one place (cpu and heat do). The place then shows the worse of them, never the last one read.
         self.held.setdefault(s["site"], {})[name] = level
         self.field.pins[(1, s["site"])] = max(self.held[s["site"]].values())
+
+    def know(self, facts):
+        """What the system knows to be in order, each held calm on the context axis while it is so. The daemon reads
+        these itself, as it reads the pressures: nothing with more rights is started for them."""
+        for name, so in facts.items():
+            s = self.synapse(name, 1)
+            if s["site"] in self.held:
+                continue  # a pressure's place stays the pressure's
+            if so:
+                self.field.pins[(1, s["site"])] = 0.0
+                self.known.add(name)
+            elif name in self.known:
+                self.field.pins.pop((1, s["site"]), None)
+                self.known.discard(name)
 
     def rule(self):
         worst = max(self.pressure.values(), default=0.0)
@@ -384,6 +399,11 @@ def pressures(home="/"):
     return found
 
 
+def facts():
+    """The drive of the account is open, and behind a password of the person's own (data.sh leaves these in /run)."""
+    return {"system.started": True, "drive.open": os.path.exists("/run/swarmos-part"), "drive.password": os.path.exists("/run/swarmos-password")}
+
+
 # ── The door ────────────────────────────────────────────────────────────────────────────────────────────────────────
 MAX_LINE = 1024
 MAX_CLIENTS = 64
@@ -419,6 +439,7 @@ def serve(path):
         if now >= next_sense:
             for name, level in pressures().items():
                 manifold.sense(name, level)
+            manifold.know(facts())
             next_sense = now + 1.0
         # A computer that slept does not make up for every step it missed.
         steps = 0

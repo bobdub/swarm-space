@@ -316,7 +316,7 @@ exec bash <<'LOOK'
   say "manifold: $(uqrc state | jq -c '{q, context, field, rule, pressure, synapses: (.synapses | length), links: (.links | length)}')"
   check 'it knows the pressures of the computer' sh -c 'uqrc state | jq -e ".pressure | has(\"cpu\") and has(\"memory\") and has(\"drive\")"'
   check 'the windows of the desktop are its synapses' within 30 sh -c 'uqrc state | jq -e "[.synapses[].id] | any(startswith(\"app.open.\") or startswith(\"focus.\"))"'
-  check 'what the system knows is held by root' sh -c 'uqrc state | jq -e "[.synapses[] | select(.id == \"system.started\" and .pinned)] | length == 1"'
+  check 'what the system knows is held still' sh -c 'uqrc state | jq -e "[.synapses[] | select(.id == \"system.started\" and .pinned)] | length == 1"'
   check 'the user holds nothing still' sh -c '! uqrc pin drive.open && ! uqrc unpin system.started'
   check 'swarm-UQRC says what the computer is under, without sudo' sh -c 'swarm-UQRC | grep -q "^Stress: " && swarm-UQRC --json | jq -e ".manifold.rule and (.applications | length > 0)" && swarm-uqrc | grep -q "Q_Score"'
   check 'its gate answers' sh -c 'uqrc gate test.work | grep -Eqx "allow|throttle|defer"'
@@ -328,7 +328,11 @@ exec bash <<'LOOK'
   pkill -f '^yad --title=SwarmOS Manifold'
   check 'everything goes on without it' sh -c 'echo zyx87654 | sudo -S -k systemctl stop swarmos-uqrc && [ "$(uqrc gate test.work)" = allow ] && uqrc fire test.work && uqrc wait test.work 600 && swarm-UQRC | grep -q "manifold is not running"'
   # Waits for its answer and not for a time: where the processor is only imitated (ARM here), Python takes its seconds.
-  check 'and it starts again' sh -c 'echo zyx87654 | sudo -S -k systemctl start swarmos-uqrc'
+  if started=$(echo zyx87654 | sudo -S -k systemctl start swarmos-uqrc 2>&1); then
+    say 'ok   and it starts again'
+  else # says why, because this start is slow where the processor is only imitated and can't be tried anywhere else
+    say "FAIL and it starts again: $(echo "$started"; echo zyx87654 | sudo -S -k journalctl -b -u swarmos-uqrc -n 25 --no-pager -o cat 2>&1 | tr '\n' '|')"
+  fi
   check 'and answers again' within 120 sh -c 'uqrc state | jq -e ".ticks >= 0"'
   [ -e "$HOME/installed-from-here" ] && say 'this is the stick it was installed from'
   [ -e /etc/swarmos-first-start ] && say 'files of the first image are there'

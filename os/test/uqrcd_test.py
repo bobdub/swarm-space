@@ -207,6 +207,17 @@ class TheSynapses(unittest.TestCase):
         self.assertEqual(m.field.pins[(1, u.site_of("pressure.cpu"))], 1.0)
         self.assertTrue(m.call({"op": "pin", "id": twin, "axis": 0, "value": 0}, 0, 5)["ok"])
 
+    def test_it_holds_what_the_system_knows_while_it_is_so(self):
+        m, clock = manifold()
+        m.know({"system.started": True, "drive.open": True, "drive.password": False})
+        pinned = {s["id"] for s in m.state()["synapses"] if s["pinned"]}
+        self.assertEqual(pinned, {"system.started", "drive.open"})
+        self.assertEqual(m.call({"op": "unpin", "id": "system.started", "axis": 1}, 1000, 5), {"error": "root"})
+        m.know({"system.started": True, "drive.open": False, "drive.password": False})
+        self.assertEqual({s["id"] for s in m.state()["synapses"] if s["pinned"]}, {"system.started"})
+        run(m, clock, 30)
+        self.assertEqual(m.gate("x")["gate"], "allow")
+
     def test_what_makes_no_sense_is_refused(self):
         m, _ = manifold()
         for request in ({}, {"op": "fire"}, {"op": "fire", "id": "A B"}, {"op": "fire", "id": "x" * 65}, {"op": "fire", "id": "x", "axis": 3}, {"op": "fire", "id": "x", "axis": 1.0}, {"op": "fire", "id": "x", "axis": True}, {"op": "gate", "id": "x", "axis": "1"},
