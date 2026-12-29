@@ -26,6 +26,7 @@ import type { Endorsement } from "./endorsements";
 import { createBreather } from "@/lib/utils/breather";
 import { contradictsCheckpoint, holdsCheckpoint, NETWORK_CHECKPOINT, type ChainCheckpoint } from "./checkpoint";
 import { isProvenEntry, tokenIsThere } from "./ledgerRules";
+import { isSealedCoinExit } from "./sealedCoinLedger";
 import { isCommunityShare, isCreatorSellBack, isCreditRelease, isKeylessPayout, isMarketCloseDissolve, payoutStands, recentReleases, type CreditRelease } from "./payoutRules";
 import { CREATOR_PURCHASE_ID, isCreatorPurchase, isStaleCreatorTrade, purchaseFitsSupply } from "./creatorMarketLedger";
 import { unsignedEntryIds } from "./unsignedEntries";
@@ -1073,6 +1074,8 @@ export class SwarmChain {
       if (isCreatorSellBack(problem.tx) && blockRequiresProof(draft)) { unfundable.push(problem.tx); continue; }
       // And a closing payout or a purchase past the token's maximum supply: neither can stand later as signed.
       if (blockRequiresProof(draft) && (isMarketCloseDissolve(problem.tx) || (isCreatorPurchase(problem.tx) && !problem.unfundable))) { unfundable.push(problem.tx); continue; }
+      // A sealed coin or its price that may no longer leave: the other side took theirs back first.
+      if (blockRequiresProof(draft) && isSealedCoinExit(problem.tx)) { unfundable.push(problem.tx); continue; }
       if (!problem.unfundable || !isCheckedSwarmSpend(problem.tx)) continue;
       // A payment to the spender that waits in pending (left out of this
       // block for now) may still fund it later: only let go when it can't.
@@ -1115,7 +1118,7 @@ export class SwarmChain {
    * stay queued and get offered again forever.
    */
   private async sweepRefusedSpends(): Promise<number> {
-    if (!this.pendingTransactions.some((tx) => isCheckedSwarmSpend(tx) || isNativeVaultPayment(tx))) return 0;
+    if (!this.pendingTransactions.some((tx) => isCheckedSwarmSpend(tx) || isNativeVaultPayment(tx) || isSealedCoinExit(tx))) return 0;
     const tip = this.getLatestBlock();
     const timestamp = new Date(Math.max(networkNow(), Date.parse(tip.timestamp) || 0)).toISOString();
     if (!blockChecksSpends({ timestamp })) return 0;

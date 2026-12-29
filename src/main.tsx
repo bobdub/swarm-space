@@ -136,6 +136,9 @@ scheduleIdle(() => {
   import('./lib/blockchain/coinChainShare')
     .then((m) => m.attachCoinChainShareToMesh())
     .catch((err) => console.warn('[main] chain sharing failed', err));
+  import('./lib/blockchain/sealedCoinMarket')
+    .then((m) => m.attachSealedCoinMarket())
+    .catch((err) => console.warn('[main] sealed coin market failed', err));
   import('./lib/blockchain/coinChainMining')
     .then((m) => m.attachCoinMiningRuntime())
     .catch((err) => console.warn('[main] coin mining failed', err));
