@@ -1,6 +1,10 @@
 #!/bin/sh
 # What openbox opens on the desktop.
 xsetroot -solid '#14161c'
+# This screen would go dark after ten minutes without a key or the mouse, also in a call or a film. Over another desktop that is
+# the desktop's to decide. DPMS stays usable for Sleep (power); a screen inside a screen may have none.
+xset s off
+xset dpms 0 0 0 2> /dev/null
 # The bar can fall over when icons join it while it starts, and is then started again. After Restart at the login the bar
 # of before is still there, or comes back, so each start has a number, and a bar goes on only for its own. Only the
 # bar of SwarmOS is ended: the desktop underneath may have a tint2 too.

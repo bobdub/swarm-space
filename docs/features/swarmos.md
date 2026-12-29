@@ -48,10 +48,13 @@ beside it, said to be only the desktop, since the app does not start the image o
   5. **Time and date**: the time zone, and whether the network sets the clock. Without that, the date and time by hand.
   6. **About SWARM**, with *Learn more* for the pages below.
   Where a step takes a moment (keeping the password, looking for Wi-Fi or for SWARM), a small window says so (`busy` in `setup`).
-- **A lock** (`lock`): the screen asks for the password again after *Sleep*, once it went dark by itself (ten minutes without a
-  key or the mouse), from *Lock* in the menu and with the Windows key and L. It is the one password of the set-up, checked by
+- **A lock** (`lock`): the screen asks for the password again after *Sleep*, once it went dark by itself, from *Lock* in the menu and with the Windows key and L. It is the one password of the set-up, checked by
   `xsecurelock` against the system's own list, which `start-password` fills. `xss-lock` (openbox `autostart`) starts it. Without a
   password nothing is locked, and *Lock* says to choose one.
+- **The screen stays on** (`screen-off`): X would turn it dark after ten minutes without a key or the mouse, and lock it, also in a
+  call or while a gamepad is used. Behind the lock Chromium counts the browser's page as hidden and slows it down. So the screen
+  goes dark by itself only after a time chosen under *Settings*, *When the screen goes dark* (kept in
+  `~/.config/swarmos-screen-off`). `SwarmOS.deb` and `.rpm` never do it on their own screen; the desktop underneath still may.
 - **Other drives**: a stick, card or USB disk that is plugged in is in Files on the left, opens with a click and has an eject
   button (`udisks2`, `gvfs`, which also give Files its wastebasket). `61-swarmos-drives.rules` keeps out SwarmOS's own drive and
   **the computer's own disks**, which SwarmOS leaves alone.
