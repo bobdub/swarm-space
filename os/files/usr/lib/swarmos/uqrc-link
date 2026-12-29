@@ -70,6 +70,24 @@ send() {
   fi
 }
 
+# Copies between the Personal Servers: both computers have to have it on.
+servers() {
+  local id name
+  id=$(swarm-link --json | jq -r '.computers[] | .id, .name, (if .sync then "on" else "off" end)' \
+    | window --list --width=520 --height=280 --column=id:HD --column="Computer" --column="Sync here" --print-column=1 --separator= \
+      --text="$(words "Two Personal Servers can keep copies of each other's pieces. Turn it on here and on the other computer.")" \
+      --button="Cancel:1" --button="Turn on or off:0") || return
+  [ -n "$id" ] || return
+  name=$(swarm-link --json | jq -r --arg id "$id" '.computers[] | select(.id == $id).name')
+  if [ "$(swarm-link --json | jq --arg id "$id" '.computers[] | select(.id == $id).sync != null')" = true ]; then
+    swarm-link sync "$id" off
+    tell "$icon" "Sync with $name is off. Both keep the copies they have."
+  else
+    ask "Let $name copy all that your Personal Server holds, and copy what it holds to yours? SWARM encrypted the pieces, so a copy can't be read without your keys. $name gives them on to computers that it syncs with too. It needs room on both drives. It starts once it is on there too, and deletes nothing." "Turn on" || return
+    swarm-link sync "$id" on
+  fi
+}
+
 remove() {
   local id name
   id=$(swarm-link --json | jq -r '.computers[] | .id, .name' \
@@ -84,14 +102,14 @@ while :; do
   buttons=(--button="Show a code:2" --button="Enter a code:3")
   if [ "$(swarm-link --json | jq '.computers | length')" -gt 0 ]; then
     if [ "$(swarm-link --json | jq .on)" = true ]; then buttons+=(--button="Turn off:4"); else buttons+=(--button="Turn on:5"); fi
-    buttons+=(--button="Remove:6")
+    buttons+=(--button="Remove:6" --button="Sync servers:8")
     [ "$(swarm-link --json | jq 'any(.computers[]; .here)')" = true ] && buttons+=(--button="Send a file:7")
   fi
   {
     swarm-link
     echo
-    words "Linked computers tell each other their name, whether they are calm or under stress, their Q_Score, and whether they have room for shared work. Nobody else is told. A linked computer can't start, slow or stop anything here. A file goes only when you send it, and is kept only when the person there takes it."
-  } | window --text-info --fontname="Monospace 10" --width=720 --height=360 "${buttons[@]}" --button="Close:0"
+    words "Linked computers tell each other their name, whether they are calm or under stress, their Q_Score, and whether they have room for shared work. Nobody else is told. A linked computer can't start, slow or stop anything here. A file goes only when you send it, and is kept only when the person there takes it. Personal Servers are copied only while both computers have that on."
+  } | window --text-info --fontname="Monospace 10" --width=860 --height=380 "${buttons[@]}" --button="Close:0"
   case $? in
     2) pair ;;
     3) join ;;
@@ -99,6 +117,7 @@ while :; do
     5) swarm-link on ;;
     6) remove ;;
     7) send ;;
+    8) servers ;;
     *) exit 0 ;;
   esac
 done

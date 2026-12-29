@@ -137,7 +137,10 @@ class Drive:
 class Store:
     """The pieces, each in a file named after its hash, in folders by its first two letters."""
 
-    def __init__(self, folder, drive=False):
+    def __init__(self, folder, drive=False, dropped=None):
+        # An empty file for each piece that SWARM deleted. A linked computer may still have it (swarm-link), and it must not
+        # come back from there.
+        self.dropped = dropped
         self.mounted_at = folder if drive else None
         self.folder = os.path.join(folder, 'chunks')
         self.writing = threading.Lock()
@@ -175,7 +178,23 @@ class Store:
             except BaseException:
                 os.unlink(beside)
                 raise
+            if self.dropped:
+                try:
+                    os.unlink(os.path.join(self.dropped, name))
+                except FileNotFoundError:
+                    pass
         return True
+
+    def delete(self, name):
+        with self.writing:
+            if self.dropped:
+                os.makedirs(self.dropped, mode=0o700, exist_ok=True)
+                with open(os.path.join(self.dropped, name), 'wb'):
+                    pass
+            try:
+                os.unlink(self.path(name))
+            except FileNotFoundError:
+                pass
 
     def used(self):
         total = 0
@@ -427,10 +446,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.answer(507, b'the drive is full')
             return self.answer(201, b'ok')
         if self.command == 'DELETE':
-            try:
-                os.unlink(path)
-            except FileNotFoundError:
-                pass
+            self.server.store.delete(name)
             return self.answer(204)
         try:
             if self.command == 'HEAD':
@@ -525,7 +541,7 @@ def main():
             signal.signal(signal.SIGTERM, drive.stop)
             drive.mount()
             threading.Thread(target=lambda: (drive.bindfs.wait(), server.shutdown()), daemon=True).start()
-        server.store = Store(folder, drive=bool(drive))
+        server.store = Store(folder, drive=bool(drive), dropped=os.path.join(SETTINGS, 'dropped', name) if drive else None)
         server.serve_forever()
     if drive:
         sys.exit(drive.after())

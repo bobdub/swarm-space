@@ -391,13 +391,31 @@ exec bash <<'LOOK'
   picture linked
   pkill -f '^yad --title=Linked computers'
   links=$(mktemp -d)
-  link() { local home=$links/$1; shift; env SWARM_LINK_HOME="$home/config" SWARM_LINK_RUN="$home/run" SWARM_LINK_ADDRESSES=127.0.0.1 swarm-link "$@"; }
+  # The first has the Personal Server of this SwarmOS, and the second one that is made up and empty. The second asks no manifold,
+  # because a gate that lets it wait on a slow computer is no fault.
+  mkdir -p "$links/server/settings" "$links/server/kept/Other/chunks"
+  echo Other > "$links/server/settings/mounted"
+  link() {
+    local home=$links/$1 own=()
+    [ "$1" = one ] || own=(SWARM_LINK_SERVER="$links/server" UQRC_DOOR=/nobody)
+    shift
+    env "${own[@]}" SWARM_LINK_HOME="$home/config" SWARM_LINK_RUN="$home/run" SWARM_LINK_ADDRESSES=127.0.0.1 swarm-link "$@"
+  }
   link one pair > "$links/said" &
   check 'a code is shown to link a computer' within 120 grep -Eq 'The code is ([2-9A-Z]{4}-?){3}' "$links/said"
   check 'the other computer takes the code' link two join "$(sed -n 's/^The code is //p' "$links/said")"
   link one run & link two run &
   check 'both see each other' within 120 sh -c 'for one in one two; do SWARM_LINK_HOME=$0/$one/config SWARM_LINK_RUN=$0/$one/run swarm-link --json | jq -e ".computers[0].here" || exit 1; done' "$links"
-  say "link: $(link one --json | jq -c '.computers[0] | del(.id)')"
+  say "link: $(link two --json | jq -c '.computers[0] | del(.id)')"
+  # The Personal Servers: nothing goes until both have it on.
+  copied() { [ "$(cat "$links/server/kept/Other/chunks/"*/"$piece")" = swarm ]; }
+  link two sync "$(link two --json | jq -r '.computers[0].id')" on
+  told_off() { link two | grep -q 'not turned on there yet'; }
+  check 'a Personal Server is not copied while one computer has that off' within 90 told_off
+  check 'and nothing of it is there' eval '! copied'
+  link one sync "$(link one --json | jq -r '.computers[0].id')" on
+  check 'once both have it on, its pieces are copied' within 120 copied
+  say "sync: $(link two | tr '\n' '|')"
   # A file from one to the other: the desktop asks, and only a yes keeps it. yad takes the signal as its yes or its no.
   echo 'from one to two' > "$links/%h & <b>.txt"
   id=$(link one --json | jq -r '.computers[0].id')

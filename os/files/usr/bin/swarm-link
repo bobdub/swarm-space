@@ -6,6 +6,7 @@
     swarm-link join <code>      on that other computer
     swarm-link remove <name>    forgets a computer
     swarm-link send <name> <file>   sends it a file, if the person there takes it
+    swarm-link sync <name> on | off   copies of each other's Personal Server, once both computers have it on
     swarm-link on | off         both are the person's: it is off until the first computer is paired
     swarm-link --json           the linked computers as JSON
     swarm-link run              what systemd starts (swarmos-uqrc-link.service)
@@ -16,6 +17,10 @@ is shown, and does nothing: it can't start, slow or stop anything here, and the 
 
 A file goes only when the person here sends that file, and is kept only when the person there says yes to it, each time. It
 lands in the Downloads folder under a name that nothing else has, can't be run as a program, and is never opened by itself.
+
+The pieces of the Personal Servers go only between two computers that both have this turned on for each other. Each fetches
+what it lacks, so both end up with all of it. SWARM encrypted the pieces before a server got them, and each is checked
+against its hash. What a computer has it also gives on to others that it has this on with. Nothing is ever deleted by it: a piece deleted on one computer stays on the other, and does not come back.
 
 Who may know. Each computer has a key of its own. Pairing exchanges the certificates of both, proven with the code, which is
 never sent. After that they speak TLS 1.3 and each takes only the certificates it was paired with. On the network a computer
@@ -35,12 +40,14 @@ import math
 import os
 import re
 import secrets
+import shutil
 import socket
 import ssl
 import stat
 import struct
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import unicodedata
@@ -63,6 +70,16 @@ ASK_SECONDS = 120  # so long the question about a file stays open
 QUIET_SECONDS = 30  # so long after a no the same computer can't ask again
 STALL_SECONDS = 30  # a transfer in which nothing moves for so long is over
 SPARE = 512 << 20  # what a file leaves free on the drive
+SYNC_SECONDS = 300  # so long after two servers were compared they are compared again
+SYNC_AGAIN_SECONDS = 30  # and so long when there was nothing to compare with
+ROUND_SECONDS = 60  # so long pieces are fetched before the gate is asked again
+GATE_SECONDS = 600  # work that somebody turned on is put off no longer than this
+LARGEST_PIECE = 32 << 20  # personal-server-run takes no larger one
+MAX_PIECES = 1 << 22  # so many hashes are read from another computer
+ONE_ROUND = 10000  # and so many of those that are missing are remembered at once
+SERVER = os.environ.get("SWARM_LINK_SERVER")  # a test's own, instead of the person's
+SERVER_SETTINGS = SERVER + "/settings" if SERVER else os.path.expanduser("~/.config/swarmos-personal-server")
+SERVER_KEPT = SERVER + "/kept" if SERVER else os.path.expanduser("~/.local/share/swarmos-personal-server")
 STRESS = ("calm", "raised", "severe")
 NO_CHECK_TIME = 0x200000  # X509_V_FLAG_NO_CHECK_TIME
 
@@ -259,6 +276,145 @@ def tell_person(name, file, path):
     window("arrived", {"from": name, "file": file, "path": path}, False)
 
 
+# ── The pieces of the Personal Server ───────────────────────────────────────────────────────────────────────────────
+def synced_with(who):
+    return os.path.exists(os.path.join(HOME, "sync", who))
+
+
+class Pieces:
+    """What the mounted Personal Server holds (personal-server-run), or nothing when none is mounted."""
+
+    def __init__(self):
+        try:
+            with open(os.path.join(SERVER_SETTINGS, "mounted")) as file:
+                name = file.read().strip()
+        except OSError:
+            name = ""
+        self.folder = os.path.join(SERVER_KEPT, name, "chunks")
+        self.dropped = os.path.join(SERVER_SETTINGS, "dropped", name)
+        self.there = bool(name) and os.path.isdir(self.folder)
+
+    def path(self, piece):
+        return os.path.join(self.folder, piece[:2], piece)
+
+    def __iter__(self):
+        for first in sorted(os.listdir(self.folder)):
+            if re.fullmatch(r"[0-9a-f]{2}", first):
+                for piece in os.listdir(os.path.join(self.folder, first)):
+                    if re.fullmatch(r"[0-9a-f]{64}", piece):
+                        yield piece
+
+    def lacks(self, piece):
+        return not os.path.exists(self.path(piece)) and not os.path.exists(os.path.join(self.dropped, piece))
+
+    def take(self, link, piece, size):
+        """Keeps a piece that is the one with that hash. The server itself removes a .new- that was left behind."""
+        folder = os.path.dirname(self.path(piece))
+        try:
+            os.mkdir(folder, 0o700)
+        except FileExistsError:
+            pass
+        fresh, beside = tempfile.mkstemp(prefix=".new-", dir=folder)
+        try:
+            found = hashlib.sha256()
+            with os.fdopen(fresh, "wb") as file:
+                while size:
+                    part = exactly(link, min(size, 65536))
+                    found.update(part)
+                    file.write(part)
+                    size -= len(part)
+                file.flush()
+                os.fsync(file.fileno())
+            if found.hexdigest() != piece:
+                raise OSError("this is not the piece with that hash")
+            if self.lacks(piece):  # it may have been deleted meanwhile
+                os.replace(beside, self.path(piece))
+        finally:
+            if os.path.exists(beside):
+                os.remove(beside)
+
+
+def exactly(link, size):
+    parts, left = [], size
+    while left:
+        link.settimeout(STALL_SECONDS)
+        part = link.recv(min(left, 65536))
+        if not part:
+            raise OSError("it ended early")
+        parts.append(part)
+        left -= len(part)
+    return b"".join(parts)
+
+
+def give(link, still):
+    """Answers a computer that may have the pieces: a list of all, and each that it wants. `still` says whether it still may."""
+    pieces = Pieces()
+    while still():
+        try:
+            want = json.loads(line_from(link, time.monotonic() + ASK_SECONDS)).get("want")
+        except (AttributeError, TimeoutError):
+            return
+        link.settimeout(STALL_SECONDS)
+        if want == "list":
+            some = bytearray()
+            for piece in pieces:
+                some += bytes.fromhex(piece)
+                if len(some) >= 32768:
+                    link.sendall(some)
+                    some.clear()
+            link.sendall(some + bytes(32))
+        elif isinstance(want, str) and re.fullmatch(r"[0-9a-f]{64}", want):
+            try:
+                file = open(pieces.path(want), "rb")
+            except OSError:
+                link.sendall(struct.pack(">q", -1))
+                continue
+            with file:
+                left = os.fstat(file.fileno()).st_size
+                link.sendall(struct.pack(">q", left))
+                while left:
+                    part = file.read(min(left, 65536))
+                    if not part:
+                        raise OSError("the piece got shorter")
+                    link.sendall(part)
+                    left -= len(part)
+        else:
+            return
+
+
+def fetch(link, pieces, still):
+    """One round of fetching what is missing here. Gives back how many came, and why it ended: done, more or full."""
+    def want(what):
+        link.settimeout(STALL_SECONDS)
+        link.sendall(json.dumps({"want": what}).encode() + b"\n")
+
+    want("list")
+    missing, end = [], bytes(32)
+    for _ in range(MAX_PIECES):
+        piece = exactly(link, 32)
+        if piece == end:
+            break
+        if len(missing) < ONE_ROUND and pieces.lacks(piece.hex()):
+            missing.append(piece.hex())
+    else:
+        raise OSError("that list has no end")
+    came, until = 0, time.monotonic() + ROUND_SECONDS
+    for piece in missing:
+        if time.monotonic() > until or not still():
+            return came, "more"
+        want(piece)
+        size, = struct.unpack(">q", exactly(link, 8))
+        if size == -1:
+            continue  # deleted there meanwhile
+        if not 0 <= size <= LARGEST_PIECE:
+            raise OSError("no piece is so large")
+        if size > shutil.disk_usage(pieces.folder).free - SPARE:
+            return came, "full"
+        pieces.take(link, piece, size)
+        came += 1
+    return came, "more" if len(missing) == ONE_ROUND else "done"
+
+
 # ── The network ─────────────────────────────────────────────────────────────────────────────────────────────────────
 def private(address):
     try:
@@ -447,8 +603,10 @@ def called(key, nonce, who):
 
 
 class Link:
-    def __init__(self, state, fire, person=person, tell_person=tell_person):
-        self.state, self.fire, self.person, self.tell_person = state, fire, person, tell_person
+    def __init__(self, state, fire, person=person, tell_person=tell_person, gate=lambda: "allow"):
+        self.state, self.fire, self.person, self.tell_person, self.gate = state, fire, person, tell_person, gate
+        self.syncs = {}  # mark -> how its Personal Server and the one here stand
+        self.due = {}  # mark -> when they are compared next, and never while that is under way
         self.taking = threading.Lock()  # one file at a time, so one question at a time
         self.quiet = {}  # mark -> until when it may not offer another
         self.me = mark(own()[2])
@@ -475,6 +633,13 @@ class Link:
                     elif isinstance(asked, dict) and asked.get("ask") == "file":
                         who = mark(safe.getpeercert(True))
                         self.offered(safe, who, known[who]["name"], asked)
+                    elif asked == {"ask": "pieces"}:
+                        who = mark(safe.getpeercert(True))
+                        may = lambda: synced_with(who) and who in peers()
+                        said = "off" if not may() else "yes" if Pieces().there else "none"
+                        safe.sendall(json.dumps({"answer": said}).encode() + b"\n")
+                        if said == "yes":
+                            give(safe, may)
         except (OSError, ValueError, RecursionError):
             pass
         finally:
@@ -529,9 +694,59 @@ class Link:
         with self.lock:
             new = who not in self.seen
             self.seen[who] = {**said, "at": time.monotonic(), "address": address, "port": port}
+            compare = synced_with(who) and time.monotonic() >= self.due.get(who, 0)
+            if compare:
+                self.due[who] = math.inf
         if new:
             self.fire("link.seen", 0, 0.15)
         self.tell()
+        if compare and not self.begin(self.sync, who, peer, address, port):
+            self.due[who] = 0
+
+    def stands(self, who, how, came=0):
+        with self.lock:
+            now = {"state": how, "came": self.syncs.get(who, {}).get("came", 0) + came}
+            if now != self.syncs.get(who):
+                self.syncs[who] = now
+                keep(os.path.join(RUN, "syncs"), json.dumps(self.syncs))
+
+    def sync(self, who, peer, address, port):
+        """Fetches what the Personal Server here lacks and that of a paired computer has, if both computers have this on. The
+        other computer does the same, so in the end both have all."""
+        still = lambda: synced_with(who) and who in peers()
+        again = SYNC_AGAIN_SECONDS
+        try:
+            ended = "more"
+            while ended == "more" and still():
+                # It can wait, so it waits for a computer that has nothing better to do.
+                until = time.monotonic() + GATE_SECONDS
+                while still() and self.gate() != "allow" and time.monotonic() < until:
+                    self.stands(who, "waiting")
+                    time.sleep(15)
+                pieces = Pieces()
+                if not pieces.there:
+                    return self.stands(who, "none here")
+                with socket.create_connection((address, port), timeout=5) as link:
+                    link.settimeout(5)
+                    with guard(ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT), [peer["certificate"]]).wrap_socket(link) as safe:
+                        if mark(safe.getpeercert(True)) != who:
+                            return
+                        safe.sendall(b'{"ask":"pieces"}\n')
+                        said = json.loads(line_from(safe, time.monotonic() + STALL_SECONDS))
+                        said = said.get("answer") if isinstance(said, dict) else None
+                        if said != "yes":
+                            return self.stands(who, "none there" if said == "none" else "off there")
+                        self.stands(who, "working")
+                        came, ended = fetch(safe, pieces, still)
+                if came:
+                    self.fire("link.sync", 0, 0.15)
+                self.stands(who, ended, came)
+            again = SYNC_SECONDS
+        except (OSError, ValueError, RecursionError):
+            self.stands(who, "broken")
+        finally:
+            self.due[who] = time.monotonic() + again
+            self.room.release()
 
     def begin(self, work, *with_these):
         if self.room.acquire(blocking=False):
@@ -574,6 +789,7 @@ class Link:
 
     def run(self):
         self.tell()
+        keep(os.path.join(RUN, "syncs"), "{}")
         try:
             sweep()
         except OSError:
@@ -619,20 +835,26 @@ def turn_on():
         service("restart")
 
 
-def seen_now():
+def seen_now(what="seen"):
     if not running() and not os.environ.get("SWARM_LINK_HOME"):
         return {}
     try:
-        with open(os.path.join(RUN, "seen")) as file:
+        with open(os.path.join(RUN, what)) as file:
             return json.load(file)
     except (OSError, ValueError):
         return {}
 
 
 def linked():
-    seen = seen_now()
-    return [{"id": who, "name": peer["name"], "here": who in seen, **{k: seen.get(who, {}).get(k) for k in ("stress", "q", "room", "ms")}}
+    seen, syncs = seen_now(), seen_now("syncs")
+    return [{"id": who, "name": peer["name"], "here": who in seen, **{k: seen.get(who, {}).get(k) for k in ("stress", "q", "room", "ms")},
+             "sync": syncs.get(who, {"state": "waiting", "came": 0}) if synced_with(who) else None}
             for who, peer in peers().items()]
+
+
+SYNCS = {"waiting": "waits for a quiet moment", "working": "copying", "more": "copying", "done": "up to date", "off there": "not turned on there yet",
+         "none there": "no Personal Server is mounted there", "none here": "no Personal Server is mounted here",
+         "full": "this drive is full", "broken": "broke off, and tries again"}
 
 
 def show():
@@ -642,11 +864,13 @@ def show():
     lines = [] if running() else ["The link is off (swarm-link on)."]
     for c in found:
         if not c["here"]:
-            lines.append(f"{c['name']:<20} not seen now")
+            lines.append(f"{c['name']:<20} not seen now{', sync is on' if c['sync'] else ''}")
             continue
         q = "Q_Score unknown" if c["q"] is None else f"Q_Score {c['q']:.4f}"
         room = {True: "has room for shared work", False: "has no room now", None: ""}[c["room"]]
         lines.append(f"{c['name']:<20} {c['stress'] or 'no manifold there':<18} {q}  {room}  {c['ms']} ms")
+        if c["sync"]:
+            lines.append(f"{'':<20} Personal Server sync: {SYNCS.get(c['sync']['state'], '')}, {c['sync']['came']} pieces came since the start")
     return "\n".join(lines)
 
 
@@ -712,8 +936,18 @@ def send(name, path, say=print):
     say(f"{name} has {shown}.")
 
 
+def sync(name, on):
+    who = the_one(name)
+    if on:
+        keep(os.path.join(HOME, "sync", who), "")
+    elif synced_with(who):
+        os.remove(os.path.join(HOME, "sync", who))
+
+
 def remove(name):
-    os.remove(os.path.join(HOME, "computers", the_one(name)))
+    who = the_one(name)
+    sync(who, False)  # paired again, it is off
+    os.remove(os.path.join(HOME, "computers", who))
     if not peers():
         service("disable", "--now")
 
@@ -733,6 +967,8 @@ def main(words):
             turn_on()
         case ["remove", name]:
             remove(name)
+        case ["sync", name, "on" | "off" as which]:
+            sync(name, which == "on")
         case ["send", name, path]:
             send(name, path, say)
         case ["on"]:
@@ -743,7 +979,8 @@ def main(words):
             service("disable", "--now")
         case ["run"]:
             uqrc = manifold()
-            Link(lambda: uqrc.call({"op": "state"}), lambda name, axis, amp: uqrc.call({"op": "fire", "id": name, "axis": axis, "amp": amp})).run()
+            Link(lambda: uqrc.call({"op": "state"}), lambda name, axis, amp: uqrc.call({"op": "fire", "id": name, "axis": axis, "amp": amp}),
+                 gate=lambda: uqrc.gate("link.sync")).run()
         case _:
             print(__doc__.split("\n\n")[1])
             raise SystemExit(0 if words in (["-h"], ["--help"]) else 1)
