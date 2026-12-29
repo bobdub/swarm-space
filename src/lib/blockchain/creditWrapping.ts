@@ -104,17 +104,17 @@ export async function processWrapQueue(): Promise<void> {
  * Execute a wrap request
  */
 async function executeWrap(request: WrapRequest): Promise<void> {
-  const { payCreditsForSwarm } = await import("./creditTrades");
-  await assertRoomForCredits(request.swarmAmount);
-
-  // Pool must already hold mined SWARM — nothing is ever minted for a wrap.
-  const available = await getMinedPoolBalance();
-  if (available < request.swarmAmount) {
-    throw new Error("Community pool has not mined enough SWARM yet");
+  const [{ payCreditsForSwarm }, { creditChargeState }] = await Promise.all([import("./creditTrades"), import("../credits")]);
+  const id = `wrap:${request.id}`;
+  // One that was paid before the tab closed only has to be finished.
+  if (await creditChargeState(request.userId, id) !== "charged") {
+    await assertRoomForCredits(request.swarmAmount);
+    // Pool must already hold mined SWARM — nothing is ever minted for a wrap.
+    if (await getMinedPoolBalance() < request.swarmAmount) throw new Error("Community pool has not mined enough SWARM yet");
   }
 
   await payCreditsForSwarm({
-    id: `wrap:${request.id}`, userId: request.userId, credits: request.creditAmount,
+    id, userId: request.userId, credits: request.creditAmount,
     label: `Locked ${request.creditAmount} credits → ${request.swarmAmount} SWARM`,
     release: { to: request.userId, amount: request.swarmAmount, reason: `Wrapped ${request.creditAmount} credits → ${request.swarmAmount} SWARM` },
   });
@@ -123,25 +123,9 @@ async function executeWrap(request: WrapRequest): Promise<void> {
   request.completedAt = new Date().toISOString();
   await put("wrapRequests", request);
 
-
-  // Create transaction record
-  const transaction: CreditTransaction = {
-    id: crypto.randomUUID(),
-    fromUserId: request.userId,
-    toUserId: "community-pool",
-    amount: request.creditAmount,
-    type: "transfer",
-    createdAt: networkIso(),
-    meta: {
-      description: `Locked ${request.creditAmount} credits → ${request.swarmAmount} SWARM`,
-      wrapRequestId: request.id,
-    },
-  };
-
-  await put("creditTransactions", transaction);
-
+  // The charge is the entry in the member's Credits history.
   if (typeof window !== "undefined") {
-    window.dispatchEvent(new CustomEvent("credit-transaction", { detail: transaction }));
+    window.dispatchEvent(new CustomEvent("credit-transaction", { detail: await get<CreditTransaction>("creditTransactions", id) }));
   }
 
   console.log(`[CreditWrap] Locked ${request.creditAmount} credits → ${request.swarmAmount} SWARM for user ${request.userId}`);

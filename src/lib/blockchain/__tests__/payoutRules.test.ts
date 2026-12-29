@@ -232,6 +232,26 @@ describe("every trade the app makes is one peers accept", () => {
       expect(await accepts(payout)).toBe(false);
     });
 
+    it("is paid once when a wrap is tried again after its SWARM was queued, or lost", async () => {
+      const { payCreditsForSwarm } = await import("../creditTrades");
+      await credits(ann, 1000);
+      const wrap = { id: "wrap:r1", userId: ann.userId, credits: 100, label: "wrap", release: { to: ann.userId, amount: 1, reason: "wrap" } };
+      await payCreditsForSwarm(wrap);
+      await payCreditsForSwarm(wrap);
+      expect(await getCreditBalance(ann.userId)).toBe(900);
+      chain.withdrawPending("wrap:r1");
+      stop("before");
+      await payCreditsForSwarm(wrap); // can't be queued now: stays paid, and waits
+      expect(trades().map((t) => t.id)).toEqual(["wrap:r1"]);
+      await payCreditsForSwarm(wrap);
+      expect(await getCreditBalance(ann.userId)).toBe(900);
+      await settles();
+      await payCreditsForSwarm(wrap);
+      expect(chain.getPendingTransactions()).toEqual([]);
+      expect(chain.getBalance(ann.userId)).toBe(1001);
+      expect(await getCreditBalance(ann.userId)).toBe(900);
+    });
+
     it("takes nothing for a trade whose Credits were spent elsewhere first", async () => {
       await credits(ann, 200);
       const both = await Promise.allSettled([market.buySwarmFromVault(ann.userId, 1), (await import("../../credits")).deductCredits(ann.userId, 150, "something else")]);

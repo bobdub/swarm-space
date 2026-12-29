@@ -418,16 +418,23 @@ async function writeCharge(balance: CreditBalance, entry: CreditTransaction): Pr
   });
 }
 
-/** Take Credits for a trade known by `id`, so that it can be found again and given back once. */
-export async function chargeCredits(userId: string, amount: number, reason: string, id: string): Promise<void> {
+/**
+ * Take Credits for a trade known by `id`, so that it can be found again and given back once.
+ * Asked again for the same trade it takes nothing and returns false.
+ */
+export async function chargeCredits(userId: string, amount: number, reason: string, id: string): Promise<boolean> {
   if (!Number.isFinite(amount) || amount <= 0) throw new Error("Invalid Credits amount");
-  await withCreditLock(userId, async () => {
+  return withCreditLock(userId, async () => {
+    const before = await creditChargeState(userId, id);
+    if (before === "refunded") throw new Error("This trade was called off and its Credits were returned. Start a new one.");
+    if (before === "charged") return false;
     const balance = { ...await getCreditBalanceRecord(userId) };
     const available = spendableCredits(balance);
     if (available < amount) throw new Error(`Insufficient credits. Required: ${amount}, Available: ${available}`);
     addToBalance(balance, -amount);
     balance.totalSpent += amount;
     await writeCharge(balance, { id, fromUserId: userId, toUserId: "system", amount, type: "transfer", createdAt: networkIso(), meta: { description: reason } });
+    return true;
   });
 }
 

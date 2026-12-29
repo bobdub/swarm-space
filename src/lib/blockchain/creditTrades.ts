@@ -31,7 +31,7 @@ function noted(): CreditTrade[] {
   } catch { return []; }
 }
 
-const note = (trade: CreditTrade): void => localStorage.setItem(KEY, JSON.stringify([...noted(), trade]));
+const note = (trade: CreditTrade): void => localStorage.setItem(KEY, JSON.stringify([...noted().filter((t) => t.id !== trade.id), trade]));
 const forget = (id: string): void => localStorage.setItem(KEY, JSON.stringify(noted().filter((t) => t.id !== id)));
 
 let queue: Promise<unknown> = Promise.resolve();
@@ -53,22 +53,29 @@ async function readyChain() {
 const release = (trade: CreditTrade) =>
   releaseMinedPoolSwarm({ ...trade.release, creditsLocked: trade.credits, transactionId: trade.id });
 
-/** Take the Credits and queue the SWARM for them. Throws with the member's Credits as they were. */
+/**
+ * Take the Credits and queue the SWARM for them. Throws with the member's Credits as they were.
+ * A trade that was paid before a tab closed is finished, not paid again.
+ */
 export function payCreditsForSwarm(trade: CreditTrade): Promise<void> {
   return alone(async () => {
     const { chargeCredits, refundCharge } = await import("../credits");
     // Without the note a lost payout could not be found again, so nothing is taken.
     try { note(trade); } catch { throw new Error("This browser can't save the trade. Free some storage and try again. Nothing was charged."); }
+    let paidNow: boolean;
     try {
-      await chargeCredits(trade.userId, trade.credits, trade.label, trade.id);
+      paidNow = await chargeCredits(trade.userId, trade.credits, trade.label, trade.id);
     } catch (error) {
       forget(trade.id);
       throw error;
     }
+    if (!paidNow && (await readyChain()).hasTransaction(trade.id)) return;
     try {
       await release(trade);
     } catch (error) {
       if ((await readyChain()).hasTransaction(trade.id)) return;
+      // Paid earlier, so a peer may have its SWARM already: the note stays, and it is tried again.
+      if (!paidNow) return;
       await refundCharge(trade.userId, trade.id);
       forget(trade.id);
       throw error;
