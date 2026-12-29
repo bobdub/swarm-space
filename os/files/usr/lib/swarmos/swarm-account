@@ -30,8 +30,7 @@ from_browser() {
     # Only the account that is linked. Another one is linked in Settings.
     [ "$(cat "$linked")" = "$name" ] && [ -n "$new" ] || return 0
     printf '%s\n%s\n' "$old" "$new" | pkexec /usr/lib/swarmos/start-password relink "$name"
-    [ $? -eq 2 ] || return 0
-    same=1
+    case $? in 0) return 0 ;; 2) same=1 ;; *) not_linked ;; esac
   fi
   # Once for a new link, and once a day for one whose password no longer fits.
   mkdir -p "$HOME/.config"
