@@ -4,7 +4,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { Pickaxe } from "lucide-react";
-import { getMintMeBridgeUrl, getMintMeMinerEnabled, onMintMeMinerEnabledChange, setMintMeMinerEnabled } from "@/lib/mining/mintmeMinerPreference";
+import { getMintMeBridgeUrl, getMintMeLocalBridge, getMintMeMinerEnabled, onMintMeMinerEnabledChange, setMintMeMinerEnabled } from "@/lib/mining/mintmeMinerPreference";
 import { getSharedMintMeBridge, onSharedMintMeBridgeChange } from "@/lib/mining/mintmeSharedBridge";
 import { getMintMeMiner, type MinerSnapshot } from "@/lib/blockchain/mintmeMiner/miner";
 import { MINTME_POOL_LOW_DIFF } from "@/lib/blockchain/mintmeMiner/stratum";
@@ -20,10 +20,11 @@ export function MintMeMiningCard({ connectedPeers }: { connectedPeers: number })
   useEffect(() => onMintMeMinerEnabledChange(setEnabled), []);
   useEffect(() => getMintMeMiner().subscribe(setSnap), []);
   const shared = useSyncExternalStore(onSharedMintMeBridgeChange, getSharedMintMeBridge);
-  const own = getMintMeBridgeUrl();
+  const local = getMintMeBridgeUrl() ? null : getMintMeLocalBridge();
+  const own = getMintMeBridgeUrl() ?? local;
   const toggle = <Switch aria-label="MintMe Miner" checked={enabled} onCheckedChange={setMintMeMinerEnabled} />;
   const route = own
-    ? "Mines through your personal server."
+    ? local ? "Mines through the Personal Server on this computer, by way of Swarm Browser." : "Mines through your personal server."
     : shared ? `Mines through ${new URL(shared.url).host}, shared by a connected peer.` : null;
 
   if (!enabled) {
@@ -72,7 +73,7 @@ export function MintMeMiningCard({ connectedPeers }: { connectedPeers: number })
           )}
           <Row label="Community pool" value={`${MINTME_SPLIT_PERCENT.community}%`} />
           <Row label="Your mesh connections" value={String(connectedPeers)} />
-          {own ? <p className="text-xs text-muted-foreground">When a connected peer mines through your server, you get {MINTME_SPLIT_PERCENT.owner}% of their work and they keep {MINTME_SPLIT_PERCENT.peer}%.</p> : null}
+          {own && !local ? <p className="text-xs text-muted-foreground">When a connected peer mines through your server, you get {MINTME_SPLIT_PERCENT.owner}% of their work and they keep {MINTME_SPLIT_PERCENT.peer}%.</p> : null}
           <p className="text-xs text-muted-foreground">The mining pool pays each share straight to its MintMe address once it reaches the pool's own minimum. Yours arrives in your MINTME balance as a deposit. The community share counts as liquidity in the Market Vault.</p>
           <p className="text-xs text-muted-foreground break-all">Community pool address: {infinityVaultEvmAddress(INFINITY_VAULTS.mintme)}</p>
         </div>

@@ -5,11 +5,19 @@ What it answers is SWARM's "HTTPS blob" contract (docs/runbooks/personal-server-
 
     PUT, GET, HEAD, DELETE /chunks/<SHA-256 of the piece>      GET /health
 
+It is also the MintMe miner's way to its pool, for this computer alone: a WebSocket at
+
+    /mintme-bridge?pool=pool.webchain.network:2222
+
+whose lines of text go to that pool and to no other place. Swarm Browser asks for it on behalf of SWARM's page
+(desktop/src/mintmeBridge.cjs), with the same password as for the pieces.
+
     personal-server-run <folder> <port> <file with the password on its first line>
 
 Without arguments it serves what personal-server mounted, which is how systemd starts it. It then makes the drive too, and
 serves it for as long as it is there: what is unmounted in Files is off, and stays off at the next start.
 """
+import base64
 import hashlib
 import hmac
 import ipaddress
@@ -17,6 +25,7 @@ import json
 import os
 import pwd
 import re
+import select
 import shutil
 import signal
 import socket
@@ -27,7 +36,7 @@ import tempfile
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import quote
+from urllib.parse import parse_qs, quote, urlsplit
 
 # SWARM sends at most 20 MiB at once (MAX_CHUNK_BYTES).
 LARGEST = 32 * 1024 * 1024
@@ -39,6 +48,22 @@ MOUNT_SECONDS = 30
 SETTINGS = os.path.expanduser('~/.config/swarmos-personal-server')
 KEPT = os.path.expanduser('~/.local/share/swarmos-personal-server')
 CHUNK = re.compile(r'/chunks/([0-9a-f]{64})')
+
+BRIDGE = '/mintme-bridge'
+# The one pool the bridge leads to. SWARM names it when it asks (MINTME_POOL_LOW_DIFF), and nothing else is taken.
+POOL = 'pool.webchain.network:2222'
+POOL_AT = ('pool.webchain.network', 2222)
+# Mining takes places from the pieces (AT_ONCE), so it gets few. One miner needs one.
+MINING_AT_ONCE = 4
+POOL_WAIT_SECONDS = 15
+# Asked this often whether the miner is still there, and given up on after this long without a word.
+PING_SECONDS = 30
+SILENT_SECONDS = 90
+# One line of the miner's, and one of the pool's: a job may be long (parseJob in stratum.ts).
+LARGEST_SAID = 64 * 1024
+LARGEST_LINE = 512 * 1024
+WEBSOCKET = b'258EAFA5-E914-47DA-95CA-C5AB0DC85B11'
+TEXT, BINARY, CLOSE, PING, PONG = 0x1, 0x2, 0x8, 0x9, 0xA
 
 
 class Drive:
@@ -166,6 +191,51 @@ class Store:
         return max(0, shutil.disk_usage(self.folder).free - SPARE)
 
 
+class NotWebSocket(Exception):
+    """What came is not what a browser sends. `code` is the WebSocket's word for why it ends."""
+
+    def __init__(self, code):
+        super().__init__(code)
+        self.code = code
+
+
+def frame(kind, said=b''):
+    """One whole frame from the server, which never masks."""
+    size = len(said)
+    if size < 126:
+        head = bytes([0x80 | kind, size])
+    elif size < 65536:
+        head = bytes([0x80 | kind, 126]) + size.to_bytes(2, 'big')
+    else:
+        head = bytes([0x80 | kind, 127]) + size.to_bytes(8, 'big')
+    return head + said
+
+
+def frames(waiting):
+    """The whole frames in `waiting` as (last, kind, said), taken out of it. What is left is the start of the next."""
+    while len(waiting) >= 2:
+        first, second = waiting[0], waiting[1]
+        # Nothing was agreed that would use the spare bits, and a browser always masks.
+        if first & 0x70 or not second & 0x80:
+            raise NotWebSocket(1002)
+        size, at = second & 0x7F, 2
+        if size >= 126:
+            wide = 2 if size == 126 else 8
+            if len(waiting) < at + wide:
+                return
+            size, at = int.from_bytes(waiting[at:at + wide], 'big'), at + wide
+        if size > LARGEST_SAID:
+            raise NotWebSocket(1009)
+        if len(waiting) < at + 4 + size:
+            return
+        mask = bytes(waiting[at:at + 4])
+        said = bytes(waiting[at + 4:at + 4 + size])
+        del waiting[:at + 4 + size]
+        whole = mask * (size // 4 + 1)
+        said = (int.from_bytes(said, 'big') ^ int.from_bytes(whole[:size], 'big')).to_bytes(size, 'big')
+        yield bool(first & 0x80), first & 0x0F, said
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'
     server_version = 'SwarmOS'
@@ -219,10 +289,118 @@ class Handler(BaseHTTPRequestHandler):
         given = self.headers.get('Authorization', '').encode('latin-1', 'replace')
         return hmac.compare_digest(given, b'Bearer ' + self.server.password)
 
+    def bridge(self):
+        """The miner's way to its pool. Only this computer may ask, and only for the one pool."""
+        self.read_body(False)
+        address = ipaddress.ip_address(self.client_address[0].split('%')[0])
+        if not (getattr(address, 'ipv4_mapped', None) or address).is_loopback:
+            return self.answer(403, b'only this computer mines through this server')
+        if not self.allowed():
+            time.sleep(WRONG_PASSWORD_SECONDS)
+            return self.answer(401, b'wrong password')
+        key = self.headers.get('Sec-WebSocket-Key', '')
+        if (self.headers.get('Upgrade', '').lower() != 'websocket' or self.headers.get('Sec-WebSocket-Version') != '13'
+                or not re.fullmatch(r'[A-Za-z0-9+/]{22}==', key)):
+            return self.answer(400, b'this is a place for a WebSocket')
+        try:
+            asked = parse_qs(urlsplit(self.path).query, keep_blank_values=True, strict_parsing=True, max_num_fields=1)
+        except ValueError:
+            asked = {}
+        if asked != {'pool': [POOL]}:
+            return self.answer(400, b'this server mines at ' + POOL.encode() + b' only')
+        if not self.server.mining.acquire(blocking=False):
+            return self.answer(503, b'too many are mining through this server')
+        try:
+            try:
+                pool = socket.create_connection(POOL_AT, timeout=POOL_WAIT_SECONDS)
+            except OSError:
+                return self.answer(502, b'the pool does not answer')
+            with pool:
+                self.send_response(101)
+                self.send_header('Upgrade', 'websocket')
+                self.send_header('Connection', 'Upgrade')
+                self.send_header('Sec-WebSocket-Accept', base64.b64encode(hashlib.sha1(key.encode() + WEBSOCKET).digest()).decode())
+                self.end_headers()
+                # From here on the line is no longer one for answers.
+                self.close_connection = True
+                try:
+                    self.mine(pool)
+                except OSError:
+                    pass
+        finally:
+            self.server.mining.release()
+
+    def mine(self, pool):
+        """Passes lines between the miner and the pool until either is done."""
+        miner = self.connection
+        miner.settimeout(PING_SECONDS)
+        pool.settimeout(PING_SECONDS)
+        from_miner, from_pool, parts = bytearray(), bytearray(), None
+        heard = asked = time.monotonic()
+
+        def end(code):
+            miner.sendall(frame(CLOSE, code.to_bytes(2, 'big')))
+
+        while True:
+            ready, _, _ = select.select([miner, pool], [], [], PING_SECONDS)
+            now = time.monotonic()
+            if pool in ready:
+                came = pool.recv(65536)
+                if not came:
+                    return end(1001)
+                from_pool += came
+                *lines, rest = bytes(from_pool).split(b'\n')
+                if len(rest) > LARGEST_LINE:
+                    return end(1011)
+                from_pool[:] = rest
+                for line in lines:
+                    if line.strip():
+                        # A text frame has to be UTF-8, whatever the pool sent.
+                        miner.sendall(frame(TEXT, line.decode('utf-8', 'replace').encode() + b'\n'))
+            if miner in ready:
+                came = miner.recv(65536)
+                if not came:
+                    return
+                heard = now
+                from_miner += came
+                try:
+                    for last, kind, said in frames(from_miner):
+                        if kind == CLOSE:
+                            return miner.sendall(frame(CLOSE, said[:2]))
+                        if kind == PING:
+                            miner.sendall(frame(PONG, said))
+                        elif kind == PONG:
+                            pass
+                        elif kind == BINARY:
+                            return end(1003)
+                        elif kind == TEXT and parts is None or kind == 0 and parts is not None:
+                            parts = (parts or b'') + said
+                            if len(parts) > LARGEST_SAID:
+                                return end(1009)
+                            if last:
+                                said, parts = parts, None
+                                try:
+                                    said.decode('utf-8')
+                                except ValueError:
+                                    return end(1007)
+                                # The pool reads by the line.
+                                pool.sendall(said if said.endswith(b'\n') else said + b'\n')
+                        else:
+                            return end(1002)
+                except NotWebSocket as wrong:
+                    return end(wrong.code)
+            if now - heard > SILENT_SECONDS:
+                return end(1001)
+            if now - max(heard, asked) >= PING_SECONDS:
+                asked = now
+                miner.sendall(frame(PING))
+
     def handle_request(self):
         if self.command == 'OPTIONS':
             self.read_body(False)
             return self.answer(204)
+        if self.command == 'GET' and urlsplit(self.path).path == BRIDGE:
+            return self.bridge()
         known = self.allowed()
         body = self.read_body(known)
         if not known:
@@ -273,8 +451,10 @@ class Handler(BaseHTTPRequestHandler):
             self.close_connection = True
         except OSError as error:
             print(f'{self.command}: {error}', file=sys.stderr, flush=True)
-            self.close_connection = True
-            self.answer(500, b'the drive could not be used')
+            # After a WebSocket began, an answer would be no part of it.
+            if not self.close_connection:
+                self.close_connection = True
+                self.answer(500, b'the drive could not be used')
 
     do_GET = do_HEAD = do_PUT = do_DELETE = do_OPTIONS = one
 
@@ -288,6 +468,7 @@ class Server(ThreadingHTTPServer):
     def __init__(self, port, password):
         self.password = password
         self.places = threading.BoundedSemaphore(AT_ONCE)
+        self.mining = threading.BoundedSemaphore(MINING_AT_ONCE)
         # Both kinds of address, because "localhost" can mean either.
         if socket.has_dualstack_ipv6():
             self.address_family = socket.AF_INET6
