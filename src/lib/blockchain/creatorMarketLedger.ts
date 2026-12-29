@@ -21,9 +21,11 @@
  * SWARM is there. The others can always be: their own payments cover them.
  */
 import { backedPrice, backedTokensFor, CREATOR_BACKING_SHARE, integratedBuyCost, usesBackedPrice } from "./creatorPricing";
-import { CREATOR_TOKEN_INITIAL_CREATOR_SEED, CREATOR_TOKEN_SWARM_DEPLOY_COST, CREDIT_TO_SWARM_RATIO, type SwarmTransaction } from "./types";
+import { CREATOR_TOKEN_INITIAL_CREATOR_SEED, CREATOR_TOKEN_MAX_SUPPLY, CREATOR_TOKEN_SWARM_DEPLOY_COST, CREDIT_TO_SWARM_RATIO, type SwarmTransaction } from "./types";
 import { creatorTipMove } from "./wallets/creatorTokenTips";
 
+/** Layer named on the community's 5% of a vault's deposits when it goes to the pool. */
+export const COMMUNITY_LAYER = "community";
 export const CREATOR_VAULT_PREFIX = "vault:creator:";
 export const CREATOR_CURRENCY_PREFIX = "CREATOR:";
 /** Quotes read mined blocks, so other trades may land first. Further off than this is refused. */
@@ -46,6 +48,20 @@ const backingOf = (amount: number): number =>
 export const isStaleCreatorTrade = (tx: SwarmTransaction): boolean =>
   (tx.type === "creator_token_buy" || (typeof tx.from === "string" && tx.from.startsWith(CREATOR_VAULT_PREFIX)))
   && !usesBackedPrice(tx.timestamp);
+
+/** A member's payment into a creator vault that names the tokens it buys. */
+export const isCreatorPurchase = (tx: SwarmTransaction): boolean =>
+  tx.type === "token_transfer" && typeof tx.to === "string" && tx.to.startsWith(CREATOR_VAULT_PREFIX) && positive(tx.meta?.tokens) > 0;
+
+/**
+ * Whether a purchase leaves the token at or under its 10,000 (every peer checks
+ * this from the fork on, before the payment enters the vault). Payments that
+ * came first and still wait for their purchase have their tokens set aside. How
+ * much of the supply a creator has unlocked depends on Credits, which stay on
+ * their device, so that limit is one the app keeps and not one peers can check.
+ */
+export const purchaseFitsSupply = (ledger: Iterable<SwarmTransaction>, tx: SwarmTransaction): boolean =>
+  creatorMarketOf(ledger, tx.to.slice(CREATOR_VAULT_PREFIX.length)).room + EPS >= positive(tx.meta?.tokens);
 
 export interface CreatorMarket {
   creator: string | null;
@@ -73,6 +89,8 @@ export interface CreatorMarket {
   creditBacking: number;
   /** Tokens that purchases named and their payments no longer bought, because another trade came first. */
   trimmed: number;
+  /** Tokens that can still be sold before the token reaches its maximum supply, less those already paid for. */
+  room: number;
   held(member: string): number;
   /** Opening tokens a member has that can't be sold yet. */
   waiting(member: string): number;
@@ -80,6 +98,8 @@ export interface CreatorMarket {
 
 /** Marks the Market Vault's release for the Credits a deployment was paid with. */
 export const OPENING_CREDITS_ID = "creator-credits:";
+/** What a purchase and its payment share as their `operationId`. */
+export const CREATOR_PURCHASE_ID = "creator-buy:";
 /** A creator's own payment that completed an opening price, by its id. */
 export const OPENING_SWARM_ID = "creator-opening:";
 
@@ -103,7 +123,7 @@ export function creatorMarketOf(ledger: Iterable<SwarmTransaction>, tokenId: str
    * opening or top-up it pays for arrives: counted at once, it would read as
    * added liquidity to a purchase by someone else that lands in between.
    */
-  const unspent = new Map<string, Array<{ amount: number; fresh: boolean; opening: boolean }>>();
+  const unspent = new Map<string, Array<{ amount: number; fresh: boolean; opening: boolean; tokens: number }>>();
   const unsettled = (): number => {
     let sum = 0;
     for (const payments of unspent.values()) for (const p of payments) if (p.fresh) sum += backingOf(p.amount);
@@ -177,8 +197,11 @@ export function creatorMarketOf(ledger: Iterable<SwarmTransaction>, tokenId: str
       seed();
     } else if ((tx.type === "token_transfer" || tx.type === "credit_lock") && tx.to === vault) {
       market.deposited += amount;
+      // Set aside no more than the payment buys, so a small one can't hold the rest of the supply.
+      const tokens = isCreatorPurchase(tx) && usesBackedPrice(tx.timestamp)
+        ? Math.min(positive(m.tokens), backedTokensFor({ backing: market.backing - unsettled() + creditBacking(), circulating: market.circulating }, amount)) : 0;
       market.backing += backingOf(amount);
-      if (tx.type === "token_transfer") unspent.set(tx.from, [...(unspent.get(tx.from) ?? []), { amount, fresh: usesBackedPrice(tx.timestamp), opening: String(tx.id).startsWith(OPENING_SWARM_ID) }]);
+      if (tx.type === "token_transfer") unspent.set(tx.from, [...(unspent.get(tx.from) ?? []), { amount, fresh: usesBackedPrice(tx.timestamp), opening: String(tx.id).startsWith(OPENING_SWARM_ID), tokens }]);
       else {
         const opening = m.opening === true;
         if (opening) openingCredits += amount;
@@ -213,7 +236,8 @@ export function creatorMarketOf(ledger: Iterable<SwarmTransaction>, tokenId: str
           market.backing -= before;
           before = 0;
         }
-        bought = Math.min(tokens, backedTokensFor({ backing: before + creditBacking(), circulating: market.circulating }, amount) * (1 + 1e-9) + 1e-9);
+        bought = Math.min(tokens, backedTokensFor({ backing: before + creditBacking(), circulating: market.circulating }, amount) * (1 + 1e-9) + 1e-9,
+          Math.max(0, CREATOR_TOKEN_MAX_SUPPLY - market.circulating));
         market.trimmed += tokens - bought;
       } else {
         const fair = integratedBuyCost(market.circulating, tokens);
@@ -231,6 +255,8 @@ export function creatorMarketOf(ledger: Iterable<SwarmTransaction>, tokenId: str
   market.backing = Math.max(0, market.backing - unsettled());
   const due = openingDue();
   const inCredits = creditBacking();
+  let setAside = 0;
+  for (const payments of unspent.values()) for (const p of payments) setAside += p.tokens;
   return {
     ...market,
     openingUnpaid: onCredits ? 0 : seedDue,
@@ -238,6 +264,7 @@ export function creatorMarketOf(ledger: Iterable<SwarmTransaction>, tokenId: str
     creditsDue: byCredits ? due : 0,
     creditBacking: inCredits,
     price: backedPrice({ backing: market.backing + inCredits, circulating: market.circulating }),
+    room: Math.max(0, CREATOR_TOKEN_MAX_SUPPLY - market.circulating - setAside),
     held: (member) => held.get(member) ?? 0,
     waiting: (member) => owed.get(member) ?? 0,
   };

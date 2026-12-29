@@ -196,6 +196,14 @@ async function deployProfileTokenUnlocked(params: {
   await saveCreatorVault(vault);
 
   transaction ??= await recordEntry(chain, unsigned);
+  if (!onCredits) {
+    const { passOnCommunityShare } = await import("./creatorVaultLedger");
+    const passedOn = await passOnCommunityShare(tokenId, params.userId, { operationId: deploymentOperation(tokenId) });
+    if (passedOn > 0) {
+      vault.communityForwarded = Math.round(((vault.communityForwarded ?? 0) + passedOn) * 1e6) / 1e6;
+      await saveCreatorVault(vault);
+    }
+  }
 
   await saveProfileToken(profileToken);
 

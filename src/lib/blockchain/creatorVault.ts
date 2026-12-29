@@ -28,8 +28,8 @@ import { networkScoped } from "@/lib/blockchain/network";
 import { creatorVaultBacking } from "./creatorVaultBacking";
 import { backedBuyCost, backedPrice, backedSellProceeds, backedTokensWorth, integratedBuyCost, priceAtSupply, usesBackedPrice, type TokenBacking } from "./creatorPricing";
 import { networkNow } from "@/lib/time/networkClock";
-import { CREATOR_EARNINGS_LAYER } from "./creatorMarketLedger";
-import { provenHolding } from "./provenHolding";
+import { CREATOR_EARNINGS_LAYER, CREATOR_PURCHASE_ID, isCreatorPurchase } from "./creatorMarketLedger";
+import { ledgerNow, proofRequiredNow, provenHolding } from "./provenHolding";
 
 export { integratedBuyCost, priceAtSupply };
 
@@ -287,64 +287,84 @@ async function buyCreatorTokensUnlocked(params: {
     );
   }
   const { lockIntoCreatorVault } = await import("./creatorVaultCustody");
-  await lockIntoCreatorVault({
-    fromId: buyerId,
-    tokenId,
-    creatorUserId: creatorId,
-    amount: cost,
-    split: { buyback, stability, creator, community },
-    reason: `Buy ${tokens} ${record.ticker}`,
-  });
+  const operationId = `${CREATOR_PURCHASE_ID}${crypto.randomUUID()}`;
+  const running = tradeRunning(operationId);
+  try {
+    await lockIntoCreatorVault({
+      // Shared with the note of this purchase below: the ledger takes both or neither.
+      operationId,
+      tokens,
+      fromId: buyerId,
+      tokenId,
+      creatorUserId: creatorId,
+      amount: cost,
+      split: { buyback, stability, creator, community },
+      reason: `Buy ${tokens} ${record.ticker}`,
+    });
 
-  vault.buybackReserve = round6(vault.buybackReserve + buyback);
-  vault.stabilityFloor = round6(vault.stabilityFloor + stability);
-  vault.creatorEarnings = round6(vault.creatorEarnings + creator);
-  vault.communityContributed = round6(vault.communityContributed + community);
-  vault.totalDeposited = round6(vault.totalDeposited + cost);
-  vault.circulatingSupply = round6(vault.circulatingSupply + tokens);
-  vault.currentTier = computeTier(vault);
-  await saveCreatorVault(vault);
+    vault.buybackReserve = round6(vault.buybackReserve + buyback);
+    vault.stabilityFloor = round6(vault.stabilityFloor + stability);
+    vault.creatorEarnings = round6(vault.creatorEarnings + creator);
+    vault.communityContributed = round6(vault.communityContributed + community);
+    vault.totalDeposited = round6(vault.totalDeposited + cost);
+    vault.circulatingSupply = round6(vault.circulatingSupply + tokens);
+    vault.currentTier = computeTier(vault);
+    await saveCreatorVault(vault);
 
-  // Forward community share to the SWARM community pool
-  if (community > 0) {
-    try {
-      const { getRewardPool, saveRewardPool } = await import("./storage");
-      let pool = await getRewardPool();
-      if (!pool) {
-        pool = {
-          id: "global",
-          balance: 0,
-          totalContributed: 0,
-          lastUpdated: nowIso(),
-          contributors: {},
-        };
+    // Forward community share to the SWARM community pool
+    if (community > 0) {
+      try {
+        const { getRewardPool, saveRewardPool } = await import("./storage");
+        let pool = await getRewardPool();
+        if (!pool) {
+          pool = {
+            id: "global",
+            balance: 0,
+            totalContributed: 0,
+            lastUpdated: nowIso(),
+            contributors: {},
+          };
+        }
+        if (!pool.contributors) pool.contributors = {};
+        pool.balance = round6(pool.balance + community);
+        pool.totalContributed = round6(pool.totalContributed + community);
+        pool.contributors[buyerId] = round6((pool.contributors[buyerId] || 0) + community);
+        pool.lastUpdated = nowIso();
+        await saveRewardPool(pool);
+      } catch (err) {
+        console.warn("[CreatorVault] Community pool update failed:", err);
       }
-      if (!pool.contributors) pool.contributors = {};
-      pool.balance = round6(pool.balance + community);
-      pool.totalContributed = round6(pool.totalContributed + community);
-      pool.contributors[buyerId] = round6((pool.contributors[buyerId] || 0) + community);
-      pool.lastUpdated = nowIso();
-      await saveRewardPool(pool);
-    } catch (err) {
-      console.warn("[CreatorVault] Community pool update failed:", err);
     }
+
+    // Credit buyer's Creator Token holdings
+    await addProfileTokens({
+      userId: buyerId,
+      tokenId,
+      ticker: record.ticker,
+      creatorUserId: creatorId,
+      amount: tokens,
+    });
+
+    noteTradeMade(operationId);
+
+    if (!running.refused) await recordVaultTx("creator_token_buy", buyerId, creatorId, cost, {
+      operationId,
+      tokenId,
+      ticker: record.ticker,
+      tokens,
+      split: { buyback, stability, creator, community },
+    });
+    if (!running.refused && community > 0) {
+      const { passOnCommunityShare } = await import("./creatorVaultLedger");
+      const passedOn = await passOnCommunityShare(tokenId, creatorId, { purchase: { share: community, operationId } });
+      if (passedOn > 0) {
+        vault.communityForwarded = round6((vault.communityForwarded ?? 0) + passedOn);
+        await saveCreatorVault(vault);
+      }
+    }
+  } finally {
+    running.finish();
   }
-
-  // Credit buyer's Creator Token holdings
-  await addProfileTokens({
-    userId: buyerId,
-    tokenId,
-    ticker: record.ticker,
-    creatorUserId: creatorId,
-    amount: tokens,
-  });
-
-  await recordVaultTx("creator_token_buy", buyerId, creatorId, cost, {
-    tokenId,
-    ticker: record.ticker,
-    tokens,
-    split: { buyback, stability, creator, community },
-  });
 
   // Publish onto the scaffold bus so the coin sub-Q and labour ledger
   // reflect vault activity (the vault used to be silent on the bus,
@@ -410,8 +430,8 @@ async function sellCreatorTokensUnlocked(params: {
   // cover the payout this throws before any vault or holding state moves.
   const { releaseFromCreatorVault } = await import("./creatorVaultCustody");
   const operationId = `creator-sell:${crypto.randomUUID()}`;
-  // A block can call the payout off while the writes below still run: `undoRefusedSales` waits for them.
-  const running = saleRunning(operationId);
+  // A block can call the payout off while the writes below still run: `undoRefusedTrades` waits for them.
+  const running = tradeRunning(operationId);
   try {
     await releaseFromCreatorVault({
       // Shared with the note of this sale below: if the ledger calls one off, both go.
@@ -436,7 +456,7 @@ async function sellCreatorTokensUnlocked(params: {
     holding.amount = round6(holding.amount - tokens);
     holding.lastUpdated = nowIso();
     await saveProfileTokenHolding(holding);
-    noteSaleMade(operationId);
+    noteTradeMade(operationId);
 
     // The note goes with its payout, so a payout already called off leaves none.
     if (!running.refused) await recordVaultTx("creator_token_sell", vault.creatorUserId, sellerId, proceeds, {
@@ -467,89 +487,132 @@ async function sellCreatorTokensUnlocked(params: {
 }
 
 /**
- * Sales that took tokens from a holding on this device, newest last. A sale is
- * given back only against its entry here, and once: peers' pending sales and
+ * Trades that changed a holding on this device, newest last. One is undone
+ * only against its entry here, and once: peers' pending trades and
  * copies of their holdings are on this device too, and a dropped entry can be
  * announced again.
  */
-const SALES_MADE_KEY = networkScoped("creator-sales-made");
-const SALES_REMEMBERED = 200;
+/** Named when it held sales only. Kept, so a sale still waiting when the app is updated can be undone. */
+const TRADES_MADE_KEY = networkScoped("creator-sales-made");
+const TRADES_REMEMBERED = 200;
 
-function salesMade(): string[] {
+function tradesMade(): string[] {
   try {
-    const stored: unknown = JSON.parse(localStorage.getItem(SALES_MADE_KEY) ?? "[]");
+    const stored: unknown = JSON.parse(localStorage.getItem(TRADES_MADE_KEY) ?? "[]");
     return Array.isArray(stored) ? stored.filter((id): id is string => typeof id === "string") : [];
   } catch { return []; }
 }
 
-function noteSaleMade(operationId: string): void {
-  try { localStorage.setItem(SALES_MADE_KEY, JSON.stringify([...salesMade(), operationId].slice(-SALES_REMEMBERED))); }
-  catch { /* storage is full or blocked: a called-off sale can't be given back here */ }
+function noteTradeMade(operationId: string): void {
+  try { localStorage.setItem(TRADES_MADE_KEY, JSON.stringify([...tradesMade(), operationId].slice(-TRADES_REMEMBERED))); }
+  catch { /* storage is full or blocked: a called-off trade can't be undone here */ }
 }
 
-interface RunningSale { refused: boolean; done: Promise<void>; finish: () => void }
-const runningSales = new Map<string, RunningSale>();
+interface RunningTrade { refused: boolean; done: Promise<void>; finish: () => void }
+const runningTrades = new Map<string, RunningTrade>();
 
-/** Marks a sale whose payout may already be pending while its own writes are not finished. */
-function saleRunning(operationId: string): RunningSale {
+/** Marks a trade whose payment or payout may already be pending while its own writes are not finished. */
+function tradeRunning(operationId: string): RunningTrade {
   let settle = () => {};
   const done = new Promise<void>((resolve) => { settle = resolve; });
-  const sale: RunningSale = { refused: false, done, finish: () => { runningSales.delete(operationId); settle(); } };
-  runningSales.set(operationId, sale);
+  const sale: RunningTrade = { refused: false, done, finish: () => { runningTrades.delete(operationId); settle(); } };
+  runningTrades.set(operationId, sale);
   return sale;
 }
 
-/** Whether this device made the sale and hasn't given it back yet; it counts as given back from here on. */
-function takeSaleMade(operationId: unknown): boolean {
-  const open = salesMade();
+/** Whether this device made the trade and hasn't undone it yet; it counts as undone from here on. */
+function takeTradeMade(operationId: unknown): boolean {
+  const open = tradesMade();
   if (typeof operationId !== "string" || !open.includes(operationId)) return false;
-  try { localStorage.setItem(SALES_MADE_KEY, JSON.stringify(open.filter((id) => id !== operationId))); }
+  try { localStorage.setItem(TRADES_MADE_KEY, JSON.stringify(open.filter((id) => id !== operationId))); }
   catch { return false; }
   return true;
 }
 
 /**
- * Sales the ledger called off because another trade came first: the SWARM never
- * left the vault, so the seller gets the tokens back on the device that sold
- * them, and is told. The seller need not be the member signed in now: the sale
- * is dropped only once, so an account that signed out meanwhile is put right
- * too. Returns the sales undone.
+ * Trades the ledger called off. For a sale another trade came before, the SWARM
+ * never left the vault; for a purchase, it never left the buyer (their SWARM
+ * was spent elsewhere first, or the token had reached its maximum supply). The
+ * tokens go back to how they were on the device that made the trade, and the
+ * member is told. They need not be the member signed in now: the trade is
+ * dropped only once, so an account that signed out meanwhile is put right too.
+ * Returns the trades undone.
  */
-export async function undoRefusedSales(dropped: readonly SwarmTransaction[]): Promise<number> {
-  const unfinished = dropped.flatMap((tx) => runningSales.get(String(tx.meta?.operationId ?? "")) ?? []);
+export async function undoRefusedTrades(dropped: readonly SwarmTransaction[]): Promise<number> {
+  const unfinished = dropped.flatMap((tx) => runningTrades.get(String(tx.meta?.operationId ?? "")) ?? []);
   for (const running of unfinished) running.refused = true;
   await Promise.all(unfinished.map((running) => running.done));
-  const { isCreatorSellBack } = await import("./payoutRules");
+  const { isCreatorSellBack, isMarketCloseDissolve } = await import("./payoutRules");
   let undone = 0;
-  for (const sale of dropped) {
-    if (!isCreatorSellBack(sale)) continue;
-    const seller = sale.to;
-    const tokenId = String(sale.meta?.tokenId ?? "");
-    const tokens = Number(sale.meta?.tokens);
-    const holding = await getProfileTokenHolding(seller, tokenId);
-    if (!holding || !takeSaleMade(sale.meta?.operationId)) continue;
-    await addProfileTokens({ userId: seller, tokenId, ticker: holding.ticker, creatorUserId: holding.creatorUserId, amount: tokens });
+  for (const trade of dropped) {
+    if (isMarketCloseDissolve(trade)) {
+      if (takeTradeMade(trade.meta?.operationId)) { await closeAgain(String(trade.meta?.tokenId ?? "")); undone++; }
+      continue;
+    }
+    const sold = isCreatorSellBack(trade);
+    if (!sold && !isCreatorPurchase(trade)) continue;
+    const member = sold ? trade.to : trade.from;
+    const tokenId = String(trade.meta?.tokenId ?? "");
+    const tokens = Number(trade.meta?.tokens);
+    const holding = await getProfileTokenHolding(member, tokenId);
+    if (!holding || !takeTradeMade(trade.meta?.operationId)) continue;
+    await addProfileTokens({ userId: member, tokenId, ticker: holding.ticker, creatorUserId: holding.creatorUserId, amount: sold ? tokens : -Math.min(tokens, holding.amount) });
     undone++;
     try {
       const { reconcileCreatorVault } = await import("./creatorVaultLedger");
       await reconcileCreatorVault(tokenId);
+      const ticker = holding.ticker.slice(0, 16);
       await put("notifications", {
-        id: `creator-sale-undone:${sale.id}`, userId: seller, type: "wallet_deposit", triggeredBy: seller, triggeredByName: holding.ticker.slice(0, 16),
-        title: `Your sale of ${tokens} ${holding.ticker.slice(0, 16)} did not go through`,
-        content: "Another trade came first and lowered the price, so the sale was called off. The tokens are back in your wallet. You can sell them at the new price.",
+        id: `creator-trade-undone:${trade.id}`, userId: member, type: "wallet_deposit", triggeredBy: member, triggeredByName: ticker,
+        title: `Your ${sold ? "sale" : "purchase"} of ${tokens} ${ticker} did not go through`,
+        content: sold
+          ? "Another trade came first and lowered the price, so the sale was called off. The tokens are back in your wallet. You can sell them at the new price."
+          : "Another payment or purchase came first, so this one was called off. No SWARM was taken for it.",
         link: "/wallet", linkLabel: "Open my wallet", read: false, createdAt: nowIso(),
       });
-      if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("notifications-updated", { detail: { userId: seller } }));
+      if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("notifications-updated", { detail: { userId: member } }));
     } catch { /* the notice is best-effort */ }
-    if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("creator-vault-update", { detail: { tokenId, source: "sale-undone" } }));
+    if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("creator-vault-update", { detail: { tokenId, source: "trade-undone" } }));
   }
   return undone;
+}
+
+/** A sell-back came before the closing payout and took from the reserve: the market is open still, and closes again with what is left. */
+async function closeAgain(tokenId: string): Promise<void> {
+  const stored = await getCreatorVault(tokenId);
+  if (!stored) return;
+  const creatorId = stored.creatorUserId;
+  const token = await getProfileToken(creatorId);
+  const reason = token?.closureReason;
+  if (token?.tokenId === tokenId) {
+    delete token.closedAt;
+    delete token.closureReason;
+    const { saveProfileToken } = await import("./storage");
+    await saveProfileToken(token);
+  }
+  const { reconcileCreatorVault } = await import("./creatorVaultLedger");
+  await reconcileCreatorVault(tokenId);
+  try {
+    await closeCreatorMarket({ creatorId, tokenId, reason });
+  } catch (err) {
+    console.warn("[CreatorVault] The market is open again; it could not be closed just now:", err);
+    try {
+      const ticker = (token?.ticker ?? "token").slice(0, 16);
+      await put("notifications", {
+        id: `creator-close-undone:${tokenId}`, userId: creatorId, type: "wallet_deposit", triggeredBy: creatorId, triggeredByName: ticker,
+        title: `Your ${ticker} market is still open`,
+        content: "Someone sold tokens just before it closed, so the closing was called off. Open your market and close it again.",
+        link: "/wallet", linkLabel: "Open my wallet", read: false, createdAt: nowIso(),
+      });
+    } catch { /* the notice is best-effort */ }
+  }
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("creator-vault-update", { detail: { tokenId, source: "trade-undone" } }));
 }
 
 if (typeof window !== "undefined") {
   window.addEventListener("swarm-spend-refused", (event) => {
     const dropped = (event as CustomEvent<{ transactions?: SwarmTransaction[] }>).detail?.transactions;
-    if (dropped?.length) void undoRefusedSales(dropped).catch((err) => console.warn("[CreatorVault] Could not undo a sale that was called off:", err));
+    if (dropped?.length) void undoRefusedTrades(dropped).catch((err) => console.warn("[CreatorVault] Could not undo a trade that was called off:", err));
   });
 }
 
@@ -628,58 +691,73 @@ async function closeCreatorMarketUnlocked(params: {
 
   // Refuse unbacked accounting before releasing or committing closure.
   await assertVaultBacked(vault);
-  const dissolved = round6(vault.buybackReserve);
-  if (dissolved > 0) {
-    const { releaseFromCreatorVault } = await import("./creatorVaultCustody");
-    await releaseFromCreatorVault({
-      tokenId, creatorUserId: creatorId, toId: "community-pool",
-      amount: dissolved, layer: "market-close-dissolve",
-      reason: `Market closed — buyback reserve dissolved (${tokenId})`,
-    });
-  }
-  vault.buybackReserve = 0;
-  vault.closed = true;
-  vault.closedAt = nowIso();
-  vault.currentTier = 0;
-  await saveCreatorVault(vault);
-
-  if (dissolved > 0) {
-    try {
-      const { getRewardPool, saveRewardPool } = await import("./storage");
-      let pool = await getRewardPool();
-      if (!pool) {
-        pool = { id: "global", balance: 0, totalContributed: 0, lastUpdated: nowIso(), contributors: {} };
-      }
-      if (!pool.contributors) pool.contributors = {};
-      pool.balance = round6(pool.balance + dissolved);
-      pool.totalContributed = round6(pool.totalContributed + dissolved);
-      pool.contributors[creatorId] = round6((pool.contributors[creatorId] || 0) + dissolved);
-      pool.lastUpdated = nowIso();
-      await saveRewardPool(pool);
-    } catch (err) {
-      console.warn("[CreatorVault] Pool dissolve deposit failed:", err);
-    }
-  }
-
-  // Mark the token record itself as closed.
+  const { passOnCommunityShare } = await import("./creatorVaultLedger");
+  vault.communityForwarded = round6((vault.communityForwarded ?? 0) + await passOnCommunityShare(tokenId, creatorId));
+  // Peers let go of the Buyback Reserve the ledger shows and no more. A vault it can't account for closes with its SWARM in place.
+  const { creatorPoolPayoutLimit, MARKET_CLOSE_LAYER } = await import("./payoutRules");
+  const chainLedger = proofRequiredNow() ? await ledgerNow() : null;
+  const dissolved = round6(chainLedger ? Math.min(vault.buybackReserve, creatorPoolPayoutLimit(chainLedger, tokenId, MARKET_CLOSE_LAYER)) : vault.buybackReserve);
+  const operationId = `creator-close:${crypto.randomUUID()}`;
+  const running = tradeRunning(operationId);
   try {
-    const token = await getProfileToken(creatorId);
-    if (token && token.tokenId === tokenId) {
-      token.closedAt = vault.closedAt;
-      token.closureReason = reason ?? "creator_closed";
-      const { saveProfileToken } = await import("./storage");
-      await saveProfileToken(token);
+    if (dissolved > 0) {
+      const { releaseFromCreatorVault } = await import("./creatorVaultCustody");
+      await releaseFromCreatorVault({
+        tokenId, creatorUserId: creatorId, toId: "community-pool",
+        amount: dissolved, layer: MARKET_CLOSE_LAYER,
+        // Shared with the note that closes the market below: a payout called off leaves no note behind.
+        operationId,
+        reason: `Market closed — buyback reserve dissolved (${tokenId})`,
+      });
     }
-  } catch (err) {
-    console.warn("[CreatorVault] Token close flag failed:", err);
-  }
+    vault.buybackReserve = 0;
+    vault.closed = true;
+    vault.closedAt = nowIso();
+    vault.currentTier = 0;
+    await saveCreatorVault(vault);
 
-  await recordVaultTx("creator_token_earnings_withdraw", creatorId, creatorId, 0, {
-    tokenId,
-    closed: true,
-    dissolved,
-    reason: reason ?? "creator_closed",
-  });
+    if (dissolved > 0) {
+      try {
+        const { getRewardPool, saveRewardPool } = await import("./storage");
+        let pool = await getRewardPool();
+        if (!pool) {
+          pool = { id: "global", balance: 0, totalContributed: 0, lastUpdated: nowIso(), contributors: {} };
+        }
+        if (!pool.contributors) pool.contributors = {};
+        pool.balance = round6(pool.balance + dissolved);
+        pool.totalContributed = round6(pool.totalContributed + dissolved);
+        pool.contributors[creatorId] = round6((pool.contributors[creatorId] || 0) + dissolved);
+        pool.lastUpdated = nowIso();
+        await saveRewardPool(pool);
+      } catch (err) {
+        console.warn("[CreatorVault] Pool dissolve deposit failed:", err);
+      }
+    }
+
+    // Mark the token record itself as closed.
+    try {
+      const token = await getProfileToken(creatorId);
+      if (token && token.tokenId === tokenId) {
+        token.closedAt = vault.closedAt;
+        token.closureReason = reason ?? "creator_closed";
+        const { saveProfileToken } = await import("./storage");
+        await saveProfileToken(token);
+      }
+    } catch (err) {
+      console.warn("[CreatorVault] Token close flag failed:", err);
+    }
+
+    noteTradeMade(operationId);
+    if (!running.refused) await recordVaultTx("creator_token_earnings_withdraw", creatorId, creatorId, 0, {
+      operationId,
+      tokenId,
+      closed: true,
+      dissolved,
+      reason: reason ?? "creator_closed",
+    });
+  } finally {
+    running.finish();
+  }
 
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent("creator-vault-update", { detail: { tokenId } }));

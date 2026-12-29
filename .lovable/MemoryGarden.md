@@ -3267,3 +3267,9 @@ After tending: each purchase now lifts the price and each sale lowers it, along 
 Before tending: the gardener made a name, a password and a SWARM account, and the gate still said it needed an account. It meant the shelf on the drive, and never said so.
 
 After tending: the gate now names what is missing, says why nothing is kept this time and what helps, and points to the way to save the SWARM account on another device first. The set-up says the same before an account is made on such a day. Boundary, stated plainly: no button can build the shelf while SwarmOS runs, and a Recovery Link alone brings nothing back unless another device holds the account.
+
+
+## December 30, 2026 — A second pair of eyes on the scales
+Before tending: an outside reader checked the stalls and found four loose boards. A keeper could pass more to the common pool than its share, a token could outgrow its ten thousand, a purchase that failed halfway kept the buyer's Credits, and someone who had just put down the shovel could still swap.
+
+After tending: every peer now holds a vault to its layers and a token to its limit. A Credits purchase that can't be finished gives the Credits back once, and one cut short by a closed tab is finished later, never paid twice. The gardener said the mathematics of the layers mattered more than any gate, and was right: the community's twentieth was counted in the pool but stayed behind in the vaults, except on top-ups. Now it goes with every payment. To swap is to dig now, or to have a block on the chain within the last minute. Old and new copies were set side by side: they read the same history up to 5 January and part ways at the first sale after it. Boundary, stated plainly: Credits and digging can still only be seen on one's own device, and the Trading Stands' Credits trades were not reworked.

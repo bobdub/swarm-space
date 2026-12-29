@@ -12,12 +12,15 @@ import { blockRequiresProof } from "./issuance";
 /** Whether a block mined now must prove every entry. */
 export const proofRequiredNow = (): boolean => blockRequiresProof({ timestamp: new Date(networkNow()).toISOString() });
 
-async function marketNow(tokenId: string) {
+/** Every entry this device knows of, waiting ones included. */
+export async function ledgerNow() {
   const { getSwarmChain } = await import("./chain");
   const chain = getSwarmChain();
   await chain.whenReady();
-  return creatorMarketOf([...chain.getChain().flatMap((b) => b.transactions ?? []), ...chain.getPendingTransactions()], tokenId);
+  return [...chain.getChain().flatMap((b) => b.transactions ?? []), ...chain.getPendingTransactions()];
 }
+
+const marketNow = async (tokenId: string) => creatorMarketOf(await ledgerNow(), tokenId);
 
 export async function provenHolding(member: string, tokenId: string, heldHere: number): Promise<number> {
   const market = await marketNow(tokenId);

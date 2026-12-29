@@ -73,7 +73,7 @@ async function state(tokenId: string) {
   const address = `vault:creator:${tokenId}`;
   const held = chain.getSpendableBalance(address);
   return {
-    layers: vault ? vault.buybackReserve + vault.stabilityFloor + vault.creatorEarnings + vault.communityContributed : null,
+    layers: vault ? vault.buybackReserve + vault.stabilityFloor + vault.creatorEarnings + vault.communityContributed - (vault.communityForwarded ?? 0) : null,
     held, mined: chain.getConfirmedBalance(address), backed: creatorVaultBacking(vault, held).backed,
     pending: chain.getPendingTransactions().map((t) => `${t.type}:${t.amount}`),
     explained: vaultFromLedger(ledger(), tokenId).explained,
@@ -102,11 +102,12 @@ beforeEach(async () => {
 });
 
 describe("a creator token's deployment and the SWARM in its vault", () => {
-  const landed = { layers: 100, held: 100, mined: 100, backed: true, pending: [], explained: true };
+  // 5 of the 100 is the community's share, and goes on to the pool.
+  const landed = { layers: 95, held: 95, mined: 95, backed: true, pending: [], explained: true };
 
   it("paid in SWARM: the price is in the vault once mined, and the record is the ledger's", async () => {
     const { token } = await deployProfileToken({ userId: ann.userId, name: "Ann", ticker: "ANN", paymentAsset: "swarm" });
-    expect(await state(token.tokenId)).toMatchObject({ layers: 100, held: 100, mined: 0, backed: true });
+    expect(await state(token.tokenId)).toMatchObject({ layers: 95, held: 95, mined: 0, backed: true });
     await mine();
     expect(await state(token.tokenId)).toEqual(landed);
   });
@@ -145,8 +146,7 @@ describe("a creator token's deployment and the SWARM in its vault", () => {
   /** $OTHR as bobdub's screenshot showed it: deployed on the ledger, the price never in the vault, the record claiming both. */
   async function shortMarket() {
     const { token } = await deployProfileToken({ userId: ann.userId, name: "Otto", ticker: "OTHR", paymentAsset: "swarm" });
-    const payment = chain.getPendingTransactions().find((tx) => tx.type === "token_transfer")!;
-    chain.withdrawPending(payment.id);
+    for (const tx of chain.getPendingTransactions()) if (tx.type === "token_transfer") chain.withdrawPending(tx.id);
     await mine();
     as(ben);
     await vaults.buyCreatorTokens({ buyerId: ben.userId, tokenId: token.tokenId, tokens: 10 });

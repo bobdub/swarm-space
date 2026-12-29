@@ -17,7 +17,7 @@ vi.mock('@/lib/blockchain/token', () => ({
   swarmSpendProblem: async (_: string, amount: number) => (m.swarm >= amount ? null : 'Too little SWARM.'),
   transferSwarm: async (tx: { amount: number }) => { m.swarm -= tx.amount; m.pending.push(tx); },
 }));
-vi.mock('@/lib/credits', () => ({ deductCredits: async (_: string, amount: number) => { if (m.credits < amount) throw new Error('Insufficient credits.'); m.credits -= amount; } }));
+vi.mock('@/lib/credits', () => ({ refundCharge: async () => false, chargeCredits: async (_: string, amount: number) => { if (m.credits < amount) throw new Error('Insufficient credits.'); m.credits -= amount; } }));
 
 vi.stubGlobal('indexedDB', new IDBFactory());
 vi.stubGlobal('IDBKeyRange', IDBKeyRange);

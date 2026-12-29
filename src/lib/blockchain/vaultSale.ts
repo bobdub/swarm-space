@@ -43,14 +43,22 @@ export async function payVault(userId: string, price: VaultPrice, currency: Vaul
     const { transferSwarm } = await import('./token');
     return transferSwarm({ from: userId, to: COMMUNITY_POOL, amount: price.swarm, meta: { ...meta, marketVault: true, direction: 'vault-sell' } });
   }
-  const { deductCredits } = await import('@/lib/credits');
-  await deductCredits(userId, price.credits, `${label} for ${price.credits} credits`);
+  const { chargeCredits, refundCharge } = await import('@/lib/credits');
   const [{ generateTransactionId }, { recordEntry }, chain] = await Promise.all([import('./crypto'), import('./memberSignature'), readyChain()]);
-  const entry = await recordEntry(chain, {
-    id: generateTransactionId(), type: 'custom_token_transfer', from: userId, to: COMMUNITY_POOL, amount: price.credits,
-    timestamp: networkIso(), signature: '', publicKey: userId, nonce: Date.now(), fee: 0,
-    meta: { currency: VAULT_CREDITS_CURRENCY, ...meta, marketVault: true },
-  });
+  const id = generateTransactionId();
+  await chargeCredits(userId, price.credits, `${label} for ${price.credits} credits`, id);
+  let entry: SwarmTransaction;
+  try {
+    entry = await recordEntry(chain, {
+      id, type: 'custom_token_transfer', from: userId, to: COMMUNITY_POOL, amount: price.credits,
+      timestamp: networkIso(), signature: '', publicKey: userId, nonce: Date.now(), fee: 0,
+      meta: { currency: VAULT_CREDITS_CURRENCY, ...meta, marketVault: true },
+    });
+  } catch (error) {
+    // Nothing was sold, so nothing is kept.
+    if (!chain.hasTransaction(id)) await refundCharge(userId, id);
+    throw error;
+  }
   // Balances on screen count again.
   if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('credit-transaction', { detail: { userId, amount: price.credits } }));
   return entry;
