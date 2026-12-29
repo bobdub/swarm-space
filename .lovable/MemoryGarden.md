@@ -3098,6 +3098,11 @@ Before tending: the coat of the guest house was cut for one build of traveller, 
 
 After tending: the same coat is tried on by a traveller of either build before it is handed out, and it then fetches the lantern that suits whoever wears it. Boundary, stated plainly: a second coat in Fedora's fashion was sewn and put away again, because Fedora no longer keeps the rail the house hangs its bar on. Whether to forge that rail ourselves is the caretaker's to say. The house on a stick and the house inside Windows are still built for Intel and AMD only.
 
+## December 28, 2026 — The rail we forged ourselves
+Before tending: Fedora's guests could not be given the coat, because their town no longer keeps the rail the house hangs its bar on. The caretaker asked for the same house in every town, kept current by one word spoken at the door. Written before the work.
+
+After tending: the rail is forged in our own smithy from the very pattern the house on a stick uses, weighed against a known weight before the hammer falls, and sewn into the coat for Fedora, one for each build of traveller. Every coat of one day carries the same date, and a sealed list names them, so the word at the door fetches only what the list names. Boundary, stated plainly: the rail is another smith's design, so his terms and the way to his pattern travel in the coat's pocket. Proven here only on a stand-in for Fedora; the real town tries the coat on in the workflow, in its oldest kept house and its newest. The word at the door itself is another gardener's bed.
+
 ## December 28, 2026 — The cart that waited for one horse
 Before tending: six carts left for the market together or not at all. One needed a horse from a stable that is often empty, and so the other five stood loaded in the yard while travellers asked for their goods. Written before the work.
 

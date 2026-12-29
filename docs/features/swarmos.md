@@ -2,12 +2,13 @@
 
 A small system that a computer starts from a USB stick, straight into Swarm Browser. It is in `os/` and is a
 product of its own: it installs the published `Swarm-Browser.deb` as it is, and nothing in `desktop/` knows about it.
-The same desktop also comes for a computer that keeps the system it has: as `SwarmOS.deb` [on top of another Linux](#on-top-of-another-linux),
+The same desktop also comes for a computer that keeps the system it has: as `SwarmOS.deb` and `SwarmOS.rpm` [on top of another Linux](#on-top-of-another-linux),
 as `SwarmOS.exe` [on top of Windows](#on-top-of-windows), and as `SwarmOS.dmg` [on top of macOS](#on-top-of-macos). The image itself runs on Windows too, as `SwarmOS-Linux.exe`
 [in a window](#in-a-window-on-windows).
 The workflows `swarmos.yml`, `swarmos-windows.yml` and `swarmos-window.yml` build all four and start them. On main, what passed is published on the
-GitHub release `swarmos`: the image as one file `SwarmOS-<version>.iso` (the build refuses one of 2 GB or more, which a release does not take, because bobdub wants nothing to join), and only the newest, `SwarmOS.deb`,
-`SwarmOS.exe`, `SwarmOS-arm64.exe`, `SwarmOS-Linux.exe`, and the signed list `swarmos.json` that a SwarmOS in use reads to update itself. A pull request publishes nothing.
+GitHub release `swarmos`: the image as one file `SwarmOS-<version>.iso` (the build refuses one of 2 GB or more, which a release does not take, because bobdub wants nothing to join), and only the newest, `SwarmOS.deb`, `SwarmOS.rpm` and `SwarmOS-arm64.rpm`,
+`SwarmOS.exe`, `SwarmOS-arm64.exe`, `SwarmOS-Linux.exe`, the signed list `swarmos.json` that a SwarmOS in use reads to update itself, and the signed list
+`swarmos-app.json` that `swarm-get` reads for the packages. A pull request publishes nothing.
 The image also comes for 64-bit ARM computers, as `SwarmOS-<version>-arm64.iso` with a list of its own: see [On ARM computers](#on-arm-computers).
 People get all three from `/download` (`src/pages/Download.tsx`). It links the image's release page, never the image, because
 the file's name changes with every version.
@@ -318,6 +319,25 @@ It holds scripts only, so the one file is for 64-bit Intel, AMD and ARM alike (`
 sudo apt install ./SwarmOS.deb
 ```
 
+`SwarmOS.rpm` is the same for Fedora, with one thing more in it: the bar. Fedora no longer has `tint2`, so the package
+brings its own (`/usr/lib/swarmos/tint2`, which `desktop-start` uses where it is there). It is the bar of the image: `os/app/bar.sh`
+builds it from the source of Ubuntu's tint2 17.0.1, checked against its SHA-256, with the one fix Ubuntu adds (`os/app/bar.patch`).
+A program is for one processor, so there are two files: `SwarmOS.rpm` for 64-bit Intel and AMD, and `SwarmOS-arm64.rpm` for ARM.
+
+```
+sudo dnf install ./SwarmOS.rpm
+```
+
+The bar is built in the oldest Fedora that is still kept up (`fedora:44` in `swarmos.yml`), because what is built there also runs on
+the ones after it. The workflow opens the package in that Fedora and in the newest (`os/app/fedora.sh`). When Fedora ends that
+version, move the number on. tint2 comes under the GNU General Public License 2: the package holds the license and says where the
+source and our way of building it are (`/usr/share/licenses/swarmos/`).
+
+All the packages of one run of `swarmos.yml` say the same version, the time of the commit (`SWARMOS_VERSION`), and are published
+with a list we sign, `swarmos-app.json`: `{"app":"swarmos-app","version":…,"files":{name: SHA-256}}`, sealed like the browser's list
+(`scripts/app-sign.sh`). `swarm-get` compares the version on the computer with the list's and takes only a file the list names. The
+list is uploaded after the packages. Never rename it, its fields or the three packages, and keep the version as `YYYY.MM.DD.HHMM`.
+
 - **SwarmOS** in the app menu opens the desktop over the whole screen, on top of the one that is running. Alt+Tab goes back and forth.
   It can also be chosen at the login, instead of the usual desktop.
 - **The menu button** is the first thing on the bar, as in the image, with Swarm Browser, *Tools*, *Applications* (the programs of that
@@ -334,8 +354,9 @@ sudo apt install ./SwarmOS.deb
   somebody installs without those. The menu lists the tools that are there.
 - The first start installs Swarm Browser if it isn't there: the published one for the computer's processor (`need-browser`),
   checked against our signed list like in the image.
-- There is no `SwarmOS.rpm`: Fedora no longer has `tint2`, the program of the bar. Whether Fedora gets SwarmOS
-  another way is bobdub's to decide. A first version of the package is in commit `91245e2`.
+- What differs from the image, in both packages: there is no system underneath, so no Software Manager, Update Manager, App Center,
+  Personal Server, set-up or start password, and *Applications* lists the programs of that computer. What differs between the two
+  packages is only where the bar comes from, and which of the recommended tools that system has.
 - It uses the account Swarm Browser has on that computer. The browser runs once for each account, so SwarmOS offers to close it first.
 - It changes nothing about the system: its settings are its own files, and it only suggests the packages that would bring half of another desktop along.
   Network, sound, screen, updates and passwords stay that system's business. Removing the package leaves the account.
@@ -524,6 +545,7 @@ sudo bash os/build.sh            # os/dist/SwarmOS.iso, or SwarmOS-arm64.iso on 
 bash os/test/boot.sh os/dist/SwarmOS.iso
 bash os/app/build.sh             # os/dist/SwarmOS.deb
 bash os/app/test.sh os/dist/SwarmOS.deb   # installs it on this computer
+docker run --rm -v "$PWD:/swarm" fedora:44 bash /swarm/os/app/fedora.sh build /swarm/os/dist   # os/dist/SwarmOS.rpm
 dotnet build os/windows -c Release -o os/dist/windows   # os/dist/windows/SwarmOS.exe, on Windows or Linux
 bash os/window/engine.sh         # os/window/engine.zip, in MSYS2's UCRT64 shell on Windows
 dotnet build os/window -c Release -o os/dist/window     # os/dist/window/SwarmOS-Linux.exe, with that zip inside
