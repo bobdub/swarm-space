@@ -17,7 +17,7 @@ namespace SwarmOS;
 /// <summary>
 /// The tools of the menu: files, a calculator, a text editor, a look at a picture, and the welcome. Windows has its own, but most
 /// of those are apps that only ever show on Windows' own desktop, so SwarmOS brings these. Each runs as a program of its own
-/// (SwarmOS.exe --tool ...), so that a mistake in one can't take the bar along.
+/// (SwarmOS-Overlay.exe --tool ...), so that a mistake in one can't take the bar along.
 /// </summary>
 static class Tools
 {

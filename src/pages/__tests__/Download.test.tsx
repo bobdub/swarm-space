@@ -41,15 +41,18 @@ it.each([
   expect(links()).toEqual(files.map((file) => `${BROWSER}/${file}`));
 });
 
-it("offers the OS app, and sends Windows to Swarm Browser first", () => {
+it("offers the whole SwarmOS for Windows, and only the desktop for ARM, which needs Swarm Browser first", () => {
   open();
   pick(/^OS(?! App)/);
   pick(/^OS App/);
   pick(/^Windows/);
   expect(links()).toEqual(
-    expect.arrayContaining([`${OS}/SwarmOS.exe`, `${OS}/SwarmOS.exe.sha256`, `${OS}/SwarmOS-arm64.exe`, `${OS}/SwarmOS-arm64.exe.sha256`]),
+    expect.arrayContaining([`${OS}/SwarmOS.exe`, `${OS}/SwarmOS.exe.sha256`, `${OS}/SwarmOS-Overlay-arm64.exe`, `${OS}/SwarmOS-Overlay-arm64.exe.sha256`]),
   );
-  fireEvent.click(screen.getByRole("link", { name: "Get Swarm Browser for Windows" }));
+  // The file for Intel and AMD is the image in a window. The desktop over Windows is not offered beside it.
+  expect(links()).not.toContain(`${OS}/SwarmOS-Overlay.exe`);
+  expect(screen.getByRole("region", { name: "SwarmOS for Windows" }).textContent).toMatch(/the same system as on a USB stick/);
+  fireEvent.click(screen.getByRole("link", { name: "Swarm Browser for Windows" }));
   expect(links()).toContain(`${BROWSER}/Swarm-Browser-Setup.exe`);
 
   pick(/^OS(?! App)/);

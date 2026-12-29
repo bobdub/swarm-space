@@ -1,7 +1,7 @@
 # SwarmOS for Mac
 
 `SwarmOS.dmg` holds one Swift app for Apple's chips and Intel's (`docs/features/swarmos.md`, *On top of macOS*). It is the same
-product as `SwarmOS.exe` and `SwarmOS.deb`, under the rules for SwarmOS in the root `AGENTS.md`.
+product as `SwarmOS-Overlay.exe` and `SwarmOS.deb`, under the rules for SwarmOS in the root `AGENTS.md`.
 
 - macOS has one desktop, so SwarmOS lies over it and hides what was showing. Everything it hid must come back on Sleep, Close,
   Quit and every ordinary end (`giveBack` in `Shell.swift`).

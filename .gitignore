@@ -24,11 +24,11 @@ ops/capsules/.capsule-alerts.json
 *.sln
 *.sw?
 
-# SwarmOS.exe (os/windows)
+# SwarmOS-Overlay.exe (os/windows)
 os/windows/bin
 os/windows/obj
 
-# SwarmOS-Linux.exe (os/window)
+# SwarmOS.exe (os/window)
 os/window/bin
 os/window/obj
 os/window/engine.zip
