@@ -40,6 +40,14 @@ export function splitTopUp(amount: number): VaultTopUpSplit {
   return { buyback, stability, creator, community };
 }
 
+/** The vault, or why this member can't add liquidity to it. */
+export function takesLiquidityFrom(creatorId: string, vault: CreatorVault | null | undefined): CreatorVault {
+  if (!vault) throw new Error("Vault not initialized");
+  if (vault.creatorUserId !== creatorId) throw new Error("Only the creator can add liquidity");
+  if (vault.closed) throw new Error("This market has been closed.");
+  return vault;
+}
+
 /**
  * Add SWARM liquidity to a Creator Vault, split across all four layers.
  * Only the creator can top up their own vault (peer-owned, no custodian).
@@ -58,10 +66,7 @@ async function addVaultLiquidityUnlocked(params: {
   const { creatorId, tokenId, amount } = params;
   if (!(amount > 0) || !Number.isFinite(amount)) throw new Error("Amount must be > 0");
   const { reconcileCreatorVaultUnlocked } = await import("./creatorVaultLedger");
-  const vault = await reconcileCreatorVaultUnlocked(tokenId).catch(() => getCreatorVault(tokenId));
-  if (!vault) throw new Error("Vault not initialized");
-  if (vault.creatorUserId !== creatorId) throw new Error("Only the creator can add liquidity");
-  if (vault.closed) throw new Error("This market has been closed.");
+  const vault = takesLiquidityFrom(creatorId, await reconcileCreatorVaultUnlocked(tokenId).catch(() => getCreatorVault(tokenId)));
 
   const { getSwarmBalance } = await import("./token");
   const bal = await getSwarmBalance(creatorId);
