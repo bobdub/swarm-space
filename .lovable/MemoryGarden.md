@@ -3147,3 +3147,7 @@ After tending: the host no longer says its greeting twice, so the breaths rarely
 Before tending: the ARM boat left harbour well the first time, and the second time sat still at the quay. It was asking for its password, but on a screen that had no lamp yet, so nobody could see the question, not even the test that types the answer.
 
 After tending: the lamp for that kind of screen is lit before the question is asked. Boundary, stated plainly: this was reasoned from what the stuck machine showed, a black screen and an idle processor, and is proven only when the run on GitHub starts the image a second time and gets in.
+## December 29, 2026 — The stall with a blank sign
+Before tending: the gardener walked their own market and found the stall sign blank until they blinked, the till's label vague, a water trough named in merchant's words, and no bell when a new neighbour bought. Written before the work.
+
+After tending: the stall sign now says it is still being read instead of saying nothing is sold there, and the name goes up before the slower counting is done. The trough is called Create Liquidity and says in plain words what the water is for. The till is labelled the SWARM Market. A bell rings for the stallholder the first time a new neighbour buys. Boundary, stated plainly: paying with other coins and choosing what to be paid in is not built yet; the gardener was asked how it should be priced.

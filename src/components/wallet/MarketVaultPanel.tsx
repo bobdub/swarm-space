@@ -124,10 +124,10 @@ export function MarketVaultPanel() {
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <Landmark className="h-5 w-5 text-primary" /> Market Vault
+          <Landmark className="h-5 w-5 text-primary" /> SWARM Market
         </CardTitle>
         <CardDescription>
-          Trade with the community pool instead of waiting for another person. 40% of the pool is a protected floor that is never traded.
+          Buy and sell SWARM for Labor, coins and tokens. You trade with the Market Vault, the community pool, instead of waiting for another person; 40% of it is a protected floor that is never traded. Each creator token also has a market of its own on its creator's profile.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
