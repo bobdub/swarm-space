@@ -319,6 +319,13 @@ class Files(unittest.TestCase):
         self.assertTrue(eventually(lambda: os.listdir(self.folder) == []))
         self.assertTrue(eventually(lambda: not self.link.taking.locked()))
 
+    def test_what_a_stopped_program_left_is_removed_at_the_next_start(self):
+        for name in (".swarm-link-0123456789abcdef.part", ".swarm-link-mine.part", "holiday.part"):
+            self.a.keep(os.path.join(self.folder, name), "x")
+        self.a.remove("beta")  # so that it ends by itself
+        self.link.run()
+        self.assertEqual(sorted(os.listdir(self.folder)), [".swarm-link-mine.part", "holiday.part"])
+
     def test_a_stranger_can_not_ask(self):
         stranger = computer()
         self.raw(b'{"ask":"file","name":"x","size":5}\n', cert=stranger)
