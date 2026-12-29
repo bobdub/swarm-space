@@ -2581,11 +2581,23 @@ export class StandaloneSwarmMesh {
       this.halt();
     },
     onFree: () => {
-      if (!this.flags.enabled) { this.meshTab.release(); return; }
+      // The other tab may have left because the network was switched off: that is meant for every tab.
+      this.flags = this.loadFlags();
+      if (!this.flags.enabled) { this.meshTab.release(); this.waitForSwitchOn(); return; }
       this.takeoverUntil = now() + TAB_TAKEOVER_MS;
       void this.start();
     },
   });
+
+  /** Back in line once another tab switches the network on again. */
+  private waitForSwitchOn(): void {
+    const heard = (event: StorageEvent) => {
+      if (event.key !== KEYS.FLAGS || !this.loadFlags().enabled) return;
+      window.removeEventListener('storage', heard);
+      void this.start();
+    };
+    window.addEventListener('storage', heard);
+  }
 
   /** Swarm is on the mesh in another tab of this browser, so not in this one. */
   isInAnotherTab(): boolean { return this.meshTab.isElsewhere(); }
