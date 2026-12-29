@@ -1,0 +1,51 @@
+# What opens a file when it is double-clicked in Files. Without this the system takes whichever program says first
+# that it can read the kind: GIMP for a PDF, Audacity for a song, the background's helper for a picture.
+[Default Applications]
+# A web link clicked in another program, such as one in a document or a program's Help.
+x-scheme-handler/http=swarmos-web.desktop
+x-scheme-handler/https=swarmos-web.desktop
+x-scheme-handler/swarm=swarmos-web.desktop
+application/pdf=org.gnome.Evince.desktop
+image/vnd.djvu=org.gnome.Evince.desktop
+application/postscript=org.gnome.Evince.desktop
+application/zip=xarchiver.desktop
+application/x-tar=xarchiver.desktop
+application/x-compressed-tar=xarchiver.desktop
+application/x-bzip-compressed-tar=xarchiver.desktop
+application/x-xz-compressed-tar=xarchiver.desktop
+application/zstd=xarchiver.desktop
+application/x-zstd-compressed-tar=xarchiver.desktop
+application/gzip=xarchiver.desktop
+application/x-7z-compressed=xarchiver.desktop
+application/vnd.rar=xarchiver.desktop
+application/x-rar=xarchiver.desktop
+audio/mpeg=mpv.desktop
+audio/mp4=mpv.desktop
+audio/aac=mpv.desktop
+audio/flac=mpv.desktop
+audio/ogg=mpv.desktop
+audio/x-vorbis+ogg=mpv.desktop
+audio/x-opus+ogg=mpv.desktop
+audio/x-wav=mpv.desktop
+audio/vnd.wave=mpv.desktop
+audio/x-ms-wma=mpv.desktop
+audio/webm=mpv.desktop
+audio/x-m4a=mpv.desktop
+video/mp4=mpv.desktop
+video/x-matroska=mpv.desktop
+video/webm=mpv.desktop
+video/quicktime=mpv.desktop
+video/x-msvideo=mpv.desktop
+video/mpeg=mpv.desktop
+image/png=gpicview.desktop
+image/jpeg=gpicview.desktop
+image/gif=gpicview.desktop
+image/webp=gpicview.desktop
+image/bmp=gpicview.desktop
+image/tiff=gpicview.desktop
+
+# Said here too, because the list of what each program opens is made before SwarmOS adds its own files.
+[Added Associations]
+x-scheme-handler/http=swarmos-web.desktop
+x-scheme-handler/https=swarmos-web.desktop
+x-scheme-handler/swarm=swarmos-web.desktop

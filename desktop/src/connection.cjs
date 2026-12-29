@@ -22,8 +22,10 @@ const HOST_WAIT_MS = 15_000
  * it, and lose their CORS checks, cookies rules, redirects and streaming.
  */
 class Connection {
-  constructor(session, { bundledDir, savedDir, version }) {
+  constructor(session, { bundledDir, savedDir, version, bridge = null }) {
     this.session = session
+    /** Where the MintMe miner reaches the Personal Server on this computer (mintmeBridge.cjs), if this app has one. */
+    this.bridge = bridge
     this.bundledDir = bundledDir
     this.savedDir = savedDir
     /** The app's own. The page tells members of an app without one that it can't update itself (src/lib/app/oldApp.ts). */
@@ -48,6 +50,11 @@ class Connection {
     const { pathname, searchParams } = new URL(url)
     if (searchParams.has('clock')) return this.clock()
     if (method !== 'GET' && method !== 'HEAD') return new Response(null, { status: 405 })
+    // Asked by the miner (LOCAL_BRIDGE_ASK in src/lib/blockchain/mintmeMiner/stratum.ts). Only a page at this address gets to read it.
+    if (searchParams.has('mintme-bridge')) {
+      const offer = await this.bridge?.offer()
+      return Response.json(offer ?? { url: null }, { status: offer ? 200 : 404, headers: { 'cache-control': 'no-store' } })
+    }
     const isVersion = pathname === '/version.json'
     const found = isPage || isVersion || !this.copies.length ? await this.look() : this.copies
     if (isVersion && found.length && !this.hosted) {

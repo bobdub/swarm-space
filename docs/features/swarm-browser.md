@@ -29,6 +29,10 @@ needs a full WebRTC engine. People get it from `/download`. The Android app is i
   that is open, or after the saved tabs when it starts. The app registers itself on Windows; the `.deb`, the `.rpm`, a Mac and
   Android do it by their package. An AppImage is not registered: paste the link in the address bar.
 - Only an address of SWARM is taken from such a link, by the address bar's rules. It opens a page and does nothing else.
+- A web link (`http`, `https`) handed over the same way opens as a website in a tab of its own (`linkPlace`), and one to
+  SWARM's own address as its page. The app does not ask any system to send it web links. SwarmOS sends them
+  (`/etc/xdg/mimeapps.list` in `os/`), so that a link clicked in a document there opens. Such a link is never handed back to the
+  system, which there would bring it straight here again. Files and other kinds of link are not taken.
 - Posts, chats, the new tab's box and the fields for a peer or Recovery Link understand `swarm://home/…` on the website too.
   Mail and chat programs often leave `swarm://` as plain text that can't be clicked.
 
@@ -198,10 +202,42 @@ brings the window back. The page is loaded afresh as it goes out of sight, which
 call, so a closed window never leaves a microphone or camera on (`src/keepSharing.cjs`,
 `src/tray.cjs`).
 
+## The swarm:// local bridge
+
+bobdub asked for this on 29 December 2026, as the one exception to "the browser is left as it
+is for SwarmOS". On SwarmOS a member's Personal Server runs on the same computer, at
+`http://localhost:7777` to `7799`. The MintMe miner needs a WebSocket to it, which a page
+can't be given: it may not dial `ws://localhost`, and a WebSocket could carry the server's
+password only in its address. So the app calls that bridge `swarm://local/mintme-bridge`, a
+name it never dials, and Swarm Browser's own process holds the line (`src/mintmeBridge.cjs`):
+
+1. The page asks the app's own address, `/?mintme-bridge`, which only this app answers
+   (`connection.cjs`). Without a mounted Personal Server on this computer the answer is 404.
+2. Otherwise Swarm Browser opens a place on `127.0.0.1` only, at a port of the system's
+   choosing and under a 64-letter word, both made anew each time the app starts, and tells the
+   page `ws://127.0.0.1:<port>/<word>`.
+3. Only a WebSocket whose `Origin` is the app's address and whose path is exactly that word
+   gets in, and two at most. A page of another address, a wrong word or anything added to it
+   is turned away before the Personal Server hears of it.
+4. For each line Swarm Browser reads the mounted server's port and password from
+   `~/.config/swarmos-personal-server` (`mounted`, `servers/<name>`), dials
+   `ws://127.0.0.1:<port>/mintme-bridge?pool=pool.webchain.network:2222` with the password in
+   the `Authorization` header, and passes text both ways. The page never chooses the port, the
+   pool or the path, and never sees the password. A port outside 7777 to 7799 is not dialled.
+
+`address.cjs` and `links.cjs` know nothing of it: typed into the address bar or opened as a
+link, `swarm://local/mintme-bridge` is only what it always was, the address of a member's site
+named "local". On Windows, a Mac or a Linux without a SwarmOS Personal Server the answer is
+always 404. The Android app has no such bridge. The runbook
+(`docs/runbooks/personal-server-reference.md`) has the server's and the miner's side.
+
 ## Safety
 
 - The page has no line to the computer: sandbox on, no Node, no preload. Only the
   toolbar and the screen picker have small preloads of their own.
+- One thing on the computer is reached for the page, and only this: the MintMe miner's bridge of
+  the SwarmOS Personal Server (`src/mintmeBridge.cjs`, see "The swarm:// local bridge" below).
+  The page still gets no preload and no Node for it.
 - SWARM's own page never leaves SWARM. Links to websites open in tabs of their own; links for other
   programs go to the system, and only `https`, `http`, `mailto` and `tel` are passed on.
 - Permissions are a fixed list in `address.cjs`. Frames inside a page never get the

@@ -188,7 +188,11 @@ it('ends a session after five wrong codes', async () => {
 
 it('answers nobody without the link, from another peer ID, or for a removed bot', async () => {
   const slot = await createAgent('Claude');
-  await reaches(await arrives(slot, { secret: 'ab'.repeat(32) }), 'unknown');
+  const guesser = await arrives(slot, { secret: 'ab'.repeat(32) });
+  await reaches(guesser, 'unknown');
+  // It has the peer ID the real bot arrives with below: left running, it greets again
+  // when that one links up, and the refusal lands on the real bot's session.
+  guesser.stop();
   await reaches(await arrives(slot, { peer: 'peer-stranger' }), 'unknown');
   expect((await held(slot.id)).ask).toBeUndefined();
   const made = await arrives(slot);

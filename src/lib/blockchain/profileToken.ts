@@ -128,6 +128,8 @@ async function deployProfileTokenUnlocked(params: {
       pricing,
       paymentAsset,
       paidAmount: paymentAsset === "credits" ? pricing.creatorTokenCredits : pricing.creatorTokenSwarm,
+      // Shared with the payment into the vault: the ledger takes both or neither.
+      operationId: deploymentOperation(tokenId),
     },
   };
 
@@ -156,6 +158,7 @@ async function deployProfileTokenUnlocked(params: {
       amount: swarmSeed,
       split: { buyback, stability, creator: creatorEarn, community },
       reason: "Creator Token market launch fee",
+      operationId: deploymentOperation(tokenId),
       ...(paymentAsset === "credits" ? { creditsLocked: pricing.creatorTokenCredits } : {}),
     });
   } catch (error) {
@@ -289,6 +292,69 @@ export async function mintProfileToken(params: {
   });
 
   return transaction;
+}
+
+/** Names a deployment and the payment into its vault as one operation. */
+export const deploymentOperation = (tokenId: string): string => `creator-deploy:${tokenId}`;
+
+/**
+ * A deployment whose price never reached its vault did not happen. The chain
+ * lets go of a payment it can't fund (the SWARM was spent elsewhere first) and,
+ * with it, of the deployment it paid for. This device then takes back what it
+ * wrote down ahead of the ledger: the token, the vault's layers and the
+ * creator's opening tokens, and returns Credits it took. Without this the
+ * market stood with layers its vault never held, and every sell-back, claim
+ * and closure was refused for good.
+ */
+export async function undoUnlandedDeployment(dropped: readonly SwarmTransaction[]): Promise<string | null> {
+  const deploy = dropped.find((tx) => tx.type === "profile_token_deploy" && tx.tokenId
+    && tx.meta?.operationId === deploymentOperation(tx.tokenId));
+  if (!deploy?.tokenId) return null;
+  const tokenId = deploy.tokenId;
+  const chain = getSwarmChain();
+  // Only when neither the deployment nor its payment is on the ledger any more.
+  const stillThere = [...chain.getChain().flatMap((b) => b.transactions ?? []), ...chain.getPendingTransactions()]
+    .some((tx) => tx.id === deploy.id || tx.meta?.operationId === deploy.meta?.operationId);
+  if (stillThere) return null;
+  const token = await getProfileToken(deploy.from);
+  if (!token || token.tokenId !== tokenId) return null;
+  const { remove } = await import("../store");
+  const { getProfileTokenHolding } = await import("./profileTokenBalance");
+  const holding = await getProfileTokenHolding(deploy.from, tokenId);
+  await remove("profileTokens", deploy.from);
+  await remove("creatorVaults", tokenId);
+  if (holding) await remove("profileTokenHoldings", (holding as { id?: string }).id ?? `${deploy.from}-${tokenId}`);
+  const credits = deploy.meta?.paymentAsset === "credits" ? Number(deploy.meta?.paidAmount) : 0;
+  if (Number.isSafeInteger(credits) && credits > 0 && dropped.some((tx) => tx.type === "credit_lock" && tx.meta?.operationId === deploy.meta?.operationId)) {
+    const { awardVaultCredits } = await import("../credits");
+    await awardVaultCredits(deploy.from, credits, "Creator Token deployment refund");
+  }
+  try {
+    // Tell the creator: the token they just made is gone from their wallet, and why.
+    const { put } = await import("../store");
+    await put("notifications", {
+      id: `creator-deploy-undone:${deploy.id}`, userId: deploy.from, type: "wallet_deposit", triggeredBy: deploy.from, triggeredByName: token.ticker.slice(0, 16),
+      title: `${token.ticker.slice(0, 16)} was not deployed`,
+      content: credits > 0
+        ? "Its price could not reach the vault, so the deployment was undone and your Credits were returned. You can deploy again."
+        : "Its SWARM could not reach the vault, so the deployment was undone. Nothing was charged. You can deploy again.",
+      link: "/wallet", linkLabel: "Open my wallet", read: false, createdAt: new Date().toISOString(),
+    });
+    if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("notifications-updated", { detail: { userId: deploy.from } }));
+  } catch { /* the notice is best-effort */ }
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("creator-vault-update", { detail: { tokenId, source: "deployment-undone" } }));
+    window.dispatchEvent(new CustomEvent("creator-deployment-undone", { detail: { tokenId, ticker: token.ticker } }));
+  }
+  console.warn(`[CreatorToken] ${token.ticker} was not deployed: its price never reached the vault. Nothing was charged.`);
+  return tokenId;
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("swarm-spend-refused", (event) => {
+    const dropped = (event as CustomEvent<{ transactions?: SwarmTransaction[] }>).detail?.transactions;
+    if (dropped?.length) void undoUnlandedDeployment(dropped).catch((err) => console.warn("[CreatorToken] Could not undo a deployment that never landed:", err));
+  });
 }
 
 export async function getUserProfileToken(userId: string): Promise<CreatorToken | null> {

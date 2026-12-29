@@ -31,9 +31,9 @@ export async function loadMarketPrices(refs: Iterable<string>): Promise<Record<s
       set(ref, liquid / (TOKEN_VIRTUAL_RESERVE + vaultTokenHeld(totals, ref)));
     } else if (ref.startsWith("creator:")) {
       try {
-        const [{ getCreatorVault, priceAtSupply }] = await Promise.all([import("../creatorVault")]);
+        const [{ getCreatorVault, vaultPrice }] = await Promise.all([import("../creatorVault")]);
         const vault = await getCreatorVault(ref.slice("creator:".length));
-        if (vault && !vault.closed && Number.isFinite(vault.circulatingSupply)) set(ref, priceAtSupply(vault.circulatingSupply));
+        if (vault && !vault.closed && Number.isFinite(vault.circulatingSupply)) set(ref, vaultPrice(vault));
       } catch { /* no creator market here: no price */ }
     }
   }

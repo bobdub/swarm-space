@@ -89,6 +89,14 @@ export function forgetChannel(id: string): void {
   });
 }
 
+/**
+ * The channel closed behind the member (a Dragon Master's game ends when they go): there is nothing to hop
+ * back into. It stays the one they come from, so the next channel still mutes them.
+ */
+export function closeChannel(id: string): void {
+  if (state.channels.some((c) => c.id === id)) set({ channels: state.channels.filter((c) => c.id !== id) });
+}
+
 /** Empties the switcher, except for the channel they are in. */
 export function forgetOthers(id: string | null): void {
   set({ channels: state.channels.filter((c) => c.id === id) });

@@ -6,7 +6,7 @@ const f = vi.hoisted(() => ({
 }));
 vi.mock("../creatorVault", () => ({
   getCreatorVault: async () => ({ circulatingSupply: f.supply, closed: f.closed }),
-  priceAtSupply: (supply: number) => 0.1 + 0.001 * supply,
+  vaultPrice: (vault: { circulatingSupply: number }) => 0.1 + 0.001 * vault.circulatingSupply,
 }));
 vi.mock("@/lib/auth", () => ({ getCurrentUser: () => ({ id: f.userId, publicKey: "public" }), getCachedPrivateKey: async () => f.key }));
 vi.mock("../wallets/tipSignature", () => ({ signWalletTip: (...args: unknown[]) => f.sign(...args) }));

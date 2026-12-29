@@ -5,14 +5,14 @@ import { Input } from "@/components/ui/input";
 import { getProfileToken } from "@/lib/blockchain/storage";
 import { creatorVaultAddress } from "@/lib/blockchain/creatorVaultCustody";
 import { creatorVaultBacking } from "@/lib/blockchain/creatorVaultBacking";
-import { reconcileCreatorVault } from "@/lib/blockchain/creatorVaultLedger";
+import { openingDueOf, payOpeningDue, reconcileCreatorVault } from "@/lib/blockchain/creatorVaultLedger";
 import type { CreatorToken, CreatorVault } from "@/lib/blockchain/types";
 import {
   buyCreatorTokens,
   closeCreatorMarket,
   getCreatorVault,
   ladderState,
-  priceAtSupply,
+  vaultPrice,
   quoteBuy,
   quoteSell,
   sellCreatorTokens,
@@ -23,6 +23,10 @@ import { getProfileTokenHolding } from "@/lib/blockchain/profileTokenBalance";
 import { CreatorAirdrop } from "@/components/profile/CreatorAirdrop";
 import { CreatorBounties } from "@/components/profile/CreatorBounties";
 import { useToast } from "@/hooks/use-toast";
+import { usesBackedPrice } from "@/lib/blockchain/creatorPricing";
+import { networkNow } from "@/lib/time/networkClock";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { listPayAssets, listReceiveAssets, payWith, quotePay, quoteReceive, receiveIn, type AssetChoice, type AssetQuote } from "@/lib/blockchain/creatorMarketAssets";
 
 interface Props {
   profileUserId: string;
@@ -43,6 +47,8 @@ export function CreatorMarketTab({ profileUserId, isOwnProfile, viewerId }: Prop
   const [vault, setVault] = useState<CreatorVault | null>(null);
   const [swarm, setSwarm] = useState(0);
   const [custody, setCustody] = useState(0);
+  /** SWARM of the opening price this vault never got. */
+  const [openingDue, setOpeningDue] = useState(0);
   const refreshVersion = useRef(0);
   const [heldTokens, setHeldTokens] = useState(0);
   const [ownerHeld, setOwnerHeld] = useState(0);
@@ -50,6 +56,13 @@ export function CreatorMarketTab({ profileUserId, isOwnProfile, viewerId }: Prop
   const [sellAmount, setSellAmount] = useState("");
   const [withdrawAmount, setWithdrawAmount] = useState("");
   const [busy, setBusy] = useState(false);
+  /** Other assets go through the SWARM Market, at its prices: what the member can pay with and be paid in. */
+  const [payAssets, setPayAssets] = useState<AssetChoice[]>([]);
+  const [receiveAssets, setReceiveAssets] = useState<AssetChoice[]>([]);
+  const [payKey, setPayKey] = useState("swarm");
+  const [receiveKey, setReceiveKey] = useState("swarm");
+  const [payQuote, setPayQuote] = useState<AssetQuote | null>(null);
+  const [receiveQuote, setReceiveQuote] = useState<AssetQuote | null>(null);
 
   const refresh = useCallback(async () => {
     const version = ++refreshVersion.current;
@@ -73,6 +86,14 @@ export function CreatorMarketTab({ profileUserId, isOwnProfile, viewerId }: Prop
     setSwarm(balance); setCustody(held);
     // Take up trades made on other devices; a change announces itself and comes back here.
     if (t) void reconcileCreatorVault(t.tokenId);
+    if (t) void openingDueOf(t.tokenId).catch(() => 0).then((due) => { if (version === refreshVersion.current) setOpeningDue(due); });
+    if (t && viewerId) {
+      const [pay, receive] = await Promise.all([
+        listPayAssets(viewerId, t.tokenId).catch(() => []), listReceiveAssets(viewerId, t.tokenId).catch(() => []),
+      ]);
+      if (version !== refreshVersion.current) return;
+      setPayAssets(pay); setReceiveAssets(receive);
+    }
   }, [profileUserId, viewerId]);
 
   useEffect(() => {
@@ -96,7 +117,8 @@ export function CreatorMarketTab({ profileUserId, isOwnProfile, viewerId }: Prop
   const buyQuote = useMemo(() => quoteBuy(vault, buyN), [vault, buyN]);
   const sellQuote = useMemo(() => quoteSell(vault, sellN), [vault, sellN]);
   const ladder = useMemo(() => ladderState(vault), [vault]);
-  const currentPrice = priceAtSupply(vault?.circulatingSupply ?? 0);
+  const currentPrice = vaultPrice(vault);
+  const backed = usesBackedPrice(networkNow());
   const unlockedSupply = token?.supply ?? 0;
   const circulating = vault?.circulatingSupply ?? 0;
   const availableForSale = Math.max(0, unlockedSupply - circulating);
@@ -107,15 +129,48 @@ export function CreatorMarketTab({ profileUserId, isOwnProfile, viewerId }: Prop
   const withdrawN = Number(withdrawAmount);
   const withdrawValid = Number.isFinite(withdrawN) && withdrawN > 0 && withdrawN <= backing.claimable;
 
+  const payAsset = payAssets.find((a) => a.key === payKey) ?? null;
+  const receiveAsset = receiveAssets.find((a) => a.key === receiveKey) ?? null;
+  const tokenId = token?.tokenId;
+  // What the purchase costs in the chosen asset, and what the sale pays in it, at the SWARM Market's figures.
+  useEffect(() => {
+    let live = true;
+    setPayQuote(null);
+    if (!viewerId || !payAsset || !(buyQuote.cost > 0)) return;
+    void quotePay(viewerId, payAsset.asset, buyQuote.cost)
+      .then((q) => { if (live) setPayQuote(q); })
+      .catch((err) => { if (live) setPayQuote({ amount: 0, error: (err as Error).message }); });
+    return () => { live = false; };
+  }, [viewerId, payAsset, buyQuote.cost, tokenId]);
+  useEffect(() => {
+    let live = true;
+    setReceiveQuote(null);
+    if (!viewerId || !receiveAsset || !(sellQuote.proceeds > 0)) return;
+    void quoteReceive(viewerId, receiveAsset.asset, sellQuote.proceeds)
+      .then((q) => { if (live) setReceiveQuote(q); })
+      .catch((err) => { if (live) setReceiveQuote({ amount: 0, error: (err as Error).message }); });
+    return () => { live = false; };
+  }, [viewerId, receiveAsset, sellQuote.proceeds, tokenId]);
+
   const handleBuy = async () => {
     if (!viewerId || !token || buyN <= 0) return;
     setBusy(true);
+    let swapped: string | null = null;
     try {
+      if (payAsset) {
+        const paid = await payWith(viewerId, payAsset.asset, buyQuote.cost);
+        swapped = `${fmt(paid, 8)} ${payAsset.label}`;
+      }
       await buyCreatorTokens({ buyerId: viewerId, tokenId: token.tokenId, tokens: buyN });
-      toast({ title: "Purchase complete", description: `Bought ${buyN} ${token.ticker}` });
+      toast({ title: "Purchase complete", description: swapped ? `Bought ${buyN} ${token.ticker} for ${swapped}` : `Bought ${buyN} ${token.ticker}` });
       await refresh();
     } catch (err) {
-      toast({ title: "Purchase failed", description: (err as Error).message, variant: "destructive" });
+      const why = (err as Error).message;
+      toast({
+        title: "Purchase failed", variant: "destructive",
+        description: swapped ? `Your ${swapped} became SWARM at the SWARM Market, and that SWARM is in your wallet. The purchase itself did not go through: ${why}` : why,
+      });
+      if (swapped) await refresh().catch(() => {});
     } finally {
       setBusy(false);
     }
@@ -125,12 +180,39 @@ export function CreatorMarketTab({ profileUserId, isOwnProfile, viewerId }: Prop
     if (!viewerId || !token || sellN <= 0) return;
     setBusy(true);
     try {
-      await sellCreatorTokens({ sellerId: viewerId, tokenId: token.tokenId, tokens: sellN });
-      toast({ title: "Sold to vault", description: `Sold ${sellN} ${token.ticker}` });
+      const { proceeds } = await sellCreatorTokens({ sellerId: viewerId, tokenId: token.tokenId, tokens: sellN });
       setSellAmount("");
+      if (receiveAsset) {
+        try {
+          const got = await receiveIn(viewerId, receiveAsset.asset, proceeds);
+          toast({ title: "Sold to vault", description: `Sold ${sellN} ${token.ticker} for ${fmt(got, 8)} ${receiveAsset.label}` });
+        } catch (err) {
+          toast({
+            title: "Sold for SWARM instead", variant: "destructive",
+            description: `Sold ${sellN} ${token.ticker} for ${fmt(proceeds)} SWARM, which is in your wallet. The SWARM Market could not pay it in ${receiveAsset.label}: ${(err as Error).message}`,
+          });
+        }
+      } else {
+        toast({ title: "Sold to vault", description: `Sold ${sellN} ${token.ticker}` });
+      }
       await refresh();
     } catch (err) {
       toast({ title: "Sell failed", description: (err as Error).message, variant: "destructive" });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handlePayOpening = async () => {
+    if (!viewerId || !token || !isCreator) return;
+    if (!window.confirm(`Pay ${fmt(openingDue)} SWARM from your wallet into the ${token.ticker} vault? It is split over the vault's layers and can't be taken back.`)) return;
+    setBusy(true);
+    try {
+      const paid = await payOpeningDue(viewerId, token.tokenId);
+      toast({ title: "Vault completed", description: `${fmt(paid)} SWARM is in the ${token.ticker} vault. Your opening tokens count again.` });
+      await refresh();
+    } catch (err) {
+      toast({ title: "Payment failed", description: (err as Error).message, variant: "destructive" });
     } finally {
       setBusy(false);
     }
@@ -199,6 +281,19 @@ export function CreatorMarketTab({ profileUserId, isOwnProfile, viewerId }: Prop
       <div className="border-b border-border pb-4 text-sm text-muted-foreground">
         Settlement: SWARM · Held in Coin Vault: <span className="font-mono text-foreground">{fmt(custody)} SWARM</span>
         {!vault && <p className="mt-2">No vault record yet. A purchase starts a funded vault; viewing this profile does not create one.</p>}
+        {openingDue > 0 && !isClosed && (
+          <div className="mt-2 space-y-2" data-testid="creator-opening-due">
+            <p>
+              {fmt(openingDue)} SWARM of this token's deployment never reached the vault. The market counts only what the vault holds,
+              and the opening tokens can't be sold until it is paid in.
+            </p>
+            {isCreator && (
+              <Button size="sm" onClick={handlePayOpening} disabled={busy || swarm < openingDue}>
+                {swarm < openingDue ? `You need ${fmt(openingDue)} SWARM to complete it` : `Pay in the missing ${fmt(openingDue)} SWARM`}
+              </Button>
+            )}
+          </div>
+        )}
         {vault && !backing.backed && <p className="mt-2 text-destructive">Recorded layers exceed held SWARM by {fmt(backing.shortfall)}. Sell-backs, earnings claims and closure are unavailable until the vault is reconciled. Sync your wallet before retrying.</p>}
       </div>
       {isClosed && (
@@ -263,7 +358,13 @@ export function CreatorMarketTab({ profileUserId, isOwnProfile, viewerId }: Prop
         <StatCard icon={<TrendingUp className="h-4 w-4" />} label="You Hold" value={`${fmt(heldTokens, 2)} ${token.ticker}`} />
       </div>
 
-      {/* Ladder */}
+      {/* Ladder: only before the vault-backed price, which pays every sell in full from the backing. */}
+      {backed ? (
+        <p className="rounded-md border border-border bg-muted/30 p-4 text-xs text-foreground/70" data-testid="creator-backed-price-note">
+          One {token.ticker} is worth the SWARM backing it in the vault, shared over the tokens in circulation.
+          Buying and selling leave that price where it is. Adding liquidity raises it.
+        </p>
+      ) : (
       <div className="rounded-md border border-border bg-muted/30 p-6">
         <div className="mb-3 flex items-center justify-between">
           <div className="font-display uppercase tracking-[0.2em] text-foreground">Buyback Ladder</div>
@@ -294,6 +395,7 @@ export function CreatorMarketTab({ profileUserId, isOwnProfile, viewerId }: Prop
           })}
         </div>
       </div>
+      )}
 
       {/* Buy / Sell — open to everyone, including the creator */}
       {viewerId && !isClosed && (
@@ -301,6 +403,18 @@ export function CreatorMarketTab({ profileUserId, isOwnProfile, viewerId }: Prop
           <div role="form" className="rounded-md border border-border bg-muted/30 p-6 space-y-3">
             <div className="font-display uppercase tracking-[0.2em] text-foreground">Buy {token.ticker}</div>
             <div className="text-xs text-foreground/60">Your SWARM: {fmt(swarm, 4)}</div>
+            {payAssets.length > 0 && (
+              <div className="space-y-1">
+                <label htmlFor="creator-pay-with" className="text-xs text-foreground/70">Pay with</label>
+                <Select value={payAsset ? payKey : "swarm"} onValueChange={setPayKey}>
+                  <SelectTrigger id="creator-pay-with" className="h-9"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="swarm">SWARM · {fmt(swarm, 4)}</SelectItem>
+                    {payAssets.map((a) => <SelectItem key={a.key} value={a.key}>{a.label} · {fmt(a.balance, 4)}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
             <div className="text-[10px] uppercase tracking-widest text-foreground/50">
               Market has {fmt(availableForSale, 2)} {token.ticker} unlocked · {fmt(unlockedSupply, 0)}/
               {token.maxSupply.toLocaleString()} total supply unlocked
@@ -318,23 +432,42 @@ export function CreatorMarketTab({ profileUserId, isOwnProfile, viewerId }: Prop
               Cost: <span className="font-mono">{fmt(buyQuote.cost, 4)} SWARM</span> · avg{" "}
               <span className="font-mono">{fmt(buyQuote.perToken, 6)}</span>/token
             </div>
+            {payAsset && buyN > 0 && (
+              <div className="text-xs text-foreground/70" data-testid="creator-pay-quote">
+                {!payQuote ? "Pricing…" : payQuote.error ? <span className="text-destructive">{payQuote.error}</span> : (
+                  <>You pay about <span className="font-mono">{fmt(payQuote.amount, 8)} {payAsset.label}</span>. It is swapped for SWARM at the SWARM Market's price, and that SWARM buys the tokens.</>
+                )}
+              </div>
+            )}
             <Button
               type="button"
               onClick={handleBuy}
-              disabled={busy || buyN <= 0 || buyQuote.cost > swarm || buyExceedsAvailable}
+              disabled={busy || buyN <= 0 || buyExceedsAvailable || (payAsset ? !payQuote || !!payQuote.error : buyQuote.cost > swarm)}
               className="w-full"
             >
               {buyExceedsAvailable
                 ? `Only ${fmt(availableForSale, 2)} available`
-                : buyQuote.cost > swarm
+                : !payAsset && buyQuote.cost > swarm
                   ? "Insufficient SWARM"
-                  : `Buy ${buyN || 0} ${token.ticker}`}
+                  : `Buy ${buyN || 0} ${token.ticker}${payAsset ? ` with ${payAsset.label}` : ""}`}
             </Button>
           </div>
 
           <div role="form" className="rounded-md border border-border bg-muted/30 p-6 space-y-3">
             <div className="font-display uppercase tracking-[0.2em] text-foreground">Sell to Vault</div>
             <div className="text-xs text-foreground/60">You hold: {fmt(heldTokens, 4)} {token.ticker}</div>
+            {receiveAssets.length > 0 && (
+              <div className="space-y-1">
+                <label htmlFor="creator-receive-in" className="text-xs text-foreground/70">Receive</label>
+                <Select value={receiveAsset ? receiveKey : "swarm"} onValueChange={setReceiveKey}>
+                  <SelectTrigger id="creator-receive-in" className="h-9"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="swarm">SWARM</SelectItem>
+                    {receiveAssets.map((a) => <SelectItem key={a.key} value={a.key}>{a.label} · the SWARM Market holds {fmt(a.balance, 4)}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
             <Input
               type="number"
               inputMode="decimal"
@@ -354,18 +487,27 @@ export function CreatorMarketTab({ profileUserId, isOwnProfile, viewerId }: Prop
             {sellN > 0 && sellQuote.source !== "none" && (
               <div className="text-[10px] uppercase tracking-widest text-foreground/50">
                 Paid from{" "}
-                {sellQuote.source === "reserve"
+                {sellQuote.source === "backing"
+                  ? "the vault's backing"
+                  : sellQuote.source === "reserve"
                   ? `Ladder Tier ${sellQuote.tier}`
                   : sellQuote.source === "floor"
                     ? "Stability Floor"
                     : `Ladder Tier ${sellQuote.tier} + Stability Floor`}
               </div>
             )}
+            {receiveAsset && sellN > 0 && sellQuote.proceeds > 0 && (
+              <div className="text-xs text-foreground/70" data-testid="creator-receive-quote">
+                {!receiveQuote ? "Pricing…" : receiveQuote.error ? <span className="text-destructive">{receiveQuote.error}</span> : (
+                  <>You receive about <span className="font-mono">{fmt(receiveQuote.amount, 8)} {receiveAsset.label}</span>. The vault pays SWARM, which is swapped at the SWARM Market's price.</>
+                )}
+              </div>
+            )}
             <Button
               type="button"
               variant="secondary"
               onClick={handleSell}
-              disabled={busy || !canSell || sellN <= 0 || sellN > heldTokens || sellN > circulating || sellQuote.proceeds <= 0}
+              disabled={busy || !canSell || sellN <= 0 || sellN > heldTokens || sellN > circulating || sellQuote.proceeds <= 0 || (!!receiveAsset && (!receiveQuote || !!receiveQuote.error))}
               className="w-full"
             >
               {heldTokens <= 0

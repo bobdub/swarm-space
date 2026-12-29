@@ -62,6 +62,8 @@ yad
 xclip
 wmctrl
 arandr
+xss-lock
+xsecurelock
 xdg-utils
 xdg-user-dirs
 adwaita-icon-theme
@@ -72,11 +74,20 @@ fonts-noto-color-emoji
 
 # Tools
 pcmanfm
+# Sticks and cards in Files, and its wastebasket. The computer's own disks stay out (61-swarmos-drives.rules).
+udisks2
+gvfs
+ntfs-3g
 galculator
 lxterminal
 mousepad
 gpicview
 mpv
+evince
+xarchiver
+zip
+unzip
+7zip
 
 # To create with. Each brings a good part of the image, so think before adding one: the image is one file on GitHub,
 # which takes none over 2 GB (build.sh). If it ever gets too large, bobdub wants OBS Studio to leave first.

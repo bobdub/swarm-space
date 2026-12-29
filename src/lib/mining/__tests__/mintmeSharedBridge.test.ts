@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getSharedMintMeBridge, MintMeBridgeSharing, shareableMintMeBridgeUrl } from "../mintmeSharedBridge";
-import { setMintMeMinerEnabled } from "../mintmeMinerPreference";
+import { getMintMeMinerEndpoint, setMintMeMinerEnabled } from "../mintmeMinerPreference";
+import { MINTME_LOCAL_BRIDGE } from "@/lib/blockchain/mintmeMiner/stratum";
 import { updatePersonalServer, upsertPersonalServer } from "@/lib/storage/providers/personalServerStore";
 
 const url = "wss://files.example.org/mintme-bridge";
@@ -66,5 +67,37 @@ describe("sharing the MintMe bridge with peers", () => {
     expect(shareableMintMeBridgeUrl("mining")).toBe(url);
     setMintMeMinerEnabled(false);
     expect(shareableMintMeBridgeUrl("mining")).toBeNull();
+  });
+
+  const local = [MINTME_LOCAL_BRIDGE, "ws://localhost:7777/mintme-bridge", "ws://127.0.0.1:7777/mintme-bridge",
+    "wss://localhost/mintme-bridge", "wss://swarm.localhost/mintme-bridge", "wss://home.local/mintme-bridge",
+    `ws://127.0.0.1:40123/${"a".repeat(64)}`];
+
+  it("never shares the bridge of a Personal Server on this computer", () => {
+    vi.stubGlobal("location", { hostname: "swarm.localhost" });
+    try {
+      upsertPersonalServer({ id: "home", name: "home", kind: "https-blob", url: "http://localhost:7777", scope: "private", capBytes: 1, usedBytes: 0, paused: false, createdAt: 0, sharePublic: true });
+      setMintMeMinerEnabled(true);
+      // It is what this device mines through, and still nothing to share.
+      expect(getMintMeMinerEndpoint()).toBe(MINTME_LOCAL_BRIDGE);
+      expect(shareableMintMeBridgeUrl("mining")).toBeNull();
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it("says nothing to peers when handed a local bridge", () => {
+    a.connect("p1");
+    for (const bad of local) {
+      a.sharing.share({ url: bad, owner });
+      a.receive("p1", { kind: "ask" });
+    }
+    const said = [...a.broadcast.mock.calls.map((call) => call[1]), ...a.send.mock.calls.map((call) => call[2])];
+    expect(said.filter((message) => (message as { kind: string }).kind === "offer")).toEqual([]);
+    expect(JSON.stringify(said)).not.toMatch(/localhost|127\.0\.0\.1|swarm:|\.local/);
+  });
+
+  it("takes no local bridge from a peer", () => {
+    a.connect("p1");
+    for (const bad of local) a.receive("p1", { kind: "offer", url: bad, owner });
+    expect(getSharedMintMeBridge()).toBeNull();
   });
 });
