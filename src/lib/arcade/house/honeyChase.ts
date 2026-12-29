@@ -5,6 +5,7 @@ import { gamePage } from './shell';
 
 export const html = gamePage({
   title: 'Honey Chase', background: '#1a0f04', label: 'Honey Chase: gather the nectar and keep away from the wasps',
+  pad: { left: 4, right: [] },
   script: `
 const MAZE = ${JSON.stringify(MAZE)}, BEE = ${JSON.stringify(BEE_START)}, NEST = ${JSON.stringify(NEST)};
 const COLS = MAZE[0].length, ROWS = MAZE.length, S = 24, TOP = 44, W = COLS * S, H = ROWS * S + TOP + 34;
@@ -149,7 +150,7 @@ function draw(now) {
   for (const p of pops) say(p.text, X(p.x), Y(p.y) - (0.9 - p.left) * 20, 15, '#fff');
   say('SCORE ' + score, 8, 28, 18, '#fde68a', 'left'); say('BEST ' + best, W - 8, 28, 18, '#fde68a', 'right'); say('LEVEL ' + level, W / 2, 28, 14, '#fff');
   for (let i = 0; i < lives; i++) bug(20 + i * 30, H - 15, '#facc15', '#1c1917', 0, 0, true);
-  const words = { ready: ['HONEY CHASE', 'Tap or press an arrow key'], get: ['GET READY', 'Level ' + level], won: ['HONEY!', 'The comb is full'], over: ['STUNG OUT', 'Put in another coin to fly again'], pause: ['PAUSED', 'Tap or press a key to go on'] }[mode];
+  const words = { ready: ['HONEY CHASE', 'Tap, or press an arrow'], get: ['GET READY', 'Level ' + level], won: ['HONEY!', 'The comb is full'], over: ['STUNG OUT', 'Put in another coin to fly again'], pause: ['PAUSED', 'Tap or press a key to go on'] }[mode];
   if (words) sign(W, H / 2, words, '#facc15');
 }
 fill(); place(); run(W, H, tick, draw);

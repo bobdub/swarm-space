@@ -9,6 +9,10 @@ import { gamePage } from './shell';
 
 export const html = gamePage({
   title: 'Cargo Drop', background: '#0b1420', label: 'Cargo Drop: fill whole decks of the hold with crates',
+  pad: {
+    left: [{ label: '◀', code: 'ArrowLeft', name: 'Move left' }, { label: '▶', code: 'ArrowRight', name: 'Move right' }, { label: '▼', code: 'ArrowDown', name: 'Lower faster' }],
+    right: [{ label: 'Turn', code: 'ArrowUp', name: 'Turn the crate' }, { label: 'Drop', code: 'Space', name: 'Drop the crate' }],
+  },
   script: `
 const CARGO = ${JSON.stringify(CARGO)}, COLS = ${HOLD.cols}, ROWS = ${HOLD.rows};
 const S = 32, LEFT = 14, TOP = 30, W = LEFT + COLS * S + 124, H = TOP + ROWS * S + 18;
@@ -84,7 +88,7 @@ let touch = null;
 addEventListener('pointerdown', (e) => { touch = start() ? null : { x: e.clientX, y: e.clientY, from: e.clientY, at: performance.now(), still: true }; });
 addEventListener('pointermove', (e) => {
   if (!touch) return;
-  const cell = Math.min(innerWidth / W, innerHeight / H) * S * 0.9, dx = e.clientX - touch.x;
+  const cell = Math.min(canvas.clientWidth / W, canvas.clientHeight / H) * S * 0.9, dx = e.clientX - touch.x;
   if (Math.abs(dx) > cell) { shift(Math.sign(dx)); touch.x += Math.sign(dx) * cell; touch.y = e.clientY; touch.still = false; }
   if (e.clientY - touch.y > cell) { touch.still = false; if (performance.now() - touch.at > 250) keys.down = true; }
 });
