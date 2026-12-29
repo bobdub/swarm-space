@@ -299,23 +299,36 @@ ok "auto-remove tidies up, also as swarm auto-remove, and leaves the system unde
 id swarm-tester > /dev/null 2>&1 || useradd --create-home swarm-tester
 uid=$(id -u swarm-tester) cache=$(getent passwd swarm-tester | cut -d: -f6)/.cache/thumbnails
 clean() { SUDO_UID=$uid DISPLAY=$1 XAUTHORITY=/nowhere swarm-get autoclean ${2:-} > "$work/said" 2>&1 < /dev/null; }
-setpriv --reuid="$uid" --regid="$(id -g swarm-tester)" --clear-groups mkdir -p "$cache"
+as_tester=(setpriv --reuid="$uid" --regid="$(id -g swarm-tester)" --clear-groups)
+# started <process> <the end of what it was started with>: waits until the program runs, however slow the computer is.
+started() {
+  local runs
+  for _ in $(seq 600); do
+    # setpriv and env, which start it, end in the same words, and have DISPLAY= among them.
+    runs=$(tr '\0' ' ' < "/proc/$1/cmdline" 2> /dev/null) || runs=
+    [[ $runs == *"$2 " && $runs != *DISPLAY=* ]] && return
+    kill -0 "$1" 2> /dev/null || break
+    sleep 0.1
+  done
+  fail "the test's own $2 did not start"
+}
+"${as_tester[@]}" mkdir -p "$cache"
 clean :98 && says 'Nothing was closed or cleared' && [ -d "$cache" ] || fail "autoclean cleared something without a yes"
 clean :98 -y && says 'not inside SwarmOS' && [ ! -d "$cache" ] || fail "autoclean did not clear the caches, or took another desktop for SwarmOS"
 cp -p /usr/lib/swarmos/desktop "$work/desktop"
-printf '#!/bin/sh\nsleep 30\n' > /usr/lib/swarmos/desktop
-setpriv --reuid="$uid" --regid="$(id -g swarm-tester)" --clear-groups env DISPLAY=:98 /usr/lib/swarmos/desktop login > /dev/null 2>&1 &
+printf '#!/bin/sh\nsleep 600\n' > /usr/lib/swarmos/desktop
+"${as_tester[@]}" env DISPLAY=:98 /usr/lib/swarmos/desktop login > /dev/null 2>&1 &
 login=$!
-sleep 1
+started $login '/usr/lib/swarmos/desktop login'
 clean :98.0 && says 'Nothing is open that could be closed' || fail "autoclean does not know a SwarmOS that was chosen at the login"
 clean :97 && says 'not inside SwarmOS' || fail "autoclean took another screen for the SwarmOS that was chosen at the login"
 # Two browsers of that person: one on SwarmOS's screen, one on another. Copies of sleep, under the browser's name.
 cp "$(command -v sleep)" "$work/swarm-browser"
-as_tester() { setpriv --reuid="$uid" --regid="$(id -g swarm-tester)" --clear-groups "$@"; }
-as_tester env DISPLAY=:98 "$work/swarm-browser" 31 & inside=$!
-as_tester env DISPLAY=:97 "$work/swarm-browser" 31 & outside=$!
-as_tester mkdir -p "${cache%/.cache/*}/.config/Swarm Browser/Cache"
-sleep 1
+"${as_tester[@]}" env DISPLAY=:98 "$work/swarm-browser" 600 & inside=$!
+"${as_tester[@]}" env DISPLAY=:97 "$work/swarm-browser" 600 & outside=$!
+"${as_tester[@]}" mkdir -p "${cache%/.cache/*}/.config/Swarm Browser/Cache"
+started $inside 'swarm-browser 600'
+started $outside 'swarm-browser 600'
 clean :98 -y && says '^  Swarm Browser' && says 'still open, so its cache stays' || fail "autoclean did not find the browser on SwarmOS's screen"
 ! kill -0 $inside 2> /dev/null || fail "autoclean left the browser on SwarmOS's screen open"
 kill -0 $outside && [ -d "${cache%/.cache/*}/.config/Swarm Browser/Cache" ] || fail "autoclean closed a browser outside SwarmOS, or took its cache"
