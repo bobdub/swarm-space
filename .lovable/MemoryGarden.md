@@ -3227,6 +3227,12 @@ Before tending: the gardener said go, and the next thing was a cellar that keeps
 
 After tending: when both houses open their cellar door to each other, each carries over the sealed jars it lacks, when it has nothing better to do. A jar thrown out here is not carried back. Boundary, stated plainly: throwing a jar out here does not throw it out next door, a neighbour may pass jars on to its own neighbours, and it has only been tried between two make-believe cellars.
 
+## December 29, 2026 — A few words over the fence
+Before tending: two neighbours could pass a parcel through the gap in the fence, but not say hello. The gardener asked for talk between two, with no notice board anywhere.
+
+After tending: once both have said they want it, one can speak and the other hears, straight across, and each keeps their own memory of it. A knock says who is there, not what they said. Trying the window by hand found that the first words typed went to the button that forgets everything; now they go where words belong. Boundary, stated plainly: nobody holds a message for a neighbour who is out, there is no calling or seeing each other yet, and two real houses have not tried it.
+
+
 ## December 29, 2026 — Making good on the promise
 Before tending: the gardener chose how a stall already short is recovered: its keeper pays in what never arrived. Written before the work.
 

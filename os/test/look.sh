@@ -446,6 +446,30 @@ exec bash <<'LOOK'
   pkill -USR2 -f '^yad --title=Linked computers.*wants to send you a file'
   refused() { ! wait $sending && grep -q 'did not take it' "$links/sent" && [ ! -e "$(xdg-user-dir DOWNLOAD)/said" ]; }
   check 'after a no it is not sent' refused
+  # Messages: off until both have it on. The second writes, the desktop says so, and the first reads it in the chat window.
+  other=$(link two --json | jq -r '.computers[0].id')
+  link two chat "$other" on
+  early() { link two say "$other" 'too early' 2>&1 | grep -q 'not turned on'; }
+  check 'no message is taken while chat is off there' early
+  link one chat "$id" on
+  check 'once both have it on, a message arrives' link two say "$other" 'Kia ora & <b>welcome</b> 👋'
+  kept_as_written() { link one chat "$id" | grep -qF 'Kia ora & <b>welcome</b> 👋' && ! link one chat "$id" | grep -q 'too early'; }
+  check 'and is kept as it was written' kept_as_written
+  wrote() { pgrep -f '^yad --title=Linked computers.*wrote to you'; }
+  check 'the desktop says who wrote' within 60 wrote
+  sleep 3
+  picture wrote
+  pkill -f '^yad --title=Linked computers'
+  link one say "$id" 'Hello from the other side'
+  SWARM_LINK_HOME=$links/one/config SWARM_LINK_RUN=$links/one/run /usr/lib/swarmos/uqrc-chat "$id" &
+  chat=$!
+  check 'the chat window opens' within 60 shown 'Chat with'
+  sleep 3
+  picture chat
+  link two say "$other" 'Written while the window is open'
+  sleep 3
+  check 'with it open nobody is told' eval '! wrote'
+  kill $chat
   pkill -f 'swarm-link run'
   # With the password the screen can be locked. Nobody types here, so the lock is taken away again as only the test can.
   /usr/lib/swarmos/lock &

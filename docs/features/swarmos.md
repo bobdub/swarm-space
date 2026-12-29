@@ -603,6 +603,14 @@ the other (`swarm-link join <code>`).
     (`dropped` in `personal-server-run`). So it is not a way to delete something everywhere.
   - A computer gives on what it got to others that it syncs with. All of a server is copied, not a choice of it.
   - The other computer's SWARM can only read pieces it has the keys for.
+- **Chat**: *Chat* in that window, or `swarm-link chat <name> on` and `swarm-link say <name> <words>`. One person writes to one
+  other, straight from computer to computer over the same TLS link. It is off for each linked computer until both people turn it
+  on. There are no groups, no feed and nothing public.
+  - A message is words, at most 2000 bytes. Nothing in it is opened, run or made into a link. The desktop says who wrote, not what.
+  - It is delivered or it is not: with the other computer away the words stay in the field, and nothing sends them later.
+  - Each computer keeps the last 1000 or more in `~/.config/swarmos-uqrc-link/chat`, readable for its person alone. That file is
+    not encrypted by itself. *Delete chat* deletes it on this computer only, and so does removing the computer.
+  - No more than 20 messages in ten seconds are taken from one computer.
 - **Who may know**: only paired computers. Pairing exchanges the certificates of both, proven with the code, which is never
   sent. Then they speak TLS 1.3 and take only those certificates.
 - **What others on the network can see**: that some computer has a link turned on. The calls by which computers find each
@@ -613,7 +621,7 @@ the other (`swarm-link join <code>`).
   calls go no further, and it answers only private addresses.
 - **Limits**: both computers have to be on the same network, and one that keeps its devices apart (guest Wi-Fi) hides them
   from each other. SwarmOS installed from a stick has the stick's account, and with it the same key: pair only one of them.
-  Shared tasks and calls are not built on it yet.
+  Shared tasks, calls and screen sharing are not built on it yet.
 
 `os/test/swarm_link_test.py` holds this with several computers made up on one. Two real ones have not been tried.
 

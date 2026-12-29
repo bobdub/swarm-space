@@ -32,7 +32,26 @@ $(words "It is kept in your Downloads folder and nothing opens it. Take only wha
       [ $? = 2 ] && exec pcmanfm "${path%/*}"
     fi
     exit 0 ;;
+  # Somebody wrote. It says who, not what: others may be looking at the screen. One such window for each computer.
+  --wrote)
+    id=$(jq -r .id "$about/wrote") from=$(jq -r .from "$about/wrote")
+    [[ $id =~ ^[0-9a-f]{64}$ ]] || exit 1
+    exec 9> "$about/wrote-$id"
+    flock -n 9 || exit 0
+    window --fixed --no-focus --image="$icon" --button="Later:1" --button="Open chat:0" --text="$(words "$from wrote to you." | plain)" || exit 0
+    exec 9>&-
+    exec /usr/lib/swarmos/uqrc-chat "$id" ;;
 esac
+
+# Messages with one computer. With only one linked there is nothing to choose.
+chat() {
+  local id
+  id=$(swarm-link --json | jq -r '.computers | if length == 1 then .[0].id else empty end')
+  [ -n "$id" ] || id=$(swarm-link --json | jq -r '.computers[] | .id, .name, (if .here then "here" else "not seen now" end)' \
+    | window --list --width=420 --height=260 --column=id:HD --column="Chat with" --column="" --print-column=1 --separator= --button="Cancel:1" --button="Open:0") || return
+  [ -n "$id" ] || return
+  /usr/lib/swarmos/uqrc-chat "$id" &
+}
 
 pair() {
   local job
@@ -94,7 +113,7 @@ remove() {
     | window --list --width=420 --height=260 --column=id:HD --column="Computer" --print-column=1 --separator= --button="Cancel:1" --button="Remove:0") || return
   [ -n "$id" ] || return
   name=$(swarm-link --json | jq -r --arg id "$id" '.computers[] | select(.id == $id).name')
-  ask "Remove $name? The two computers then know nothing of each other until they are linked again." "Remove" || return
+  ask "Remove $name? The two computers then know nothing of each other until they are linked again, and what was said between them is deleted here." "Remove" || return
   swarm-link remove "$id" 2> "$work/said" || tell dialog-error "$(cat "$work/said")"
 }
 
@@ -102,13 +121,13 @@ while :; do
   buttons=(--button="Show a code:2" --button="Enter a code:3")
   if [ "$(swarm-link --json | jq '.computers | length')" -gt 0 ]; then
     if [ "$(swarm-link --json | jq .on)" = true ]; then buttons+=(--button="Turn off:4"); else buttons+=(--button="Turn on:5"); fi
-    buttons+=(--button="Remove:6" --button="Sync servers:8")
+    buttons+=(--button="Remove:6" --button="Sync servers:8" --button="Chat:9")
     [ "$(swarm-link --json | jq 'any(.computers[]; .here)')" = true ] && buttons+=(--button="Send a file:7")
   fi
   {
     swarm-link
     echo
-    words "Linked computers tell each other their name, whether they are calm or under stress, their Q_Score, and whether they have room for shared work. Nobody else is told. A linked computer can't start, slow or stop anything here. A file goes only when you send it, and is kept only when the person there takes it. Personal Servers are copied only while both computers have that on."
+    words "Linked computers tell each other their name, whether they are calm or under stress, their Q_Score, and whether they have room for shared work. Nobody else is told. A linked computer can't start, slow or stop anything here. A file goes only when you send it, and is kept only when the person there takes it. Personal Servers are copied, and messages taken, only while both computers have that on."
   } | window --text-info --fontname="Monospace 10" --width=860 --height=380 "${buttons[@]}" --button="Close:0"
   case $? in
     2) pair ;;
@@ -118,6 +137,7 @@ while :; do
     6) remove ;;
     7) send ;;
     8) servers ;;
+    9) chat ;;
     *) exit 0 ;;
   esac
 done
