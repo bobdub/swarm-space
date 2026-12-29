@@ -173,10 +173,10 @@ Your direct messages follow you too: what you sent and received, and what you ha
 1. Go to **Wallet** → **Creator** tab
 2. Click **"Deploy Token"**
 3. Enter a token name, a 3–5 letter ticker, and an optional description
-4. Pay the deployment cost: **25 credits + 5 SWARM** at the baseline (a community pool of 100 SWARM). The price scales up linearly as the pool grows, and the dialog shows the live price.
+4. Pay the deployment cost: **100 SWARM**, or in Credits what 100 SWARM costs at the SWARM Market at that moment (never below 10,000 Credits). The dialog shows the live price.
 5. Your token is created!
    - 40% of max supply (4,000 tokens) is unlocked at deployment
-   - The 5 SWARM fee seeds your Creator Vault as the first sale and mints 100 tokens into your wallet
+   - The 100 SWARM seed your Creator Vault as the first sale and mint 100 tokens into your wallet
    - The remaining 60% unlocks as you earn credits: 0.1 tokens per credit (100 tokens per 1,000 credits)
    - Max supply: 10,000 tokens
 
@@ -322,7 +322,7 @@ Non-members see the built world but can't enter Build Mode.
 - Check the **Mining** tab: mining needs an active SWARM Mesh connection with peers
 
 ### "Creator token deployment failed"
-- Ensure you have enough credits and SWARM for the live price shown in the dialog (baseline 25 credits + 5 SWARM)
+- Ensure you have enough credits and SWARM for the live price shown in the dialog (100 SWARM, or its Market price in Credits)
 - A token can only be redeployed if it has never been used
 - Try refreshing and redeploying
 

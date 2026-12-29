@@ -87,9 +87,24 @@ describe('EntityVoice', () => {
         return { text: 'Learned expression.', intent: 'reflect', pattern: [], confidence: 1, explorationPath: false };
       };
       expect(voice.generateText('chat prompt', engine)).toBe('Learned expression.');
-      expect(voice.generateComment({ id: 'p', content: 'post prompt' } as any, engine, { omitAgeLabel: true })?.text).toBe('Learned expression.');
-      expect(voice.generateReply({ id: 'c', text: 'reply prompt' } as any, 'p', engine)?.text.endsWith('Learned expression.')).toBe(true);
+      expect(voice.generateComment({ id: 'p', content: 'post prompt' } as any, engine)?.text).toBe('Learned expression.');
+      expect(voice.generateReply({ id: 'c', text: 'reply prompt' } as any, 'p', engine)?.text).toBe('Learned expression.');
       expect(seen).toEqual(['chat prompt', 'post prompt', 'reply prompt']);
+    });
+
+    it('stays silent rather than give a post or comment back to its author', () => {
+      const fusion = engine.getDualLearning();
+      const say = (text: string) => {
+        fusion.generate = () => ({ text, intent: 'reflect', pattern: [], confidence: 1, explorationPath: false });
+      };
+      const heard = 'Hello world, this is my first post!';
+      for (const text of [heard, 'hello world this is my first post', 'My first post.', `${heard} Yes.`]) {
+        say(text);
+        expect(voice.generateComment({ id: 'p', content: heard } as any, engine)).toBeNull();
+        expect(voice.generateReply({ id: 'c', text: heard } as any, 'p', engine)).toBeNull();
+      }
+      say('Welcome. Every first post adds a thread to the network.');
+      expect(voice.generateComment({ id: 'p', content: heard } as any, engine)?.text).toBe('Welcome. Every first post adds a thread to the network.');
     });
 
     it('does not fall back to a random token walk after Dual declines', () => {

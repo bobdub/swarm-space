@@ -204,6 +204,16 @@ function getContentQualityMultiplier(post: Post, engine: NeuralStateEngine): num
 
 // ── Entity Voice Module ─────────────────────────────────────────────
 
+const wordsOf = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+
+/** True when `said` only gives back what it answers: a part of it, or all of it with little added. */
+export function echoes(said: string, heard: string): boolean {
+  const [a, b] = [wordsOf(said), wordsOf(heard)];
+  if (a.length === 0 || b.length === 0) return false;
+  const within = (part: string[], whole: string[]) => ` ${whole.join(' ')} `.includes(` ${part.join(' ')} `);
+  return within(a, b) || (within(b, a) && b.length * 2 >= a.length);
+}
+
 export class EntityVoice {
   private birthTimestamp: number;
   private lastCommentAt: number | null = null;
@@ -333,20 +343,16 @@ export class EntityVoice {
   generateComment(
     post: Post,
     engine: NeuralStateEngine,
-    options: { omitAgeLabel?: boolean } = {},
   ): Comment | null {
     const text = this.generateText(post.content ?? '', engine);
-    if (!text) return null;
-    const ageLabel = this.getAgeLabel();
-
-    const fullText = options.omitAgeLabel ? String(text) : `[${ageLabel}] ${text}`;
+    if (!text || echoes(text, post.content ?? '')) return null;
 
     const comment: Comment = {
       id: crypto.randomUUID(),
       postId: post.id,
       author: ENTITY_USER_ID,
       authorName: ENTITY_DISPLAY_NAME,
-      text: fullText,
+      text,
       createdAt: new Date().toISOString(),
     };
 
@@ -386,17 +392,14 @@ export class EntityVoice {
 
   generateReply(comment: Comment, postId: string, engine: NeuralStateEngine): Comment | null {
     const text = this.generateText(comment.text ?? '', engine);
-    if (!text) return null;
-    const ageLabel = this.getAgeLabel();
-
-    const fullText = `[${ageLabel}] ${text}`;
+    if (!text || echoes(text, comment.text ?? '')) return null;
 
     const reply: Comment = {
       id: crypto.randomUUID(),
       postId,
       author: ENTITY_USER_ID,
       authorName: ENTITY_DISPLAY_NAME,
-      text: fullText,
+      text,
       createdAt: new Date().toISOString(),
       parentId: comment.id,
     };

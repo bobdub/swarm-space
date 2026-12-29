@@ -30,6 +30,7 @@ import { peerConnectUrl } from "@/lib/p2p/brainInvite";
 import { MANUAL_MAX_ATTEMPTS, cancelManualConnect, getManualConnects, isManualConnectActive, manualConnectTarget, requestManualConnect, subscribeManualConnects } from "@/lib/p2p/manualConnect";
 import { publicOrigin } from "@/lib/routing/publicOrigin";
 import { appLinkOf, inSwarmBrowser } from "@/lib/routing/appLink";
+import { useInAnotherTab } from "@/components/OtherTabBanner";
 import { InviteLinkToggle } from "@/components/routing/InviteLinkChoice";
 
 function formatBandwidth(bytesUploaded: number, bytesDownloaded: number, uptimeMs: number): string {
@@ -113,6 +114,7 @@ export function P2PStatusIndicator({ showPeers = false }: { showPeers?: boolean 
   const [swarmPhase, setSwarmPhase] = useState<SwarmPhase>('off');
   const [builderPhase, setBuilderPhase] = useState<BuilderPhase>('off');
   const isRetryingBuilderSignaling = builderPhase === 'reconnecting';
+  const inAnotherTab = useInAnotherTab();
   const isModeConnecting = isConnecting
     || swarmPhase === 'connecting'
     || swarmPhase === 'reconnecting'
@@ -249,6 +251,9 @@ export function P2PStatusIndicator({ showPeers = false }: { showPeers?: boolean 
     }
     if (!isEnabled) {
       return "P2P networking is disabled.";
+    }
+    if (inAnotherTab) {
+      return "Swarm is already open in another tab.";
     }
     if (builderPhase === 'failed') {
       return "Signaling is offline. Re-enable networking to retry or configure another endpoint.";

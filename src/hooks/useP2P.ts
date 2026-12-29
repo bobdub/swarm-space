@@ -765,7 +765,15 @@ export function useP2P() {
 
         // Mirror SWARM phase + peer count into hook state so the UI counter ticks.
         try { swarmPhaseUnsubRef.current?.(); } catch { /* ignore */ }
-        swarmPhaseUnsubRef.current = sm.onPhaseChange((nextPhase) => {
+        // Open in another tab: this one isn't connecting, and says so (OtherTabBanner).
+        const settleElsewhere = () => {
+          if (!sm.isInAnotherTab()) return;
+          setIsConnecting(false);
+          isConnectingRef.current = false;
+        };
+        const unsubscribeTab = sm.onTabChange(settleElsewhere);
+        settleElsewhere();
+        const unsubscribePhase = sm.onPhaseChange((nextPhase) => {
           const live = sm.getStats();
           setStats(prev => ({
             ...prev,
@@ -781,6 +789,7 @@ export function useP2P() {
             isConnectingRef.current = true;
           }
         });
+        swarmPhaseUnsubRef.current = () => { unsubscribePhase(); unsubscribeTab(); };
         standalonePeersUnsubscribeRef.current?.();
         const unsubscribePeers = sm.onPeersChange(() => {
           const live = sm.getStats();
@@ -1105,6 +1114,12 @@ export function useP2P() {
       updateConnectionState({ enabled: false, turnedOffAt: Date.now(), resumeAt: null });
     }
   }, []);
+
+  // Turned off or paused in another tab: this one is off too, and its controls say so.
+  useEffect(() => {
+    if ((connectionState.enabled && !connectionState.turnedOffAt) || !isEnabledRef.current) return;
+    disable({ persistPreference: false });
+  }, [connectionState.enabled, connectionState.turnedOffAt, disable]);
 
   // Auto-enable, gated on auth readiness + the unified connection-state store.
   // This closes the missed-trigger race where auth restored first, the effect

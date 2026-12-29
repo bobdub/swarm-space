@@ -37,6 +37,7 @@ import { z } from "zod";
 import { createLocalAccount, getCachedPrivateKey, type UserMeta } from "@/lib/auth";
 import { toast } from "sonner";
 import { CREDIT_REWARDS } from "@/lib/credits";
+import { TermsText } from "./TermsText";
 import tosContent from "../../../TOS.md?raw";
 import { SCROLL_GUARD_BUFFER_PX } from "@/lib/onboarding/constants";
 
@@ -170,6 +171,15 @@ export function SignupWizard({
       setScrolledTos(true);
     }
   }, [step]);
+
+  /** Why the account can't be created yet; empty when it can. */
+  const tosHint = !scrolledTos
+    ? "Scroll to the end of the terms to unlock the two boxes."
+    : !tosChecked && !storageChecked
+      ? "Tick both boxes to create your account."
+      : !tosChecked || !storageChecked
+        ? "Tick the other box to create your account."
+        : "";
 
   // ── Account creation ──
 
@@ -373,34 +383,17 @@ export function SignupWizard({
           {step === "tos" && (
             <div className="space-y-3 animate-in fade-in slide-in-from-right-4 duration-300">
               <p className="text-xs text-foreground/50">
-                Scroll through the full policy to enable acceptance.
+                Read to the end, then tick the two boxes below.
               </p>
               <div
                 ref={tosRef}
                 onScroll={handleTosScroll}
-                className="h-40 space-y-3 overflow-y-auto rounded-md border border-[hsla(174,59%,56%,0.15)] bg-[hsla(245,70%,10%,0.5)] px-4 py-3 text-xs leading-relaxed text-foreground/70"
+                tabIndex={0}
+                role="region"
+                aria-label="Terms of Service text"
+                className="h-56 overflow-y-auto rounded-md border border-[hsla(174,59%,56%,0.15)] [scrollbar-color:hsla(174,59%,56%,0.5)_transparent] [scrollbar-width:thin] bg-[hsla(245,70%,10%,0.5)] px-4 py-3 text-xs leading-relaxed text-foreground/70"
               >
-                {tosContent
-                  .split("\n\n")
-                  .filter(Boolean)
-                  .map((block, i) => {
-                    const trimmed = block.trim();
-                    if (trimmed.startsWith("# ")) {
-                      return (
-                        <h2 key={i} className="font-semibold uppercase tracking-[0.15em] text-foreground text-sm">
-                          {trimmed.replace(/^#+\s*/, "")}
-                        </h2>
-                      );
-                    }
-                    if (trimmed.startsWith("## ")) {
-                      return (
-                        <h3 key={i} className="font-semibold uppercase tracking-[0.12em] text-foreground/90 text-xs">
-                          {trimmed.replace(/^#+\s*/, "")}
-                        </h3>
-                      );
-                    }
-                    return <p key={i}>{trimmed}</p>;
-                  })}
+                <TermsText>{tosContent}</TermsText>
               </div>
 
               {/* Dual checkboxes — enabled only after scrolling */}
@@ -411,12 +404,12 @@ export function SignupWizard({
                     checked={tosChecked}
                     onCheckedChange={(v) => setTosChecked(v === true)}
                     disabled={!scrolledTos}
-                    className="mt-0.5"
+                    className="mt-0.5 h-5 w-5 border-2"
                   />
                   <label
                     htmlFor="tos-read"
                     className={`text-xs leading-relaxed cursor-pointer select-none ${
-                      scrolledTos ? "text-foreground/80" : "text-foreground/30"
+                      scrolledTos ? "text-foreground/80" : "text-foreground/60"
                     }`}
                   >
                     I have read and understand the Terms of Service
@@ -429,18 +422,19 @@ export function SignupWizard({
                     checked={storageChecked}
                     onCheckedChange={(v) => setStorageChecked(v === true)}
                     disabled={!scrolledTos}
-                    className="mt-0.5"
+                    className="mt-0.5 h-5 w-5 border-2"
                   />
                   <label
                     htmlFor="storage-consent"
                     className={`text-xs leading-relaxed cursor-pointer select-none ${
-                      scrolledTos ? "text-foreground/80" : "text-foreground/30"
+                      scrolledTos ? "text-foreground/80" : "text-foreground/60"
                     }`}
                   >
                     I accept cookies and the application to manage local data, persistent calls required to use this application
                   </label>
                 </div>
               </div>
+              <p id="signup-next" role="status" className="min-h-4 text-xs font-medium text-primary">{tosHint}</p>
             </div>
           )}
         </div>
@@ -475,6 +469,7 @@ export function SignupWizard({
           ) : (
             <Button
               onClick={rateLimitedCreate}
+              aria-describedby="signup-next"
               disabled={!scrolledTos || !tosChecked || !storageChecked || creating}
               className="gap-2 bg-gradient-to-r from-[hsl(174,59%,56%)] to-[hsl(326,71%,62%)] text-white"
             >

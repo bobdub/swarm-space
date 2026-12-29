@@ -55,6 +55,7 @@ import {
   projectsRevokedFor,
 } from './privateProjectLedger';
 import { loadOrCreateNodeId, newNodeId } from './nodeIdentity';
+import { MeshTab } from './meshTab';
 import { agentTab } from '@/lib/agents/agentTab';
 import { parseHotBoxPath } from '@/lib/hotbox/hotboxInvite';
 import { isPrivateProjectContent, privateProjectOf } from './privateProjectContent';
@@ -358,6 +359,9 @@ interface StoredChunkLike {
 
 // ── Constants ──────────────────────────────────────────────────────────
 
+/** After another tab hands over, the signaling server may hold our ID a moment longer. */
+const TAB_TAKEOVER_MS = 15_000;
+const TAB_TAKEOVER_RETRY_MS = 1_000;
 const RECONNECT_INTERVALS = [15_000, 30_000, 60_000] as const;
 /** After the fast reconnects run out, keep trying slowly instead of giving up. */
 export const FAILED_RECONNECT_RETRY_MS = 2 * 60_000;
@@ -1193,6 +1197,7 @@ export class StandaloneSwarmMesh {
     setLiveLibrary(this.nodeId, () => Array.from(this.library.values(), entry => ({ ...entry })));
     this.setupVisibilityHandler();
     this.watchUnsupportedPosts();
+    this.watchSavedChoice();
 
     this.saveLibrary();
 
@@ -2475,6 +2480,7 @@ export class StandaloneSwarmMesh {
       this.setPhase('off');
     }
 
+    this.awaitingSwitchOn = false;
     this.flags.enabled = true;
     this.saveFlags();
     this.clearReconnectTimer();
@@ -2487,6 +2493,8 @@ export class StandaloneSwarmMesh {
     }
 
     const run = this.signalingRun;
+    if (this.peerId === `peer-${this.nodeId}` && !(await this.meshTab.claim()) && run === this.signalingRun && !this.takeVisitorId()) return;
+    if (run !== this.signalingRun || this.stayOffIfSwitchedOff()) return;
     await this.attachContentLifecycle();
     await this.loadPostsFromDB();
     this.watchOwnProofs();
@@ -2565,6 +2573,63 @@ export class StandaloneSwarmMesh {
       }
     }
   };
+
+  // ── One tab of this browser at a time ─────────────────────────────
+  /** Until when a taken ID only means the other tab is still leaving. */
+  private takeoverUntil = 0;
+  private meshTab = new MeshTab({
+    onLost: () => {
+      console.log('[SwarmMesh] Another tab took over — leaving the mesh here');
+      this.halt();
+    },
+    onFree: () => {
+      if (this.stayOffIfSwitchedOff()) return;
+      this.takeoverUntil = now() + TAB_TAKEOVER_MS;
+      void this.start();
+    },
+  }, () => this.nodeId);
+
+  /** The other tab may have left because the network was switched off: that is meant for every tab. */
+  private stayOffIfSwitchedOff(): boolean {
+    // Where nothing can be saved, nothing was switched off.
+    try { if (localStorage.getItem(KEYS.FLAGS) === null) return false; } catch { return false; }
+    const saved = this.loadFlags();
+    if (saved.enabled) return false;
+    this.switchedOffElsewhere(saved);
+    return true;
+  }
+
+  private switchedOffElsewhere(saved: SwarmFlags): void {
+    this.flags = saved;
+    this.awaitingSwitchOn = true;
+    this.meshTab.release();
+  }
+
+  /** Off because another tab switched the network off: back in line once one switches it on again. */
+  private awaitingSwitchOn = false;
+  /** The switch belongs to the browser: turned off in any tab, the one on the mesh leaves it. */
+  private watchSavedChoice(): void {
+    if (typeof window === 'undefined') return;
+    window.addEventListener('storage', (event: StorageEvent) => {
+      if (event.key !== KEYS.FLAGS || event.newValue === null) return;
+      const saved = this.loadFlags();
+      if (saved.enabled) { if (this.awaitingSwitchOn) void this.start(); return; }
+      if (!this.flags.enabled) return;
+      this.halt();
+      this.switchedOffElsewhere(saved);
+    });
+  }
+
+  /** Swarm is on the mesh in another tab of this browser, so not in this one. */
+  isInAnotherTab(): boolean { return this.meshTab.isElsewhere(); }
+  onTabChange(handler: () => void): () => void { return this.meshTab.subscribe(handler); }
+
+  /** The person wants the mesh in this tab: the other one leaves it. */
+  async useThisTab(): Promise<void> {
+    if (!(await this.meshTab.take())) return;
+    this.takeoverUntil = now() + TAB_TAKEOVER_MS;
+    await this.start();
+  }
 
   // ── Departures ────────────────────────────────────────────────────
   private beforeStopHandlers = new Set<() => void>();
@@ -2645,6 +2710,15 @@ export class StandaloneSwarmMesh {
   }
 
   stop(): void {
+    this.awaitingSwitchOn = false;
+    this.flags.enabled = false;
+    this.saveFlags();
+    this.halt();
+    this.meshTab.release();
+  }
+
+  /** Leave the mesh in this tab, whatever the saved choice says. */
+  private halt(): void {
     // Say goodbye while the links are still open, so peers drop us from
     // rooms, chat and the world right away instead of waiting for silence.
     const sentGoodbye = this.sayGoodbye();
@@ -2652,8 +2726,6 @@ export class StandaloneSwarmMesh {
     this.initInProgress = false;
     if (this.openingPeer) this.destroyPeerInstance(this.openingPeer);
     this.openingPeer = null;
-    this.flags.enabled = false;
-    this.saveFlags();
     this.clearReconnectTimer();
     this.clearSignalingRecovery();
     this.clearHomeCheck();
@@ -2779,6 +2851,12 @@ export class StandaloneSwarmMesh {
         this.destroyPeerInstance(peer);
         this.initInProgress = false;
         if (initResult.idTaken && this.takeVisitorId()) { await this.connectSignaling(); return; }
+        if (initResult.idTaken && now() < this.takeoverUntil) {
+          await this.sleep(TAB_TAKEOVER_RETRY_MS);
+          if (stopped()) return;
+          await this.connectSignaling();
+          return;
+        }
         this.scheduleReconnect();
         return;
       }
@@ -2891,6 +2969,7 @@ export class StandaloneSwarmMesh {
     const own = `peer-${this.nodeId}`;
     if (!host || host === own || this.peerId !== own) return false;
     this.peerId = `peer-${newNodeId()}`;
+    this.meshTab.release();
     console.log(`[SwarmMesh] This browser's ID is in use — visiting as ${this.peerId}`);
     return true;
   }

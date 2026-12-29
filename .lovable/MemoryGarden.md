@@ -3240,6 +3240,12 @@ Before tending: the gardener was asked for a daily limit on swaps and for a seal
 After tending: the Whitepaper had said it all along: to swap, you must be mining. The deploys and wraps kept that rule and the SWARM Market did not; now every swap there does, and says so before anything is taken. No daily limit was added, for no document asks for one. A sealed coin stays one SWARM on the ledger; its weight is what is wrapped inside it, and the garden names no figure for more. Boundary, stated plainly: peers can't see who digs, so an altered app could step round this, and a made-up token can still be swapped by someone who is mining.
 
 
+## December 29, 2026 — The first walk through the gate
+Before tending: a newcomer walked from the gate to the market and tripped five times: a second door that stayed dark without a word, two prices on one stall, rules written in raw marks, an echo for a greeting, and no path once inside. Written during the work, not before it.
+
+After tending: the second door now says the lamp is lit in the other room, and can bring it over. The stall shows one Credits price, the market's, or none until it is known. The rules read as rules, and the grey button says what it waits for. Infinity keeps quiet rather than hand a newcomer their own words back. Everyone comes in to the same three stepping stones: a post, a project, a page. Boundary, stated plainly: a newcomer on their way to a certain page is still taken there instead, words Infinity already echoed stay where they were said, and an old copy of the app left open in one tab can't yet tell the new one it is there.
+
+
 ## December 29, 2026 — A window onto the ledger
 Before tending: the gardener asked for a place where anyone can look up a block, a payment or a token, and for the last of the old fox's belongings to be cleared from the shed.
 

@@ -10,7 +10,7 @@ The Profile Token System is a user-owned token economy built on the SWARM blockc
 
 ### 1. Token Deployment
 
-**Deployment Cost:** 25 credits + 5 SWARM at the baseline (`CREATOR_TOKEN_DEPLOY_COST`, `CREATOR_TOKEN_SWARM_DEPLOY_COST` in `src/lib/blockchain/types.ts`). The live price comes from `getDeployPricing()` (`deployPricing.ts`): the baseline applies at a community pool of 100 SWARM or less, and both amounts scale linearly as the pool grows past that.
+**Deployment Cost:** 100 SWARM (`CREATOR_TOKEN_SWARM_DEPLOY_COST` in `src/lib/blockchain/types.ts`), or in Credits what that SWARM costs at the SWARM Market at that moment, never below 10,000 (`creatorCreditsAtMarket` in `deployPricing.ts`). It does not grow with the community pool. Screens show no Credits price until the live one is known.
 
 **Initial Supply:** 4,000 tokens (40% of max, `CREATOR_TOKEN_INITIAL_UNLOCK_FRACTION = 0.4`)  
 **Maximum Supply:** 10,000 tokens
@@ -251,7 +251,7 @@ if (holdings.amount < tokensToLock) {
 1. Navigate to Wallet → **Creator** tab
 2. Click **Deploy Token**
 3. Enter name, ticker (3-5 letters) and optional description
-4. System validates credits and SWARM against the live price (baseline 25 credits + 5 SWARM)
+4. System validates credits and SWARM against the live price (100 SWARM, or its Market price in Credits)
 5. SWARM fee locked into the Creator Vault; credits deducted
 6. 4,000 tokens unlocked as supply; 100 tokens added to the creator's holdings
 7. Unlock state initialized with current credits
@@ -461,7 +461,7 @@ LIMIT 10;
 ### Common Issues
 
 **"Insufficient credits" / "Insufficient SWARM" on deployment**
-- Verify the user has the live price (baseline 25 credits + 5 SWARM; scales with the community pool)
+- Verify the user has the live price (100 SWARM, or its Market price in Credits)
 - Check `creditBalances` store
 - Review transaction history
 
