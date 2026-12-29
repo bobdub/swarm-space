@@ -435,6 +435,36 @@ class Servers(unittest.TestCase):
         self.round()
         self.assertTrue(os.path.exists(self.at_b.path(name)))
 
+    def test_a_server_that_is_unmounted_gives_no_more(self):
+        name = self.put(self.at_a, b"x")
+        near, far = socket.socketpair()
+        giving = threading.Thread(target=self.a.give, args=(far, lambda: True), daemon=True)
+        giving.start()
+        near.sendall(b'{"want":"list"}\n')
+        self.assertEqual(self.b.exactly(near, 64), bytes.fromhex(name) + bytes(32))
+        self.a.keep(self.a.SERVER_SETTINGS + "/mounted", "Another\n")
+        near.sendall(b'{"want":"' + name.encode() + b'"}\n')
+        giving.join(60)
+        self.assertFalse(giving.is_alive())
+        near.setblocking(False)
+        self.assertRaises(BlockingIOError, near.recv, 1)
+
+    def test_a_piece_deleted_while_it_comes_does_not_stay(self):
+        """The server deletes at the worst moment: when swarm-link is about to look and to keep it."""
+        name = self.put(self.at_a, b"x")
+        near, far = socket.socketpair()
+        pieces, taking = self.b.Pieces(), None
+        with self.at_b.alone():
+            taking = threading.Thread(target=pieces.take, args=(near, name, 1), daemon=True)
+            taking.start()
+            far.sendall(b"x")
+            taking.join(0.5)
+            self.assertTrue(taking.is_alive())  # waits for the server
+            os.makedirs(self.at_b.dropped, exist_ok=True)
+            open(os.path.join(self.at_b.dropped, name), "wb").close()
+        taking.join(60)
+        self.assertEqual([f for _, _, files in os.walk(self.at_b.folder) for f in files], [])
+
     def test_no_server_is_mounted(self):
         self.both_on()
         os.remove(self.a.SERVER_SETTINGS + "/mounted")

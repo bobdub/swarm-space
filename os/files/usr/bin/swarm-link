@@ -30,6 +30,7 @@ the same network can see that a computer has a link turned on, not whose it is o
 It runs as the person, needs no more rights than that, and listens only while it is on and a computer is paired.
 """
 import base64
+import fcntl
 import hashlib
 import hmac
 import importlib.machinery
@@ -294,6 +295,11 @@ class Pieces:
         self.dropped = os.path.join(SERVER_SETTINGS, "dropped", name)
         self.there = bool(name) and os.path.isdir(self.folder)
 
+    def mounted(self):
+        """Whether it is still the one that is mounted: a server that was unmounted is off, for other computers too."""
+        now = Pieces()
+        return now.there and now.folder == self.folder
+
     def path(self, piece):
         return os.path.join(self.folder, piece[:2], piece)
 
@@ -327,8 +333,11 @@ class Pieces:
                 os.fsync(file.fileno())
             if found.hexdigest() != piece:
                 raise OSError("this is not the piece with that hash")
-            if self.lacks(piece):  # it may have been deleted meanwhile
-                os.replace(beside, self.path(piece))
+            os.makedirs(os.path.dirname(self.dropped), mode=0o700, exist_ok=True)
+            with open(os.path.join(os.path.dirname(self.dropped), ".lock"), "wb") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)  # the server deletes nothing between the look and the keeping
+                if self.lacks(piece):
+                    os.replace(beside, self.path(piece))
         finally:
             if os.path.exists(beside):
                 os.remove(beside)
@@ -349,11 +358,13 @@ def exactly(link, size):
 def give(link, still):
     """Answers a computer that may have the pieces: a list of all, and each that it wants. `still` says whether it still may."""
     pieces = Pieces()
-    while still():
+    while True:
         try:
             want = json.loads(line_from(link, time.monotonic() + ASK_SECONDS)).get("want")
         except (AttributeError, TimeoutError):
             return
+        if not (still() and pieces.mounted()):
+            return  # turned off or unmounted while it waited
         link.settimeout(STALL_SECONDS)
         if want == "list":
             some = bytearray()
@@ -400,7 +411,7 @@ def fetch(link, pieces, still):
         raise OSError("that list has no end")
     came, until = 0, time.monotonic() + ROUND_SECONDS
     for piece in missing:
-        if time.monotonic() > until or not still():
+        if time.monotonic() > until or not still() or not pieces.mounted():
             return came, "more"
         want(piece)
         size, = struct.unpack(">q", exactly(link, 8))
