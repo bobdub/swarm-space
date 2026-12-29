@@ -3203,6 +3203,11 @@ Before tending: the gardener showed a stall whose book claimed a hundred SWARM i
 
 After tending: traced on a real chain. Paid in SWARM or in Credits, the price lands and the book matches the ledger. But when the SWARM had been spent on another device first, the chain let the payment go and the stall stayed open on the device, book and opening tokens and all. Now the opening and its payment travel as one: if the payment is let go, the opening goes with it, the device takes back what it wrote, Credits are returned, and the keeper is told. Boundary, stated plainly: this stops new ones. Stalls already standing on a missing payment are not repaired here; that waits for the gardener's choice.
 
+## December 29, 2026 — A thread between two houses
+Before tending: the cloth under the floor ended at the garden wall, and no house could tell whether its neighbour was tired. Written during the work, not before it.
+
+After tending: two houses that whisper the same word to each other may tie one thin thread. Along it runs only a name, a mood, a number and whether there is a free chair. Boundary, stated plainly: the thread pulls on nothing, a stranger in the lane sees that a thread is there but not where it leads, and it was tied between two make-believe houses, not yet between two real ones.
+
 ## December 29, 2026 — Making good on the promise
 Before tending: the gardener chose how a stall already short is recovered: its keeper pays in what never arrived. Written before the work.
 

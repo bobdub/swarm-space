@@ -493,9 +493,34 @@ What it is not, and what was measured (`os/test/uqrcd_test.py` holds each of the
   stands beside it, and why the monitor shows how often the two agree: that number says what the lattice adds.
 - **One program can't flood it.** Each process may fire thirty times at once and ten times a second after that; the rest
   is dropped and counted.
-- It forgets everything when the computer is turned off, and nothing of it leaves the computer. Sharing with other
-  computers (outer synapses) is not built.
+- It forgets everything when the computer is turned off, and nothing of it leaves the computer unless the person links
+  another one (below).
 - Not on it yet: what `sudo` and the drive's password do, the network, and repairing itself.
+
+### Linked computers
+
+*Tools → Linked computers*, or `swarm-link`, links this manifold with that of another computer on the same network: the
+first outer synapses. It is off until the person pairs a computer. One shows a code (`swarm-link pair`), which is typed on
+the other (`swarm-link join <code>`).
+
+- **What a linked computer is told**, all of it: this computer's name, calm, raised or severe, its Q_Score, and whether it
+  has room for shared work (`status` in `os/files/usr/bin/swarm-link`). Never the lattice, a synapse, a program, a window or
+  a file.
+- **What it can do here**: nothing. What it says is shown. It can't start, slow or stop anything, and the gate never hears
+  of it. That a computer came or went fires `link.seen` or `link.lost`, on axes that the gate does not read.
+- **Who may know**: only paired computers. Pairing exchanges the certificates of both, proven with the code, which is never
+  sent. Then they speak TLS 1.3 and take only those certificates.
+- **What others on the network can see**: that some computer has a link turned on. The calls by which computers find each
+  other carry marks that only a paired one recognises, always sixteen, and no name. The certificate that is shown to
+  whoever connects stays the same, so somebody who scans two networks can tell that it is the same computer.
+- **Where it runs**: as the person (`swarmos-uqrc-link.service`, one for the user), with what is kept in
+  `~/.config/swarmos-uqrc-link`. With no computer paired it ends, and nothing listens. It never leaves the network: the
+  calls go no further, and it answers only private addresses.
+- **Limits**: both computers have to be on the same network, and one that keeps its devices apart (guest Wi-Fi) hides them
+  from each other. SwarmOS installed from a stick has the stick's account, and with it the same key: pair only one of them.
+  Shared tasks, files, calls and sync are not built on it yet.
+
+`os/test/swarm_link_test.py` holds this with several computers made up on one. Two real ones have not been tried.
 
 ## Safety
 

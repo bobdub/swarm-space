@@ -1,0 +1,62 @@
+#!/bin/bash
+# Linked computers: the windows of swarm-link, which pairs this computer with others on the same network and shows how they
+# are. Everything here is a call of swarm-link, and needs no more rights than the person has.
+set -uo pipefail
+title="Linked computers"
+icon=network-workgroup
+. /usr/lib/swarmos/dialogs.sh
+work=$(mktemp -d) || exit 1
+trap 'rm -rf "$work"' EXIT
+
+pair() {
+  local job
+  swarm-link pair > "$work/said" 2>&1 &
+  job=$!
+  # Its first line is the code. Making this computer's key comes before it, and takes a moment once.
+  until grep -q . "$work/said" || ! kill -0 $job 2> /dev/null; do sleep 0.2; done
+  window --progress --pulsate --auto-close --no-buttons --button="Stop:1" --width=460 \
+    --text="$(words "On the other computer, open Tools, Linked computers, choose Enter a code, and type this within five minutes.")
+
+<span size='xx-large' weight='bold'>$(sed -n 's/^The code is //p' "$work/said")</span>
+" < <(tail -f --pid=$job /dev/null) || { kill $job 2> /dev/null; wait $job 2> /dev/null; return; }
+  wait $job
+  tell "$icon" "$(tail -n 1 "$work/said")"
+}
+
+join() {
+  local code
+  code=$(window --entry --text="$(words "Type the code that the other computer shows.")" --button="Cancel:1" --button="Link:0") || return
+  busy "Looking for the other computer" swarm-link join "$code"
+  [ -n "$stopped" ] || tell "$icon" "$(tail -n 1 "$work/said")"
+}
+
+remove() {
+  local id name
+  id=$(swarm-link --json | jq -r '.computers[] | .id, .name' \
+    | window --list --width=420 --height=260 --column=id:HD --column="Computer" --print-column=1 --separator= --button="Cancel:1" --button="Remove:0") || return
+  [ -n "$id" ] || return
+  name=$(swarm-link --json | jq -r --arg id "$id" '.computers[] | select(.id == $id).name')
+  ask "Remove $name? The two computers then know nothing of each other until they are linked again." "Remove" || return
+  swarm-link remove "$id" 2> "$work/said" || tell dialog-error "$(cat "$work/said")"
+}
+
+while :; do
+  buttons=(--button="Show a code:2" --button="Enter a code:3")
+  if [ "$(swarm-link --json | jq '.computers | length')" -gt 0 ]; then
+    if [ "$(swarm-link --json | jq .on)" = true ]; then buttons+=(--button="Turn off:4"); else buttons+=(--button="Turn on:5"); fi
+    buttons+=(--button="Remove:6")
+  fi
+  {
+    swarm-link
+    echo
+    words "Linked computers tell each other their name, whether they are calm or under stress, their Q_Score, and whether they have room for shared work. Nothing else, and nobody else is told. A linked computer can't start, slow or stop anything here."
+  } | window --text-info --fontname="Monospace 10" --width=720 --height=360 "${buttons[@]}" --button="Close:0"
+  case $? in
+    2) pair ;;
+    3) join ;;
+    4) swarm-link off ;;
+    5) swarm-link on ;;
+    6) remove ;;
+    *) exit 0 ;;
+  esac
+done

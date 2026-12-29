@@ -87,7 +87,7 @@ exec bash <<'LOOK'
   [ ! -e "$HOME/kept" ] || { unwelcome() { ! welcome; }; check 'the welcome comes only once' unwelcome; }
   check 'the background is a picture' sh -c 'xprop -root _XROOTPMAP_ID | grep -q "pixmap id # 0x"'
   listed() { /usr/lib/swarmos/start-menu-list | grep -qi "^$1"; }
-  for line in 'Tools,' 'Terminal,lxterminal,' 'Calculator,galculator,' 'Files,pcmanfm,' 'Manifold,/usr/lib/swarmos/uqrc-monitor,' 'Software Manager,' 'Update Manager,' 'Welcome to SWARM,' \
+  for line in 'Tools,' 'Terminal,lxterminal,' 'Calculator,galculator,' 'Files,pcmanfm,' 'Manifold,/usr/lib/swarmos/uqrc-monitor,' 'Linked computers,/usr/lib/swarmos/uqrc-link,' 'Software Manager,' 'Update Manager,' 'Welcome to SWARM,' \
     'Restart,systemctl reboot,' 'Sleep,systemctl suspend,' 'Turn off,systemctl poweroff,' Blender Kdenlive Krita 'GNU Image' Inkscape Audacity; do
     check "the menu has: ${line%%,*}" listed "$line"
   done
@@ -358,6 +358,22 @@ exec bash <<'LOOK'
     say "FAIL and it starts again: $(echo "$started"; echo zyx87654 | sudo -S -k journalctl -b -u swarmos-uqrc -n 25 --no-pager -o cat 2>&1 | tr '\n' '|')"
   fi
   check 'and answers again' within 120 sh -c 'uqrc state | jq -e ".ticks >= 0"'
+  # The link with other computers: off until one is paired. Then two made-up ones here pair by their code and find each other.
+  check 'no link is on unasked' sh -c '! systemctl --user is-enabled swarmos-uqrc-link && ! systemctl --user is-active swarmos-uqrc-link && ! pgrep -f "swarm-link [r]un" && swarm-link | grep -q "No computer is linked"'
+  /usr/lib/swarmos/uqrc-link &
+  check 'the window for linked computers opens' within 60 shown 'Linked computers'
+  sleep 3
+  picture linked
+  pkill -f '^yad --title=Linked computers'
+  links=$(mktemp -d)
+  link() { local home=$links/$1; shift; env SWARM_LINK_HOME="$home/config" SWARM_LINK_RUN="$home/run" SWARM_LINK_ADDRESSES=127.0.0.1 swarm-link "$@"; }
+  link one pair > "$links/said" &
+  check 'a code is shown to link a computer' within 120 grep -Eq 'The code is ([2-9A-Z]{4}-?){3}' "$links/said"
+  check 'the other computer takes the code' link two join "$(sed -n 's/^The code is //p' "$links/said")"
+  link one run & link two run &
+  check 'both see each other' within 120 sh -c 'for one in one two; do SWARM_LINK_HOME=$0/$one/config SWARM_LINK_RUN=$0/$one/run swarm-link --json | jq -e ".computers[0].here" || exit 1; done' "$links"
+  say "link: $(link one --json | jq -c '.computers[0] | del(.id)')"
+  pkill -f 'swarm-link run'
   # With the password the screen can be locked. Nobody types here, so the lock is taken away again as only the test can.
   /usr/lib/swarmos/lock &
   check 'the screen can be locked' within 30 pgrep -x xsecurelock

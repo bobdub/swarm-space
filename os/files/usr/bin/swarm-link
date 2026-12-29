@@ -1,0 +1,556 @@
+#!/usr/bin/python3 -I
+"""swarm-link: links this computer's manifold with that of other computers on the same network (its outer synapses).
+
+    swarm-link                  the linked computers and how they are
+    swarm-link pair             shows a code, and waits five minutes for a computer that is given it
+    swarm-link join <code>      on that other computer
+    swarm-link remove <name>    forgets a computer
+    swarm-link on | off         both are the person's: it is off until the first computer is paired
+    swarm-link --json           the linked computers as JSON
+    swarm-link run              what systemd starts (swarmos-uqrc-link.service)
+
+What a linked computer is told is `status` below and nothing else: this computer's name, calm, raised or severe, its
+Q_Score, and whether it has room for shared work. Never the lattice, a synapse, a program, a window or a file. What it says
+in return is shown, and does nothing: it can't start, slow or stop anything here, and the gate never hears of it.
+
+Who may know. Each computer has a key of its own. Pairing exchanges the certificates of both, proven with the code, which is
+never sent. After that they speak TLS 1.3 and each takes only the certificates it was paired with. On the network a computer
+calls out every ten seconds so that they find each other, with marks that only a paired computer can recognise. Somebody on
+the same network can see that a computer has a link turned on, not whose it is or how it does.
+
+It runs as the person, needs no more rights than that, and listens only while it is on and a computer is paired.
+"""
+import base64
+import hashlib
+import hmac
+import importlib.machinery
+import importlib.util
+import ipaddress
+import json
+import math
+import os
+import re
+import secrets
+import socket
+import ssl
+import struct
+import subprocess
+import sys
+import threading
+import time
+
+sys.dont_write_bytecode = True
+GROUP = "239.255.77.25"
+PORT = 7725
+UNIT = "swarmos-uqrc-link.service"
+HOME = os.environ.get("SWARM_LINK_HOME") or os.path.expanduser("~/.config/swarmos-uqrc-link")
+RUN = os.environ.get("SWARM_LINK_RUN") or os.path.join(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}", "swarmos-uqrc-link")
+UQRC = os.environ.get("SWARM_LINK_UQRC") or "/usr/bin/uqrc"
+ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"  # 32 signs, none that looks like another
+CODE_SIGNS = 12  # 60 bits, and each guess costs a scrypt
+MAX_PEERS = 16
+MAX_LINE = 4096
+BEACON_SECONDS = 10
+LOST_SECONDS = 45
+PAIR_SECONDS = 300
+STRESS = ("calm", "raised", "severe")
+NO_CHECK_TIME = 0x200000  # X509_V_FLAG_NO_CHECK_TIME
+
+
+# ── What is kept: a key, a certificate, and a file for each paired computer ─────────────────────────────────────────
+def keep(path, content):
+    os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+    fresh = f"{path}.{os.getpid()}.new"
+    with open(os.open(fresh, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as file:
+        file.write(content)
+    os.replace(fresh, path)
+
+
+def own():
+    """The paths of this computer's certificate and key, made when they are first needed, and the certificate."""
+    cert, key = os.path.join(HOME, "certificate.pem"), os.path.join(HOME, "key.pem")
+    if not (os.path.exists(cert) and os.path.exists(key)):
+        os.makedirs(HOME, mode=0o700, exist_ok=True)
+        old = os.umask(0o077)
+        try:
+            # The certificate says nothing about the computer: anybody on the network who asks is shown it.
+            subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes", "-days", "36500",
+                            "-subj", "/CN=swarmos", "-keyout", key + ".new", "-out", cert + ".new"], check=True, capture_output=True)
+        finally:
+            os.umask(old)
+        os.replace(key + ".new", key)
+        os.replace(cert + ".new", cert)
+    with open(cert) as file:
+        return cert, key, ssl.PEM_cert_to_DER_cert(file.read())
+
+
+def mark(cert):
+    return hashlib.sha256(cert).hexdigest()
+
+
+def clean(name):
+    """A name from another computer is shown to the person, so it is letters, digits and hyphens or it is nothing."""
+    return name if isinstance(name, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{0,62}", name) else "computer"
+
+
+def my_name():
+    return clean(socket.gethostname().split(".")[0])
+
+
+def peers():
+    found = {}
+    folder = os.path.join(HOME, "computers")
+    for entry in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
+        if not re.fullmatch(r"[0-9a-f]{64}", entry):
+            continue
+        try:
+            with open(os.path.join(folder, entry)) as file:
+                peer = json.load(file)
+            cert, key = base64.b64decode(peer["certificate"]), bytes.fromhex(peer["key"])
+            if mark(cert) == entry:
+                found[entry] = {"name": clean(peer["name"]), "certificate": cert, "key": key}
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    return dict(list(found.items())[:MAX_PEERS])
+
+
+def keep_peer(name, cert, key):
+    known = peers()
+    if mark(cert) not in known and len(known) >= MAX_PEERS:
+        raise SystemExit(f"There are {MAX_PEERS} computers linked already. Remove one first.")
+    keep(os.path.join(HOME, "computers", mark(cert)),
+         json.dumps({"name": clean(name), "certificate": base64.b64encode(cert).decode(), "key": key.hex()}))
+
+
+# ── What is told, and what is taken ─────────────────────────────────────────────────────────────────────────────────
+def manifold():
+    loader = importlib.machinery.SourceFileLoader("uqrc", UQRC)
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader("uqrc", loader))
+    loader.exec_module(module)
+    return module
+
+
+def status(state):
+    """All that ever leaves this computer about how it does. `state` is the manifold's own answer, or None without one."""
+    if not state:
+        return {"name": my_name(), "stress": None, "q": None, "room": None}
+    worst = max((state["field"], state["rule"]), key=("allow", "throttle", "defer").index)
+    return {"name": my_name(), "stress": {"allow": "calm", "throttle": "raised", "defer": "severe"}[state["rule"]],
+            "q": round(state["q"], 4), "room": worst == "allow"}
+
+
+def taken(line):
+    """The status of another computer, with nothing in it but what `status` can say."""
+    said = json.loads(line)
+    if not isinstance(said, dict):
+        raise ValueError("no status")
+    q = said.get("q")
+    q = q if type(q) in (int, float) and math.isfinite(q) and 0 <= q <= 100 else None
+    stress = said.get("stress") if said.get("stress") in STRESS else None
+    return {"name": clean(said.get("name")), "stress": stress, "q": q, "room": said.get("room") if isinstance(said.get("room"), bool) else None}
+
+
+def line_from(link, until):
+    """One line, by a time and not by the piece: who sends one sign a second is not waited for."""
+    said = b""
+    while not said.endswith(b"\n"):
+        left = until - time.monotonic()
+        if left <= 0 or len(said) > MAX_LINE:
+            raise OSError("no line")
+        link.settimeout(left)
+        piece = link.recv(1024)
+        if not piece:
+            raise OSError("no line")
+        said += piece
+    return said
+
+
+# ── The network ─────────────────────────────────────────────────────────────────────────────────────────────────────
+def private(address):
+    try:
+        ip = ipaddress.ip_address(address)
+    except ValueError:
+        return False
+    return ip.version == 4 and (ip.is_private or ip.is_link_local)
+
+
+def addresses():
+    if os.environ.get("SWARM_LINK_ADDRESSES"):
+        return os.environ["SWARM_LINK_ADDRESSES"].split()
+    try:
+        said = subprocess.run(["hostname", "-I"], capture_output=True, text=True, timeout=5).stdout.split()
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return [a for a in said if private(a)]
+
+
+class Call:
+    """The calls on the network by which computers find each other. They go no further than the network itself."""
+
+    def __init__(self):
+        self.ear = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.ear.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.ear.bind((GROUP, PORT))
+        self.joined = set()
+        self.join()
+
+    def join(self):
+        now = set(addresses())
+        for address in now - self.joined:
+            try:
+                self.ear.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, socket.inet_aton(GROUP) + socket.inet_aton(address))
+            except OSError:
+                continue  # the same network by another address
+        self.joined = now
+
+    def out(self, message):
+        self.join()
+        for address in self.joined:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as mouth:
+                try:
+                    mouth.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton(address))
+                    mouth.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 1)
+                    mouth.sendto(json.dumps(message).encode(), (GROUP, PORT))
+                except OSError:
+                    continue
+
+    def heard(self, seconds):
+        """The next call that is one, and who called, or None when the time is over."""
+        until = time.monotonic() + seconds
+        while (left := until - time.monotonic()) > 0:
+            self.ear.settimeout(left)
+            try:
+                data, (address, _) = self.ear.recvfrom(2048)
+                message = json.loads(data)
+            except (TimeoutError, ValueError, RecursionError):
+                continue
+            if isinstance(message, dict) and message.get("v") == 1 and private(address) and type(message.get("port")) is int \
+                    and 0 < message["port"] < 65536:
+                return message, address
+        return None
+
+
+# ── Pairing ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+def new_code():
+    return "".join(secrets.choice(ALPHABET) for _ in range(CODE_SIGNS))
+
+
+def shown_code(code):
+    return "-".join(code[i:i + 4] for i in range(0, CODE_SIGNS, 4))
+
+
+def read_code(typed):
+    code = re.sub(r"[\s-]", "", typed).upper()
+    if len(code) != CODE_SIGNS or any(c not in ALPHABET for c in code):
+        raise SystemExit("That is not a code: it has 12 letters and digits, such as " + shown_code("ABCDEFGH2345") + ".")
+    return code
+
+
+def secret_of(code, salt):
+    return hashlib.scrypt(code.encode(), salt=salt, n=2 ** 14, r=8, p=1, dklen=32)
+
+
+def proof(secret, side, *parts):
+    """Says that whoever made it knows the code, about exactly these certificates and names."""
+    h = hmac.new(secret, side.encode(), hashlib.sha256)
+    for part in parts:
+        h.update(struct.pack(">I", len(part)) + part)
+    return h.hexdigest()
+
+
+def same(mine, theirs):
+    return isinstance(theirs, str) and theirs.isascii() and hmac.compare_digest(mine, theirs)
+
+
+def welcome(link, code, salt, cert):
+    """The side that showed the code: keeps the other computer if it proves that it knows the code."""
+    asked = json.loads(line_from(link, time.monotonic() + 10))
+    theirs, nonce, name = base64.b64decode(asked["certificate"]), bytes.fromhex(asked["nonce"]), clean(asked["name"])
+    secret = secret_of(code, salt)
+    parts = (salt, nonce, cert, theirs, my_name().encode(), name.encode())
+    if theirs == cert or not same(proof(secret, "join", salt, nonce, theirs, name.encode()), asked["proof"]):
+        return None
+    ssl.DER_cert_to_PEM_cert(theirs)
+    link.sendall(json.dumps({"certificate": base64.b64encode(cert).decode(), "name": my_name(), "proof": proof(secret, "host", *parts)}).encode() + b"\n")
+    keep_peer(name, theirs, hmac.new(secret, b"link", hashlib.sha256).digest())
+    return name
+
+
+def pair(say=print, seconds=PAIR_SECONDS, code=None):
+    _, _, cert = own()
+    code, salt = code or new_code(), secrets.token_bytes(16)
+    call = Call()
+    with socket.socket() as door:
+        door.bind(("0.0.0.0", 0))
+        door.listen(4)
+        door.settimeout(2)
+        say(f"The code is {shown_code(code)}")
+        until, wrong = time.monotonic() + seconds, 0
+        while time.monotonic() < until and wrong < 50:
+            call.out({"v": 1, "offer": salt.hex(), "port": door.getsockname()[1]})
+            try:
+                link, (address, _) = door.accept()
+            except TimeoutError:
+                continue
+            with link:
+                try:
+                    name = welcome(link, code, salt, cert) if private(address) else None
+                except (OSError, ValueError, KeyError, TypeError, RecursionError):
+                    name = None
+                if name:
+                    say(f"Linked with {name}.")
+                    return name
+                wrong += 1
+    raise SystemExit("No computer came with the code.")
+
+
+def join(typed, say=print, seconds=30):
+    code = read_code(typed)
+    _, _, cert = own()
+    call, tried, until = Call(), set(), time.monotonic() + seconds
+    while (left := until - time.monotonic()) > 0:
+        heard = call.heard(left)
+        if not heard:
+            break
+        message, address = heard
+        offer = message.get("offer")
+        if not isinstance(offer, str) or not re.fullmatch(r"[0-9a-f]{32}", offer) or (offer, address) in tried or len(tried) > 50:
+            continue
+        tried.add((offer, address))
+        salt, nonce = bytes.fromhex(offer), secrets.token_bytes(16)
+        secret = secret_of(code, salt)
+        try:
+            with socket.create_connection((address, message["port"]), timeout=5) as link:
+                link.sendall(json.dumps({"certificate": base64.b64encode(cert).decode(), "name": my_name(), "nonce": nonce.hex(),
+                                         "proof": proof(secret, "join", salt, nonce, cert, my_name().encode())}).encode() + b"\n")
+                said = json.loads(line_from(link, time.monotonic() + 10))
+            theirs, name = base64.b64decode(said["certificate"]), clean(said["name"])
+            if theirs == cert or not same(proof(secret, "host", salt, nonce, theirs, cert, name.encode(), my_name().encode()), said["proof"]):
+                continue
+        except (OSError, ValueError, KeyError, TypeError, RecursionError):
+            continue
+        keep_peer(name, theirs, hmac.new(secret, b"link", hashlib.sha256).digest())
+        say(f"Linked with {name}.")
+        return name
+    raise SystemExit("No computer on this network shows that code. Is it still waiting there, and are both on the same network?")
+
+
+# ── The link itself ─────────────────────────────────────────────────────────────────────────────────────────────────
+def guard(context, certs):
+    """Takes these certificates and no other. Their dates don't count: a computer whose clock is wrong is still that one."""
+    context.minimum_version = ssl.TLSVersion.TLSv1_3
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_REQUIRED
+    context.verify_flags = context.verify_flags | NO_CHECK_TIME
+    context.load_verify_locations(cadata=b"".join(certs))
+    context.load_cert_chain(*own()[:2])
+    return context
+
+
+def called(key, nonce, who):
+    """The mark in a call. Only the computer it was paired with has the key to recognise it."""
+    return hmac.new(key, nonce + bytes.fromhex(who), hashlib.sha256).hexdigest()[:16]
+
+
+class Link:
+    def __init__(self, state, fire):
+        self.state, self.fire = state, fire
+        self.me = mark(own()[2])
+        self.seen = {}  # mark -> what it said last, and when
+        self.asked = {}  # mark -> when it was asked last
+        self.lock = threading.Lock()
+        self.room = threading.BoundedSemaphore(16)
+        self.told = None
+
+    def answer(self, link, address):
+        """Another computer asks. Who is not paired does not get past the handshake."""
+        try:
+            with link:
+                known = peers()
+                if not known or not private(address):
+                    return
+                link.settimeout(5)
+                with guard(ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER), [p["certificate"] for p in known.values()]).wrap_socket(link, server_side=True) as safe:
+                    if mark(safe.getpeercert(True)) not in known:
+                        return
+                    if json.loads(line_from(safe, time.monotonic() + 5)) == {"ask": "status"}:
+                        safe.sendall(json.dumps(status(self.state())).encode() + b"\n")
+        except (OSError, ValueError, RecursionError):
+            pass
+        finally:
+            self.room.release()
+
+    def ask(self, who, peer, address, port):
+        try:
+            with socket.create_connection((address, port), timeout=5) as link:
+                link.settimeout(5)
+                with guard(ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT), [peer["certificate"]]).wrap_socket(link) as safe:
+                    if mark(safe.getpeercert(True)) != who:
+                        return
+                    began = time.monotonic()
+                    safe.sendall(b'{"ask":"status"}\n')
+                    said = taken(line_from(safe, time.monotonic() + 5))
+                    said["ms"] = round((time.monotonic() - began) * 1000)
+        except (OSError, ValueError, RecursionError):
+            return
+        finally:
+            self.room.release()
+        with self.lock:
+            new = who not in self.seen
+            self.seen[who] = {**said, "at": time.monotonic()}
+        if new:
+            self.fire("link.seen", 0, 0.15)
+        self.tell()
+
+    def begin(self, work, *with_these):
+        if self.room.acquire(blocking=False):
+            threading.Thread(target=work, args=with_these, daemon=True).start()
+            return True
+        return False
+
+    def hear(self, message, address):
+        """A call. If one of its marks is a paired computer's, that one is asked how it does."""
+        nonce, marks = message.get("nonce"), message.get("marks")
+        if not isinstance(nonce, str) or not re.fullmatch(r"[0-9a-f]{32}", nonce) or not isinstance(marks, list) or len(marks) > MAX_PEERS:
+            return
+        for who, peer in peers().items():
+            if called(peer["key"], bytes.fromhex(nonce), who) in marks and time.monotonic() - self.asked.get(who, -99) >= BEACON_SECONDS / 2:
+                self.asked[who] = time.monotonic()
+                if not self.begin(self.ask, who, peer, address, message["port"]):
+                    self.asked.pop(who)
+                return
+
+    def message(self, port):
+        nonce = secrets.token_bytes(16)
+        marks = [called(p["key"], nonce, self.me) for p in peers().values()]
+        # Always as many as there can be, in no order: how many computers are paired is nobody's business.
+        marks += [secrets.token_hex(8) for _ in range(MAX_PEERS - len(marks))]
+        return {"v": 1, "nonce": nonce.hex(), "marks": sorted(marks), "port": port}
+
+    def tell(self):
+        """What swarm-link shows, for this person alone."""
+        known = peers()
+        with self.lock:
+            lost = [who for who, s in self.seen.items() if who not in known or time.monotonic() - s["at"] > LOST_SECONDS]
+            for who in lost:
+                del self.seen[who]
+            now = {who: {k: v for k, v in s.items() if k != "at"} for who, s in self.seen.items()}
+            if now != self.told:
+                self.told = now
+                keep(os.path.join(RUN, "seen"), json.dumps(now))
+        for _ in lost:
+            self.fire("link.lost", 2, -0.2)
+
+    def run(self):
+        self.tell()
+        call = Call()
+        with socket.socket() as door:
+            door.bind(("0.0.0.0", 0))
+            door.listen(16)
+
+            def doorman():
+                while True:
+                    link, (address, _) = door.accept()
+                    if not self.begin(self.answer, link, address):
+                        link.close()
+
+            threading.Thread(target=doorman, daemon=True).start()
+            while True:
+                if not peers():
+                    return  # nobody is linked any more, so nothing stays open
+                call.out(self.message(door.getsockname()[1]))
+                until = time.monotonic() + BEACON_SECONDS
+                while (left := until - time.monotonic()) > 0:
+                    heard = call.heard(left)
+                    if heard:
+                        self.hear(*heard)
+                self.tell()
+
+
+# ── The person's side ───────────────────────────────────────────────────────────────────────────────────────────────
+def service(*words):
+    if os.environ.get("SWARM_LINK_HOME"):
+        return False  # a test, which starts its own
+    return subprocess.run(["systemctl", "--user", *words, UNIT], capture_output=True).returncode == 0
+
+
+def running():
+    return service("is-active")
+
+
+def turn_on():
+    if peers():
+        service("enable")
+        service("restart")
+
+
+def linked():
+    try:
+        with open(os.path.join(RUN, "seen")) as file:
+            seen = json.load(file)
+    except (OSError, ValueError):
+        seen = {}
+    if not running() and not os.environ.get("SWARM_LINK_HOME"):
+        seen = {}
+    return [{"id": who, "name": peer["name"], "here": who in seen, **{k: seen.get(who, {}).get(k) for k in ("stress", "q", "room", "ms")}}
+            for who, peer in peers().items()]
+
+
+def show():
+    found = linked()
+    if not found:
+        return "No computer is linked. swarm-link pair shows a code to link one."
+    lines = [] if running() else ["The link is off (swarm-link on)."]
+    for c in found:
+        if not c["here"]:
+            lines.append(f"{c['name']:<20} not seen now")
+            continue
+        q = "Q_Score unknown" if c["q"] is None else f"Q_Score {c['q']:.4f}"
+        room = {True: "has room for shared work", False: "has no room now", None: ""}[c["room"]]
+        lines.append(f"{c['name']:<20} {c['stress'] or 'no manifold there':<18} {q}  {room}  {c['ms']} ms")
+    return "\n".join(lines)
+
+
+def remove(name):
+    found = [who for who, peer in peers().items() if name in (who, peer["name"])]
+    if len(found) != 1:
+        raise SystemExit("No computer of that name is linked." if not found else "Several have that name. Use the id that swarm-link --json shows.")
+    os.remove(os.path.join(HOME, "computers", found[0]))
+    if not peers():
+        service("disable", "--now")
+
+
+def main(words):
+    say = lambda text: print(text, flush=True)
+    match words:
+        case []:
+            say(show())
+        case ["--json"]:
+            say(json.dumps({"on": running(), "computers": linked()}))
+        case ["pair"]:
+            pair(say)
+            turn_on()
+        case ["join", *typed] if typed:
+            join("".join(typed), say)
+            turn_on()
+        case ["remove", name]:
+            remove(name)
+        case ["on"]:
+            if not peers():
+                raise SystemExit("No computer is linked yet. swarm-link pair shows a code to link one.")
+            turn_on()
+        case ["off"]:
+            service("disable", "--now")
+        case ["run"]:
+            uqrc = manifold()
+            Link(lambda: uqrc.call({"op": "state"}), lambda name, axis, amp: uqrc.call({"op": "fire", "id": name, "axis": axis, "amp": amp})).run()
+        case _:
+            print(__doc__.split("\n\n")[1])
+            raise SystemExit(0 if words in (["-h"], ["--help"]) else 1)
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv[1:])
+    except KeyboardInterrupt:
+        sys.exit(130)
