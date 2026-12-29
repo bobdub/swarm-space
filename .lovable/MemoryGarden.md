@@ -3142,3 +3142,8 @@ After the lantern was lit: it showed the cause on its first night. The ledger gi
 Before tending: two travellers sometimes spoke at the same breath on entering a room, and the politer one took back its words. After that its window stayed dark: the other's face came down the path, was received at the door, and was shown to nobody. About one entry in three went so. Written during the work, not before it.
 
 After tending: the host no longer says its greeting twice, so the breaths rarely cross, and a window that took back its words and then stays dark over a face that has arrived is rebuilt once, by itself. Boundary, stated plainly: the darkness itself is the browser's and was not mended, only walked around; the rebuilt window costs a moment of sound, and this was tried with made-up cameras on one machine, sixteen entries, not yet between real houses.
+
+## December 29, 2026 — The stall with a blank sign
+Before tending: the gardener walked their own market and found the stall sign blank until they blinked, the till's label vague, a water trough named in merchant's words, and no bell when a new neighbour bought. Written before the work.
+
+After tending: the stall sign now says it is still being read instead of saying nothing is sold there, and the name goes up before the slower counting is done. The trough is called Create Liquidity and says in plain words what the water is for. The till is labelled the SWARM Market. A bell rings for the stallholder the first time a new neighbour buys. Boundary, stated plainly: paying with other coins and choosing what to be paid in is not built yet; the gardener was asked how it should be priced.
