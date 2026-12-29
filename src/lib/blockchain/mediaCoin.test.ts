@@ -122,6 +122,31 @@ describe("courier pass", () => {
     expect(relays).toEqual([expect.objectContaining({ peerId: "alice", returned: true })]);
   });
 
+  it("times each hand-over, averages it along the way, and takes no impossible time from a peer", async () => {
+    const net = createNetwork();
+    const a = engineFor(net, "a"); const b = engineFor(net, "b"); const c = engineFor(net, "c");
+    net.link("a", "b"); net.link("b", "c");
+    const travel: Record<string, unknown> = {};
+    b.onUnpack((u) => { travel.b = u.route.travel; });
+    c.onUnpack((u) => { travel.c = u.route.travel; });
+    const m = await a.mint({ name: "f", type: "video/mp4", data: bytes(1_200_000) }, "a");
+    await a.launch(m.coinId);
+    await until(() => !!travel.c);
+    expect(travel.b).toMatchObject({ n: 1 });
+    expect(travel.c).toMatchObject({ n: 2 });
+    expect((travel.c as { pace: number }).pace).toBeGreaterThan(0);
+
+    // A peer that claims a hundred slow hand-overs after one is not believed.
+    const d = engineFor(net, "d");
+    let got: unknown = "none";
+    d.onUnpack((u) => { got = u.route.travel; });
+    const own = await a.mint({ name: "g", type: "video/mp4", data: bytes(1_100_000, 13) }, "a");
+    net.link("a", "d");
+    (a as unknown as { forward(id: string, route: unknown): void }).forward(own.coinId, { creatorId: "a", hops: ["a", "b", "c"], ttl: 5, travel: { n: 100, pace: 4.5 } });
+    await until(() => got !== "none");
+    expect(got).toMatchObject({ n: 1 });
+  });
+
   it("already-held sends 0 chunks", async () => {
     const net = createNetwork();
     net.link("alice", "bob");

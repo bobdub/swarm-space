@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Coins, Eye, HandCoins, Trash2, Route, Users, HardDrive, Download } from "lucide-react";
+import { Coins, Eye, HandCoins, Trash2, Route, Users, HardDrive, Download, Weight } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -12,6 +12,7 @@ import {
 } from "@/lib/blockchain/mediaCoinContentStore";
 
 import { deliverMediaCoinFile } from "@/lib/blockchain/mediaCoinDownload";
+import { averagePace, coinWeight } from "@/lib/blockchain/coinWeight";
 import { get } from "@/lib/store";
 import type { User } from "@/types";
 
@@ -121,6 +122,7 @@ export function MediaCoinsSection() {
   }, [confirmDelete]);
 
   const groups = [...new Set(rows.map((r) => r.creatorId))].map((id) => ({ id, rows: rows.filter((r) => r.creatorId === id) }));
+  const pace = averagePace(rows);
   const used = rows.reduce((s, r) => s + r.storedBytes, 0);
 
   return (
@@ -167,6 +169,12 @@ export function MediaCoinsSection() {
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.65rem] text-foreground/50">
                   <span>{formatBytes(row.size)}</span>
                   <span className="inline-flex items-center gap-1" title="Most hops seen"><Route className="h-3 w-3" />{row.hops} hops</span>
+                  {row.complete && (
+                    <span className="inline-flex items-center gap-1 tabular-nums"
+                      title={`Weight: the sealed data (${(row.size / 1e6).toFixed(1)} MB), and up to a fifth more when the coin travels slower than others.${row.travel ? ` It took ${row.travel.pace.toFixed(2)} seconds per MB, averaged over ${row.travel.n} ${row.travel.n === 1 ? "hand-over" : "hand-overs"}.` : " No hand-over has been timed yet."}`}>
+                      <Weight className="h-3 w-3" />Weight {coinWeight(row.size, row.travel, pace).toFixed(1)} MB
+                    </span>
+                  )}
                   <span className="inline-flex items-center gap-1" title="Supporters"><Users className="h-3 w-3" />{supporters} supporters</span>
                   <span className="inline-flex items-center gap-1" title="Storage used here"><HardDrive className="h-3 w-3" />{formatBytes(row.storedBytes)}</span>
                 </div>
