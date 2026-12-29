@@ -17,6 +17,7 @@ import { addVaultLiquidity } from "@/lib/blockchain/creatorVaultLiquidity";
 import { getSwarmBalance } from "@/lib/blockchain/token";
 import { depositAssetToCreatorVault, type StagedVault } from "@/lib/blockchain/creatorVaultAssets";
 import { listCustomTokens, getRecordedTokenBalance, customTokenRef } from "@/lib/blockchain/deposits/customTokens";
+import { addLiquidityWith, listPayAssets, quoteSwap, type AssetChoice, type AssetQuote } from "@/lib/blockchain/creatorMarketAssets";
 import { getCreditBalance } from "@/lib/credits";
 import { CREDIT_TO_SWARM_RATIO } from "@/lib/blockchain/types";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -41,6 +42,8 @@ export function VaultsPanel() {
   const [coinId, setCoinId] = useState<string | null>(null);
   const [asset, setAsset] = useState("swarm");
   const [credits, setCredits] = useState(0);
+  const [choices, setChoices] = useState<AssetChoice[]>([]);
+  const [quote, setQuote] = useState<AssetQuote | null>(null);
 
   const refresh = useCallback(async () => {
     if (!user?.id) return;
@@ -52,6 +55,7 @@ export function VaultsPanel() {
     setSwarmBal(bal);
     setCredits(await getCreditBalance(user.id).catch(() => 0));
     if (t?.tokenId) {
+      void listPayAssets(user.id, t.tokenId).then((all) => setChoices(all.filter((c) => c.asset.kind !== "credits"))).catch(() => {});
       const v = await getCreatorVault(t.tokenId);
       setVault(v);
       const [held, coin] = await Promise.all([getSwarmBalance(creatorVaultAddress(t.tokenId)).catch(() => 0), getCreatorVaultCoin(t.tokenId)]);
@@ -74,18 +78,32 @@ export function VaultsPanel() {
     };
   }, [refresh]);
 
+  const other = choices.find((c) => c.key === asset)?.asset;
+  const adding = Number(addAmount);
+  useEffect(() => {
+    let live = true;
+    setQuote(null);
+    if (!user?.id || !other || other.kind === "credits" || !(adding > 0)) return;
+    void quoteSwap(user.id, other, adding)
+      .then((q) => { if (live) setQuote(q); })
+      .catch((err) => { if (live) setQuote({ amount: 0, error: (err as Error).message }); });
+    return () => { live = false; };
+  }, [user?.id, other, adding]);
+
   const onAddLiquidity = async () => {
     if (!user?.id || !token) return;
     const amt = Number(addAmount);
-    if (!(amt > 0) || !Number.isFinite(amt)) { toast.error("Enter a positive SWARM amount"); return; }
+    if (!(amt > 0) || !Number.isFinite(amt)) { toast.error("Enter an amount above zero"); return; }
     setBusy(true);
     try {
       if (asset !== "swarm") {
-        const r = await depositAssetToCreatorVault({
-          fromId: user.id, tokenId: token.tokenId, amount: amt,
-          asset: asset === "credits" ? { kind: "credits" } : { kind: "custom", contract: asset },
-        });
-        toast.success(r.message);
+        if (asset === "credits") {
+          toast.success((await depositAssetToCreatorVault({ fromId: user.id, tokenId: token.tokenId, amount: amt, asset: { kind: "credits" } })).message);
+        } else {
+          if (!other || other.kind === "credits") { toast.error("You no longer hold that asset. Pick another."); return; }
+          const got = await addLiquidityWith({ creatorId: user.id, tokenId: token.tokenId, asset: other, amount: amt });
+          toast.success(`Added ${fmt(got)} SWARM across the vault layers (40/40/15/5)`);
+        }
         setAddAmount("");
         await refresh();
         return;
@@ -97,6 +115,7 @@ export function VaultsPanel() {
       await refresh();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "The liquidity could not be added");
+      await refresh().catch(() => {});
     } finally { setBusy(false); }
   };
 
@@ -113,7 +132,6 @@ export function VaultsPanel() {
 
   const vaultAddr = creatorVaultAddress(token.tokenId);
   const tokens = user?.id ? listCustomTokens(user.id) : [];
-  const ownedTokens = tokens.map((t) => ({ t, bal: getRecordedTokenBalance(user!.id, customTokenRef(t)) })).filter((x) => x.bal > 0);
   const heldTokens = tokens.map((t) => ({ t, bal: getRecordedTokenBalance(vaultAddr, customTokenRef(t)) })).filter((x) => x.bal > 0);
   const staged = (vault as StagedVault | null)?.stagedCredits ?? 0;
   const ladder = ladderState(vault);
@@ -183,7 +201,7 @@ export function VaultsPanel() {
                 {(staged > 0 || heldTokens.length > 0) && (
                   <div className="space-y-1 text-xs">
                     {staged > 0 && <div>Held credits: {fmt(staged, 2)} / {CREDIT_TO_SWARM_RATIO} to wrap <Progress value={pct(staged % CREDIT_TO_SWARM_RATIO, CREDIT_TO_SWARM_RATIO)} className="mt-1 h-1.5" /></div>}
-                    {heldTokens.map(({ t, bal }) => <div key={customTokenRef(t)}>Held {t.symbol}: {fmt(bal)} / 5,000,000</div>)}
+                    {heldTokens.map(({ t, bal }) => <div key={customTokenRef(t)}>Held {t.symbol}: {fmt(bal)} (not counted in the price)</div>)}
                   </div>
                 )}
                 {(!backing.backed) && <p className="text-xs text-destructive">Recorded layers exceed held SWARM. Claims remain unavailable until all layers are backed; sync or reconcile before retrying.</p>}
@@ -192,7 +210,7 @@ export function VaultsPanel() {
               <div className="rounded-md border p-3 space-y-2">
                 <Label className="text-sm flex items-center gap-1"><Plus className="h-3 w-3" /> Create Liquidity</Label>
                 <p className="text-xs text-muted-foreground">
-                  Put some of your own SWARM behind {token.ticker}. Liquidity is what pays people when they sell your
+                  Put SWARM, Credits or another asset you hold behind {token.ticker}. Liquidity is what pays people when they sell your
                   token back, so the more there is, the more holders can cash out and the steadier the price. You get
                   no new tokens for it.
                 </p>
@@ -205,18 +223,19 @@ export function VaultsPanel() {
                   <SelectContent>
                     <SelectItem value="swarm">SWARM · {fmt(swarmBal)}</SelectItem>
                     {credits > 0 && <SelectItem value="credits">Credits · {fmt(credits, 0)}</SelectItem>}
-                    {ownedTokens.map(({ t, bal }) => <SelectItem key={customTokenRef(t)} value={customTokenRef(t)}>{t.symbol} · {fmt(bal)}</SelectItem>)}
+                    {choices.map((c) => <SelectItem key={c.key} value={c.key}>{c.label} · {fmt(c.balance)}</SelectItem>)}
                   </SelectContent>
                 </Select>
-                {asset !== "swarm" && <p className="text-[11px] text-muted-foreground">{asset === "credits" ? `Every ${CREDIT_TO_SWARM_RATIO} credits wrap into 1 SWARM across the layers; the rest is held.` : "Custom tokens are held in the vault (max 5,000,000 per token), not counted as liquid SWARM. Refused amounts stay in your wallet."}</p>}
+                {asset !== "swarm" && <p className="text-[11px] text-muted-foreground">{asset === "credits" ? `Every ${CREDIT_TO_SWARM_RATIO} credits wrap into 1 SWARM across the layers; the rest is held.` : "The SWARM Market takes it at today's price, and the SWARM it pays goes into your vault."}</p>}
+                {asset !== "swarm" && quote && <p role="status" className={`text-xs ${quote.error ? "text-destructive" : ""}`}>{quote.error ?? `Adds about ${fmt(quote.amount, 6)} SWARM to your vault.`}</p>}
                 <div className="flex gap-2">
                   <Input
-                    placeholder="SWARM amount"
+                    placeholder="Amount"
                     inputMode="decimal"
                     value={addAmount}
                     onChange={(e) => setAddAmount(e.target.value.replace(/[^0-9.]/g, ""))}
                   />
-                  <Button type="button" onClick={onAddLiquidity} disabled={busy || !addAmount || vault.closed}>
+                  <Button type="button" onClick={onAddLiquidity} disabled={busy || !addAmount || vault.closed || !!quote?.error}>
                     Create liquidity
                   </Button>
                 </div>

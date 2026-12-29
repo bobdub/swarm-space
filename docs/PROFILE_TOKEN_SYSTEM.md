@@ -368,7 +368,7 @@ if (holdings.amount < tokensToLock) {
 ### Token Scarcity Mechanics
 1. **Initial Supply**: 4,000 tokens (40%) available at deployment
 2. **Earned Scarcity**: The remaining 60% unlocks at 0.1 tokens per credit
-3. **Vault Backing**: Deployment fees and sales flow into the Creator Vault (40 / 40 / 15 / 5)
+3. **Vault Backing**: Deployment fees and sales flow into the Creator Vault (40 / 40 / 15 / 5). Creators can add liquidity in SWARM, Credits, MINTME, ETH, imported tokens or another creator's token: anything but SWARM and Credits is swapped at the SWARM Market and its SWARM goes over the same layers. No tokens are minted for it
 4. **Paywall Demand**: Walled posts are unlocked by paying in the creator's token
 
 ### Deflationary Pressure

@@ -1,6 +1,6 @@
 /**
- * Paying for a creator token with another asset, and being paid for one in
- * another asset.
+ * Paying for a creator token with another asset, being paid for one in
+ * another asset, and adding one to a creator vault's liquidity.
  *
  * bobdub asked on 29 December 2026 that these prices "work just like the main
  * SWARM market", with no price kept per token. So nothing here prices
@@ -157,6 +157,58 @@ export async function payWith(userId: string, asset: MarketAsset, swarm: number)
   else if (asset.kind === "native") await m.swapNativeForSwarm(userId, asset.coin, quote.amount);
   else await m.swapCreatorTokenForSwarm(userId, asset.tokenId, quote.amount, quote.rate ?? 0);
   return quote.amount;
+}
+
+/** How much SWARM the SWARM Market pays for `amount` of `asset`. */
+export async function quoteSwap(userId: string, asset: Exclude<MarketAsset, { kind: "credits" }>, amount: number): Promise<AssetQuote & { rate?: number }> {
+  if (!(amount > 0)) return { amount: 0, error: "Enter an amount." };
+  const m = await market();
+  const state = await m.getMarketVaultState();
+  if (asset.kind === "token") {
+    const { getAvailableTokenBalance } = await import("./deposits/customTokens");
+    const quote = quoteTokenForSwarm(state, await m.getVaultTokenHeld(asset.ref), amount, getAvailableTokenBalance(userId, asset.ref));
+    return { amount: quote.out, error: quote.error };
+  }
+  if (asset.kind === "native") {
+    const figures = await m.getNativeVaultFigures(userId, asset.coin);
+    const quote = quoteNativeForSwarm(state, asset.coin, figures.held, amount, figures.mine);
+    return { amount: quote.out, error: quote.error };
+  }
+  const rate = await m.getCreatorMarketRate(asset.tokenId).catch(() => 0);
+  const { getProfileTokenHolding } = await import("./profileTokenBalance");
+  const { provenHolding } = await import("./provenHolding");
+  const mine = await provenHolding(userId, asset.tokenId, (await getProfileTokenHolding(userId, asset.tokenId))?.amount ?? 0);
+  const quote = quoteCreatorTokenForSwarm(state, rate, amount, mine);
+  return { amount: quote.out, error: quote.error, rate };
+}
+
+/**
+ * Add another asset to a creator vault's liquidity: the SWARM Market takes the
+ * asset and the SWARM it pays goes over the vault's layers like any top-up, so
+ * what backs the token is always SWARM the vault holds. No tokens are minted.
+ * (Credits wrap at 100 to 1 instead: `depositAssetToCreatorVault`.)
+ */
+export async function addLiquidityWith(params: {
+  creatorId: string; tokenId: string; asset: Exclude<MarketAsset, { kind: "credits" }>; amount: number;
+}): Promise<number> {
+  const { creatorId, tokenId, asset, amount } = params;
+  if (asset.kind === "creator" && asset.tokenId === tokenId) throw new Error("A vault can't be backed by its own token.");
+  const { addVaultLiquidity, takesLiquidityFrom } = await import("./creatorVaultLiquidity");
+  const { getCreatorVault } = await import("./creatorVault");
+  // Asked before the swap, so a refusal leaves the member's asset where it is.
+  takesLiquidityFrom(creatorId, await getCreatorVault(tokenId));
+  const quote = await quoteSwap(creatorId, asset, amount);
+  if (quote.error) throw new Error(quote.error);
+  const m = await market();
+  const { out } = asset.kind === "token" ? await m.swapTokenForSwarm(creatorId, asset.ref, amount)
+    : asset.kind === "native" ? await m.swapNativeForSwarm(creatorId, asset.coin, amount)
+    : await m.swapCreatorTokenForSwarm(creatorId, asset.tokenId, amount, quote.rate ?? 0);
+  try {
+    await addVaultLiquidity({ creatorId, tokenId, amount: out });
+  } catch (err) {
+    throw new Error(`Your deposit became ${out} SWARM at the SWARM Market, and that SWARM is in your wallet. It could not be added to the vault: ${(err as Error).message}`);
+  }
+  return out;
 }
 
 /** How much of `asset` the SWARM Market pays for `swarm` SWARM. */

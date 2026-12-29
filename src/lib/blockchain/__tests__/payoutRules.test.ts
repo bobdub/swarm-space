@@ -222,6 +222,42 @@ describe("every trade the app makes is one peers accept", () => {
     expect(creatorMarketOf(ledger(), token.tokenId).price).toBeCloseTo(0.8, 6);
   });
 
+  it("another asset added to a creator vault becomes SWARM in its layers, lifts the price and mints nothing", async () => {
+    const assets = await import("../creatorMarketAssets");
+    const { vaultFromLedger, sameAsLedger } = await import("../creatorVaultLedger");
+    const { getAvailableTokenBalance } = await import("../deposits/customTokens");
+    const { token } = await deployProfileToken({ userId: ann.userId, name: "Ann", ticker: "ANN", paymentAsset: "swarm" });
+    await settles();
+    const before = creatorMarketOf(ledger(), token.tokenId);
+    const dreams = { kind: "token", ref: CONTRACT } as const;
+    const add = (creatorId: string, asset: Parameters<typeof assets.addLiquidityWith>[0]["asset"], amount: number) =>
+      assets.addLiquidityWith({ creatorId, tokenId: token.tokenId, asset, amount });
+    const quote = await assets.quoteSwap(ann.userId, dreams, 500);
+    expect(quote.error).toBeNull();
+    const got = await add(ann.userId, dreams, 500);
+    await settles();
+    expect(got).toBeCloseTo(quote.amount, 6);
+    expect(got).toBeGreaterThan(0);
+    expect(getAvailableTokenBalance(ann.userId, CONTRACT)).toBe(500);
+    const after = creatorMarketOf(ledger(), token.tokenId);
+    expect(after.circulating).toBe(before.circulating);
+    expect(after.backing).toBeCloseTo(before.backing + got * 0.8, 5);
+    expect(after.price).toBeGreaterThan(before.price);
+    const view = vaultFromLedger(ledger(), token.tokenId);
+    expect(view.explained).toBe(true);
+    expect(sameAsLedger((await vaults.getCreatorVault(token.tokenId))!, view.vault)).toBe(true);
+
+    // Refused before anything is swapped: more than she has, the vault's own token, and someone else's vault.
+    await expect(add(ann.userId, dreams, 501)).rejects.toThrow("More than your available");
+    await expect(add(ann.userId, { kind: "creator", tokenId: token.tokenId }, 1)).rejects.toThrow("its own token");
+    as(ben);
+    const { token: benToken } = await deployProfileToken({ userId: ben.userId, name: "Ben", ticker: "BEN", paymentAsset: "swarm" });
+    await settles();
+    await expect(add(ben.userId, { kind: "creator", tokenId: benToken.tokenId }, 1)).rejects.toThrow("Only the creator");
+    expect(creatorMarketOf(ledger(), benToken.tokenId).held(ben.userId)).toBeCloseTo(100, 6);
+    expect(getAvailableTokenBalance(ann.userId, CONTRACT)).toBe(500);
+  });
+
   it("a creator token bought with Credits and with another creator token, and sold for Credits", async () => {
     const assets = await import("../creatorMarketAssets");
     const { token: annToken } = await deployProfileToken({ userId: ann.userId, name: "Ann", ticker: "ANN", paymentAsset: "swarm" });

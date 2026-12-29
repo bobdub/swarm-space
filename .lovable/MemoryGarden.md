@@ -3207,3 +3207,9 @@ After tending: traced on a real chain. Paid in SWARM or in Credits, the price la
 Before tending: the gardener chose how a stall already short is recovered: its keeper pays in what never arrived. Written before the work.
 
 After tending: a short stall's book now says what its vault holds, so buyers can sell again. The keeper's page offers to pay in the missing SWARM; it goes over the layers like any deposit, once, even from two devices, and the opening tokens count again wherever they have been handed on to. Until then nobody can sell those tokens out of the buyers' backing. Boundary, stated plainly: a keeper who paid in Credits that never became SWARM is asked for SWARM too, and a stall with purchases the ledger holds no payment for stays as it was.
+
+
+## December 29, 2026 — Other coins for the stall
+Before tending: the gardener asked that a creator's vault take other assets and let them count, and pointed at the garden's own documents for how. They say another coin is valued by the SWARM Market's liquid layers, that what is paid in stays there for sellers, and that a backing is never counted twice.
+
+After tending: a keeper can add imported tokens, MINTME, ETH or another keeper's token. The SWARM Market takes it at its price and the SWARM it pays settles over the vault's layers, so the price rises by something real and nothing is minted. Boundary, stated plainly: the coin itself rests in the SWARM Market, not in the stall; tokens a vault took in before this stay there uncounted; sealed coins and the weight of creation still wait.
