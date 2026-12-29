@@ -327,7 +327,7 @@ exec bash <<'LOOK'
     check 'swarm-get upgrade does not install it unasked' sh -c 'echo zyx87654 | sudo -S -k swarm-get upgrade | grep -q "Nobody is here to answer" && dpkg-query -W -f "\${Version}" swarm-personal-server | grep -q "^1\."'
     check 'and installs it after a yes' sh -c 'echo zyx87654 | sudo -S -k swarm-get upgrade -y | grep "Personal Server 9999.0.0 is installed" && [ "$(dpkg-query -W -f "\${Version}" swarm-personal-server)" = 9999.0.0 ]'
     check 'the Personal Server still holds the piece after its upgrade' holds
-    check 'and it is kept for a newer image' test -e /var/lib/swarmos/apps/Swarm-Personal-Server.deb -a -e /var/lib/swarmos/apps/swarm-apps.json
+    check 'and it is kept for a newer image' sh -c 'ls /var/lib/swarmos/apps/Swarm-Personal-Server*.deb && test -e /var/lib/swarmos/apps/swarm-apps.json'
     check 'swarm-get auto-remove leaves the newer SwarmOS that waits' sh -c 'echo zyx87654 | sudo -S -k swarm-get auto-remove > /dev/null; grep -q "^9999" /var/lib/swarmos/system/ready'
   fi
   check 'nobody else reads the kept password' sh -c '[ -e /var/lib/swarmos/admin-key ] && ! cat /var/lib/swarmos/admin-key'
