@@ -6,6 +6,8 @@ import { BrainSyncDock } from '@/components/brain/BrainSyncDock';
 import { BRAIN_CHANNEL } from '@/lib/channels/channelStore';
 import type { useMeetingCall } from '@/hooks/useMeetingCall';
 import { shareScreen } from '@/lib/webrtc/shareScreen';
+import { CallBar } from '../CallBar';
+import { setCallBarSlot } from '../callBarSlot';
 import { CallDock } from '../CallDock';
 
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: null }) }));
@@ -37,6 +39,20 @@ it.each(Object.keys(bars) as (keyof typeof bars)[])('starts and stops a screen s
   setMedia({});
   view.rerender(<MemoryRouter>{bars[name](false)}</MemoryRouter>);
   expect(screen.queryByRole('button', { name: 'Share your screen' })).toBeNull();
+});
+
+it('sits in the header where there is one, and floats where there is none', () => {
+  const view = render(
+    <MemoryRouter>
+      <header ref={setCallBarSlot} data-testid="header" />
+      <CallBar label="Channels">here</CallBar>
+    </MemoryRouter>,
+  );
+  const bar = () => screen.getByRole('region', { name: 'Channels' });
+  expect(screen.getByTestId('header')).toContainElement(bar());
+  expect(bar()).not.toHaveClass('fixed');
+  view.rerender(<MemoryRouter><CallBar label="Channels">here</CallBar></MemoryRouter>);
+  expect(bar()).toHaveClass('fixed');
 });
 
 function fakeManager() {
