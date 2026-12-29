@@ -2,15 +2,20 @@
 
 A small system that a computer starts from a USB stick, straight into Swarm Browser. It is in `os/` and is a
 product of its own: it installs the published `Swarm-Browser.deb` as it is, and nothing in `desktop/` knows about it.
-The same desktop also comes for a computer that keeps the system it has: as `SwarmOS.deb` [on top of another Linux](#on-top-of-another-linux),
-and as `SwarmOS.exe` [on top of Windows](#on-top-of-windows). The image itself runs on Windows too, as `SwarmOS-Linux.exe`
-[in a window](#in-a-window-on-windows).
+The same desktop also comes for a computer that keeps the system it has: as `SwarmOS.deb` and `SwarmOS.rpm` [on top of another Linux](#on-top-of-another-linux),
+as `SwarmOS-Overlay.exe` [on top of Windows](#on-top-of-windows), and as `SwarmOS.dmg` [on top of macOS](#on-top-of-macos). On Windows
+the image itself runs too, and that is the file people get there: `SwarmOS.exe`, the whole SwarmOS [in a window](#in-a-window-on-windows).
 The workflows `swarmos.yml`, `swarmos-windows.yml` and `swarmos-window.yml` build all four and start them. On main, what passed is published on the
-GitHub release `swarmos`: the image as one file `SwarmOS-<version>.iso` (the build refuses one of 2 GB or more, which a release does not take, because bobdub wants nothing to join), and only the newest, `SwarmOS.deb`,
-`SwarmOS.exe`, `SwarmOS-arm64.exe`, `SwarmOS-Linux.exe`, and the signed list `swarmos.json` that a SwarmOS in use reads to update itself. A pull request publishes nothing.
+GitHub release `swarmos`: the image as one file `SwarmOS-<version>.iso` (the build refuses one of 2 GB or more, which a release does not take, because bobdub wants nothing to join), and only the newest, `SwarmOS.deb`, `SwarmOS.rpm` and `SwarmOS-arm64.rpm`,
+`SwarmOS.exe`, `SwarmOS-Overlay.exe`, `SwarmOS-Overlay-arm64.exe`, the signed list `swarmos.json` that a SwarmOS in use reads to update itself, and the signed list
+`swarmos-app.json` that `swarm-get` reads for the packages. A pull request publishes nothing.
 The image also comes for 64-bit ARM computers, as `SwarmOS-<version>-arm64.iso` with a list of its own: see [On ARM computers](#on-arm-computers).
-People get all three from `/download` (`src/pages/Download.tsx`). It links the image's release page, never the image, because
-the file's name changes with every version.
+People get them from `/download` (`src/pages/Download.tsx`). For Windows it offers `SwarmOS.exe`, because bobdub wants every
+download to be the same system: the same programs and the same layout as on the stick. `SwarmOS-Overlay-arm64.exe` is offered
+beside it, said to be only the desktop, since the app does not start the image on Windows on ARM yet. `SwarmOS-Overlay.exe` is on the release only. For Bootable OS it asks for the processor and links the newest
+`SwarmOS-<version>.iso` (or `-arm64.iso`) itself, finding the name through GitHub's list of the release
+(`src/components/BootableDownload.tsx`), with the release page when GitHub can't be asked. It never links a plain
+`SwarmOS.iso`: no publishing step replaces one.
 
 ## What is in it
 
@@ -139,7 +144,7 @@ A newer version is written to the stick the same way. The account stays (below),
   - It answers only this computer and private networks, and slowly to a wrong password. On the network the password travels
     unencrypted, so whoever runs that network could read it. The pieces are encrypted by SWARM before they are sent.
   - It keeps 512 MB of the drive free, because the account lies there too.
-  - `SwarmOS.deb` and `SwarmOS.exe` don't have it.
+  - `SwarmOS.deb` and `SwarmOS-Overlay.exe` don't have it. `SwarmOS.exe` has it, being the image.
 - **The Update Manager** (`updates`) asks for the newest Swarm Browser, believes only the list we signed, and installs it through
   `install-browser` like the browser's own button. It also updates what the Software Manager added.
 - **SwarmOS updates itself there too**, without a second stick. The Update Manager asks the release `swarmos` on GitHub for the
@@ -255,11 +260,30 @@ It holds scripts only, so the one file is for 64-bit Intel, AMD and ARM alike (`
 sudo apt install ./SwarmOS.deb
 ```
 
+`SwarmOS.rpm` is the same for Fedora, with one thing more in it: the bar. Fedora no longer has `tint2`, so the package
+brings its own (`/usr/lib/swarmos/tint2`, which `desktop-start` uses where it is there). It is the bar of the image: `os/app/bar.sh`
+builds it from the source of Ubuntu's tint2 17.0.1, checked against its SHA-256, with the one fix Ubuntu adds (`os/app/bar.patch`).
+A program is for one processor, so there are two files: `SwarmOS.rpm` for 64-bit Intel and AMD, and `SwarmOS-arm64.rpm` for ARM.
+
+```
+sudo dnf install ./SwarmOS.rpm
+```
+
+The bar is built in the oldest Fedora that is still kept up (`fedora:44` in `swarmos.yml`), because what is built there also runs on
+the ones after it. The workflow opens the package in that Fedora and in the newest (`os/app/fedora.sh`). When Fedora ends that
+version, move the number on. tint2 comes under the GNU General Public License 2: the package holds the license and says where the
+source and our way of building it are (`/usr/share/licenses/swarmos/`).
+
+All the packages of one run of `swarmos.yml` say the same version, the time of the commit (`SWARMOS_VERSION`), and are published
+with a list we sign, `swarmos-app.json`: `{"app":"swarmos-app","version":…,"files":{name: SHA-256}}`, sealed like the browser's list
+(`scripts/app-sign.sh`). `swarm-get` compares the version on the computer with the list's and takes only a file the list names. The
+list is uploaded after the packages. Never rename it, its fields or the three packages, and keep the version as `YYYY.MM.DD.HHMM`.
+
 - **SwarmOS** in the app menu opens the desktop over the whole screen, on top of the one that is running. Alt+Tab goes back and forth.
   It can also be chosen at the login, instead of the usual desktop.
 - **The menu button** is the first thing on the bar, as in the image, with Swarm Browser, *Tools*, *Applications* (the programs of that
   computer), *Settings*, and *Restart SwarmOS*, *Sleep* and *Close SwarmOS* (`os/app/files/usr/lib/swarmos/power`). These three are about
-  the app, as in `SwarmOS.exe`, and never reach the computer, which is the other system's to switch off:
+  the app, as in `SwarmOS-Overlay.exe`, and never reach the computer, which is the other system's to switch off:
   - **Close** closes what is open in SwarmOS as the person would, then SwarmOS. If something stays open, it asks first.
     *Leave SwarmOS* in the settings does the same.
   - **Restart** does the same and opens SwarmOS again.
@@ -271,8 +295,9 @@ sudo apt install ./SwarmOS.deb
   somebody installs without those. The menu lists the tools that are there.
 - The first start installs Swarm Browser if it isn't there: the published one for the computer's processor (`need-browser`),
   checked against our signed list like in the image.
-- There is no `SwarmOS.rpm`: Fedora no longer has `tint2`, the program of the bar. Whether Fedora gets SwarmOS
-  another way is bobdub's to decide. A first version of the package is in commit `91245e2`.
+- What differs from the image, in both packages: there is no system underneath, so no Software Manager, Update Manager, App Center,
+  Personal Server, set-up or start password, and *Applications* lists the programs of that computer. What differs between the two
+  packages is only where the bar comes from, and which of the recommended tools that system has.
 - It uses the account Swarm Browser has on that computer. The browser runs once for each account, so SwarmOS offers to close it first.
 - It changes nothing about the system: its settings are its own files, and it only suggests the packages that would bring half of another desktop along.
   Network, sound, screen, updates and passwords stay that system's business. Removing the package leaves the account.
@@ -283,7 +308,12 @@ sudo apt install ./SwarmOS.deb
 
 ## On top of Windows
 
-`SwarmOS.exe` (`os/windows/`) is one small file that runs as it is, on Windows 10 and 11. It installs nothing and needs no administrator.
+`SwarmOS-Overlay.exe` (`os/windows/`) is one small file that runs as it is, on Windows 10 and 11. It installs nothing and needs no administrator.
+It is only the SwarmOS desktop: the programs and the files in it are those of Windows, and it has no Software Manager, Update Manager or
+programs of the image. Until 28 December 2026 this was the file named `SwarmOS.exe`. bobdub compared it with a friend's SwarmOS from a
+stick, found that the two were not the same system, and asked for `SwarmOS.exe` to run the image [in a window](#in-a-window-on-windows)
+instead. So this one got a name that says what it is, and is kept for Windows on ARM, where `SwarmOS.exe` does not start the image yet. A copy of the old
+`SwarmOS.exe` that somebody has goes on working as it did: it never fetched a newer one by itself.
 It is not code signed, so Windows warns about it like about Swarm Browser: **More info**, then **Run anyway**.
 
 - It opens the SwarmOS desktop over the whole screen: the bar along the bottom, and the Swarm Browser that is installed on the computer,
@@ -295,10 +325,10 @@ It is not code signed, so Windows warns about it like about Swarm Browser: **Mor
     shows Windows and leaves everything in SwarmOS open, until it is used again. These are about the app: the computer is Windows' to
     switch off.
   - While SwarmOS is open, Windows' bar has a button for it like for any open program: pressing it wakes SwarmOS, and closing it shuts
-    it down. Starting `SwarmOS.exe` again wakes it too.
+    it down. Starting `SwarmOS-Overlay.exe` again wakes it too.
 - **Tools** are SwarmOS's own (`Tools.cs`): Files, Calculator, Text editor, a look at a picture, and a Terminal (the Command Prompt in the
   plain console window). Windows' own ones are apps that Windows starts itself and only ever shows on its own desktop, so they can't be
-  used here. Each tool is `SwarmOS.exe --tool ...`, a program of its own in the bar's job: a mistake in one can't take the bar along,
+  used here. Each tool is `SwarmOS-Overlay.exe --tool ...`, a program of its own in the bar's job: a mistake in one can't take the bar along,
   and all of them end with SwarmOS. Files opens pictures and texts in these tools and other files with their program, which it
   starts itself (`Shell.CommandFor`) so that it is a child of SwarmOS too. A shortcut is opened as what it points to. Where the
   program is one of Windows' apps, it says so and offers to open it in Windows, with SwarmOS asleep meanwhile.
@@ -319,28 +349,72 @@ It is not code signed, so Windows warns about it like about Swarm Browser: **Mor
   Keep all of that when changing it: a person left on a desktop without a bar can only sign out, and loses what was open in Windows.
 - The bar draws itself, in the colors and sizes of `os/files/etc/xdg/tint2/tint2rc`. It is one file for the .NET that Windows brings along,
   so it must not start to need a package.
-- **For ARM** there is `SwarmOS-arm64.exe`: the same code, built with `-p:Processor=arm64`, which only changes the mark in the file
-  that tells Windows which processor to run it for. `SwarmOS.exe` stays the file for Intel and AMD, under the name people already
-  have. The .NET of Windows runs a program as ARM since its version 4.8.1, which Windows 11 has brought along since its 2022 update, and a program made for
+- **For ARM** there is `SwarmOS-Overlay-arm64.exe`: the same code, built with `-p:Processor=arm64`, which only changes the mark in the file
+  that tells Windows which processor to run it for. `SwarmOS-Overlay.exe` is the file for Intel and AMD. The .NET of Windows runs a program as ARM since its version 4.8.1, which Windows 11 has brought along since its 2022 update, and a program made for
   the older 4.7.2 runs on it unchanged, so the file still needs no package and still starts on the Intel side with a .NET as old
-  as that. Windows 11 on ARM also runs `SwarmOS.exe`, by emulation; Windows 10 on ARM runs neither. The test below runs on
+  as that. Windows 11 on ARM also runs `SwarmOS-Overlay.exe`, by emulation; Windows 10 on ARM runs neither. The test below runs on
   GitHub's Windows on ARM too, over the browser for ARM, and fails if Windows runs the file as anything but ARM.
 - `os/windows/test.ps1` goes through all of it on GitHub's Windows: the welcome comes once, each tool opens its window from the menu by
   the keys, the list of programs opens, Sleep shows Windows, Restart brings SwarmOS back without its guard ending, and Shut down leaves
   nothing running.
 
+## On top of macOS
+
+`SwarmOS.dmg` (`os/mac/`) holds `SwarmOS.app`, one small app for Macs with Apple's chips and with Intel's, on macOS 11 and later. It is dragged
+into Applications and needs no administrator. It is signed without a certificate from Apple, so macOS refuses it the first time like Swarm
+Browser: **System Settings**, **Privacy & Security**, **Open Anyway**. `swarmos-mac.yml` builds it and publishes it on the release `swarmos`.
+
+- It lays the SwarmOS desktop over the one of macOS: the picture of the image over the desktop on every screen, and the bar over the Dock.
+  It opens the Swarm Browser that is installed on the Mac, with its account. Without one it says so and offers the page to get it.
+- **macOS has one desktop**, so SwarmOS can't have one of its own as on Windows. Instead, what was showing in macOS is put away (hidden,
+  as with *Hide* in a program's own menu) while SwarmOS is on the screen, and comes back with Sleep and Close. Nothing is closed, and no
+  setting of macOS is changed. Swarm Browser belongs on both sides and is never put away.
+- **The bar of macOS at the top stays.** The open program has its menus there, and network, sound and battery are there too, so the bar of
+  SwarmOS has only the menu, the browser, what is open, and the time. Cmd+Tab still reaches every program, and one that is brought up that
+  way shows in SwarmOS.
+- **The bar lies over the Dock**, as thick as the Dock (36 to 72 points), with more of the picture over whatever of the Dock would still
+  show. Windows keep off the Dock, and so they keep off the bar. **Where the Dock hides itself or is at the side**, macOS keeps no room
+  free along the bottom: the bar then lies over the lower edge of a window that fills the screen, and a Dock that hides itself still comes
+  up when the pointer rests at the bottom edge. Only macOS could change that, through a setting of the person's, which SwarmOS never touches.
+- **The Menu button** is the first thing on the bar, with Swarm Browser, *Tools* (Files is the Finder, Calculator, Terminal, and TextEdit as
+  the text editor: on a Mac its own tools can show, so SwarmOS brings none), *Applications* (what lies in the Applications folders, `Menu.swift`),
+  *Settings* (those of the Mac), *Welcome to SWARM*, and *Restart SwarmOS*, *Sleep* and *Close SwarmOS* (`Shell.swift`). These three
+  are about the app, as everywhere, and never reach the Mac:
+  - **Close** closes what SwarmOS opened itself as the person would, then SwarmOS, and macOS is back as it was. If something stays open,
+    because it asks about something unsaved, SwarmOS asks first. A program that was open before SwarmOS is never closed, only shown again.
+  - **Restart** does the same and opens SwarmOS again.
+  - **Sleep** shows macOS and leaves everything in SwarmOS open and put away. SwarmOS in the Dock, or opening it again, wakes it.
+- A program on the bar is brought forward by a click, and put away by a click when it is in front.
+- **The welcome** comes once, and is in the menu afterwards.
+- **macOS always comes back**, with no second program to watch for it: the picture and the bar are windows of the app and go with it,
+  however it ends. Quit from the Dock, the Mac being switched off and an ordinary end from outside bring back what was put away first.
+  After a crash those programs are still open and in the Dock, one click away.
+- `SwarmOS --tell sleep` (or `wake`, `restart`, `close`) tells the open SwarmOS what the menu would. `os/mac/test.sh` uses it on GitHub's
+  Mac, with a few more words that are only heard when the test started the app: it opens SwarmOS over an open Calculator, opens the menu
+  and a tool, and goes through Sleep, waking by a second start, Restart, Close and an end from outside. What is on the screen each time
+  is asked of macOS (`look.swift`), not of SwarmOS. The half for Intel's chips is run through Rosetta.
+- There is no keyboard shortcut for Sleep, no Software Manager, Update Manager or Personal Server, and SwarmOS does not update itself
+  here: a newer `SwarmOS.dmg` is put over the old app by hand.
+
 ## In a window on Windows
 
-`SwarmOS-Linux.exe` (`os/window/`) is the whole SwarmOS, the Linux one, in a window on Windows 10 and 11: the image above, started in a
-virtual machine instead of from a stick. It has everything the image has, because it is the image: the menu, the tools, the programs to
-create with, the Software Manager and the Update Manager. `SwarmOS.exe` above is the other way: small, with no Linux in it.
+`SwarmOS.exe` (`os/window/`) is the whole SwarmOS in a window on Windows 10 and 11: the image above, started in a
+virtual machine instead of from a stick. It has everything the image has, because it is the image: the menu, the tools, the terminal, the
+programs to create with, the Software Manager, the Update Manager, and files of its own. This is what `/download` gives for Windows.
+`SwarmOS-Overlay.exe` above is the other way: small, with no Linux in it. The file was first published as `SwarmOS-Linux.exe`, and the
+folder it keeps things in still has that name, so that an account made with that one stays.
+
+- **For 64-bit Intel and AMD.** The image is made for those, and so is the virtual machine in the file. On Windows on ARM both would be
+  emulated, a processor inside a processor, which is too slow to use: there `/download` offers `SwarmOS-Overlay-arm64.exe`. There is
+  an image for ARM now ([On ARM computers](#on-arm-computers)), which this app does not fetch or start. Whether it can, with a
+  virtual machine made for Windows on ARM, is still to be tried: then the overlay could leave `/download` there too.
 
 - **One file.** It carries the virtual machine (QEMU) inside and unpacks it at the first start. It is not code signed, so Windows warns:
   **More info**, then **Run anyway**. Everything it keeps is in one folder, `%LOCALAPPDATA%\SwarmOS-Linux`, and nothing else of Windows
   is changed. Deleting that folder removes it, with the account in it.
 - **The first start fetches the image**: the newest one from the release `swarmos`, about 2 GB, and only one that the list we signed
   names (`Signed.cs`, the same key and list as `verify-system`). A fetch that was cut off goes on where it stopped. Who has the image
-  already starts it once as `SwarmOS-Linux.exe --image SwarmOS.iso`, which fetches nothing and checks nothing: it is their own file.
+  already starts it once as `SwarmOS.exe --image SwarmOS.iso`, which fetches nothing and checks nothing: it is their own file.
 - **The disk is a file** (`SwarmOS.qcow2`), laid out like a stick the image was written to (`Disk.cs`). SwarmOS makes the place for the
   account behind the image at its first start, as on a stick. So the account, the start password and SwarmOS updating itself work
   as they do there, and the app never needs to fetch an image again. The file holds only what was written, and can grow to 64 GB.
@@ -371,7 +445,7 @@ create with, the Software Manager and the Update Manager. `SwarmOS.exe` above is
   the app's folder (`Link.cs`). So there is no port on the network, and nothing that another person on the computer could reach. It
   runs in a job that ends with the app, however the app ends.
 - QEMU is not ours. It is packed as MSYS2 builds it (`engine.sh`), with the libraries it needs, and the zip lists every package with its
-  version and licence. `SwarmOS-Linux.exe` is that zip and a small program, so it is about as large as the zip.
+  version and licence. `SwarmOS.exe` is that zip and a small program, so it is about as large as the zip.
 
 ## Safety
 
@@ -423,9 +497,10 @@ sudo bash os/build.sh            # os/dist/SwarmOS.iso, or SwarmOS-arm64.iso on 
 bash os/test/boot.sh os/dist/SwarmOS.iso
 bash os/app/build.sh             # os/dist/SwarmOS.deb
 bash os/app/test.sh os/dist/SwarmOS.deb   # installs it on this computer
-dotnet build os/windows -c Release -o os/dist/windows   # os/dist/windows/SwarmOS.exe, on Windows or Linux
+docker run --rm -v "$PWD:/swarm" fedora:44 bash /swarm/os/app/fedora.sh build /swarm/os/dist   # os/dist/SwarmOS.rpm
+dotnet build os/windows -c Release -o os/dist/windows   # os/dist/windows/SwarmOS-Overlay.exe, on Windows or Linux
 bash os/window/engine.sh         # os/window/engine.zip, in MSYS2's UCRT64 shell on Windows
-dotnet build os/window -c Release -o os/dist/window     # os/dist/window/SwarmOS-Linux.exe, with that zip inside
+dotnet build os/window -c Release -o os/dist/window     # os/dist/window/SwarmOS.exe, with that zip inside
 ```
 
 The first start in the test also looks at the desktop: the welcome comes once and can be skipped, the menu has its parts and opens, the bar
@@ -445,7 +520,7 @@ desktop from a copy of itself that it starts there, goes to Windows for a moment
 it makes the screen larger, which both sides have to follow. Then it ends each of the two programs the hard way. Every time Windows must be
 back on the screen, with nothing of SwarmOS still running and with the room for its windows that fits the screen as it is then.
 
-`os/window/test.ps1` runs on a Windows to throw away, such as GitHub's: it sets `SwarmOS-Linux.exe` up as a person would, waits for the
+`os/window/test.ps1` runs on a Windows to throw away, such as GitHub's: it sets `SwarmOS.exe` up as a person would, waits for the
 SwarmOS desktop in its window, gives the window another size, chooses *Sleep* in SwarmOS's own menu with mouse and keys, brings the
 window back, closes it and waits for SwarmOS to shut down by itself, and opens it once more. Last it ends the app the hard way, which
 must take the virtual machine with it. It can't tell how a real graphics chip, microphone or a computer without virtualization behave.

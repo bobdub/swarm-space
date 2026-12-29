@@ -1,11 +1,11 @@
-# Opens SwarmOS.exe on this Windows as a person would, looks at its desktop, uses its menu (the tools, the installed programs,
+# Opens SwarmOS-Overlay.exe on this Windows as a person would, looks at its desktop, uses its menu (the tools, the installed programs,
 # Sleep, Restart and Shut down), and leaves it again. Then it ends each of its two programs the hard way: Windows must be back
 # on the screen every time, with nothing of SwarmOS still running.
 # Swarm Browser has to be installed. For a machine to throw away, such as GitHub's.
 #
-#   ./os/windows/test.ps1 -App os/dist/windows/SwarmOS.exe [-Pictures <folder>] [-Show]
+#   ./os/windows/test.ps1 -App os/dist/windows/SwarmOS-Overlay.exe [-Pictures <folder>] [-Show]
 #
-# The file for ARM (SwarmOS-arm64.exe) goes the same way, on a Windows on ARM, and has to run there as ARM.
+# The file for ARM (SwarmOS-Overlay-arm64.exe) goes the same way, on a Windows on ARM, and has to run there as ARM.
 #
 # -Show also writes the pictures into the output, for who can read that but can't get at the folder.
 # -Inside is for the copy of this script that it starts on the SwarmOS desktop, which is the only place to see that from.
@@ -443,7 +443,7 @@ $shell = (Get-Process -Id $PID).Path
 function On-Screen { [Win]::InputDesktop() }
 function Browsers { @(Get-Process 'Swarm Browser' -ErrorAction SilentlyContinue) }
 # The two programs that SwarmOS is. Its tools are the same file, started with --tool.
-# The file has another name for ARM (SwarmOS-arm64.exe), and it is tried under the name that people get.
+# The file has another name for ARM (SwarmOS-Overlay-arm64.exe), and it is tried under the name that people get.
 $file = Split-Path $App -Leaf
 function Parts { @(Get-CimInstance Win32_Process -Filter "Name = '$file'" | Where-Object CommandLine -notmatch '--tool') }
 function Tools { @(Get-CimInstance Win32_Process -Filter "Name = '$file'" | Where-Object CommandLine -match '--tool') }

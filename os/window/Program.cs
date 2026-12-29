@@ -8,14 +8,15 @@ namespace SwarmOS.Window;
 
 /// <summary>
 /// The real SwarmOS in a window: the image that starts a computer from a stick, started in a virtual machine (QEMU) instead.
-/// Everything of it is in one folder of this person, and nothing of Windows is changed. SwarmOS.exe (os/windows) is the other
-/// way: the SwarmOS desktop over Windows itself, with no Linux in it.
+/// Everything of it is in one folder of this person, and nothing of Windows is changed. This is SwarmOS.exe, the file people get
+/// for Windows. SwarmOS-Overlay.exe (os/windows) is the other way: the SwarmOS desktop over Windows itself, with no Linux in it.
 /// </summary>
 static class Program
 {
     public const string Name = "SwarmOS";
 
-    /// <summary>Where the virtual machine, its disk and its notes are kept.</summary>
+    /// <summary>Where the virtual machine, its disk and its notes are kept. The folder has the name the file had first
+    /// (SwarmOS-Linux.exe), and keeps it: the account of whoever used that one is in there.</summary>
     public static readonly string Home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SwarmOS-Linux");
 
     public static string Notes => Path.Combine(Home, "SwarmOS-Linux.log");
