@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Check, Loader2, Send, UserPlus } from 'lucide-react';
 import { Avatar } from '@/components/Avatar';
 import { CopyLinkButton } from '@/components/av/CopyLinkButton';
@@ -37,15 +37,28 @@ export function MeetingInvite({ title, url, direct, label = 'Invite', compact = 
   const { messenger } = direct;
   const others = direct.peers.filter((p) => !p.here);
 
+  // A failed invite is kept as a line of the thread: trying again re-sends that line, never a second one.
+  const failedLines = useRef(new Map<string, string>());
   const send = async (peerId: string) => {
     if (!messenger || sent[peerId] === 'sending') return;
     setSent((was) => ({ ...was, [peerId]: 'sending' }));
-    const record = await messenger.send(peerId, inviteLine(title, app ? appLinkOf(url) : url)).catch(() => null);
-    setSent((was) => ({ ...was, [peerId]: record ? 'sent' : 'failed' }));
+    // The messenger stores a line before it sends it, and says how the sending went in a status event.
+    const outcome = new Map<string, string>();
+    const off = messenger.subscribe((e) => { if (e.type === 'status') outcome.set(e.record.id, e.record.status); });
+    let id = failedLines.current.get(peerId) ?? null;
+    try {
+      if (id) await messenger.retry(id);
+      else id = (await messenger.send(peerId, inviteLine(title, app ? appLinkOf(url) : url)))?.id ?? null;
+    } catch { /* counted as not sent below */ } finally { off(); }
+    const status = id ? outcome.get(id) : undefined;
+    const ok = status === 'sent' || status === 'delivered' || status === 'read';
+    if (ok) failedLines.current.delete(peerId);
+    else if (id) failedLines.current.set(peerId, id);
+    setSent((was) => ({ ...was, [peerId]: ok ? 'sent' : 'failed' }));
   };
 
   return (
-    <Dialog open={open} onOpenChange={(next) => { setOpen(next); if (!next) setSent({}); }}>
+    <Dialog open={open} onOpenChange={(next) => { setOpen(next); if (!next) { setSent({}); failedLines.current.clear(); } }}>
       <DialogTrigger asChild>
         <Button size="sm" variant="outline" className="shrink-0 gap-2">
           <UserPlus className="h-4 w-4" />
