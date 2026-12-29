@@ -3139,3 +3139,8 @@ After the lantern was lit: it showed the cause on its first night. The ledger gi
 Before tending: two travellers sometimes spoke at the same breath on entering a room, and the politer one took back its words. After that its window stayed dark: the other's face came down the path, was received at the door, and was shown to nobody. About one entry in three went so. Written during the work, not before it.
 
 After tending: the host no longer says its greeting twice, so the breaths rarely cross, and a window that took back its words and then stays dark over a face that has arrived is rebuilt once, by itself. Boundary, stated plainly: the darkness itself is the browser's and was not mended, only walked around; the rebuilt window costs a moment of sound, and this was tried with made-up cameras on one machine, sixteen entries, not yet between real houses.
+
+## December 29, 2026 — The note left on the workbench
+Before tending: a caretaker could lend a page to their bot with one short line of what to do, and after that had no way to say more: the bot worked from that line alone. And publishing a page threw open a second window, when the caretaker wanted to stay where they were. Written during the work, not before it.
+
+After tending: beside each bot that holds a page there is now a place to write tasks and ideas at any time. The bot is told at once, can wait for the next one, and can say when one is done. Publishing opens nothing; a button shows the page in the same tab. Boundary, stated plainly: tasks live on the device that shared the page, like the share itself, and a bot on an older release never hears of them.

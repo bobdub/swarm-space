@@ -7,7 +7,7 @@
  * an answer that tells it anything.
  */
 import { onSiteWork } from '@/lib/sites/draftChanges';
-import { askForRights, hotBoxOwner, openShare, readForBot, standingOf, sweepShares, writeForBot } from './hotboxStore';
+import { askForRights, finishTask, hotBoxOwner, openShare, readForBot, standingOf, sweepShares, tasksForBot, writeForBot, type HotBoxShare } from './hotboxStore';
 import {
   holdsLink, HOTBOX_CHANNEL, Inbox, MAX_HELLO_CHARS, MAX_MESSAGE_CHARS, post, randomHex, signedByBot,
   type CallReply, type HotBoxCall, type HotBoxMesh, type Standing, type ToOwner,
@@ -21,6 +21,8 @@ interface Session {
   /** The last call's number. */
   n: number;
   standing: Standing;
+  /** The tasks the bot was last told of. */
+  tasks: string;
   expiresAt: number;
   /** Calls not answered yet. */
   waiting: number;
@@ -29,6 +31,8 @@ interface Session {
 const MAX_WAITING = 8;
 /** Long enough for every duration on offer, short enough for a timer, and it notices a changed clock. */
 const SWEEP_AT_MOST_MS = 60_000;
+
+const taskIds = (share: HotBoxShare) => (share.tasks ?? []).map((task) => task.id).join();
 
 const sessions = new Map<string, Session>();
 const listeners = new Set<() => void>();
@@ -61,7 +65,7 @@ async function hello(peerId: string, msg: Extract<ToOwner, { t: 'hello' }>): Pro
   }
   const standing = standingOf(share, bot);
   const nonce = randomHex(16);
-  sessions.set(peerId, { share: share.id, owner: share.owner, bot, nonce, n: 0, standing, expiresAt: share.expiresAt, waiting: 0 });
+  sessions.set(peerId, { share: share.id, owner: share.owner, bot, nonce, n: 0, standing, tasks: taskIds(share), expiresAt: share.expiresAt, waiting: 0 });
   sessionsChanged();
   send(peerId, { t: 'session', nonce, standing, ...(standing === 'approved' && { grant: share.grant }) });
 }
@@ -78,7 +82,9 @@ async function answer(session: Session, body: string): Promise<CallReply> {
     }
     case 'read': return readForBot(session.share, session.bot);
     case 'write': return writeForBot(session.share, session.bot, call);
-    default: return { ok: false, reason: 'invalid', message: 'A HotBox Share can only be asked for, read and written.' };
+    case 'tasks': return tasksForBot(session.share, session.bot);
+    case 'done': return finishTask(session.share, session.bot, call.task, call.note);
+    default: return { ok: false, reason: 'invalid', message: 'A HotBox Share can only be asked for, read and written, and its tasks read and marked done.' };
   }
 }
 
@@ -133,9 +139,14 @@ async function tellBots(): Promise<void> {
       continue;
     }
     const standing = standingOf(share, session.bot);
-    if (standing === session.standing) continue;
-    session.standing = standing;
-    send(peerId, { t: 'standing', standing, ...(standing === 'approved' && { grant: share.grant }) });
+    if (standing !== session.standing) {
+      session.standing = standing;
+      send(peerId, { t: 'standing', standing, ...(standing === 'approved' && { grant: share.grant }) });
+    }
+    const tasks = taskIds(share);
+    if (tasks === session.tasks) continue;
+    session.tasks = tasks;
+    if (standing === 'approved') send(peerId, { t: 'tasks' });
   }
   sessionsChanged();
 }

@@ -9,7 +9,7 @@ import type { SiteContent } from '@/lib/sites/siteDocument';
 import type { HotBoxInvite } from './hotboxInvite';
 import {
   grantCovers, HOTBOX_CHANNEL, Inbox, makeBotKeys, MAX_MESSAGE_CHARS, post, proveLink, signCall,
-  type BotKeys, type CallFailure, type CallReply, type Changes, type EndReason, type HotBoxCall, type HotBoxGrant, type HotBoxMesh, type Standing, type ToBot,
+  type BotKeys, type BotTask, type CallFailure, type CallReply, type Changes, type EndReason, type HotBoxCall, type HotBoxGrant, type HotBoxMesh, type Standing, type ToBot,
 } from './hotboxWire';
 
 /** `connecting` until the owner's browser answers; `unknown` when it doesn't know the share. */
@@ -52,6 +52,10 @@ export class HotBoxBot {
   private n = 0;
   /** The version last read or written, which a write has to build on. */
   private base = '';
+  /** Tasks `nextTask` has handed out. */
+  private readonly offered = new Set<string>();
+  /** Counts the times the owner's tasks may have changed. */
+  private tasksTold = 0;
   private readonly inbox = new Inbox();
   private readonly calls = new Map<string, (reply: CallReply | null) => void>();
   private readonly listeners = new Set<() => void>();
@@ -66,6 +70,7 @@ export class HotBoxBot {
     return () => { this.listeners.delete(fn); };
   };
   getStatus = (): BotStatus => this.status;
+  getTasksTold = (): number => this.tasksTold;
 
   /** Connect as soon as the owner's browser is there, and again after every break. */
   async start(): Promise<void> {
@@ -121,6 +126,34 @@ export class HotBoxBot {
     return { ok: true, version: this.base };
   }
 
+  /** What the owner wants done on the page, oldest first. */
+  async tasks(): Promise<BotResult<{ tasks: BotTask[] }>> {
+    const got = await this.call({ op: 'tasks' });
+    return got.ok ? { ok: true, tasks: got.tasks ?? [] } : got;
+  }
+
+  /** Resolves with the next task not done or handed out yet, however long the owner takes to write one. */
+  async nextTask(): Promise<BotResult<{ task: BotTask }>> {
+    for (;;) {
+      const told = this.tasksTold;
+      const got = await this.tasks();
+      if (!got.ok) return got;
+      const task = got.tasks.find((one) => !one.done && !this.offered.has(one.id));
+      if (task) {
+        this.offered.add(task.id);
+        return { ok: true, task };
+      }
+      await this.until(() => this.tasksTold !== told || this.status !== 'approved');
+    }
+  }
+
+  /** Tell the owner a task is done. */
+  async done(task: string, note = ''): Promise<BotResult> {
+    const got = await this.call({ op: 'done', task, note });
+    if (got.ok) { this.tasksTold++; this.set(this.status); }
+    return got.ok ? { ok: true } : got;
+  }
+
   private async call(call: HotBoxCall): Promise<Extract<CallReply, { ok: true }> | Extract<BotResult, { ok: false }>> {
     if (!(await this.until(() => !!this.nonce || this.status === 'unknown' || isOver(this.status), CALL_WAIT_MS))) {
       return failed('offline', "The owner's browser can't be reached. It has to be open and online.");
@@ -161,6 +194,8 @@ export class HotBoxBot {
           this.nonce = msg.nonce;
           this.n = 0;
         }
+        // Tasks may have been written while this bot was away, or before it was approved.
+        this.tasksTold++;
         this.set(standing);
         return;
       }
@@ -172,6 +207,7 @@ export class HotBoxBot {
         this.lose();
         localStorage.removeItem(storageKey(this.invite.shareId));
         return;
+      case 'tasks': this.tasksTold++; this.set(this.status); return;
       case 'reply': this.calls.get(msg.id)?.(msg.reply); return;
       default:
     }
