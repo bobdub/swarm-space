@@ -4,6 +4,7 @@ const f = vi.hoisted(() => ({
   supply: 100, closed: false, balances: new Map<string, number>(), txs: new Set<string>(),
   release: vi.fn(), transfer: vi.fn(), key: "test-only" as string | null, userId: "mike", sign: vi.fn(),
 }));
+vi.mock("../mineHealthValidator", () => ({ validateMineHealth: async () => ({ healthy: true }) })); // the member is mining
 vi.mock("../creatorVault", () => ({
   getCreatorVault: async () => ({ circulatingSupply: f.supply, closed: f.closed }),
   vaultPrice: (vault: { circulatingSupply: number }) => 0.1 + 0.001 * vault.circulatingSupply,

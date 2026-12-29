@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("../mineHealthValidator", () => ({ validateMineHealth: async () => ({ healthy: true }) })); // the member is mining
 vi.mock("../storage", () => ({ getChainState: async () => null, saveChainState: async () => {}, saveBlock: async () => {}, derivePoolFromChain: async () => {} }));
 vi.mock("../chainHealthBridge", () => ({ recordBlockAccepted: () => {}, bootstrapChainBridge: () => {}, resolveFork: () => "keep" }));
 const f = vi.hoisted(() => ({

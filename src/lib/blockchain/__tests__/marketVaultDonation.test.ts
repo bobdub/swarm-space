@@ -3,6 +3,7 @@ import type { SwarmTransaction } from "../types";
 
 const state = vi.hoisted(() => ({ added: [] as SwarmTransaction[], mined: [] as SwarmTransaction[], available: 10, user: "member" as string | null, swarm: 10,
   keys: null as null | { publicKey: string; privateKey: string }, locked: false }));
+vi.mock("../mineHealthValidator", () => ({ validateMineHealth: async () => ({ healthy: true }) })); // the member is mining
 vi.mock("../../auth", () => ({
   getCurrentUser: () => (state.user ? { id: state.user, publicKey: state.keys?.publicKey ?? "" } : null),
   getCachedPrivateKey: async () => (state.locked ? null : state.keys?.privateKey ?? null),

@@ -3227,3 +3227,9 @@ After tending: a short stall's book now says what its vault holds, so buyers can
 Before tending: the gardener asked that a creator's vault take other assets and let them count, and pointed at the garden's own documents for how. They say another coin is valued by the SWARM Market's liquid layers, that what is paid in stays there for sellers, and that a backing is never counted twice.
 
 After tending: a keeper can add imported tokens, MINTME, ETH or another keeper's token. The SWARM Market takes it at its price and the SWARM it pays settles over the vault's layers, so the price rises by something real and nothing is minted. Boundary, stated plainly: the coin itself rests in the SWARM Market, not in the stall; tokens a vault took in before this stay there uncounted; sealed coins and the weight of creation still wait.
+
+
+## December 30, 2026 — Those who trade also dig
+Before tending: the gardener was asked for a daily limit on swaps and for a sealed coin's worth, and answered: check the documents.
+
+After tending: the Whitepaper had said it all along: to swap, you must be mining. The deploys and wraps kept that rule and the SWARM Market did not; now every swap there does, and says so before anything is taken. No daily limit was added, for no document asks for one. A sealed coin stays one SWARM on the ledger; its weight is what is wrapped inside it, and the garden names no figure for more. Boundary, stated plainly: peers can't see who digs, so an altered app could step round this, and a made-up token can still be swapped by someone who is mining.
