@@ -417,6 +417,7 @@ exec bash <<'LOOK'
   sleep 3
   picture arrived
   pkill -f '^yad --title=Linked computers'
+  rm -f "$(xdg-user-dir DOWNLOAD)/%h & <b>.txt" # this look comes again at the next start, and home is kept
   link one send "$id" "$links/said" > "$links/sent" 2>&1 &
   sending=$!
   check 'the next one is asked about too' within 60 question
