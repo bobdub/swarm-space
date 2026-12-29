@@ -1,9 +1,8 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-const providers = vi.hoisted(() => ({ external: vi.fn(), sync: vi.fn(), local: vi.fn(), request: vi.fn() }));
+const providers = vi.hoisted(() => ({ external: vi.fn(), sync: vi.fn(), request: vi.fn() }));
 vi.mock("./metaMaskSdk", () => ({
   getExternalMetaMaskProvider: providers.external,
   getExternalMetaMaskProviderSync: providers.sync,
-  getMetaMaskProvider: providers.local,
   hasInjectedMetaMask: () => true,
   isMobileDevice: () => false,
 }));
@@ -25,10 +24,9 @@ describe("external MetaMask chain and requests", () => {
     expect(await getMetaMaskAccount()).toBe("0x123");
     expect(providers.sync).not.toHaveBeenCalled();
   });
-  it("sends switch requests to the same external provider, never the local gateway", async () => {
+  it("sends switch requests to the same external provider", async () => {
     await requestMetaMask("wallet_switchEthereumChain", [{ chainId: "0x609e" }]);
     expect(providers.external).toHaveBeenCalledTimes(1);
-    expect(providers.local).not.toHaveBeenCalled();
     expect(providers.request).toHaveBeenCalledWith({ method: "wallet_switchEthereumChain", params: [{ chainId: "0x609e" }] });
   });
 });

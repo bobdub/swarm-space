@@ -3,8 +3,7 @@
  *
  * Holds ETH / BTC / MintMe balances that Coin Market sales credit into,
  * without ever asking the user to paste an external address into a form.
- * The MetaMask bridge (still stubbed) is the one and only way funds leave
- * this ledger for the outside world.
+ * Nothing here leaves for the outside world.
  *
  * Persistence: localStorage (small numeric ledger, no PII). Deliberately
  * NOT an IndexedDB store so we don't have to bump the DB schema.

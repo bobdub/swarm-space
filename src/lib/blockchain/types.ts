@@ -366,7 +366,7 @@ export interface CoinListing {
   askCurrency: CoinMarketCurrency;
   /**
    * Legacy external payout address. Optional in the app-wallet flow — proceeds
-   * now credit the seller's in-app wallet and only leave via the MetaMask bridge.
+   * now credit the seller's in-app wallet.
    */
   receivingAddress?: string;
   memo?: string;

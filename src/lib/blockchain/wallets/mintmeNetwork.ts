@@ -1,9 +1,8 @@
 /**
- * MintMe.com Coin (chain id 24734) — canonical MetaMask chain descriptor.
+ * MintMe.com Coin (chain id 24734) — the chain's public details.
  *
- * MintMe is a real, public EVM chain. The user's MetaMask account IS the
- * peer's vault — no custodian, no bridge signer, no cloud. Everything the
- * app does with MintMe is signed by the user's own MetaMask.
+ * The native wallet reads MintMe through its public nodes and signs with the
+ * member's own cold key. Only donations from MetaMask switch its network here.
  */
 
 import { getMetaMaskChainId, requestMetaMask } from "./metaMaskBridge";
@@ -32,7 +31,7 @@ export function isMintMeChain(chainId: unknown): boolean {
 
 export class MintMeNetworkMissingError extends Error {
   constructor() {
-    super("MetaMask reports MintMe is not added. You can add it, then try switching again.");
+    super("MetaMask reports MintMe is not added. Add it in MetaMask, then try again.");
     this.name = "MintMeNetworkMissingError";
   }
 }
@@ -53,32 +52,6 @@ async function waitForMintMe(readOnlyOnce = false): Promise<boolean> {
     await new Promise((resolve) => setTimeout(resolve, 250));
   } while (Date.now() < deadline);
   return false;
-}
-
-export async function addMintMeToMetaMask(): Promise<void> {
-  if (isMintMeChain(await readMintMeChainId())) return;
-  await waitForMetaMask(requestMetaMask("wallet_addEthereumChain", [MINTME_NETWORK]), "MetaMask did not answer the add-network request. Open MetaMask and try again.");
-  // Adding a chain may leave MetaMask's approval UI transitioning. Continue to
-  // token details without issuing a competing switch; transfers verify separately.
-}
-
-/** Import setup trusts wallet approval; actual transfers use the strict helper below. */
-export async function switchOrAddMintMeNetwork(): Promise<void> {
-  const current = await readMintMeChainId();
-  if (isMintMeChain(current)) return;
-  if (current == null) throw new Error("Could not read MetaMask's active network. Open MetaMask and try again.");
-  try {
-    await waitForMetaMask(requestMetaMask("wallet_switchEthereumChain", [
-      { chainId: MINTME_CHAIN_ID_HEX },
-    ]), "MetaMask did not answer the switch request. Open MetaMask and try again.");
-    // The approval opens token details, not settlement. Do not poll a provider
-    // still transitioning out of the approval dialog or issue a second switch.
-  } catch (error) {
-    if ((error as { code?: number } | null)?.code !== 4902) throw error;
-    // Only a missing-network error warrants a read before offering addition.
-    if (isMintMeChain(await readMintMeChainId())) return;
-    await addMintMeToMetaMask();
-  }
 }
 
 export async function switchToMintMeNetwork(): Promise<void> {

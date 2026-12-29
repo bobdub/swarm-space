@@ -374,6 +374,22 @@ function chainLegs(tx: SwarmTransaction, primary: HistoryLeg): HistoryLeg[] {
   }];
 }
 
+/** What a ledger entry is and what it moved, said for no one in particular (SwarmScan). */
+export function describeLedgerEntry(tx: SwarmTransaction): { label: string; amounts: { ticker: string; amount: number }[] } {
+  const label = chainLabel(tx, "out").replace(/^(Tip|Transfer) sent$/, "$1");
+  const { asset, ticker, origin } = chainAsset(tx, new Map());
+  // These count tokens in `amount`, not SWARM.
+  const ownTicker = tx.type === "profile_token_deploy" || tx.type === "token_mint" ? metaString(tx, "ticker") : undefined;
+  const legs = chainLegs(tx, {
+    asset, ticker: ownTicker ?? ticker, amount: tx.amount ?? 0, direction: "out",
+    settlement: chainSettlement(tx), origin, weight: legWeight(origin),
+  });
+  return {
+    label: label.charAt(0).toUpperCase() + label.slice(1),
+    amounts: legs.filter((leg) => leg.amount > 0).map((leg) => ({ ticker: leg.ticker, amount: leg.amount })),
+  };
+}
+
 const isWrapRelease = (tx: SwarmTransaction) =>
   tx.type === "credit_lock" && !tx.meta?.marketVault && Number(tx.meta?.creditsLocked) > 0;
 

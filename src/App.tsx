@@ -74,6 +74,8 @@ const ProjectDetail = lazy(() => import("./pages/ProjectDetail"));
 const ProjectSettings = lazy(() => import("./pages/ProjectSettings"));
 const Search = lazy(() => import("./pages/Search"));
 const SiteView = lazy(() => import("./pages/SiteView"));
+const SwarmScan = lazy(() => import("./pages/SwarmScan"));
+const TokenPage = lazy(() => import("./pages/TokenPage"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 const Posts = lazy(() => import("./pages/Posts"));
 const PostDetail = lazy(() => import("./pages/PostDetail"));
@@ -226,6 +228,10 @@ function AppContent() {
             <Route path="/donate" element={<Donate />} />
             <Route path="/fundraiser" element={<Donate />} />
             <Route path="/adverts" element={<Adverts />} />
+            {/* SwarmScan — public: the ledger and tokens this device holds. MetaMask adds /tx/…, /block/… and /token/… to it */}
+            <Route path="/SwarmScan/:kind?/:value?" element={<SwarmScan />} />
+            <Route path="/explorer" element={<Navigate to="/SwarmScan" replace />} />
+            <Route path="/token/:contract" element={<TokenPage />} />
             {/* Meetings — public, so a guest with a link can walk straight in */}
             <Route path="/sites/:address/:page?" element={<SiteView />} />
             <Route path="/meetings" element={<Meeting />} />

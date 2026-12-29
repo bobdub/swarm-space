@@ -21,26 +21,6 @@ type Eip1193Provider = {
 
 let sdkPromise: Promise<Eip1193Provider | null> | null = null;
 let cachedProvider: Eip1193Provider | null = null;
-let useSwarmOverride = false;
-let swarmProviderRef: Eip1193Provider | null = null;
-
-/** Force MetaMask calls to route through the in-browser Swarm gateway. */
-export function useSwarmGatewayProvider(enable: boolean): void {
-  useSwarmOverride = enable;
-  if (enable) {
-    import("./swarmProvider").then((m) => {
-      swarmProviderRef = m.swarmEip1193Provider;
-      cachedProvider = swarmProviderRef;
-      m.announceSwarmChain();
-    });
-  } else {
-    cachedProvider = null;
-  }
-}
-
-export function isUsingSwarmGateway(): boolean {
-  return useSwarmOverride;
-}
 
 function getInjected(): Eip1193Provider | null {
   if (typeof window === "undefined") return null;
@@ -79,31 +59,14 @@ async function bootSdk(): Promise<Eip1193Provider | null> {
   }
 }
 
-/**
- * Returns the best available EIP-1193 provider:
- *   1. Cached SDK provider from a prior call.
- *   2. Injected window.ethereum (desktop extension).
- *   3. Lazily-booted MetaMask SDK provider (mobile / no extension).
- */
-export async function getMetaMaskProvider(): Promise<Eip1193Provider | null> {
-  if (useSwarmOverride) {
-    if (swarmProviderRef) return swarmProviderRef;
-    const m = await import("./swarmProvider");
-    swarmProviderRef = m.swarmEip1193Provider;
-    cachedProvider = swarmProviderRef;
-    return swarmProviderRef;
-  }
-  return getExternalMetaMaskProvider();
-}
-
-/** Real MetaMask only: custom-network registration cannot use our local gateway. */
+/** The injected extension, else the MetaMask SDK (mobile, or no extension), started on first use. */
 export async function getExternalMetaMaskProvider(): Promise<Eip1193Provider | null> {
   const injected = getInjected();
   if (injected?.isMetaMask) {
     cachedProvider = injected;
     return injected;
   }
-  if (cachedProvider && cachedProvider !== swarmProviderRef) return cachedProvider;
+  if (cachedProvider) return cachedProvider;
   if (!sdkPromise) sdkPromise = bootSdk();
   const sdkProvider = await sdkPromise;
   if (sdkProvider) cachedProvider = sdkProvider;
@@ -114,12 +77,7 @@ export async function getExternalMetaMaskProvider(): Promise<Eip1193Provider | n
 export function getExternalMetaMaskProviderSync(): Eip1193Provider | null {
   const injected = getInjected();
   if (injected?.isMetaMask) return injected;
-  return cachedProvider && cachedProvider !== swarmProviderRef ? cachedProvider : null;
-}
-
-export function getMetaMaskProviderSync(): Eip1193Provider | null {
-  if (useSwarmOverride && swarmProviderRef) return swarmProviderRef;
-  return cachedProvider ?? getInjected();
+  return cachedProvider;
 }
 
 export type { Eip1193Provider };

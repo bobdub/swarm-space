@@ -1,3 +1,11 @@
+/** The endpoint answered, but for another chain. */
+export class RpcChainMismatchError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "RpcChainMismatchError";
+  }
+}
+
 /** HTTP-only preflight. Never calls an injected or in-browser wallet provider. */
 export async function validatePublicRpc(
   rpcUrl: string,
@@ -29,11 +37,12 @@ export async function validatePublicRpc(
       throw new Error("RPC did not return a valid eth_chainId response.");
     }
     if (BigInt(reply.result) !== BigInt(expectedChainId)) {
-      throw new Error(`RPC chain ID ${reply.result} does not match SWARM (${expectedChainId}).`);
+      throw new RpcChainMismatchError(`RPC chain ID ${reply.result} does not match SWARM (${expectedChainId}).`);
     }
   } catch (error) {
     const reason = error instanceof Error ? error.message : "Request failed.";
-    throw new Error(`SWARM public RPC could not be verified. ${reason}`);
+    const message = `SWARM public RPC could not be verified. ${reason}`;
+    throw error instanceof RpcChainMismatchError ? new RpcChainMismatchError(message) : new Error(message);
   } finally {
     clearTimeout(timeout);
   }

@@ -1,6 +1,6 @@
 /**
  * Deterministic map between a Swarm user id (the primary address inside the
- * mesh) and a 20-byte EVM-shaped address MetaMask can display.
+ * mesh) and a 20-byte EVM-shaped address other wallets can display.
  *
  * We use SHA-256 (available in every browser via SubtleCrypto) and take the
  * last 20 bytes. This is not keccak — we don't need Ethereum address
@@ -33,20 +33,4 @@ export async function swarmIdToEvmAddress(swarmId: string): Promise<string> {
   const addr = "0x" + toHex(last20);
   cache.set(swarmId, addr);
   return addr;
-}
-
-/** Sync variant that returns null if the mapping hasn't been computed yet. */
-export function peekEvmAddress(swarmId: string): string | null {
-  return cache.get(swarmId) ?? null;
-}
-
-/**
- * SWARM balances are integers in whole SWARM units inside the ledger; the
- * public EVM face is 18 decimals. This converts a whole-SWARM balance to a
- * 0x-prefixed wei quantity (as an EIP-1474 hex string).
- */
-export function swarmToWeiHex(balanceWholeSwarm: number): string {
-  if (!Number.isFinite(balanceWholeSwarm) || balanceWholeSwarm <= 0) return "0x0";
-  const wei = BigInt(Math.floor(balanceWholeSwarm)) * 10n ** 18n;
-  return "0x" + wei.toString(16);
 }
