@@ -34,3 +34,15 @@ it('stays off when that tab switched the network off, until some tab switches it
   window.dispatchEvent(new StorageEvent('storage', { key: FLAGS }));
   expect(tab.start).toHaveBeenCalledTimes(1);
 });
+
+it('stays off when the network was switched off while this tab was still asking for its turn', async () => {
+  const mesh = new StandaloneSwarmMesh();
+  const inside = mesh as unknown as { meshTab: { claim: () => Promise<boolean> }; connectSignaling: () => Promise<void> };
+  // The tab on the mesh is told to disconnect, which is what frees the lock.
+  inside.meshTab.claim = async () => { saved(false); return true; };
+  const connect = vi.spyOn(inside, 'connectSignaling').mockResolvedValue();
+  await mesh.start();
+  expect(connect).not.toHaveBeenCalled();
+  expect(mesh.getFlags().enabled).toBe(false);
+  expect(JSON.parse(localStorage.getItem(FLAGS)!).enabled).toBe(false);
+});

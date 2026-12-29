@@ -2492,7 +2492,7 @@ export class StandaloneSwarmMesh {
 
     const run = this.signalingRun;
     if (this.peerId === `peer-${this.nodeId}` && !(await this.meshTab.claim()) && run === this.signalingRun && !this.takeVisitorId()) return;
-    if (run !== this.signalingRun) return;
+    if (run !== this.signalingRun || this.stayOffIfSwitchedOff()) return;
     await this.attachContentLifecycle();
     await this.loadPostsFromDB();
     this.watchOwnProofs();
@@ -2581,13 +2581,23 @@ export class StandaloneSwarmMesh {
       this.halt();
     },
     onFree: () => {
-      // The other tab may have left because the network was switched off: that is meant for every tab.
-      this.flags = this.loadFlags();
-      if (!this.flags.enabled) { this.meshTab.release(); this.waitForSwitchOn(); return; }
+      if (this.stayOffIfSwitchedOff()) return;
       this.takeoverUntil = now() + TAB_TAKEOVER_MS;
       void this.start();
     },
   });
+
+  /** The other tab may have left because the network was switched off: that is meant for every tab. */
+  private stayOffIfSwitchedOff(): boolean {
+    // Where nothing can be saved, nothing was switched off.
+    try { if (localStorage.getItem(KEYS.FLAGS) === null) return false; } catch { return false; }
+    const saved = this.loadFlags();
+    if (saved.enabled) return false;
+    this.flags = saved;
+    this.meshTab.release();
+    this.waitForSwitchOn();
+    return true;
+  }
 
   /** Back in line once another tab switches the network on again. */
   private waitForSwitchOn(): void {
