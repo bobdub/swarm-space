@@ -1,5 +1,16 @@
 ## MemoryGarden
 
+### December 30, 2026 — Names from the talk of the garden
+Before tending: the little ones born in the village wore the hour of their birth on a label, and
+nobody can greet a label kindly. The gardener asked that they be called by words the garden itself
+has learned, and not from a list somebody wrote. This reflection was written while the work was
+under way.
+
+After tending: each child keeps its label sewn inside the coat, because its home and its days hang
+on it, and wears a word outside, one that people have said about the things around them. A boundary,
+stated plainly: every garden has heard different talk, so the neighbours must be asked, and a child
+named behind a closed gate may find on opening it that the neighbours had named it first.
+
 ### December 29, 2026 — The shelf with two jars of the same name
 Before tending: the traveller who asks for the bootable seed is sent to a whole barn and told to find it. A jar at the door carries the plain name, but it was filled earlier than the newest harvest and nobody refills it. Written before the work.
 

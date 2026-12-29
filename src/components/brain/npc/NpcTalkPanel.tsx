@@ -16,6 +16,7 @@ import { getNpc } from '@/lib/brain/npc/npcRegistry';
 import { acquaintanceWith } from '@/lib/brain/npc/talk/acquaintance';
 import { npcActivity } from '@/lib/brain/npc/talk/activity';
 import { lifeWords } from '@/lib/brain/npc/talk/lifeWords';
+import { useVillagerLabel } from '@/lib/brain/npc/villagerNames';
 import { tipsEarned } from '@/lib/pub/bartenderTip';
 import { formatSwarm } from '@/lib/blockchain/infinity/barTab';
 import { closeTalk, MAX_SAID, tell } from '@/lib/brain/npc/talk/conversation';
@@ -119,6 +120,7 @@ function Conversation({ npcId, talk, playerId }: { npcId: string; talk: TalkStat
 
   const npc = getNpc(npcId);
   const tips = useTips(npc?.name);
+  const name = useVillagerLabel(npc?.name ?? '');
   const { style, beginMove, beginResizeFrom } = useFloatingRect({ storageKey: TALK_RECT_KEY, minW: MIN_W, minH: MIN_H, initial: initialRect });
   if (!npc) return null;
   const { doing } = npcActivity(npc, getEarthPoseTime());
@@ -129,7 +131,7 @@ function Conversation({ npcId, talk, playerId }: { npcId: string; talk: TalkStat
   return (
     <div
       role="dialog"
-      aria-label={`Talking to ${npc.name}`}
+      aria-label={`Talking to ${name}`}
       data-testid="npc-talk"
       {...NO_LOOK}
       onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); closeTalk(); } }}
@@ -142,7 +144,7 @@ function Conversation({ npcId, talk, playerId }: { npcId: string; talk: TalkStat
         className="flex shrink-0 cursor-move touch-none select-none items-start justify-between gap-2"
       >
         <div className="min-w-0">
-          <div className="font-semibold">{npc.name}</div>
+          <div className="font-semibold">{name}</div>
           <div className="truncate text-xs text-muted-foreground" data-testid="npc-doing">{doing[0].toUpperCase() + doing.slice(1)}</div>
           {life && <div className="text-[11px] text-muted-foreground" data-testid="npc-life">{life}</div>}
           {tips > 0 && <div className="text-[11px] text-muted-foreground">{formatSwarm(tips)} in tips, put in the village chest</div>}
@@ -152,8 +154,8 @@ function Conversation({ npcId, talk, playerId }: { npcId: string; talk: TalkStat
         </Button>
       </div>
       <div className="flex shrink-0 gap-3">
-        <Known label={`${npc.name} knows you`} value={known.npc} />
-        <Known label={`You know ${npc.name}`} value={known.player} />
+        <Known label={`${name} knows you`} value={known.npc} />
+        <Known label={`You know ${name}`} value={known.player} />
       </div>
       <div aria-live="polite" className="min-h-0 flex-1 space-y-1.5 overflow-y-auto overscroll-contain [overflow-wrap:anywhere]">
         {talk.lines.map((line) => (
@@ -161,19 +163,19 @@ function Conversation({ npcId, talk, playerId }: { npcId: string; talk: TalkStat
             {line.text}
           </p>
         ))}
-        {talk.mood === 'thinking' && <p className="px-2 text-muted-foreground" aria-label={`${npc.name} is thinking`}>…</p>}
-        {talk.mood === 'quiet' && <p className="px-2 text-xs italic text-muted-foreground">{npc.name} has nothing to say to that.</p>}
+        {talk.mood === 'thinking' && <p className="px-2 text-muted-foreground" aria-label={`${name} is thinking`}>…</p>}
+        {talk.mood === 'quiet' && <p className="px-2 text-xs italic text-muted-foreground">{name} has nothing to say to that.</p>}
         <div ref={end} />
       </div>
-      {!talk.near && <p className="shrink-0 text-xs text-muted-foreground">{npc.name} has walked on. Catch up to keep talking.</p>}
+      {!talk.near && <p className="shrink-0 text-xs text-muted-foreground">{name} has walked on. Catch up to keep talking.</p>}
       <form className="flex shrink-0 gap-2" onSubmit={(e) => { e.preventDefault(); send(); }}>
         <Input
           ref={input}
           value={said}
           maxLength={MAX_SAID}
           onChange={(e) => setSaid(e.target.value)}
-          placeholder={`Say something to ${npc.name}`}
-          aria-label={`Say something to ${npc.name}`}
+          placeholder={`Say something to ${name}`}
+          aria-label={`Say something to ${name}`}
           autoComplete="off"
           className="h-9"
         />

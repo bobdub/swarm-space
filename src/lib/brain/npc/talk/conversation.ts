@@ -19,6 +19,8 @@ import { acquaintanceWith, familiarityOf, recordExchange, recordGreeting, stillT
 import { npcActivity, type NpcActivity } from './activity';
 import { isNpcEcho } from './echo';
 import { getTalk, setTalk } from './talkStore';
+import { likingFor, wordsIn } from './traitWords';
+import { villagerLabel } from '../villagerNames';
 import { getNpc } from '../npcRegistry';
 import { getEarthPoseTime } from '@/lib/brain/earth';
 
@@ -51,16 +53,6 @@ export function openingLine(name: string, activity: NpcActivity, a: Acquaintance
   return `${doing}—good to see you again.${who}`;
 }
 
-/** Words each trait is drawn to. */
-const TRAIT_WORDS: Record<keyof PersonalitySeed, readonly string[]> = {
-  curiosity: ['why', 'wonder', 'question', 'questions', 'discover', 'learn', 'learning', 'curious', 'explore', 'new'],
-  empathy: ['care', 'kind', 'kindness', 'feel', 'feeling', 'listen', 'help', 'gentle', 'heart'],
-  riskTolerance: ['dare', 'storm', 'wild', 'dragon', 'dragons', 'danger', 'brave', 'adventure', 'shark'],
-  inventiveHarmony: ['make', 'making', 'build', 'create', 'creating', 'craft', 'music', 'song', 'art', 'idea', 'ideas'],
-  relationalWarmth: ['together', 'friend', 'friends', 'home', 'love', 'welcome', 'share', 'family', 'people'],
-};
-const TRAITS = Object.keys(TRAIT_WORDS) as Array<keyof PersonalitySeed>;
-
 /** How a villager speaks: its character, and a lean towards its work and its own interests. */
 export function speakerFor(seed: PersonalitySeed, activity: NpcActivity): VoiceSpeaker {
   const half = (v: number) => (v + 1) / 2;
@@ -72,10 +64,8 @@ export function speakerFor(seed: PersonalitySeed, activity: NpcActivity): VoiceS
     },
     maxChars: MAX_ANSWER,
     lean: (text) => {
-      const words: string[] = text.toLowerCase().match(/\p{L}+/gu) ?? [];
-      const atWork = words.some((w) => topics.has(w)) ? 1 : 0;
-      const liking = TRAITS.reduce((sum, t) => sum + (words.some((w) => TRAIT_WORDS[t].includes(w)) ? seed[t] : 0), 0);
-      return atWork + Math.max(0, Math.tanh(liking));
+      const words = wordsIn(text);
+      return (words.some((w) => topics.has(w)) ? 1 : 0) + likingFor(seed, words);
     },
   };
 }
@@ -104,7 +94,7 @@ function npcLine(npc: Npc, text: string): TalkLine {
 
 /** Walk up to a villager: its first line, if it needs one. */
 export function beginTalk(npc: Npc, activity: NpcActivity): TalkLine | null {
-  const text = openingLine(npc.name, activity, acquaintanceWith(npc));
+  const text = openingLine(villagerLabel(npc.name), activity, acquaintanceWith(npc));
   recordGreeting(npc, activity.key);
   return text ? npcLine(npc, text) : null;
 }

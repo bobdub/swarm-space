@@ -119,6 +119,11 @@ export function villagersAt(ms: number): Villager[] {
   return [...FOUNDERS, ..._children.filter((v) => livesAt(v, ms))];
 }
 
+/** The villager born here at epoch `bornMs` under this name, living or dead. */
+export function childNamed(name: string, bornMs: number): Villager | undefined {
+  return villagersAt(bornMs).find((v) => v.name === name && v.parents.length > 0);
+}
+
 /** A villager's age in brain-years at epoch `ms`: a life is `NPC_LIFESPAN_YEARS` long. */
 export function ageYearsAt(v: Villager, ms: number): number {
   if (v.diesMs === Infinity) return FOUNDER_AGE_YEARS;

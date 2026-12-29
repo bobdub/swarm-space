@@ -6,13 +6,22 @@ Stand within 5 m of a villager and press and hold on its body until the ring fil
 
 For each villager and account:
 
-1. **Name**: the same villager on every device (`npcIdForName`).
+1. **Name**: the same villager on every device (`npcIdForName`), called by its friendlier name if it was born here (below).
 2. **What it is doing**: read from the shared routine (`talk/activity.ts`), down to the station it works at, or that it is on its way there.
 3. **Does it know the player?** 0 to 1. Rises with what the player says, sooner for a warm villager. Half forgotten after about 10 days apart, later for a caring one.
 4. **Does the player know it?** 0 to 1. Rises when it has something to say, and a little (up to 0.25) by standing within 3 m. Half forgotten after about 20 days.
 5. **What does the network know?** The answer comes from the shared voice (`EntityVoice`, `DualLearningFusion`), from lines this device learned from people.
 
 3 and 4 are kept on this device for this account (`talk/acquaintance.ts`) and are not sent to anybody, not even the member's other devices.
+
+## What it is called
+
+The eight founders have names of their own. A villager born here has a birth name such as `AC-aphc`, which its id, looks, home and routine come from, so that never changes. Beside it, it gets a word the network has learned (`villagerNaming.ts`), such as "Rowan" or "Horizon". There is no list of names.
+
+- **Which words**: people's names first, as mentioned in what was learned ("a letter from Rowan"), and only the first name. Then the things talked about and what they are like, those that sound like a name before the rest ("Rusty" before "Lantern" in "the rusty lantern"). All come from the sentences the language learner keeps. Very plain ones, such as "thing", are passed over. Addresses, handles and unkind words are left out. 3 to 9 letters.
+- **Which villager gets which**: a word from sentences its character is drawn to, or one heard more often, is likelier. Words people used come before those in the lines Infinity starts out with. No two get the same word.
+- **The same for everybody**: each device has learned different words, so connected players are asked first, on the channel `npc:names`. Between two names given apart the earliest wins, and when two villagers were given the same one the earlier keeps it and the other gets a new word. So a name picked offline can change once when others are met. Names are kept for life, and somebody else's death never changes one.
+- With nothing fitting learned yet it goes by its birth name, and a name is looked for again every half minute.
 
 ## First words
 
