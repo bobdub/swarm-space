@@ -591,6 +591,15 @@ the other (`swarm-link join <code>`).
   One file is asked about at a time, and after a no that computer can't ask again for 30 seconds. What breaks off leaves
   nothing. Folders have to be packed first, and a broken transfer starts again from the beginning. Files are not checked for
   anything harmful.
+- **Personal Server sync**: *Sync servers* in that window, or `swarm-link sync <name> on`. It is off for each linked computer until
+  both people turn it on, and off again after a new pairing. Each computer then fetches the pieces that its mounted Personal
+  Server lacks, so both end up with all of them. SWARM encrypted the pieces before a server got them, each is checked against its hash,
+  and 512 MB of the drive stay free. They are compared every five minutes, and a round first waits (ten minutes at most) until this
+  computer's own gate allows it.
+  - **It deletes nothing.** A piece that SWARM deletes here stays on the other computer and does not come back
+    (`dropped` in `personal-server-run`). So it is not a way to delete something everywhere.
+  - A computer gives on what it got to others that it syncs with. All of a server is copied, not a choice of it.
+  - The other computer's SWARM can only read pieces it has the keys for.
 - **Who may know**: only paired computers. Pairing exchanges the certificates of both, proven with the code, which is never
   sent. Then they speak TLS 1.3 and take only those certificates.
 - **What others on the network can see**: that some computer has a link turned on. The calls by which computers find each
@@ -601,7 +610,7 @@ the other (`swarm-link join <code>`).
   calls go no further, and it answers only private addresses.
 - **Limits**: both computers have to be on the same network, and one that keeps its devices apart (guest Wi-Fi) hides them
   from each other. SwarmOS installed from a stick has the stick's account, and with it the same key: pair only one of them.
-  Shared tasks, calls and sync are not built on it yet.
+  Shared tasks and calls are not built on it yet.
 
 `os/test/swarm_link_test.py` holds this with several computers made up on one. Two real ones have not been tried.
 

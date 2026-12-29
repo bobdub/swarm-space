@@ -8,8 +8,10 @@ import importlib.util
 import json
 import os
 import re
+import hashlib
 import socket
 import ssl
+import struct
 import subprocess
 import sys
 import tempfile
@@ -19,6 +21,7 @@ import unittest
 import warnings
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+SERVER_PROGRAM = os.path.join(HERE, "../files/usr/lib/swarmos/personal-server-run")
 PROGRAM, UQRC = os.path.join(HERE, "../files/usr/bin/swarm-link"), os.path.join(HERE, "../files/usr/bin/uqrc")
 sys.dont_write_bytecode = True
 
@@ -29,7 +32,8 @@ STATE = {"q": 0.01789, "context": 0.3, "field": "allow", "rule": "allow", "press
 def computer():
     """The program as one more computer has it: with a home of its own."""
     home = tempfile.mkdtemp()
-    os.environ.update(SWARM_LINK_HOME=home + "/config", SWARM_LINK_RUN=home + "/run", SWARM_LINK_ADDRESSES="127.0.0.1", SWARM_LINK_UQRC=UQRC)
+    os.environ.update(SWARM_LINK_HOME=home + "/config", SWARM_LINK_RUN=home + "/run", SWARM_LINK_ADDRESSES="127.0.0.1", SWARM_LINK_UQRC=UQRC,
+                      SWARM_LINK_SERVER=home + "/server")
     loader = importlib.machinery.SourceFileLoader("swarm_link", PROGRAM)
     module = importlib.util.module_from_spec(importlib.util.spec_from_loader("swarm_link", loader))
     loader.exec_module(module)
@@ -346,6 +350,184 @@ class Files(unittest.TestCase):
         self.assertIsNone(self.a.file_name(None))
 
 
+def program(path):
+    loader = importlib.machinery.SourceFileLoader("server", path)
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader("server", loader))
+    loader.exec_module(module)
+    return module
+
+
+class Servers(unittest.TestCase):
+    """The pieces of two Personal Servers, kept by the store of the real one."""
+
+    def setUp(self):
+        self.a, self.b = computer(), computer()
+        paired(self.a, self.b)
+        run = program(SERVER_PROGRAM)
+        self.stores = []
+        for c in (self.a, self.b):
+            c.keep(c.SERVER_SETTINGS + "/mounted", "Home\n")
+            self.stores.append(run.Store(c.SERVER_KEPT + "/Home", dropped=c.SERVER_SETTINGS + "/dropped/Home"))
+        self.at_a, self.at_b = self.stores
+        self.who_b, self.who_a = next(iter(self.a.peers())), next(iter(self.b.peers()))
+        self.door = door(self.a.Link(lambda: STATE, lambda *_: None))
+        self.fired = []
+        self.link = self.b.Link(lambda: None, lambda *f: self.fired.append(f))
+
+    def tearDown(self):
+        self.door.close()
+
+    def put(self, store, content):
+        name = hashlib.sha256(content).hexdigest()
+        self.assertTrue(store.put(name, content))
+        return name
+
+    def both_on(self):
+        self.a.sync("beta", True)
+        self.b.sync("alpha", True)
+
+    def round(self):
+        self.link.room.acquire()
+        self.link.sync(self.who_a, self.b.peers()[self.who_a], "127.0.0.1", self.door.getsockname()[1])
+        return self.link.syncs.get(self.who_a, {}).get("state")
+
+    def test_what_is_missing_comes_and_nothing_else_changes(self):
+        names = [self.put(self.at_a, os.urandom(size)) for size in (0, 1, 65536, 3_000_000)]
+        mine = self.put(self.at_b, b"only here")
+        self.both_on()
+        self.assertEqual(self.round(), "done")
+        self.assertEqual(sorted(self.b.Pieces()), sorted([*names, mine]))
+        self.assertEqual(sorted(self.a.Pieces()), sorted(names))  # that one fetches for itself
+        for name in names:
+            with open(self.at_b.path(name), "rb") as file:
+                self.assertEqual(hashlib.sha256(file.read()).hexdigest(), name)
+        self.assertEqual(self.fired, [("link.sync", 0, 0.15)])
+        self.assertEqual(self.b.linked()[0]["sync"], {"state": "done", "came": 4})
+        self.assertEqual(self.round(), "done")
+        self.assertEqual(self.b.linked()[0]["sync"]["came"], 4)
+
+    def test_both_have_to_turn_it_on(self):
+        name = self.put(self.at_a, b"x")
+        self.b.sync("alpha", True)
+        self.assertEqual(self.round(), "off there")
+        self.assertFalse(os.path.exists(self.at_b.path(name)))
+        self.a.sync("beta", True)
+        self.b.sync("alpha", False)
+        self.round()
+        self.assertFalse(os.path.exists(self.at_b.path(name)))
+        self.assertIsNone(self.b.linked()[0]["sync"])
+
+    def test_it_is_off_again_after_a_new_pairing(self):
+        self.both_on()
+        self.b.remove("alpha")
+        self.assertFalse(self.b.synced_with(self.who_a))
+
+    def test_what_was_deleted_stays_deleted_here_and_kept_there(self):
+        name = self.put(self.at_a, b"x")
+        self.both_on()
+        self.round()
+        self.at_b.delete(name)
+        self.assertEqual(self.round(), "done")
+        self.assertFalse(os.path.exists(self.at_b.path(name)))
+        self.assertTrue(os.path.exists(self.at_a.path(name)))
+        self.put(self.at_b, b"x")  # SWARM wants it again
+        os.unlink(self.at_b.path(name))  # lost, and not deleted
+        self.round()
+        self.assertTrue(os.path.exists(self.at_b.path(name)))
+
+    def test_a_server_that_is_unmounted_gives_no_more(self):
+        name = self.put(self.at_a, b"x")
+        near, far = socket.socketpair()
+        giving = threading.Thread(target=self.a.give, args=(far, lambda: True), daemon=True)
+        giving.start()
+        near.sendall(b'{"want":"list"}\n')
+        self.assertEqual(self.b.exactly(near, 64), bytes.fromhex(name) + bytes(32))
+        self.a.keep(self.a.SERVER_SETTINGS + "/mounted", "Another\n")
+        near.sendall(b'{"want":"' + name.encode() + b'"}\n')
+        giving.join(60)
+        self.assertFalse(giving.is_alive())
+        near.setblocking(False)
+        self.assertRaises(BlockingIOError, near.recv, 1)
+
+    def test_a_piece_deleted_while_it_comes_does_not_stay(self):
+        """The server deletes at the worst moment: when swarm-link is about to look and to keep it."""
+        name = self.put(self.at_a, b"x")
+        near, far = socket.socketpair()
+        pieces = self.b.Pieces()
+        taking = threading.Thread(target=pieces.take, args=(near, name, 1), daemon=True)
+        taking.start()
+        self.assertTrue(eventually(lambda: any(files for _, _, files in os.walk(self.at_b.folder))))
+        with self.at_b.alone():
+            far.sendall(b"x")
+            taking.join(0.5)
+            self.assertTrue(taking.is_alive())  # waits for the server
+            os.makedirs(self.at_b.dropped, exist_ok=True)
+            open(os.path.join(self.at_b.dropped, name), "wb").close()
+        taking.join(60)
+        self.assertEqual([f for _, _, files in os.walk(self.at_b.folder) for f in files], [])
+
+    def test_no_server_is_mounted(self):
+        self.both_on()
+        os.remove(self.a.SERVER_SETTINGS + "/mounted")
+        self.assertEqual(self.round(), "none there")
+        os.remove(self.b.SERVER_SETTINGS + "/mounted")
+        self.assertEqual(self.round(), "none here")
+
+    def test_a_piece_that_is_another_is_not_kept(self):
+        name = self.put(self.at_a, b"right")
+        with open(self.at_a.path(name), "wb") as file:
+            file.write(b"wrong")
+        self.both_on()
+        self.assertEqual(self.round(), "broken")
+        self.assertEqual([f for _, _, files in os.walk(self.at_b.folder) for f in files], [])
+
+    def test_a_full_drive_takes_nothing(self):
+        self.put(self.at_a, b"x")
+        self.both_on()
+        self.b.SPARE = 1 << 80
+        self.assertEqual(self.round(), "full")
+        self.assertEqual(list(self.b.Pieces()), [])
+
+    def test_two_pieces_do_not_count_on_the_same_room(self):
+        """The room of a piece is taken before it has come, so that another sees it."""
+        size, pieces, (near, far) = 20 << 20, self.b.Pieces(), socket.socketpair()
+        content = os.urandom(size)
+        coming = threading.Thread(target=pieces.take, args=(near, hashlib.sha256(content).hexdigest(), size), daemon=True)
+        coming.start()
+        new = lambda: [os.path.join(where, f) for where, _, files in os.walk(self.at_b.folder) for f in files]
+        self.assertTrue(eventually(lambda: new() and os.stat(new()[0]).st_blocks * 512 >= size))
+        far.sendall(content)
+        coming.join(60)
+        self.assertEqual(list(pieces), [hashlib.sha256(content).hexdigest()])
+
+    def test_only_pieces_are_given(self):
+        near, far = socket.socketpair()
+        self.put(self.at_a, b"x")
+        threading.Thread(target=self.a.give, args=(far, lambda: True), daemon=True).start()
+        near.sendall(b'{"want":"' + b"0" * 64 + b'"}\n')
+        self.assertEqual(struct.unpack(">q", self.b.exactly(near, 8)), (-1,))
+        near.sendall(b'{"want":"../../../settings/mounted"}\n')
+        far_ended = lambda: not any(t.is_alive() and t._target is self.a.give for t in threading.enumerate())
+        self.assertTrue(eventually(far_ended))
+        for sent in ([], struct.pack(">q", 1 << 40)):
+            near, far = socket.socketpair()
+            wanted = hashlib.sha256(b"y").digest()
+            far.sendall(wanted + bytes(32) + (sent or struct.pack(">q", -5)))
+            self.assertRaises(OSError, self.b.fetch, near, self.b.Pieces(), lambda: True)
+
+    def test_it_waits_for_the_gate(self):
+        self.put(self.at_a, b"x")
+        self.both_on()
+        answers, slept = ["defer", "throttle", "allow"], []
+        self.link.gate = lambda: answers.pop(0)
+        real, self.b.time.sleep = time.sleep, slept.append
+        try:
+            self.assertEqual(self.round(), "done")
+        finally:
+            self.b.time.sleep = real
+        self.assertEqual((answers, slept), ([], [15, 15]))
+
+
 class TwoComputers(unittest.TestCase):
     """The programs as they are started, finding each other by their calls."""
 
@@ -378,4 +560,4 @@ class TwoComputers(unittest.TestCase):
 
 if __name__ == "__main__":
     warnings.simplefilter("ignore", ResourceWarning)  # the sockets of the computers made up here end with the test
-    unittest.main(argv=sys.argv[:1], warnings="ignore")
+    unittest.main(argv=sys.argv, warnings="ignore")
