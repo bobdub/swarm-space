@@ -3086,6 +3086,11 @@ After tending: there are gates for the Mac, for Fedora and for the small ARM mac
 Before tending: the whole house could be carried on a stick to one kind of machine only, and the harbour kept a single berth, where each new boat pushed the old one out. This reflection was written during the work, not before it.
 
 After tending: there is a boat for ARM machines beside the one for Intel, each with its own berth and its own signed papers, and neither harbour hand may untie the other's boat or hand its papers to the wrong crew. Boundary, stated plainly: the ARM boat was sailed only in a made-up sea, a virtual machine without the fast engine, so its trial is the short one, and no real ARM laptop has started it yet.
+## December 29, 2026 — A question asked in the dark
+Before tending: the ARM boat left harbour well the first time, and the second time sat still at the quay. It was asking for its password, but on a screen that had no lamp yet, so nobody could see the question, not even the test that types the answer.
+
+After tending: the lamp for that kind of screen is lit before the question is asked, and the run on GitHub started the image a second time, typed the password and got in, then through its update. Boundary, stated plainly: this entry sits beside the boat's first one, not at the end of the garden, so that it stops colliding with every new entry there.
+
 ## December 28, 2026 — The same lantern for another kind of hand
 Before tending: the small lantern that lays the garden over somebody else's house was made for one kind of hand. The other kind could hold it only through a glove, and it was said that the lantern would have to be forged anew for them. This reflection was written during the work, not before it.
 
