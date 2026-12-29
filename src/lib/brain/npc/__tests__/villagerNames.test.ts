@@ -14,7 +14,7 @@ vi.mock('@/lib/p2p/sharedNeuralEngine', () => ({ getSharedNeuralEngine: () => ({
 import { _resetVillagerNamesForTest, bornHere, isVillagerName, livingNames, MAX_PER_VILLAGER, mergeVillagerName, nameRecords, villagerLabel } from '../villagerNames';
 import {
   _resetVillagerNamingForTest, acceptVillagerNames, ANSWER_WAIT_MS, attachVillagerNames, CHECK_MS, FIRST_CHECK_MS, learnedThings, nameTheUnnamed,
-  pickName, startVillagerNaming, type VillagerNamesMessage,
+  pickName, soundsLikeAName, startVillagerNaming, type VillagerNamesMessage,
 } from '../villagerNaming';
 
 const NOW = VILLAGE_FOUNDED_MS + 9.5 * 86_400_000;
@@ -36,14 +36,22 @@ beforeEach(() => {
 afterEach(() => { _resetVillagerNamingForTest(); vi.useRealTimers(); });
 
 describe('words fit for a name', () => {
-  it('are the things talked about, not what describes them', () => {
-    expect(words('We lit the rusty lantern, by the river.', 'My garden is a quiet green meadow!')).toEqual(['lantern', 'river', 'garden', 'meadow']);
+  it('are the things talked about and what they are like', () => {
+    expect(words('We lit the rusty lantern, by the river.', 'My garden is a quiet green meadow!')).toEqual(['lantern', 'rusty', 'river', 'garden', 'meadow', 'green']);
     expect(words('She was the best and a very kind and patient one, in the evening.', 'The dragon flew over the hills.')).toEqual([]);
   });
 
-  it('are never people, addresses or unkind words', () => {
-    expect(words('Ask the Smiths or my @marigold about the marigold.example.com page and the #willow tag.')).not.toEqual(
-      expect.arrayContaining([expect.stringMatching(/smith|marigold|willow|example/i)]));
+  it('are people\'s names above all, by the first name', () => {
+    expect(words('I had a letter from Rowan Hill, and then Alice came by.', 'We met Juniper near London on Monday.')).toEqual(['Rowan', 'Alice', 'Juniper', 'London']);
+    // Only at the start of a sentence, in a title, or an ordinary word elsewhere: no name.
+    expect(words('Lanterns glow here at night.', 'How To Build Your House', 'It was a New idea, a new one.')).toEqual([]);
+    const things = learnedThings([{ text: 'I had a letter from Rowan.', weight: 0.1, source: 'memory' }, ...Array.from({ length: 9 }, () => ({ text: 'Look at the river.', weight: 5, source: 'memory' as const }))]);
+    for (let i = 0; i < 50; i++) expect(pickName({ name: `AB-${i}`, seed: bornHere(NOW)[0].seed }, things, new Set())).toBe('Rowan');
+  });
+
+  it('are never an address or unkind', () => {
+    expect(words('Ask my @marigold about the marigold.example.com page and the #willow tag.')).not.toEqual(
+      expect.arrayContaining([expect.stringMatching(/marigold|willow|example/i)]));
     expect(words('What a bastard.', 'You are an idiot.')).toEqual([]);
     for (const bad of ['ember', 'EMBER', 'Em', 'Em ber', 'Ember2', 'Emberemberember', 'Bitch', '<b>', 4, null]) expect(isVillagerName(bad)).toBe(false);
     expect(isVillagerName('Ember')).toBe(true);
@@ -75,6 +83,13 @@ describe('naming', () => {
     for (const { name } of INITIAL_NPCS) expect(villagerLabel(name)).toBe(name);
   });
 
+  it('sounds like a name where it can: Rusty before Lantern', () => {
+    const things = learnedThings([{ text: 'We lit the rusty lantern.', weight: 1, source: 'memory' }]);
+    expect(things.map((t) => t.word)).toEqual(['lantern', 'rusty']);
+    for (const v of bornHere(NOW)) expect(pickName(v, things, new Set())).toBe('Rusty');
+    expect(['rusty', 'willow', 'river', 'lantern'].map(soundsLikeAName)).toEqual([1.5, 1, 1, 0]);
+  });
+
   it('keeps the name through a reload and later learning', () => {
     nameTheUnnamed(NOW);
     const before = livingNames(NOW);
@@ -95,7 +110,7 @@ describe('naming', () => {
     const seed = { curiosity: 0, empathy: 0, riskTolerance: 1, inventiveHarmony: 0, relationalWarmth: 0 };
     const picks = (risk: number) => Array.from({ length: 200 }, (_, i) => pickName({ name: `AB-${i}`, seed: { ...seed, riskTolerance: risk } }, things, new Set())).filter((n) => n === 'Window').length;
     expect(picks(1)).toBeLessThan(picks(-1));
-    expect(pickName({ name: 'AB-1', seed }, things, new Set(['Dragon', 'Mountain', 'Window']))).toBeNull();
+    expect(pickName({ name: 'AB-1', seed }, things, new Set(things.map((t) => t.word[0].toUpperCase() + t.word.slice(1))))).toBeNull();
   });
 });
 

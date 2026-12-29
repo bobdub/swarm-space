@@ -44,7 +44,7 @@ export const MAX_PER_VILLAGER = NPC_CAP;
 const FOUNDER_NAMES = new Set(INITIAL_NPCS.map((n) => n.name));
 
 /** Not something to call anybody. Matched at the start of a word, so its other forms go too. */
-const UNKIND = /^(?:anal|anus|arse|ass(?:es|hole)?$|bastard|bitch|boob|bollock|breast|bugger|chink|clit|cock|coon|crap|cum|cunt|death|dick|dildo|dumb|dyke|fag|fool|fuck|gook|hate|hitler|idiot|jerk|jizz|kike|kill|loser|milf|moron|murder|nazi|negro|nigg|nude|orgasm|paki|penis|piss|porn|prick|pussy|rape|rapist|retard|scum|semen|sex|shit|slave|slut|spastic|spic|stupid|suicide|terroris|tit(?:s|ties)?$|tranny|turd|twat|ugly|vagina|victim|wank|whore)/;
+const UNKIND = /^(?:anal|anus|arse|ass(?:es|hole)?$|bastard|bitch|boob|bollock|breast|bugger|chink|clit|cock|coon|crap|crazy|cum|cunt|death|dick|dildo|dirty|dumb|dyke|fag|fatty|filth|fool|fuck|gook|hate|hitler|idiot|jerk|jizz|kike|kill|loser|lousy|milf|moron|murder|nasty|nazi|negro|nigg|nude|orgasm|paki|penis|piss|porn|prick|pussy|rape|rapist|retard|scum|semen|sex|shit|slave|slut|spastic|spic|stupid|suicide|terroris|tit(?:s|ties)?$|tranny|turd|twat|ugly|vagina|victim|wank|whore)/;
 
 /** One capitalised word of 3 to 9 letters that is fit to call somebody, and no founder's name. */
 export function isVillagerName(name: unknown): name is string {

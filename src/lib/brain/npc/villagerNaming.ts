@@ -2,9 +2,11 @@
  * villagerNaming — finds a name for each villager born here among the words
  * the network has learned, and settles it with other players.
  *
- * The words are the things people talk about: in the sentences the language
- * learner keeps (`getExpressions`), the word that ends "the rusty lantern" or
- * "my garden". Which one a villager gets leans to sentences its own character
+ * Best are the names people mention, such as "Rowan" in "a letter from Rowan".
+ * Then come the things people talk about and what they call them, those that
+ * sound like a name first: "Rusty" before "Lantern" in "the rusty lantern".
+ * All are read from the sentences the language learner keeps
+ * (`getExpressions`). Which one a villager gets leans to sentences its own character
  * is drawn to and to words heard more often, and words from people come before
  * those Infinity starts out with. There is no list of names.
  *
@@ -48,6 +50,10 @@ const AFTER_A_THING = new Set('of is was are were has had have will would can co
 const PLAIN = new Set('way thing person people someone time day week month year lot bit part kind sort type case fact reason answer question number amount user guy man woman model operator'.split(' '));
 /** Joining words the shared stop words leave out. */
 const JOINS = new Set('by near while because through without during between among beside behind after before until since along around across against within beyond toward towards where whose'.split(' '));
+/** A capitalised word straight after an ordinary one, and not the start of a sentence. Of "Rowan Hill" only the first. */
+const A_NAME = /(?<=(?<!\p{L})\p{Ll}[\p{L}'’]*[,;:]? )\p{Lu}\p{Ll}{2,8}(?![\p{L}\p{M}\d_-])/gu;
+/** Capitalised, but nobody's name. */
+const DAYS = new Set('Monday Tuesday Wednesday Thursday Friday Saturday Sunday January February March July September October November December Christmas Easter English Internet'.split(' '));
 /** From the determiner to its thing, at most this many words. */
 const PHRASE_WORDS = 4;
 
@@ -57,14 +63,33 @@ export interface LearnedThing {
   sentences: string[];
   /** People talked about it, not only the lines Infinity starts out with. */
   heard: boolean;
+  /** Somebody's name, or like one: it is only ever written with a capital. */
+  person: boolean;
 }
 
-/** The things talked about in what was learned, with how strongly and where. */
+/** The names and things talked about in what was learned, with how strongly and where. */
 export function learnedThings(learned: ReadonlyArray<Pick<LearnedExpression, 'text' | 'weight' | 'source'>>): LearnedThing[] {
   const things = new Map<string, LearnedThing>();
-  for (const { text, weight, source } of learned) {
-    // Addresses and people called on are nobody's words for a thing.
-    for (const phrase of text.replace(/\S*(?:[@/#_\d]|\w\.\w)\S*/g, ' , ').split(/[^\p{L}\p{M}\s'’-]+/u)) {
+  const add = (word: string, { text, weight, source }: (typeof learned)[number], person: boolean) => {
+    if (isBlockedToken(word) || !isVillagerName(nameOf(word))) return;
+    const thing = things.get(word) ?? { word, weight: 0, sentences: [], heard: false, person };
+    thing.weight += Math.max(0, weight);
+    thing.sentences.push(text);
+    thing.heard ||= source !== 'personality';
+    things.set(word, thing);
+  };
+  const ordinary = new Set(learned.flatMap(({ text }) => text.match(/(?<!\p{L})\p{Ll}+/gu) ?? []));
+  for (const line of learned) {
+    // Addresses, handles and tags are neither names nor things.
+    const text = line.text.replace(/\S*(?:[@/#_\d]|\w\.\w)\S*/g, ' , ');
+    const all = text.match(/\p{L}+/gu) ?? [];
+    // In A Title Every Word Has A Capital, which says nothing.
+    if (line.source !== 'personality' && all.filter((w) => /^\p{Ll}/u.test(w)).length > all.length / 3) {
+      for (const [name] of text.matchAll(A_NAME)) {
+        if (!DAYS.has(name) && !ordinary.has(name.toLowerCase())) add(name, line, true);
+      }
+    }
+    for (const phrase of text.split(/[^\p{L}\p{M}\s'’-]+/u)) {
       const words = phrase.split(/\s+/).filter(Boolean);
       for (let i = 0; i < words.length; i++) {
         if (!BEFORE_A_THING.has(words[i].toLowerCase())) continue;
@@ -74,14 +99,10 @@ export function learnedThings(learned: ReadonlyArray<Pick<LearnedExpression, 'te
         const word = words[end];
         const next = words[end + 1]?.toLowerCase();
         if (end - i > PHRASE_WORDS || (next !== undefined && !AFTER_A_THING.has(next))) continue;
-        // Capitals inside a sentence are mostly people's own names: leave those be.
-        if (end === i || word !== word.toLowerCase() || NOT_A_THING.test(word) || isBlockedToken(word) || PLAIN.has(word)) continue;
-        if (!isVillagerName(nameOf(word))) continue;
-        const thing = things.get(word) ?? { word, weight: 0, sentences: [], heard: false };
-        thing.weight += Math.max(0, weight);
-        thing.sentences.push(text);
-        thing.heard ||= source !== 'personality';
-        things.set(word, thing);
+        if (end === i || word !== word.toLowerCase() || NOT_A_THING.test(word) || PLAIN.has(word)) continue;
+        add(word, line, false);
+        // What it is like can be a better name still: "Rusty".
+        for (const like of words.slice(i + 1, end)) if (like === like.toLowerCase() && !NOT_A_THING.test(like) && !PLAIN.has(like)) add(like, line, false);
       }
     }
   }
@@ -90,14 +111,22 @@ export function learnedThings(learned: ReadonlyArray<Pick<LearnedExpression, 'te
 
 const nameOf = (word: string): string => word[0].toUpperCase() + word.slice(1);
 
+/** How much a word sounds like a first name, 0 to 1.5: short, with a soft ending as in Rusty, Willa, Amber or Robin. */
+export function soundsLikeAName(word: string): number {
+  if (word.length > 7) return 0;
+  const ending = /(?:y|ie|a|o)$/.test(word) ? 1 : /(?:[aeio][nlrt]|ow|is|le)$/.test(word) ? 0.5 : 0;
+  return ending && ending + (word.length <= 6 ? 0.5 : 0);
+}
+
 /** The best learned word for a villager that nobody in `taken` goes by, or null. */
 export function pickName(villager: { name: string; seed: PersonalitySeed }, things: readonly LearnedThing[], taken: ReadonlySet<string>): string | null {
   let best: { name: string; score: number } | null = null;
-  for (const { word, weight, sentences, heard } of things) {
+  for (const { word, weight, sentences, heard, person } of things) {
     const name = nameOf(word);
     if (taken.has(name)) continue;
     const liked = Math.max(...sentences.map((s) => likingFor(villager.seed, wordsIn(s))));
-    const score = (heard ? 1 : 0) + liked + 0.5 * Math.tanh(weight / 3) + hash01(`${villager.name}:called:${word}`);
+    // More than all the rest together: a name is a name.
+    const score = (person ? 7 : 0) + (heard ? 1 : 0) + 2 * soundsLikeAName(word) + liked + 0.5 * Math.tanh(weight / 3) + hash01(`${villager.name}:called:${word}`);
     if (!best || score > best.score) best = { name, score };
   }
   return best?.name ?? null;
