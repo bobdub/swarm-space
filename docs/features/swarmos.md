@@ -582,10 +582,15 @@ first outer synapses. It is off until the person pairs a computer. One shows a c
 the other (`swarm-link join <code>`).
 
 - **What a linked computer is told**, all of it: this computer's name, calm, raised or severe, its Q_Score, and whether it
-  has room for shared work (`status` in `os/files/usr/bin/swarm-link`). Never the lattice, a synapse, a program, a window or
-  a file.
+  has room for shared work (`status` in `os/files/usr/bin/swarm-link`). Never the lattice, a synapse, a program or a window.
 - **What it can do here**: nothing. What it says is shown. It can't start, slow or stop anything, and the gate never hears
   of it. That a computer came or went fires `link.seen` or `link.lost`, on axes that the gate does not read.
+- **Files**: *Send a file* in that window, or `swarm-link send <name> <file>`. It goes straight to the other computer, over the
+  same TLS link. The person there is asked each time, and only a click on *Take it* keeps it: the window takes no keys, and no
+  answer in two minutes is a no. It lands in Downloads, never over another file, with no right to run, and nothing opens it.
+  One file is asked about at a time, and after a no that computer can't ask again for 30 seconds. What breaks off leaves
+  nothing. Folders have to be packed first, and a broken transfer starts again from the beginning. Files are not checked for
+  anything harmful.
 - **Who may know**: only paired computers. Pairing exchanges the certificates of both, proven with the code, which is never
   sent. Then they speak TLS 1.3 and take only those certificates.
 - **What others on the network can see**: that some computer has a link turned on. The calls by which computers find each
@@ -596,7 +601,7 @@ the other (`swarm-link join <code>`).
   calls go no further, and it answers only private addresses.
 - **Limits**: both computers have to be on the same network, and one that keeps its devices apart (guest Wi-Fi) hides them
   from each other. SwarmOS installed from a stick has the stick's account, and with it the same key: pair only one of them.
-  Shared tasks, files, calls and sync are not built on it yet.
+  Shared tasks, calls and sync are not built on it yet.
 
 `os/test/swarm_link_test.py` holds this with several computers made up on one. Two real ones have not been tried.
 
