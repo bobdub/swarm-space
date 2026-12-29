@@ -2390,7 +2390,10 @@ export class WebRTCManager {
   isSelfMuted(): boolean { return this.selfMuted; }
 
   /** True when the user's camera is on. */
-  isCameraOn(): boolean { return this.cameraEnabled; }
+  /** The camera was asked for and is still running: a call that ended stops it without asking. */
+  isCameraOn(): boolean {
+    return this.cameraEnabled && !!this.localStream?.getVideoTracks().some(track => track.readyState === 'live');
+  }
 
   /** Re-apply the remembered mute to every live audio track. */
   applyLocalMuteState(): void {

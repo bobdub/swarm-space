@@ -46,3 +46,14 @@ it('turns a camera off again that came on after the call had ended, and keeps th
   expect(next.track.stop).not.toHaveBeenCalled();
   expect(manager.getLocalStream()).toBe(next.stream);
 });
+
+it('does not call the camera on once a call has stopped it', async () => {
+  const { WebRTCManager } = await import('../manager');
+  const m = new WebRTCManager('local-peer', 'Local');
+  const track = { kind: 'video', readyState: 'live', enabled: true, stop() { this.readyState = 'ended'; } };
+  const stream = { getTracks: () => [track], getVideoTracks: () => [track], getAudioTracks: () => [] };
+  Object.assign(m as unknown as Record<string, unknown>, { localStream: stream, cameraEnabled: true });
+  expect(m.isCameraOn()).toBe(true);
+  m.stopLocalStream();
+  expect(m.isCameraOn()).toBe(false);
+});

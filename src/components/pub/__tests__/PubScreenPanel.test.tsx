@@ -16,6 +16,7 @@ vi.mock('@/lib/pub/pubScreenStore', () => ({
   parseVideoInput: noop, replayPubScreen: noop, seekPubScreen: noop, setPubScreenPlaying: noop, showOnPubScreen: noop, turnOffPubScreen: noop,
 }));
 const { PubScreenPanel } = await import('../PubScreenPanel');
+const { getBuilderRenderMode, setBuilderRenderMode } = await import('@/lib/brain/builderRenderModeStore');
 
 const show = () => act(async () => { render(<PubScreenPanel username="Bo" onClose={noop} />); });
 const press = (name: string) => act(async () => { fireEvent.click(screen.getByRole('button', { name })); });
@@ -90,4 +91,12 @@ it('asks a guest to sign in', async () => {
   cleanup();
   await show();
   expect(screen.getByText(/to reserve the next spot/)).toBeTruthy();
+});
+
+it('turns on Game mode from the remote, since films play in no other', async () => {
+  setBuilderRenderMode('base');
+  await show();
+  await press('Turn on Game mode');
+  expect(getBuilderRenderMode()).toBe('game');
+  expect(screen.queryByRole('button', { name: 'Turn on Game mode' })).toBeNull();
 });
