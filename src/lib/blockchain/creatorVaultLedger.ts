@@ -141,20 +141,20 @@ export function vaultFromLedger(ledger: readonly SwarmTransaction[], tokenId: st
   if (openingPaid + EPS < CREATOR_TOKEN_SWARM_DEPLOY_COST) explained = false;
   // A purchase or opening the ledger holds no payment for was settled on some device alone.
   if (Math.abs(stated - market.circulating) > 1e-4) explained = false;
+  // The layers back what the ledger says they back, settled before they are held
+  // to account: backing nobody's tokens stood for went to the creator when the
+  // market was bought into again, and a creator may since have withdrawn it; a
+  // payment whose purchase hasn't arrived backs nothing yet.
+  vault.creatorEarnings = round6(vault.creatorEarnings + market.orphaned);
+  const layered = vault.buybackReserve + vault.stabilityFloor;
+  if (layered > market.backing + 1e-4 && vault.buybackReserve >= 0 && vault.stabilityFloor >= 0) {
+    vault.buybackReserve = round6(vault.buybackReserve * (market.backing / layered));
+    vault.stabilityFloor = round6(market.backing - vault.buybackReserve);
+  }
   const layers = [vault.buybackReserve, vault.stabilityFloor, vault.creatorEarnings, vault.communityContributed];
   if (layers.some((n) => !Number.isFinite(n) || n < -EPS) || (vault.communityForwarded ?? 0) > vault.communityContributed + EPS) explained = false;
   vault.buybackReserve = Math.max(0, vault.buybackReserve);
   vault.stabilityFloor = Math.max(0, vault.stabilityFloor);
-  const layered = vault.buybackReserve + vault.stabilityFloor;
-  if (layered > market.backing + 1e-4) {
-    // The layers back what the ledger says they back. Backing nobody's tokens stood
-    // for went to the creator when the market was bought into again; a payment whose
-    // purchase hasn't arrived backs nothing yet.
-    const keep = market.backing / layered;
-    vault.buybackReserve = round6(vault.buybackReserve * keep);
-    vault.stabilityFloor = round6(market.backing - vault.buybackReserve);
-    vault.creatorEarnings = round6(vault.creatorEarnings + market.orphaned);
-  }
   vault.circulatingSupply = round6(Math.max(0, market.circulating));
   vault.currentTier = vault.closed ? 0 : computeTier(asRecord(vault, tokenId));
   if (!vault.communityForwarded) delete vault.communityForwarded;

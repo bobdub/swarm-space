@@ -123,6 +123,13 @@ describe("the vault-backed price", () => {
     const { vault } = vaultFromLedger(ledger, TOKEN);
     expect(vault.buybackReserve + vault.stabilityFloor).toBeCloseTo(0.8, 5);
     expect(vault.creatorEarnings).toBeCloseTo(15 + 0.15 + 40, 5);
+
+    // The creator may withdraw it, and the vault is still fully accounted for afterwards.
+    ledger.push(entry(AFTER, "token_transfer", VAULT, OWNER, 55, { vaultCustody: true, direction: "release", tokenId: TOKEN, layer: "creator-earnings" }));
+    const after = vaultFromLedger(ledger, TOKEN);
+    expect(after.explained).toBe(true);
+    expect(after.vault.creatorEarnings).toBeCloseTo(0.15, 5);
+    expect(after.vault.buybackReserve + after.vault.stabilityFloor).toBeCloseTo(0.8, 5);
   });
 
   it("names a purchase or vault payout stamped before the fork, which a block after it may not carry", () => {
