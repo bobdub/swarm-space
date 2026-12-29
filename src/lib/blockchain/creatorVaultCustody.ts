@@ -96,6 +96,8 @@ export async function lockIntoCreatorVault(params: {
   reason: string;
   /** Credits exchanged for already-mined pool SWARM; never user SWARM. */
   creditsLocked?: number;
+  /** The release for the Credits a deployment was paid with (see `creatorMarketOf`): made once, by this id. */
+  openingId?: string;
   /** Ties this payment to the entry it pays for, so the ledger takes both or neither. */
   operationId?: string;
   /** For a payment made once per account: see `transferSwarm`. */
@@ -112,7 +114,8 @@ export async function lockIntoCreatorVault(params: {
     const { releaseMinedPoolSwarm } = await import("./creditWrapping");
     await releaseMinedPoolSwarm({
       to: creatorVaultAddress(tokenId), amount, creditsLocked: params.creditsLocked, reason,
-      meta: { vaultCustody: true, direction: "lock", tokenId, split, ...(params.operationId ? { operationId: params.operationId } : {}) },
+      meta: { vaultCustody: true, direction: "lock", tokenId, split, ...(params.openingId ? { opening: true } : {}), ...(params.operationId ? { operationId: params.operationId } : {}) },
+      ...(params.openingId ? { transactionId: params.openingId } : {}),
     });
   } else {
     const { transferSwarm } = await import("./token");
@@ -148,6 +151,8 @@ export async function releaseFromCreatorVault(params: {
   reason: string;
   /** Creator tokens handed back for this payout. Peers check it against the ledger. */
   tokens?: number;
+  /** Ties this payout to the entry that notes it, so the ledger lets go of both or neither. */
+  operationId?: string;
 }): Promise<void> {
   const { tokenId, creatorUserId, toId, amount, layer, reason } = params;
   if (!(amount > 0) || !Number.isFinite(amount)) throw new Error("Amount must be > 0");
@@ -166,7 +171,7 @@ export async function releaseFromCreatorVault(params: {
     from: vaultAddress,
     to: toId,
     amount,
-    meta: { vaultCustody: true, direction: "release", tokenId, layer, reason, ...(params.tokens ? { tokens: params.tokens } : {}) },
+    meta: { vaultCustody: true, direction: "release", tokenId, layer, reason, ...(params.tokens ? { tokens: params.tokens } : {}), ...(params.operationId ? { operationId: params.operationId } : {}) },
   });
 
   const coin = await ensureCreatorVaultCoin(tokenId, creatorUserId);

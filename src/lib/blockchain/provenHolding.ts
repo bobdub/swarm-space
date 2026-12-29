@@ -12,12 +12,26 @@ import { blockRequiresProof } from "./issuance";
 /** Whether a block mined now must prove every entry. */
 export const proofRequiredNow = (): boolean => blockRequiresProof({ timestamp: new Date(networkNow()).toISOString() });
 
-export async function provenHolding(member: string, tokenId: string, heldHere: number): Promise<number> {
+async function marketNow(tokenId: string) {
   const { getSwarmChain } = await import("./chain");
   const chain = getSwarmChain();
   await chain.whenReady();
-  const ledger = [...chain.getChain().flatMap((b) => b.transactions ?? []), ...chain.getPendingTransactions()];
-  const market = creatorMarketOf(ledger, tokenId);
+  return creatorMarketOf([...chain.getChain().flatMap((b) => b.transactions ?? []), ...chain.getPendingTransactions()], tokenId);
+}
+
+export async function provenHolding(member: string, tokenId: string, heldHere: number): Promise<number> {
+  const market = await marketNow(tokenId);
   if (!proofRequiredNow() && !market.openingUnpaid) return heldHere;
   return Math.min(heldHere, Math.floor(market.held(member) * 1e6 + 1e-6) / 1e6);
+}
+
+/**
+ * What to show as a member's holding. A purchase is counted at the price its
+ * payment meets on the ledger, so when another trade came first it is a little
+ * less than this device wrote down. Opening tokens that can't be sold yet are theirs too.
+ */
+export async function shownHolding(member: string, tokenId: string, heldHere: number): Promise<number> {
+  if (!proofRequiredNow() || !(heldHere > 0)) return heldHere;
+  const market = await marketNow(tokenId);
+  return market.creator ? Math.min(heldHere, market.held(member) + market.waiting(member)) : heldHere;
 }

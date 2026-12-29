@@ -21,6 +21,8 @@ import {
   CREATOR_EARNINGS_LAYER,
   CREATOR_VAULT_PREFIX,
   creatorMarketOf,
+  OPENING_CREDITS_ID,
+  OPENING_SWARM_ID,
 } from "./creatorMarketLedger";
 import { computeTier, spendableReserve } from "./creatorVault";
 import { usesBackedPrice } from "./creatorPricing";
@@ -29,6 +31,7 @@ import { splitTopUp } from "./creatorVaultLiquidity";
 import { creatorTipTokenId } from "./wallets/creatorTokenTips";
 import {
   CREATOR_TOKEN_INITIAL_CREATOR_SEED,
+  CREDIT_TO_SWARM_RATIO,
   type CreatorVault,
   type SwarmTransaction,
 } from "./types";
@@ -58,7 +61,7 @@ export type LedgerVault = Pick<
   CreatorVault,
   | "buybackReserve" | "stabilityFloor" | "creatorEarnings" | "communityContributed"
   | "communityForwarded" | "totalDeposited" | "lifetimeBuybacks" | "circulatingSupply"
-  | "currentTier" | "closed" | "closedAt"
+  | "currentTier" | "creditBacking" | "closed" | "closedAt"
 >;
 
 export interface LedgerVaultView {
@@ -69,6 +72,8 @@ export interface LedgerVaultView {
   explained: boolean;
   /** SWARM the creator has still to pay in before their opening tokens count. */
   openingDue: number;
+  /** SWARM the Market Vault has still to release into this vault for the Credits it was deployed with. */
+  creditsDue: number;
 }
 
 /** Work a vault's layers out from the ledger. Pure: every device gets the same answer. */
@@ -141,7 +146,7 @@ export function vaultFromLedger(ledger: readonly SwarmTransaction[], tokenId: st
   // An opening that names no tokens is not one this code can read.
   if (!openingTokens) explained = false;
   // A purchase the ledger holds no payment for was settled on some device alone.
-  if (Math.abs(stated - market.openingUnpaid - market.circulating) > 1e-4) explained = false;
+  if (Math.abs(stated - market.trimmed - market.openingUnpaid - market.circulating) > 1e-4) explained = false;
   // The layers back what the ledger says they back, settled before they are held
   // to account: backing nobody's tokens stood for went to the creator when the
   // market was bought into again, and a creator may since have withdrawn it; a
@@ -159,7 +164,9 @@ export function vaultFromLedger(ledger: readonly SwarmTransaction[], tokenId: st
   vault.circulatingSupply = round6(Math.max(0, market.circulating));
   vault.currentTier = vault.closed ? 0 : computeTier(asRecord(vault, tokenId));
   if (!vault.communityForwarded) delete vault.communityForwarded;
-  return { creator: market.creator, vault, explained, openingDue: explained && !vault.closed ? market.openingDue : 0 };
+  if (market.creditBacking > 0) vault.creditBacking = market.creditBacking;
+  const open = explained && !vault.closed;
+  return { creator: market.creator, vault, explained, openingDue: open ? market.openingDue : 0, creditsDue: open ? market.creditsDue : 0 };
 }
 
 function asRecord(vault: LedgerVault, tokenId: string): CreatorVault {
@@ -168,7 +175,7 @@ function asRecord(vault: LedgerVault, tokenId: string): CreatorVault {
 
 const FIELDS = [
   "buybackReserve", "stabilityFloor", "creatorEarnings", "communityContributed", "communityForwarded",
-  "totalDeposited", "lifetimeBuybacks", "circulatingSupply", "currentTier",
+  "totalDeposited", "lifetimeBuybacks", "circulatingSupply", "currentTier", "creditBacking",
 ] as const;
 
 /** Whether a stored record already says what the ledger says. */
@@ -227,6 +234,44 @@ export async function openingDueOf(tokenId: string): Promise<number> {
   return ledger ? vaultFromLedger(ledger, tokenId).openingDue : 0;
 }
 
+/** SWARM still to come from the Market Vault for the Credits this market was deployed with, or 0. */
+export async function creditsDueOf(tokenId: string): Promise<number> {
+  const ledger = await readLedger(tokenId);
+  return ledger ? vaultFromLedger(ledger, tokenId).creditsDue : 0;
+}
+
+/**
+ * Have the Market Vault release the SWARM for the Credits a deployment was
+ * already paid with. The creator pays nothing here: their Credits were taken
+ * when they deployed. It waits when the day's releases are used up, or the
+ * pool is short, and is asked for again the next time the creator is here.
+ * One release, whichever of their devices asks.
+ */
+export async function settleOpeningCredits(creatorId: string, tokenId: string): Promise<number> {
+  return withCreatorMarketOperation(tokenId, async () => {
+    const ledger = await readLedger(tokenId);
+    if (!ledger) return 0;
+    const { creator, creditsDue } = vaultFromLedger(ledger, tokenId);
+    if (creator !== creatorId || creditsDue <= EPS) return 0;
+    const { getSwarmChain } = await import("./chain");
+    const once = `${OPENING_CREDITS_ID}${tokenId}`;
+    // A release under this id that left something open was for less: the rest is asked for under one of its own.
+    const id = getSwarmChain().hasTransaction(once) ? `${once}:${Math.round(creditsDue * 1e6)}` : once;
+    if (getSwarmChain().hasTransaction(id)) return 0;
+    const { assertRoomForCredits } = await import("./creditWrapping");
+    await assertRoomForCredits(creditsDue);
+    const { lockIntoCreatorVault } = await import("./creatorVaultCustody");
+    await lockIntoCreatorVault({
+      fromId: "community-pool", tokenId, creatorUserId: creatorId, amount: creditsDue, split: splitTopUp(creditsDue),
+      reason: "SWARM for the Credits this Creator Token was deployed with",
+      creditsLocked: Math.ceil(creditsDue * CREDIT_TO_SWARM_RATIO), openingId: id,
+    });
+    await reconcileCreatorVaultUnlocked(tokenId);
+    if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("creator-vault-update", { detail: { tokenId, source: "credits-settled" } }));
+    return creditsDue;
+  });
+}
+
 /**
  * The creator pays in the part of the opening price their vault never got
  * (bobdub's choice, 29 December 2026: the creator completes it, not the pool).
@@ -237,8 +282,9 @@ export async function payOpeningDue(creatorId: string, tokenId: string): Promise
   return withCreatorMarketOperation(tokenId, async () => {
     const ledger = await readLedger(tokenId);
     if (!ledger) throw new Error("The ledger can't be read right now. Nothing was charged.");
-    const { creator, openingDue } = vaultFromLedger(ledger, tokenId);
+    const { creator, openingDue, creditsDue } = vaultFromLedger(ledger, tokenId);
     if (creator !== creatorId) throw new Error("Only the creator can complete this payment.");
+    if (creditsDue > EPS) throw new Error("This token was paid for with Credits. There is nothing more to pay.");
     if (openingDue <= EPS) throw new Error("This vault already has its opening SWARM. Nothing was charged.");
     const { getSwarmBalance } = await import("./token");
     const balance = await getSwarmBalance(creatorId);
@@ -248,7 +294,7 @@ export async function payOpeningDue(creatorId: string, tokenId: string): Promise
       fromId: creatorId, tokenId, creatorUserId: creatorId, amount: openingDue, split: splitTopUp(openingDue),
       reason: "Creator Token opening price, completed",
       // From two devices at once it is still one payment.
-      onceId: `creator-opening:${tokenId}`,
+      onceId: `${OPENING_SWARM_ID}${tokenId}`,
     });
     await reconcileCreatorVaultUnlocked(tokenId);
     if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("creator-vault-update", { detail: { tokenId } }));
@@ -275,6 +321,7 @@ export async function reconcileCreatorVaultUnlocked(tokenId: string): Promise<Cr
   if (!view.explained || view.creator !== stored.creatorUserId || sameAsLedger(stored, view.vault)) return stored;
   const next: CreatorVault = { ...stored, ...view.vault, updatedAt: networkIso() };
   if (!view.vault.communityForwarded) delete next.communityForwarded;
+  if (!view.vault.creditBacking) delete next.creditBacking;
   if (!view.vault.closed) { delete next.closed; delete next.closedAt; }
   await put(VAULT_STORE, next);
   return next;
@@ -294,5 +341,12 @@ export async function reconcileCreatorVault(tokenId: string): Promise<void> {
     }
   } catch {
     // A trade started meanwhile; it reconciles before it prices.
+  }
+  try {
+    const { getCurrentUser } = await import("../auth");
+    const me = getCurrentUser()?.id;
+    if (me && !isCreatorMarketBusy(tokenId)) await settleOpeningCredits(me, tokenId);
+  } catch {
+    // No room today, too little in the pool, or the wallet is locked: asked again on the next visit.
   }
 }

@@ -4,12 +4,13 @@ import type { CreatorToken } from "@/lib/blockchain/types";
 
 const m = vi.hoisted(() => ({
   due: 0,
+  credits: 0,
   token: (() => new Promise<never>(() => {})) as () => Promise<unknown>,
 }));
 vi.mock("@/lib/blockchain/storage", () => ({ getProfileToken: () => m.token() }));
 // Catching up with other devices can take long on a big ledger: here it never ends.
 vi.mock("@/lib/blockchain/creatorVaultLedger", () => ({
-  reconcileCreatorVault: () => new Promise<void>(() => {}), openingDueOf: async () => m.due, payOpeningDue: vi.fn(),
+  reconcileCreatorVault: () => new Promise<void>(() => {}), openingDueOf: async () => m.due, creditsDueOf: async () => m.credits, payOpeningDue: vi.fn(),
 }));
 vi.mock("@/lib/blockchain/token", () => ({ getSwarmBalance: async () => { throw new Error("ledger not ready"); } }));
 vi.mock("@/lib/blockchain/profileTokenBalance", () => ({ getProfileTokenHolding: async () => null }));
@@ -57,6 +58,18 @@ describe("the Creator Market tab", () => {
     expect(await screen.findByTestId("creator-opening-due")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /to complete it|Pay in the missing/ })).toBeNull();
     m.due = 0;
+  });
+
+  it("tells the creator of a token deployed with Credits that the market is open and nothing more is due", async () => {
+    m.token = async () => token;
+    m.credits = 100;
+    show();
+    const note = await screen.findByTestId("creator-credits-liquidity");
+    expect(note).toHaveTextContent("100 SWARM of its liquidity is held in Credits");
+    expect(note).toHaveTextContent("There is nothing more to pay");
+    expect(screen.queryByTestId("creator-opening-due")).toBeNull();
+    expect(screen.queryByRole("button", { name: /to complete it|Pay in the missing/ })).toBeNull();
+    m.credits = 0;
   });
 
   it("says so once it knows no token was deployed", async () => {

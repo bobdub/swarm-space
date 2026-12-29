@@ -8,11 +8,20 @@
  * reached the vault, and moves of either. What a holder merely states does not.
  *
  * From `CREATOR_BACKED_PRICE_CUTOFF_MS` a purchase is counted at the vault-backed
- * price (see creatorPricing.ts): the backing share of the payment over the
- * price before it. Earlier entries keep the curve, so history reads as it did.
+ * price (see creatorPricing.ts): the tokens its backing share pays for, given
+ * what was behind the tokens before it. Earlier entries keep the curve, so
+ * history reads as it did.
+ *
+ * A deployment paid with Credits is a paid deployment (bobdub, 29 December
+ * 2026): its creator is never asked for SWARM as well. The Market Vault
+ * releases the SWARM for those Credits, within its daily limit, and until it
+ * has, a market deployed under the vault-backed price holds that liquidity in
+ * Credits: it counts in the price and the supply from the first moment. No
+ * peer can check Credits, so the opening tokens are paid out only once the
+ * SWARM is there. The others can always be: their own payments cover them.
  */
 import { backedPrice, backedTokensFor, CREATOR_BACKING_SHARE, integratedBuyCost, usesBackedPrice } from "./creatorPricing";
-import { CREATOR_TOKEN_INITIAL_CREATOR_SEED, CREATOR_TOKEN_SWARM_DEPLOY_COST, type SwarmTransaction } from "./types";
+import { CREATOR_TOKEN_INITIAL_CREATOR_SEED, CREATOR_TOKEN_SWARM_DEPLOY_COST, CREDIT_TO_SWARM_RATIO, type SwarmTransaction } from "./types";
 import { creatorTipMove } from "./wallets/creatorTokenTips";
 
 export const CREATOR_VAULT_PREFIX = "vault:creator:";
@@ -56,10 +65,28 @@ export interface CreatorMarket {
   price: number;
   /** Opening tokens whose price never reached the vault. They count for nobody until it does. */
   openingUnpaid: number;
-  /** SWARM the creator still has to pay in for them to count. */
+  /** SWARM the creator still has to pay in for them to count. Nothing where they paid Credits. */
   openingDue: number;
+  /** SWARM the Market Vault still has to release into the vault for the Credits a deployment was paid with. */
+  creditsDue: number;
+  /** Backing the market holds in Credits until that SWARM arrives. Part of the price, never paid out. */
+  creditBacking: number;
+  /** Tokens that purchases named and their payments no longer bought, because another trade came first. */
+  trimmed: number;
   held(member: string): number;
+  /** Opening tokens a member has that can't be sold yet. */
+  waiting(member: string): number;
 }
+
+/** Marks the Market Vault's release for the Credits a deployment was paid with. */
+export const OPENING_CREDITS_ID = "creator-credits:";
+/** A creator's own payment that completed an opening price, by its id. */
+export const OPENING_SWARM_ID = "creator-opening:";
+
+/** Whether a deployment says it was paid in full with Credits. */
+export const paidWithCredits = (deploy: Pick<SwarmTransaction, "meta">): boolean =>
+  deploy.meta?.paymentAsset === "credits"
+  && Number(deploy.meta.paidAmount) >= CREATOR_TOKEN_SWARM_DEPLOY_COST * CREDIT_TO_SWARM_RATIO;
 
 const positive = (value: unknown): number => {
   const n = Number(value);
@@ -76,18 +103,23 @@ export function creatorMarketOf(ledger: Iterable<SwarmTransaction>, tokenId: str
    * opening or top-up it pays for arrives: counted at once, it would read as
    * added liquidity to a purchase by someone else that lands in between.
    */
-  const unspent = new Map<string, Array<{ amount: number; fresh: boolean }>>();
+  const unspent = new Map<string, Array<{ amount: number; fresh: boolean; opening: boolean }>>();
   const unsettled = (): number => {
     let sum = 0;
     for (const payments of unspent.values()) for (const p of payments) if (p.fresh) sum += backingOf(p.amount);
     return sum;
   };
-  const market = { creator: null as string | null, circulating: 0, deposited: 0, earningsPaid: 0, buybacksPaid: 0, backing: 0, orphaned: 0 };
+  const market = { creator: null as string | null, circulating: 0, deposited: 0, earningsPaid: 0, buybacksPaid: 0, backing: 0, orphaned: 0, trimmed: 0 };
   let seedDue = 0;
   /** Who has the opening tokens while their price is unpaid: they may have been passed on, and count where they are once it is. */
   const owed = new Map<string, number>();
   /** SWARM released into the vault for the creator's Credits. */
   let fromCredits = 0;
+  /** The part of it released for the deployment itself, whichever of the two is on the ledger first. */
+  let openingCredits = 0;
+  /** The deployment was paid with Credits; `onCredits` when it counts from the start, on the liquidity they hold. */
+  let byCredits = false;
+  let onCredits = false;
 
   const give = (who: string, n: number) => held.set(who, (held.get(who) ?? 0) + n);
   const take = (who: string, n: number): number => {
@@ -105,7 +137,7 @@ export function creatorMarketOf(ledger: Iterable<SwarmTransaction>, tokenId: str
   };
   const openingDue = (): number => {
     if (!market.creator || !seedDue) return 0;
-    const paid = (unspent.get(market.creator) ?? []).reduce((sum, p) => sum + p.amount, fromCredits);
+    const paid = (unspent.get(market.creator) ?? []).reduce((sum, p) => sum + (byCredits && !p.opening ? 0 : p.amount), fromCredits);
     return Math.max(0, round6(CREATOR_TOKEN_SWARM_DEPLOY_COST - paid));
   };
   const seed = () => {
@@ -114,15 +146,18 @@ export function creatorMarketOf(ledger: Iterable<SwarmTransaction>, tokenId: str
     // The opening price is used up here, so it can't also pay for a purchase.
     let due = CREATOR_TOKEN_SWARM_DEPLOY_COST - fromCredits;
     unspent.set(market.creator, payments.flatMap((p) => {
+      if (byCredits && !p.opening) return [p];
       const used = Math.min(p.amount, Math.max(0, due));
       due -= used;
       return p.amount - used > EPS ? [{ ...p, amount: p.amount - used }] : [];
     }));
     for (const [who, n] of owed) give(who, n);
     owed.clear();
-    market.circulating += seedDue;
+    if (!onCredits) market.circulating += seedDue;
     seedDue = 0;
   };
+  /** Backing held in Credits until the SWARM for them arrives. */
+  const creditBacking = (): number => (onCredits && seedDue ? backingOf(openingDue()) : 0);
 
   for (const tx of ledger) {
     const m = tx.meta ?? {};
@@ -132,12 +167,23 @@ export function creatorMarketOf(ledger: Iterable<SwarmTransaction>, tokenId: str
       market.creator = tx.from;
       seedDue = Math.min(amount, CREATOR_TOKEN_INITIAL_CREATOR_SEED);
       owed.set(market.creator, seedDue);
+      byCredits = paidWithCredits(tx);
+      onCredits = byCredits && usesBackedPrice(tx.timestamp);
+      if (onCredits) {
+        market.circulating += seedDue;
+        // Only a release made for this opening settles it; other Credits a member put in are liquidity.
+        fromCredits = openingCredits;
+      }
       seed();
     } else if ((tx.type === "token_transfer" || tx.type === "credit_lock") && tx.to === vault) {
       market.deposited += amount;
       market.backing += backingOf(amount);
-      if (tx.type === "token_transfer") unspent.set(tx.from, [...(unspent.get(tx.from) ?? []), { amount, fresh: usesBackedPrice(tx.timestamp) }]);
-      else fromCredits += amount;
+      if (tx.type === "token_transfer") unspent.set(tx.from, [...(unspent.get(tx.from) ?? []), { amount, fresh: usesBackedPrice(tx.timestamp), opening: String(tx.id).startsWith(OPENING_SWARM_ID) }]);
+      else {
+        const opening = m.opening === true;
+        if (opening) openingCredits += amount;
+        if (opening || !onCredits) fromCredits += amount;
+      }
       seed();
     } else if (tx.type === "token_transfer" && tx.from === vault) {
       if (m.layer === CREATOR_EARNINGS_LAYER) market.earningsPaid += amount;
@@ -167,7 +213,8 @@ export function creatorMarketOf(ledger: Iterable<SwarmTransaction>, tokenId: str
           market.backing -= before;
           before = 0;
         }
-        bought = Math.min(tokens, backedTokensFor(backedPrice(before, market.circulating), amount) * (1 + 1e-9) + 1e-9);
+        bought = Math.min(tokens, backedTokensFor({ backing: before + creditBacking(), circulating: market.circulating }, amount) * (1 + 1e-9) + 1e-9);
+        market.trimmed += tokens - bought;
       } else {
         const fair = integratedBuyCost(market.circulating, tokens);
         bought = fair > amount * PAYOUT_SLIPPAGE ? tokens * (amount * PAYOUT_SLIPPAGE / fair) : tokens;
@@ -182,5 +229,16 @@ export function creatorMarketOf(ledger: Iterable<SwarmTransaction>, tokenId: str
     }
   }
   market.backing = Math.max(0, market.backing - unsettled());
-  return { ...market, openingUnpaid: seedDue, openingDue: openingDue(), price: backedPrice(market.backing, market.circulating), held: (member) => held.get(member) ?? 0 };
+  const due = openingDue();
+  const inCredits = creditBacking();
+  return {
+    ...market,
+    openingUnpaid: onCredits ? 0 : seedDue,
+    openingDue: byCredits ? 0 : due,
+    creditsDue: byCredits ? due : 0,
+    creditBacking: inCredits,
+    price: backedPrice({ backing: market.backing + inCredits, circulating: market.circulating }),
+    held: (member) => held.get(member) ?? 0,
+    waiting: (member) => owed.get(member) ?? 0,
+  };
 }

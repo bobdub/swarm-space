@@ -37,6 +37,13 @@ deployProfileToken({
 - Type: `profile_token_deploy`
 - Fee: the live credit price is deducted, and the SWARM fee is locked into the token's Creator Vault (40 / 40 / 15 / 5 split: buyback, stability, creator, community)
 - Initial allocation: `CREATOR_TOKEN_INITIAL_CREATOR_SEED` = 100 tokens minted to the creator's wallet as the vault's first sale
+- Paid with Credits, nothing more is ever due. The market's liquidity is held in Credits until the Market Vault releases the 100 SWARM for them, which it does by itself within its daily limit. From 5 January 2027 the market is open and priced from the first moment; the creator's 100 opening tokens can be sold once that SWARM is in the vault
+
+**Price** (`src/lib/blockchain/creatorPricing.ts`, from 5 January 2027 for every creator token):
+- The next token is worth 2 × backing ÷ tokens in circulation, where the backing is the Buyback Reserve plus the Stability Floor
+- Every purchase raises the price and every sale lowers it. Added liquidity raises it without minting
+- Example: a new market has 80 SWARM behind 100 tokens, so the price is 1.6 SWARM. Paying 10 SWARM puts 8 of it behind the tokens, buys 4.88 tokens and raises the price to 1.68. Selling 10 of the first 100 tokens pays 15.2 SWARM and lowers the price to 1.44
+- When someone else's trade lands first, a purchase gets what its payment buys at the new price. A sale is called off and the tokens stay with the seller
 
 ---
 

@@ -8,7 +8,8 @@
  * Pure over the ledger so far, so every peer decides alike. That the SWARM or
  * token is there to move is checked in chain.ts.
  */
-import { CREATOR_CURRENCY_PREFIX, CREATOR_EARNINGS_LAYER, CREATOR_VAULT_PREFIX, creatorMarketOf, PAYOUT_SLIPPAGE } from "./creatorMarketLedger";
+import { backedSellProceeds } from "./creatorPricing";
+import { CREATOR_CURRENCY_PREFIX, CREATOR_EARNINGS_LAYER, CREATOR_VAULT_PREFIX, creatorMarketOf, PAYOUT_SLIPPAGE, type CreatorMarket } from "./creatorMarketLedger";
 import { tokenRefFromCurrency } from "./deposits/tokenNetworks";
 import { blockRequiresProof, COMMUNITY_POOL, isMemberAddress } from "./issuance";
 import { isKeylessAccount } from "./ledgerRules";
@@ -107,13 +108,18 @@ function paymentFor(ledger: readonly SwarmTransaction[], tx: SwarmTransaction): 
   return payment;
 }
 
-/** The creator token a payment is made in, if its payer held that much on the ledger. */
-function creatorTokensPaid(ledger: readonly SwarmTransaction[], payment: SwarmTransaction): { rate: number } | null {
+/** SWARM that this many of a market's tokens take out of what is behind them. */
+const worthOf = (market: CreatorMarket, tokens: number): number =>
+  backedSellProceeds({ backing: market.backing + market.creditBacking, circulating: market.circulating }, tokens);
+
+/** What a payment in a creator token is worth, if its payer held that much on the ledger. */
+function creatorTokensPaid(ledger: readonly SwarmTransaction[], payment: SwarmTransaction): { worth: number } | null {
   const currency = String(payment.meta?.currency ?? "");
   if (!currency.startsWith(CREATOR_CURRENCY_PREFIX)) return null;
   const market = creatorMarketOf(ledger.slice(0, ledger.indexOf(payment)), currency.slice(CREATOR_CURRENCY_PREFIX.length));
   if (!market.creator || market.held(payment.from) + EPS < Number(payment.amount)) return null;
-  return { rate: market.price };
+  // By what the vault would pay for them: at the price of a single token a large purchase could be sold here for more than it cost.
+  return { worth: worthOf(market, Number(payment.amount)) };
 }
 
 function marketVaultPayoutStands(tx: SwarmTransaction, c: PayoutContext): boolean {
@@ -145,7 +151,7 @@ function marketVaultPayoutStands(tx: SwarmTransaction, c: PayoutContext): boolea
       return amount <= (liquid * paid) / (TOKEN_VIRTUAL_RESERVE + held + paid) * PAYOUT_SLIPPAGE;
     }
     const creator = creatorTokensPaid(c.ledger, payment);
-    return !!creator && amount <= paid * creator.rate * PAYOUT_SLIPPAGE;
+    return !!creator && amount <= creator.worth * PAYOUT_SLIPPAGE + EPS;
   }
 
   // Credits or a token for SWARM paid in.
@@ -182,9 +188,17 @@ function creatorVaultPayoutStands(tx: SwarmTransaction, c: PayoutContext): boole
   }
   const tokens = Number(tx.meta?.tokens);
   if (!(tokens > 0) || market.held(tx.to) + EPS < tokens) return false;
-  // The tokens' own share of the backing and no more: a dearer payout would come out of other holders' tokens.
-  return amount <= market.price * tokens * (1 + 1e-9) + EPS && amount <= market.backing + EPS;
+  // What the tokens take out of the backing and no more: a dearer payout would come out of other holders' tokens.
+  return amount <= worthOf(market, tokens) + EPS && amount <= market.backing + EPS;
 }
+
+/**
+ * A sell-back to a creator vault. Its price was right when the seller signed
+ * it; where another trade came first it may no longer be, and it is called
+ * off, never paid at the old price or left waiting for a better one.
+ */
+export const isCreatorSellBack = (tx: SwarmTransaction): boolean =>
+  tx.type === "token_transfer" && tx.from.startsWith(CREATOR_VAULT_PREFIX) && Number(tx.meta?.tokens) > 0 && tx.meta?.layer !== CREATOR_EARNINGS_LAYER;
 
 function saleEscrowPayoutStands(tx: SwarmTransaction, c: PayoutContext): boolean {
   const listing = c.ledger.find((t) => t.type === "coin_market_list" && t.to === tx.from && Number(t.amount) > 0);

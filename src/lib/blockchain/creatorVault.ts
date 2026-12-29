@@ -25,7 +25,7 @@ import {
 import { emitCoinFill } from "./coin.bus";
 import { withCreatorMarketOperation } from "./creatorMarketOperation";
 import { creatorVaultBacking } from "./creatorVaultBacking";
-import { backedBuyCost, backedPrice, backedSellProceeds, integratedBuyCost, priceAtSupply, usesBackedPrice } from "./creatorPricing";
+import { backedBuyCost, backedPrice, backedSellProceeds, backedTokensWorth, integratedBuyCost, priceAtSupply, usesBackedPrice, type TokenBacking } from "./creatorPricing";
 import { networkNow } from "@/lib/time/networkClock";
 import { CREATOR_EARNINGS_LAYER } from "./creatorMarketLedger";
 import { provenHolding } from "./provenHolding";
@@ -96,18 +96,33 @@ async function vaultFromSharedLedger(tokenId: string): Promise<CreatorVault | nu
 const backingOf = (vault: Pick<CreatorVault, "buybackReserve" | "stabilityFloor"> | null): number =>
   Math.max(0, vault?.buybackReserve ?? 0) + Math.max(0, vault?.stabilityFloor ?? 0);
 
-/** What one token is worth at `now`: the curve before the fork, the vault's backing per token from it on. */
+/** What stands behind the tokens out, counting what the market still holds in Credits. */
+const behindTokens = (vault: CreatorVault | null): TokenBacking =>
+  ({ backing: backingOf(vault) + Math.max(0, vault?.creditBacking ?? 0), circulating: vault?.circulatingSupply ?? 0 });
+
+/** SWARM that `tokens` are worth together: what the vault pays for them from the fork on, and their number at the going price before it. */
+export function tokensWorth(vault: CreatorVault | null, tokens: number, now: number = networkNow()): number {
+  if (!(tokens > 0)) return 0;
+  return usesBackedPrice(now) ? backedSellProceeds(behindTokens(vault), tokens) : vaultPrice(vault, now) * tokens;
+}
+
+/** Tokens worth `swarm` together, or null when there are not enough of them. */
+export function tokensForWorth(vault: CreatorVault | null, swarm: number, now: number = networkNow()): number | null {
+  return usesBackedPrice(now) ? backedTokensWorth(behindTokens(vault), swarm) : swarm / vaultPrice(vault, now);
+}
+
+/** What the next token is worth at `now`: by the curve before the fork, by what the vault holds behind the tokens from it on. */
 export function vaultPrice(vault: CreatorVault | null, now: number = networkNow()): number {
-  const supply = vault?.circulatingSupply ?? 0;
-  return usesBackedPrice(now) ? backedPrice(backingOf(vault), supply) : priceAtSupply(supply);
+  return usesBackedPrice(now) ? backedPrice(behindTokens(vault)) : priceAtSupply(vault?.circulatingSupply ?? 0);
 }
 
 /** Preview cost/price for a buy without side effects. */
 export function quoteBuy(vault: CreatorVault | null, tokens: number, now: number = networkNow()) {
   const s0 = vault?.circulatingSupply ?? 0;
   if (usesBackedPrice(now)) {
-    const cost = backedBuyCost(vaultPrice(vault, now), tokens);
-    return { cost, perToken: tokens > 0 ? cost / tokens : backedBuyCost(vaultPrice(vault, now), 1), newSupply: s0 + tokens };
+    const market = behindTokens(vault);
+    const cost = backedBuyCost(market, tokens);
+    return { cost, perToken: tokens > 0 ? cost / tokens : backedBuyCost(market, 1), newSupply: s0 + tokens };
   }
   const cost = integratedBuyCost(s0, tokens);
   const perToken = tokens > 0 ? cost / tokens : priceAtSupply(s0);
@@ -150,9 +165,9 @@ export function quoteSell(vault: CreatorVault | null, tokens: number, now: numbe
   }
   const tier = computeTier(vault);
   if (usesBackedPrice(now)) {
-    // The tokens' own share of the backing, taken from both layers alike.
+    // What the tokens take out of the backing, from both layers alike. Liquidity still in Credits is never paid out.
     const backing = backingOf(vault);
-    const proceeds = Math.min(backedSellProceeds(vaultPrice(vault, now), Math.min(tokens, vault.circulatingSupply)), Math.floor(backing * 1e6) / 1e6);
+    const proceeds = Math.min(backedSellProceeds(behindTokens(vault), tokens), Math.floor(backing * 1e6) / 1e6);
     const reserve = Math.max(0, vault.buybackReserve);
     const floor = Math.max(0, vault.stabilityFloor);
     const fromReserve = backing > 0 ? round6(Math.min(reserve, Math.max((proceeds * reserve) / backing, proceeds - floor))) : 0;
@@ -375,6 +390,10 @@ async function sellCreatorTokensUnlocked(params: {
   }
   const proven = await provenHolding(sellerId, tokenId, holding.amount);
   if (proven < tokens) {
+    const { creditsDueOf } = await import("./creatorVaultLedger");
+    if (await creditsDueOf(tokenId) > 0) {
+      throw new Error(`You can sell ${proven} ${holding.ticker} now. The rest are opening tokens: they can be sold once the Market Vault has released the SWARM for the Credits this token was deployed with. Nothing was sold.`);
+    }
     throw new Error(`The ledger shows ${proven} ${holding.ticker} you can sell. Nothing was sold.`);
   }
 
@@ -389,7 +408,10 @@ async function sellCreatorTokensUnlocked(params: {
   // address physically holds, never freshly minted. If custody cannot
   // cover the payout this throws before any vault or holding state moves.
   const { releaseFromCreatorVault } = await import("./creatorVaultCustody");
+  const operationId = `creator-sell:${crypto.randomUUID()}`;
   await releaseFromCreatorVault({
+    // Shared with the note of this sale below: if the ledger calls one off, both go.
+    operationId,
     tokenId,
     creatorUserId: vault.creatorUserId,
     toId: sellerId,
@@ -419,6 +441,7 @@ async function sellCreatorTokensUnlocked(params: {
     fromReserve,
     fromFloor,
     source,
+    operationId,
   });
 
   // Sell drains the buyback reserve — surface it on the bus as a
@@ -432,6 +455,47 @@ async function sellCreatorTokensUnlocked(params: {
   }
 
   return { vault, proceeds, source };
+}
+
+/**
+ * Sales the ledger called off because another trade came first: the SWARM never
+ * left the vault, so the seller gets the tokens back on this device, and is
+ * told. Returns the sales undone.
+ */
+export async function undoRefusedSales(dropped: readonly SwarmTransaction[]): Promise<number> {
+  const { isCreatorSellBack } = await import("./payoutRules");
+  const { getCurrentUser } = await import("../auth");
+  const me = getCurrentUser()?.id;
+  let undone = 0;
+  for (const sale of dropped) {
+    if (!me || sale.to !== me || !isCreatorSellBack(sale)) continue;
+    const tokenId = String(sale.meta?.tokenId ?? "");
+    const tokens = Number(sale.meta?.tokens);
+    const holding = await getProfileTokenHolding(me, tokenId);
+    if (!holding) continue;
+    await addProfileTokens({ userId: me, tokenId, ticker: holding.ticker, creatorUserId: holding.creatorUserId, amount: tokens });
+    undone++;
+    try {
+      const { reconcileCreatorVault } = await import("./creatorVaultLedger");
+      await reconcileCreatorVault(tokenId);
+      await put("notifications", {
+        id: `creator-sale-undone:${sale.id}`, userId: me, type: "wallet_deposit", triggeredBy: me, triggeredByName: holding.ticker.slice(0, 16),
+        title: `Your sale of ${tokens} ${holding.ticker.slice(0, 16)} did not go through`,
+        content: "Another trade came first and lowered the price, so the sale was called off. The tokens are back in your wallet. You can sell them at the new price.",
+        link: "/wallet", linkLabel: "Open my wallet", read: false, createdAt: nowIso(),
+      });
+      if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("notifications-updated", { detail: { userId: me } }));
+    } catch { /* the notice is best-effort */ }
+    if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("creator-vault-update", { detail: { tokenId, source: "sale-undone" } }));
+  }
+  return undone;
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("swarm-spend-refused", (event) => {
+    const dropped = (event as CustomEvent<{ transactions?: SwarmTransaction[] }>).detail?.transactions;
+    if (dropped?.length) void undoRefusedSales(dropped).catch((err) => console.warn("[CreatorVault] Could not undo a sale that was called off:", err));
+  });
 }
 
 /** Creator withdraws accumulated earnings to their SWARM wallet. */

@@ -177,6 +177,8 @@ Your direct messages follow you too: what you sent and received, and what you ha
 5. Your token is created!
    - 40% of max supply (4,000 tokens) is unlocked at deployment
    - The 100 SWARM seed your Creator Vault as the first sale and mint 100 tokens into your wallet
+   - If you pay with Credits you are fully paid. Your market opens on the liquidity held in Credits, and the Market Vault turns it into SWARM by itself. You can sell your 100 opening tokens from then on
+   - From 5 January 2027 every purchase of your token raises its price and every sale lowers it. Adding liquidity raises it too
    - The remaining 60% unlocks as you earn credits: 0.1 tokens per credit (100 tokens per 1,000 credits)
    - Max supply: 10,000 tokens
 

@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { getProfileToken } from "@/lib/blockchain/storage";
 import { creatorVaultAddress } from "@/lib/blockchain/creatorVaultCustody";
 import { creatorVaultBacking } from "@/lib/blockchain/creatorVaultBacking";
-import { openingDueOf, payOpeningDue, reconcileCreatorVault } from "@/lib/blockchain/creatorVaultLedger";
+import { creditsDueOf, openingDueOf, payOpeningDue, reconcileCreatorVault } from "@/lib/blockchain/creatorVaultLedger";
 import type { CreatorToken, CreatorVault } from "@/lib/blockchain/types";
 import {
   buyCreatorTokens,
@@ -20,6 +20,7 @@ import {
 } from "@/lib/blockchain/creatorVault";
 import { getSwarmBalance } from "@/lib/blockchain/token";
 import { getProfileTokenHolding } from "@/lib/blockchain/profileTokenBalance";
+import { shownHolding } from "@/lib/blockchain/provenHolding";
 import { CreatorAirdrop } from "@/components/profile/CreatorAirdrop";
 import { CreatorBounties } from "@/components/profile/CreatorBounties";
 import { useToast } from "@/hooks/use-toast";
@@ -49,6 +50,8 @@ export function CreatorMarketTab({ profileUserId, isOwnProfile, viewerId }: Prop
   const [custody, setCustody] = useState(0);
   /** SWARM of the opening price this vault never got. */
   const [openingDue, setOpeningDue] = useState(0);
+  /** SWARM still to be released for the Credits this market was deployed with. */
+  const [creditsDue, setCreditsDue] = useState(0);
   const refreshVersion = useRef(0);
   const [heldTokens, setHeldTokens] = useState(0);
   const [ownerHeld, setOwnerHeld] = useState(0);
@@ -83,9 +86,17 @@ export function CreatorMarketTab({ profileUserId, isOwnProfile, viewerId }: Prop
     if (version !== refreshVersion.current) return;
     setVault(v); setHeldTokens(holding?.amount ?? 0);
     setOwnerHeld(ownerHolding?.amount ?? 0);
+    if (t) {
+      // A purchase that another trade came before counts for a little less than this device wrote down.
+      const counted = (userId: string, amount: number, show: (n: number) => void) =>
+        void shownHolding(userId, t.tokenId, amount).then((n) => { if (version === refreshVersion.current) show(n); }).catch(() => {});
+      if (viewerId && holding) counted(viewerId, holding.amount, setHeldTokens);
+      if (ownerHolding) counted(t.userId, ownerHolding.amount, setOwnerHeld);
+    }
     setSwarm(balance); setCustody(held);
     // Take up trades made on other devices; a change announces itself and comes back here.
     if (t) void reconcileCreatorVault(t.tokenId);
+    if (t) void creditsDueOf(t.tokenId).catch(() => 0).then((due) => { if (version === refreshVersion.current) setCreditsDue(due); });
     if (t) void openingDueOf(t.tokenId).catch(() => 0).then((due) => { if (version === refreshVersion.current) setOpeningDue(due); });
     if (t && viewerId) {
       const [pay, receive] = await Promise.all([
@@ -294,6 +305,12 @@ export function CreatorMarketTab({ profileUserId, isOwnProfile, viewerId }: Prop
             )}
           </div>
         )}
+        {creditsDue > 0 && !isClosed && (
+          <p className="mt-2" data-testid="creator-credits-liquidity">
+            This token was deployed with Credits, and its market is open. {fmt(creditsDue)} SWARM of its liquidity is held in Credits
+            until the Market Vault releases it here by itself. The opening tokens can be sold from then on. There is nothing more to pay.
+          </p>
+        )}
         {vault && !backing.backed && <p className="mt-2 text-destructive">Recorded layers exceed held SWARM by {fmt(backing.shortfall)}. Sell-backs, earnings claims and closure are unavailable until the vault is reconciled. Sync your wallet before retrying.</p>}
       </div>
       {isClosed && (
@@ -361,8 +378,9 @@ export function CreatorMarketTab({ profileUserId, isOwnProfile, viewerId }: Prop
       {/* Ladder: only before the vault-backed price, which pays every sell in full from the backing. */}
       {backed ? (
         <p className="rounded-md border border-border bg-muted/30 p-4 text-xs text-foreground/70" data-testid="creator-backed-price-note">
-          One {token.ticker} is worth the SWARM backing it in the vault, shared over the tokens in circulation.
-          Buying and selling leave that price where it is. Adding liquidity raises it.
+          The price of {token.ticker} follows the liquidity its vault holds behind the tokens in circulation.
+          Every purchase raises it, every sale lowers it, and adding liquidity raises it for everyone.
+          If someone else trades just before you, your trade goes by the price it meets.
         </p>
       ) : (
       <div className="rounded-md border border-border bg-muted/30 p-6">

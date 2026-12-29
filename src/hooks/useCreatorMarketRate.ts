@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { getCreatorMarketRate } from "@/lib/blockchain/marketVault";
 
-/** Keep the last quote during refresh; only creator-market events change its rate. */
-export function useCreatorMarketRate(tokenId: string): number {
+/** Keep the last quote during refresh; only creator-market events and the amount `selling` change its rate. */
+export function useCreatorMarketRate(tokenId: string, selling = 0): number {
   const [snapshot, setSnapshot] = useState<{ tokenId: string; rate: number } | null>(null);
   useEffect(() => {
     if (!tokenId) return;
@@ -12,7 +12,7 @@ export function useCreatorMarketRate(tokenId: string): number {
     const refresh = async () => {
       const current = ++revision;
       try {
-        const rate = await getCreatorMarketRate(tokenId);
+        const rate = await (selling > 0 ? getCreatorMarketRate(tokenId, selling) : getCreatorMarketRate(tokenId));
         if (!disposed && current === revision) {
           setSnapshot((previous) => previous?.tokenId === tokenId && previous.rate === rate
             ? previous : { tokenId, rate });
@@ -35,6 +35,6 @@ export function useCreatorMarketRate(tokenId: string): number {
       clearTimeout(timer);
       window.removeEventListener("creator-vault-update", onMarketUpdate);
     };
-  }, [tokenId]);
+  }, [tokenId, selling]);
   return snapshot?.tokenId === tokenId ? snapshot.rate : 0;
 }
