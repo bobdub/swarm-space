@@ -79,6 +79,7 @@ type_password() {
   [ "$(convert "$out/$1.ppm" -format %k info: 2> /dev/null || echo 999)" -le 16 ] || return 0
   [ "$(convert "$out/$1.ppm" -fuzz 5% -fill black +opaque '#55ffff' -format '%[fx:mean > 0]' info:)" = 1 ] || return 0
   cp "$out/$1.ppm" "$out/$1-password.ppm"
+  echo "the screen asks for the password, and it is typed"
   local key
   for key in y z x 8 7 6 5 4 ret; do echo "sendkey $key" | monitor; sleep 0.3; done
   sleep 10

@@ -78,7 +78,7 @@ export function CoinGame({ game }: { game: HouseGame }) {
       {!turn && slot}
       {turn && (
         <GamePlayer
-          key={turn.n} title={game.title} html={turn.html} onClose={() => { setTurn(null); setProblem(null); }}
+          key={turn.n} ownPad title={game.title} html={turn.html} onClose={() => { setTurn(null); setProblem(null); }}
           frame={{
             hosted: { result: JSON.stringify({ show: { best } }), onInput: (said) => { const score = scoreOf(said); if (score !== null) end(score); }, onRestart: () => {} },
             // Android offers to open the page again, and that takes another coin.

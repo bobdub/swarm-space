@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Copy, Loader2, Plus, Trash2, Upload } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { PageTypeChoice } from '@/components/hosted/PageTypeChoice';
 import { PageVaultPanel } from '@/components/hosted/PageVaultPanel';
@@ -255,6 +255,7 @@ interface EditorProps {
 
 function Editor({ draft, kept, member, saveStatus, newer, liveHost, onChange, onKeep, onPublished, onDelete }: EditorProps) {
   const id = useId();
+  const navigate = useNavigate();
   const [problem, setProblem] = useState('');
   const [publishing, setPublishing] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -313,11 +314,15 @@ function Editor({ draft, kept, member, saveStatus, newer, liveHost, onChange, on
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each newer version
   }, [quietly]);
 
-  const showLive = (site: SwarmSite, asked = false) => {
-    openLiveSite(site, asked).catch((error) => {
-      console.warn('[Sites] the published page could not be opened', error);
-      toast.error("Your page is published, but it couldn't be opened here. Use View site.");
-    });
+  /** The published page, in this same tab: the editor's draft is saved and one step back. */
+  const showLive = (site: SwarmSite) => {
+    openLiveSite(site).then(
+      (shown) => { if (!shown) navigate(`/sites/${site.address}`); },
+      (error) => {
+        console.warn('[Sites] the published page could not be opened', error);
+        toast.error("Your page is published, but it couldn't be opened here. Use View site.");
+      },
+    );
   };
 
   const publish = async () => {
@@ -344,9 +349,8 @@ function Editor({ draft, kept, member, saveStatus, newer, liveHost, onChange, on
       }));
       toast.success(published ? 'Your changes are published' : 'Your site is published', {
         description: `swarm://${site.address}`,
-        action: { label: 'Open page', onClick: () => showLive(site, true) },
+        action: { label: 'Open page', onClick: () => showLive(site) },
       });
-      showLive(site);
     } catch (error) {
       console.warn('[Sites] publishing failed', error);
       setProblem("Your site couldn't be published. Your draft is safe, so try again.");

@@ -16,7 +16,7 @@ const fake = vi.hoisted(() => ({
   listeners: new Set<() => void>(),
   publish: vi.fn(),
   remove: vi.fn(),
-  live: vi.fn(async () => {}),
+  live: vi.fn(async () => false),
 }));
 vi.mock('@/components/sites/SiteStatus', () => ({ SiteStatus: () => null }));
 vi.mock('@/lib/sites/openLiveSite', () => ({ openLiveSite: fake.live }));
@@ -72,8 +72,8 @@ it('publishes a new site at the address made from its title', async () => {
   expect(fake.publish).toHaveBeenCalledWith({ address: 'cats', content });
   expect(field('Address').value).toBe('cats~abc');
   await waitFor(() => expect([...fake.drafts.values()]).toMatchObject([{ changed: false, published: { address: 'cats~abc', updatedAt: 1 } }]));
-  // The live page opens beside the editor, which stays.
-  expect(fake.live.mock.calls).toEqual([[siteAt(1), false]]);
+  // Nothing opens by itself: publishing stays in this tab.
+  expect(fake.live).not.toHaveBeenCalled();
 });
 
 it("keeps the author's own address when the title changes later", async () => {

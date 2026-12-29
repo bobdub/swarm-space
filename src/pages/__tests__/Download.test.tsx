@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import Download from "../Download";
 
@@ -12,11 +13,12 @@ const LINUX = "Mozilla/5.0 (X11; Linux x86_64)";
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 const open = (path = "/download", userAgent = LINUX) => {
   vi.spyOn(navigator, "userAgent", "get").mockReturnValue(userAgent);
-  render(<MemoryRouter initialEntries={[path]}><Download /></MemoryRouter>);
+  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={[path]}><Download /></MemoryRouter></QueryClientProvider>);
 };
 const pick = (name: RegExp) => fireEvent.click(screen.getByRole("button", { name }));
 const links = () => within(screen.getByRole("region", { name: /^(Swarm Browser|SwarmOS|Bootable)/ })).getAllByRole("link").map((a) => a.getAttribute("href"));
@@ -70,10 +72,45 @@ it("offers the whole SwarmOS for Windows, and only the desktop for ARM, which ne
   expect(links()).toEqual(expect.arrayContaining([`${OS}/SwarmOS.rpm`, `${OS}/SwarmOS-arm64.rpm`, `${OS}/SHA256SUMS.txt`]));
 });
 
-it("sends the bootable image to its release page, never to a file whose name changes", () => {
+/** What GitHub says is on the release, or `null` when it can't be asked. */
+const release = (names: string[] | null) =>
+  vi.stubGlobal("fetch", vi.fn(async () => {
+    if (!names) throw new Error("offline");
+    return new Response(JSON.stringify({ assets: names.map((name) => ({ name, size: 1_817_522_176 })) }));
+  }));
+const PUBLISHED = ["SwarmOS.iso", "SwarmOS-2026.12.29.0053.iso", "SwarmOS.deb"];
+
+it("asks which computer a bootable SwarmOS is for, then gives the newest image itself", async () => {
+  release(PUBLISHED);
   open("/download?what=os&kind=bootable");
-  expect(screen.getByRole("link", { name: "Open the release page" }).getAttribute("href")).toBe("https://github.com/bobdub/swarm-space/releases/tag/swarmos");
-  expect(links().filter((href) => href?.endsWith(".iso"))).toEqual([]);
+  expect(screen.queryByRole("link", { name: /download/i })).toBeNull();
+  pick(/^Intel or AMD/);
+  const file = await screen.findByRole("link", { name: "Download .iso" });
+  expect(file.getAttribute("href")).toBe(`${OS}/SwarmOS-2026.12.29.0053.iso`);
+  expect(links()).toContain(`${OS}/SHA256SUMS.txt`);
+  // The plain SwarmOS.iso is left behind by no publishing step, so it is never offered.
+  expect(links()).not.toContain(`${OS}/SwarmOS.iso`);
+});
+
+it("gives ARM computers their own image, and says so while there is none", async () => {
+  release(PUBLISHED);
+  open("/download?what=os&kind=bootable&system=arm");
+  await screen.findByText("Not published yet");
+  expect(screen.queryByRole("link", { name: "Download .iso" })).toBeNull();
+  cleanup();
+
+  release([...PUBLISHED, "SwarmOS-2026.12.30.0100-arm64.iso"]);
+  open("/download?what=os&kind=bootable&system=arm");
+  const file = await screen.findByRole("link", { name: "Download .iso" });
+  expect(file.getAttribute("href")).toBe(`${OS}/SwarmOS-2026.12.30.0100-arm64.iso`);
+  expect(links()).toContain(`${OS}/SHA256SUMS-arm64.txt`);
+});
+
+it("falls back to the release page when GitHub can't be asked", async () => {
+  release(null);
+  open("/download?what=os&kind=bootable&system=intel");
+  const page = await screen.findByRole("link", { name: "Open the release page" });
+  expect(page.getAttribute("href")).toBe("https://github.com/bobdub/swarm-space/releases/tag/swarmos");
 });
 
 it("picks the system it is open on, where the browser tells", () => {

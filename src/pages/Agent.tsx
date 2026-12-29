@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type F
 import { Loader2 } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { BotPageEditor, type BotPage } from '@/components/hotbox/BotPageEditor';
+import { BotTasks } from '@/components/hotbox/BotTasks';
 import { TopNavigationBar } from '@/components/TopNavigationBar';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -18,7 +19,7 @@ import { AgentClient, ENDED, type AgentResult, type AgentStatus } from '@/lib/ag
 import { parseAgentInvite, type AgentInvite } from '@/lib/agents/agentInvite';
 import { agentTab } from '@/lib/agents/agentTab';
 import { hotBoxMesh } from '@/lib/hotbox/hotboxMesh';
-import type { Changes } from '@/lib/hotbox/hotboxWire';
+import type { BotTask, Changes } from '@/lib/hotbox/hotboxWire';
 import { getBrainInviteState, retryBrainInvite, subscribeBrainInvite } from '@/lib/p2p/brainInvite';
 import { loadOrCreateNodeId } from '@/lib/p2p/nodeIdentity';
 import { canUseMemberFeatures } from '@/lib/preview/guestAccess';
@@ -39,8 +40,10 @@ const HELP = {
   rooms: 'await agent.rooms() lists the network chat and the public streams that are on',
   chat: "await agent.chat('brain') reads a room's chat",
   say: "await agent.say('brain', 'Hi') writes in it",
-  pages: 'await agent.pages() lists the pages your caretaker asked you to edit',
+  pages: 'await agent.pages() lists the pages your caretaker asked you to edit, each with its tasks: { id, text, done }',
   nextPage: 'await agent.nextPage() waits for the next one',
+  nextTask: 'await agent.nextTask() waits for the next task your caretaker writes, and gives { page: { id, title }, task: { id, text } }',
+  doneTask: "await agent.doneTask(pageId, taskId, 'What I did') tells your caretaker a task is done",
   readPage: 'await agent.readPage(id) gives { page: { title, html, css, js }, version }',
   writePage: "await agent.writePage(id, { html }, 'What I changed') saves the parts given over what you last read",
 };
@@ -62,6 +65,8 @@ const api = (client: AgentClient) => ({
   say: (room: string, text: string) => client.call({ op: 'say', room, text }),
   pages: () => client.call({ op: 'pages' }),
   nextPage: () => client.nextPage(),
+  nextTask: () => client.nextTask(),
+  doneTask: (id: string, task: string, note?: string) => client.doneTask(id, task, note),
   readPage: (id: string) => client.readPage(id),
   writePage: (id: string, changes: Changes, note?: string) => client.writePage(id, changes, note),
 });
@@ -182,7 +187,7 @@ function Confirm({ client }: { client: AgentClient }) {
 
 interface FeedPost { id: string; authorName: string; content: string; walled?: boolean; commentCount: number }
 interface ChatLine { id: string; authorName: string; text: string }
-interface LentPage { id: string; title: string; ask: string }
+interface LentPage { id: string; title: string; ask: string; tasks?: BotTask[] }
 
 function Work({ client, online }: { client: AgentClient; online: boolean }) {
   const [posts, setPosts] = useState<FeedPost[]>([]);
@@ -252,6 +257,8 @@ function FeedRow({ post, client, online, onSent }: { post: FeedPost; client: Age
   );
 }
 
+type BotTasksDone = Parameters<typeof BotTasks>[0]['onDone'];
+
 function Lent({ client, page, online }: { client: AgentClient; page: LentPage; online: boolean }) {
   const { id } = page;
   const source = useMemo((): BotPage => ({
@@ -261,7 +268,10 @@ function Lent({ client, page, online }: { client: AgentClient; page: LentPage; o
   return (
     <section className="space-y-3 rounded-md border border-border p-4" aria-label={page.title}>
       <h2 className="font-medium">{client.name}, edit “{page.title}” with your caretaker</h2>
-      {page.ask && <p className="text-sm">{page.ask}</p>}
+      {/* A caretaker on an older release, or a page lent before tasks, has only the short ask. */}
+      {page.tasks?.length || !page.ask
+        ? <BotTasks tasks={page.tasks ?? []} online={online} onDone={(task) => client.doneTask(id, task) as ReturnType<BotTasksDone>} />
+        : <p className="text-sm">{page.ask}</p>}
       <BotPageEditor page={source} previewId={`agent:${id}`} online={online} />
     </section>
   );
