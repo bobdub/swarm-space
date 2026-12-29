@@ -18,6 +18,8 @@ Without arguments it serves what personal-server mounted, which is how systemd s
 serves it for as long as it is there: what is unmounted in Files is off, and stays off at the next start.
 """
 import base64
+import contextlib
+import fcntl
 import hashlib
 import hmac
 import ipaddress
@@ -137,7 +139,10 @@ class Drive:
 class Store:
     """The pieces, each in a file named after its hash, in folders by its first two letters."""
 
-    def __init__(self, folder, drive=False):
+    def __init__(self, folder, drive=False, dropped=None):
+        # An empty file for each piece that SWARM deleted. A linked computer may still have it (swarm-link), and it must not
+        # come back from there.
+        self.dropped = dropped
         self.mounted_at = folder if drive else None
         self.folder = os.path.join(folder, 'chunks')
         self.writing = threading.Lock()
@@ -147,6 +152,17 @@ class Store:
             for name in names:
                 if name.startswith('.new-'):
                     os.unlink(os.path.join(where, name))
+
+    @contextlib.contextmanager
+    def alone(self):
+        """While a piece comes or goes, swarm-link, which is another program, waits with what it brings."""
+        if not self.dropped:
+            yield
+            return
+        os.makedirs(os.path.dirname(self.dropped), mode=0o700, exist_ok=True)
+        with open(os.path.join(os.path.dirname(self.dropped), '.lock'), 'wb') as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            yield
 
     def there(self):
         return not self.mounted_at or os.path.ismount(self.mounted_at)
@@ -158,24 +174,51 @@ class Store:
         """Whether there was room. One at a time, so that several together can't take what is spare."""
         path = self.path(name)
         with self.writing:
-            if len(body) > self.room():
-                return False
             # Only this one folder, and never those above it: without the drive a piece has no place to go.
             try:
                 os.mkdir(os.path.dirname(path))
             except FileExistsError:
                 pass
-            fresh, beside = tempfile.mkstemp(prefix='.new-', dir=os.path.dirname(path))
+            # Its place is taken at once, so that swarm-link does not count on the same room.
+            with self.alone():
+                if len(body) > self.room():
+                    return False
+                fresh, beside = tempfile.mkstemp(prefix='.new-', dir=os.path.dirname(path))
+                try:
+                    if body:
+                        os.posix_fallocate(fresh, 0, len(body))
+                except BaseException:
+                    os.close(fresh)
+                    os.unlink(beside)
+                    raise
             try:
                 with os.fdopen(fresh, 'wb') as file:
                     file.write(body)
                     file.flush()
                     os.fsync(file.fileno())
-                os.replace(beside, path)
+                with self.alone():
+                    os.replace(beside, path)
+                    if self.dropped:
+                        try:
+                            os.unlink(os.path.join(self.dropped, name))
+                        except FileNotFoundError:
+                            pass
             except BaseException:
-                os.unlink(beside)
+                if os.path.exists(beside):
+                    os.unlink(beside)
                 raise
         return True
+
+    def delete(self, name):
+        with self.writing, self.alone():
+            if self.dropped:
+                os.makedirs(self.dropped, mode=0o700, exist_ok=True)
+                with open(os.path.join(self.dropped, name), 'wb'):
+                    pass
+            try:
+                os.unlink(self.path(name))
+            except FileNotFoundError:
+                pass
 
     def used(self):
         total = 0
@@ -427,10 +470,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.answer(507, b'the drive is full')
             return self.answer(201, b'ok')
         if self.command == 'DELETE':
-            try:
-                os.unlink(path)
-            except FileNotFoundError:
-                pass
+            self.server.store.delete(name)
             return self.answer(204)
         try:
             if self.command == 'HEAD':
@@ -525,7 +565,7 @@ def main():
             signal.signal(signal.SIGTERM, drive.stop)
             drive.mount()
             threading.Thread(target=lambda: (drive.bindfs.wait(), server.shutdown()), daemon=True).start()
-        server.store = Store(folder, drive=bool(drive))
+        server.store = Store(folder, drive=bool(drive), dropped=os.path.join(SETTINGS, 'dropped', name) if drive else None)
         server.serve_forever()
     if drive:
         sys.exit(drive.after())

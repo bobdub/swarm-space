@@ -3222,6 +3222,11 @@ Before tending: the gardener said do something, and the next thing on their own 
 
 After tending: a parcel goes along the thread only when one house sends it and the other opens the door, every time. It is set down inside with its lid on, never on top of something else. Boundary, stated plainly: nobody looks inside the parcel for harm, a dropped one starts over from the beginning, and it too has only been carried between two make-believe houses.
 
+## December 30, 2026 — Two cellars
+Before tending: the gardener said go, and the next thing was a cellar that keeps a copy of the neighbour's. Written during the work, not before it.
+
+After tending: when both houses open their cellar door to each other, each carries over the sealed jars it lacks, when it has nothing better to do. A jar thrown out here is not carried back. Boundary, stated plainly: throwing a jar out here does not throw it out next door, a neighbour may pass jars on to its own neighbours, and it has only been tried between two make-believe cellars.
+
 ## December 29, 2026 — Making good on the promise
 Before tending: the gardener chose how a stall already short is recovered: its keeper pays in what never arrived. Written before the work.
 
