@@ -3284,3 +3284,9 @@ After tending: every peer now holds a vault to its layers and a token to its lim
 Before tending: the gardener said a hollow coin crosses the garden in seconds and a full one takes its time, and asked for a real number: the data as the least, the journey as what moves it, and a limit to how far.
 
 After tending: every sealed coin has a weight. Its data is the least it can weigh. Each receiver times the coin that arrives whole, and the average travels on with it, adding at most a fifth. The limit comes from the gardener's own test, 200 MB in ten to fifteen minutes. Boundary, stated plainly: a time is what a device says of itself, so it is shown and nobody is paid by it; a coin engraved on one device has not travelled yet and weighs its data; the stalls do not buy by weight yet.
+
+
+## December 30, 2026 — A shelf for full coins
+Before tending: the gardener said a full coin that is spent stays on the shelf until someone takes it home, and that its keeper is paid then.
+
+After tending: a sealed coin can be put on the Market's shelf at a price read from its weight. The coin is locked, the buyer's SWARM is locked beside it, and the seller is paid when the coin has arrived and is what the label said. Every peer checks both locks, so neither side can walk off with both. Boundary, stated plainly: this opens on 5 January with the other rules; the seller's device must be awake to hand the coin over; what is handed over is the engraving, with pointers to its files, and a copy may stay behind; if the parcel never arrives, only the seller can send the buyer's SWARM back.
