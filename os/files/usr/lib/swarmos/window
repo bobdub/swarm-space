@@ -1,5 +1,5 @@
 #!/bin/sh
-# SwarmOS in a window on Windows (os/window, SwarmOS-Linux.exe): what differs there from a computer of its own.
+# SwarmOS in a window on Windows (os/window, SwarmOS.exe): what differs there from a computer of its own.
 # The virtual machine names itself, and anywhere else this does nothing.
 #   window          for the person, with the desktop: the screen takes the size of the window.
 #   window clock    as root (swarmos-window.service): the clock is put right after the virtual machine stood still,

@@ -3136,3 +3136,15 @@ After tending: the window is carried by its top and stretched from any corner, s
 Before tending: each stall at the token market kept its own book of the vault, and wrote in it only what it sold itself. A keeper and a visitor who both traded ended with books that never matched, and the visitor's book promised more than the vault held, so the visitor could not sell back. This reflection was written during the work, not before it.
 
 After tending: every stall now reads the vault from the one shared ledger, where each coin in and out was already written, so the books agree by themselves. Boundary, stated plainly: a market opened before coins were kept in the vault has no such trail, and its book stays as its stall wrote it. And a trade is seen elsewhere only once the ledger has carried it there, which took about a minute between two made-up stalls.
+
+## December 28, 2026 — The lantern at the vault door
+Before tending: once in a great while a winner was left unpaid in one of the garden's trials, and the trial said only that the purse was empty, not why. Written before the work.
+
+After tending: the trial now asks the vault what troubled it and writes that down beside the empty purse. Boundary, stated plainly: nothing is mended. The cause is still unknown, and the lantern only shows it the next time it happens.
+
+After the lantern was lit: it showed the cause on its first night. The ledger gives each sender one payment per place in their order. A win's place was the millisecond it was won, and taking the rest of the vault back took the millisecond it happened in, so when both fell in one millisecond the take-back sat in the winner's seat and the winner could never be paid. Take-backs now stand below zero, where no win ever stands. A trial holds the clock still to prove it. Boundary, stated plainly: a take-back that already took a winner's seat on someone's ledger before this stays there.
+
+## December 29, 2026 — The face that arrived and was not seen
+Before tending: two travellers sometimes spoke at the same breath on entering a room, and the politer one took back its words. After that its window stayed dark: the other's face came down the path, was received at the door, and was shown to nobody. About one entry in three went so. Written during the work, not before it.
+
+After tending: the host no longer says its greeting twice, so the breaths rarely cross, and a window that took back its words and then stays dark over a face that has arrived is rebuilt once, by itself. Boundary, stated plainly: the darkness itself is the browser's and was not mended, only walked around; the rebuilt window costs a moment of sound, and this was tried with made-up cameras on one machine, sixteen entries, not yet between real houses.

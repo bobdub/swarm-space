@@ -1,4 +1,4 @@
-<!-- SwarmOS-Linux.exe: the real SwarmOS, the Linux one, in a window on Windows. One file for the .NET that is part of
+<!-- SwarmOS.exe: the real SwarmOS, the image itself, in a window on Windows. One file for the .NET that is part of
      Windows 10 and 11. It carries QEMU (engine.zip, made by engine.sh) and fetches the image by itself.
      dotnet build os/window -c Release -o os/dist/window   (on Windows or Linux; without engine.zip it needs SWARMOS_ENGINE) -->
 <Project Sdk="Microsoft.NET.Sdk">
@@ -9,13 +9,13 @@
     <LangVersion>12</LangVersion>
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <AssemblyName>SwarmOS-Linux</AssemblyName>
+    <AssemblyName>SwarmOS</AssemblyName>
     <RootNamespace>SwarmOS.Window</RootNamespace>
     <ApplicationManifest>../windows/app.manifest</ApplicationManifest>
     <ApplicationIcon>../windows/swarmos.ico</ApplicationIcon>
     <Product>SwarmOS</Product>
     <Company>Swarm Space</Company>
-    <AssemblyTitle>SwarmOS (Linux)</AssemblyTitle>
+    <AssemblyTitle>SwarmOS</AssemblyTitle>
     <DebugType>none</DebugType>
     <GenerateSupportedRuntime>false</GenerateSupportedRuntime>
     <AutoGenerateBindingRedirects>false</AutoGenerateBindingRedirects>

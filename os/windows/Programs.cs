@@ -28,8 +28,9 @@ static class Programs
     static readonly Regex Beside = new("uninstall|remove|read ?me|help|manual|documentation|licen[cs]e|website|release notes|what's new|changelog",
         RegexOptions.IgnoreCase);
     static readonly string[] OfWindows = ["Startup", "Administrative Tools", "Accessibility", "Accessories", "System Tools", "Maintenance"];
-    /// <summary>SwarmOS itself under its two names, for Intel and for ARM: it is open already.</summary>
-    static readonly string[] Own = ["SwarmOS.exe", "SwarmOS-arm64.exe"];
+    /// <summary>SwarmOS itself: it is open already. Under its names for Intel and for ARM, the ones it had before
+    /// SwarmOS.exe became the whole SwarmOS in a window (os/window), and that one, which belongs to SwarmOS too.</summary>
+    static readonly string[] Own = ["SwarmOS-Overlay.exe", "SwarmOS-Overlay-arm64.exe", "SwarmOS.exe", "SwarmOS-arm64.exe"];
 
     /// <summary>By name. Takes a moment, so ask once.</summary>
     public static List<Entry> Find()
