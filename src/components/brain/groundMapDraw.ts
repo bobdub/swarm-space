@@ -1,7 +1,7 @@
 /** Draws the ground of the Moon or a planet (`groundMap.ts`) on the mini-map: you in the middle, north up. */
 import { getEarthPose, type Vec3 } from '@/lib/brain/earth';
 import {
-  blockLines, blockUnder, buildsOn, paintRelief, placeOn, plotsOn, ravenOn, type GroundWorld, type MapBuild, type PlotLook,
+  blockLines, blockUnder, buildsOn, isOpposite, paintRelief, placeOn, plotsOn, ravenOn, type GroundWorld, type MapBuild, type PlotLook,
 } from '@/lib/brain/groundMap';
 import { getOwnLand, type MapLandmark } from '@/lib/brain/mapLandmarks';
 import { getNorthFrame, mapToCanvas, projectToMap, type NorthFrame } from '@/lib/brain/mapProjection';
@@ -183,6 +183,7 @@ export class GroundMapView {
     }
     ctx.lineWidth = 1.25;
     for (const plot of plotsOn(world, this.selfId)) {
+      if (isOpposite(plot.corners, frame.up)) continue;
       const at = plot.corners.map((n) => projectToMap(frame, n, radius));
       // All of it past one edge of the layer.
       if ([0, 1].some((k) => at.every((c) => c[k] > wide) || at.every((c) => c[k] < -wide))) continue;

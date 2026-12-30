@@ -104,6 +104,21 @@ export function plotsOn(world: GroundWorld, selfId: string): MapPlot[] {
     });
 }
 
+/** This far round the world from you (as a cosine) the flat map is torn open: the one point opposite you is its whole rim. */
+const TORN = -0.9;
+/** Does land with these corners reach the ground opposite `n`, where it has no true shape on the map? */
+export function isOpposite(corners: readonly Vec3[], n: Vec3): boolean {
+  const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  if (corners.some((c) => dot(c, n) < TORN)) return true;
+  // Land so wide that it lies all round that point with its corners clear of it.
+  if (corners.reduce((sum, c) => sum + dot(c, n), 0) >= 0) return false;
+  const sides = corners.map((a, i) => {
+    const b = corners[(i + 1) % corners.length];
+    return dot([a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], n);
+  });
+  return sides.every((s) => s > 0) || sides.every((s) => s < 0);
+}
+
 /** The faces of the land grid that reach within `reach` m of `n`. */
 function facesNear(world: GroundWorld, n: Vec3, reach: number): number[] {
   const frame = getNorthFrame(n);

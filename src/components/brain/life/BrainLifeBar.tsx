@@ -6,7 +6,7 @@
  */
 import { useEffect, useState } from 'react';
 import { LIFE_MAX, type LifeState } from '@/lib/brain/life/lifeMetrics';
-import { isSwimmingNow, subscribeLife } from '@/lib/brain/life/lifeStore';
+import { isColdNow, isSwimmingNow, subscribeLife } from '@/lib/brain/life/lifeStore';
 import { LIFE_COLORS } from './lifeFormat';
 
 function Meter({ label, value, color, dim = false, pulse = false }: { label: string; value: number; color: string; dim?: boolean; pulse?: boolean }) {
@@ -45,7 +45,7 @@ export function BrainLifeBar() {
   const staminaActive = swimming || life.stamina < LIFE_MAX;
   return (
     <div className="flex w-full flex-col gap-[2px]" data-testid="brain-life-bar">
-      <Meter label="Health" value={life.health} color={LIFE_COLORS.health} pulse={life.health < LIFE_MAX * 0.2} />
+      <Meter label="Health" value={life.health} color={LIFE_COLORS.health} pulse={isColdNow() || life.health < LIFE_MAX * 0.2} />
       <Meter label="Hunger" value={life.hunger} color={LIFE_COLORS.hunger} pulse={life.hunger === 0} />
       <Meter label="Stamina" value={life.stamina} color={LIFE_COLORS.stamina} dim={!staminaActive} pulse={swimming} />
     </div>

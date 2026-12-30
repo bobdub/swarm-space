@@ -38,6 +38,8 @@ interface Matter {
   /** One turn against the stars (s), and its north (world, unit). */
   day: number;
   north: Vec3;
+  /** Ground steeper than this (m down for each m along) is a cliff you fall from; without it feet follow any slope. */
+  cliff?: number;
   /** Height (m) of its ground over `radius`, before it is cut into triangles. */
   shape(n: Vec3): number;
 }
@@ -140,6 +142,8 @@ function cindraShape() {
   };
 }
 
+/** The steep sides of Verdane's tablelands, about 35 degrees and more. The gentler ones can be walked down. */
+export const VERDANE_CLIFF = 0.7;
 /** Verdane: copper-green tablelands in steps, with rippled flats between. */
 function verdaneShape() {
   const a = noise(0x92);
@@ -176,7 +180,7 @@ const MATTER: readonly Matter[] = [
   // A small heart of iron: the heaviest going of the three.
   { id: 'cindra', name: 'Cindra', radius: CINDRA_R, density: 7900, orbit: 27_000, lean: 0.07, phase: 5.2, day: 45 * MINUTE, north: tilted(0.1, 0.4), shape: cindraShape() },
   // Rock, and the shortest day.
-  { id: 'verdane', name: 'Verdane', radius: 640, density: 4900, orbit: 35_000, lean: -0.11, phase: 1.3, day: 24 * MINUTE, north: tilted(0.42, 2.1), shape: verdaneShape() },
+  { id: 'verdane', name: 'Verdane', radius: 640, density: 4900, orbit: 35_000, lean: -0.11, phase: 1.3, day: 24 * MINUTE, north: tilted(0.42, 2.1), cliff: VERDANE_CLIFF, shape: verdaneShape() },
   // Ice over a little stone, and the lightest.
   { id: 'nivara', name: 'Nivara', radius: NIVARA_R, density: 2300, orbit: 44_000, lean: 0.16, phase: 3.4, day: 80 * MINUTE, north: tilted(0.65, 4.4), shape: nivaraShape() },
 ];
@@ -244,7 +248,7 @@ export function planetFrame(id: PlanetId, pose: EarthPose = getEarthPose()): Fra
 for (const id of PLANET_IDS) {
   const p = PLANETS[id];
   registerFooting(globeFooting({
-    id, globe: p.globe, gravity: p.gravity, pull: (c) => pullAt(p, c), pace: p.pace, reach: PLANET_REACH_M,
+    id, globe: p.globe, gravity: p.gravity, pull: (c) => pullAt(p, c), pace: p.pace, reach: PLANET_REACH_M, cliff: p.cliff,
     frame: (pose) => planetFrame(id, pose),
   }));
 }

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { isOpposite } from '@/lib/brain/groundMap';
 import { getNorthFrame, unprojectFromMap } from '@/lib/brain/mapProjection';
 import { mutePeer } from '@/lib/brain/mutedPeersStore';
 import type { Vec3 } from '@/lib/brain/earth';
@@ -39,5 +40,25 @@ describe('people on the ground map', () => {
   it('are left out when you muted them', () => {
     mutePeer({ peerId: 'bo', username: 'Bo' });
     expect(dots([{ id: 'peer-bo', n: east }])).toEqual([]);
+  });
+});
+
+describe('land on the far side of the world', () => {
+  const radius = worldRadius('moon');
+  /** The corners of a square of land `half` m to each side of a point `away` m east of you. */
+  const land = (away: number, half: number): Vec3[] => {
+    const middle = getNorthFrame(unprojectFromMap(getNorthFrame(here), away, 0, radius));
+    return ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map(([e, n]) => unprojectFromMap(middle, e * half, n * half, radius));
+  };
+
+  it('is not spread over the map when it lies right opposite you', () => {
+    for (const half of [1.25, 50, 400]) expect(isOpposite(land(Math.PI * radius, half), here)).toBe(true);
+  });
+
+  it('is drawn when it lies anywhere the map shows it truly', () => {
+    for (const away of [0, 30, 500, 1100]) {
+      for (const half of [1.25, 50]) expect(isOpposite(land(away, half), here)).toBe(false);
+    }
+    expect(isOpposite(land(0, 400), here)).toBe(false);
   });
 });

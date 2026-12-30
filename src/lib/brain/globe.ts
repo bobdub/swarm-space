@@ -91,6 +91,8 @@ export function makeGlobe(radius: number, round: number, shape: (n: Vec3) => num
 export function globeFooting(o: {
   id: Exclude<LandWorldId, 'earth'>; globe: Globe; gravity: number; pace: number; reach: number;
   frame(pose?: EarthPose): Frame; pull?(c: Vec3): number;
+  /** Bare ground that falls more steeply than this (m down for each m along) is a cliff: run over it and you fall. */
+  cliff?: number;
 }): Footing {
   const { radius, groundAt } = o.globe;
   /** The way out to a body's centre, and how high its feet are over `radius`. */
@@ -110,6 +112,14 @@ export function globeFooting(o: {
     clearance: (c) => {
       const { n, feet } = stance(c);
       return feet - Math.max(groundAt(n), deckElevationAt(n, feet, undefined, o.id));
+    },
+    cliff: (from, to) => {
+      if (!o.cliff) return false;
+      const a = stance(from);
+      const b = stance(to);
+      const drop = groundAt(a.n) - groundAt(b.n);
+      const along = Math.hypot(a.n[0] - b.n[0], a.n[1] - b.n[1], a.n[2] - b.n[2]) * radius;
+      return drop > along * o.cliff && [a, b].every(({ n, feet }) => deckElevationAt(n, feet, undefined, o.id) === -Infinity);
     },
     confine: (c, girth) => {
       const { n, feet } = stance(c);

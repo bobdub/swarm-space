@@ -43,6 +43,8 @@ export interface Footing {
   up(c: Vec3): Vec3;
   /** How far (m) the feet are above the floor. Below zero: in it. */
   clearance(c: Vec3): number;
+  /** Does the ground fall away too steeply between these two places for feet to follow it down? Then you fall. */
+  cliff?(from: Vec3, to: Vec3): boolean;
   /** The nearest place a wall lets a body be, or null when none touches it. */
   confine?(c: Vec3, radius: number): Vec3 | null;
   /** How far (0..1) a camera may pull back from `from` towards `to`. */
@@ -105,12 +107,14 @@ const AIR_PUSH = 0.25;
 const STICK_M = 0.3;
 
 export interface Walker { at: Vec3; vel: Vec3; airborne: boolean }
+/** `hit`: how fast (m/s) the feet came down, on the step that ends a jump or a fall. */
+export interface Walked extends Walker { hit?: number }
 
 /** How a player pushes: which way (frame axes, 1 is full tilt), how hard and against what drag (m/s², 1/s), and up to what speed (m/s). */
 export interface Push { wish: Vec3; push: number; drag: number; pace: number }
 
 /** One physics step inside a footing. Returns the walker's new state. */
-export function walkOn(f: Footing, w: Walker, p: Push, dt: number, radius: number): Walker {
+export function walkOn(f: Footing, w: Walker, p: Push, dt: number, radius: number): Walked {
   const up = f.up(w.at);
   let rise = dot(w.vel, up);
   const standing = !w.airborne && f.clearance(w.at) < STICK_M;
@@ -134,11 +138,14 @@ export function walkOn(f: Footing, w: Walker, p: Push, dt: number, radius: numbe
   // The floor is solid; feet that were on it follow it down a slope.
   let airborne = w.airborne || !standing;
   const h = f.clearance(at);
+  let hit: number | undefined;
+  if (h > 0 && standing && f.cliff?.(w.at, at)) airborne = true;
   if (h <= 0 ? rise <= 0 || h < -0.02 : !airborne && h < STICK_M) {
+    if (!standing) hit = Math.max(0, -rise);
     const u = f.up(at);
     at = [at[0] - u[0] * h, at[1] - u[1] * h, at[2] - u[2] * h];
     rise = 0;
     airborne = false;
   }
-  return { at, vel: [0, 1, 2].map((i) => flat[i] + up[i] * rise) as Vec3, airborne };
+  return { at, vel: [0, 1, 2].map((i) => flat[i] + up[i] * rise) as Vec3, airborne, hit };
 }
