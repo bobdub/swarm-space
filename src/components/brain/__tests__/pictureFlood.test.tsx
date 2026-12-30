@@ -2,9 +2,10 @@
 import 'fake-indexeddb/auto';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterAll, beforeEach, expect, it, vi } from 'vitest';
 import { BRAIN_ROOM_ID } from '@/lib/chat/networkChatRoom';
 import { composeLine } from '@/lib/chat/pictures/pictureLine';
+import { openDB } from '@/lib/store';
 import { networkNow } from '@/lib/time/networkClock';
 
 const error = vi.hoisted(() => vi.fn());
@@ -38,6 +39,9 @@ beforeEach(() => {
   URL.createObjectURL = vi.fn(() => 'blob:picture');
   URL.revokeObjectURL = vi.fn();
 });
+
+// The panel starts opening the database; opened after the last test, it would look for a window that is gone.
+afterAll(async () => { await openDB(); });
 
 it('folds a flood into one row, and shows it when asked', () => {
   show([1, 2, 3, 4, 5].map((n) => from('pat', n)));
