@@ -117,7 +117,7 @@ describe('the village island', () => {
 
   it('the village stands on dry land in the middle of its own island', () => {
     const n = getEarthLocalSiteFrame(VILLAGE).normal;
-    expect(getIslands().length).toBe(1);
+    expect(getIslands()[0].center).toEqual(n);
     expect(sampleLandMask(n)).toBeGreaterThan(0.99);
     expect(groundElevationAt(n)).toBeGreaterThan(LAND_LIFT - 0.3);
     expect(isSwimmingAt(n)).toBe(false);
@@ -269,6 +269,10 @@ describe('walking: feet stay on the drawn ground and ride the planet', () => {
     const p = makeWalkerAt(T_NOV, deep);
     const worst = settle(p, 15);
     expect(isSwimmingAt(deep)).toBe(true);
+    expect(isSwimmingAt(deep, bodyRadius(p) - EARTH_RADIUS - BODY_CENTER_HEIGHT)).toBe(true);
+    // High over the same sea, flying or in space, nobody is in the water.
+    expect(isSwimmingAt(deep, 3)).toBe(false);
+    expect(isSwimmingAt(deep, 5000)).toBe(false);
     expect(worst).toBeGreaterThan(-1e-6);
     const r = bodyRadius(p);
     expect(r).toBeCloseTo(EARTH_RADIUS - SWIM_BODY_DEPTH, 0);

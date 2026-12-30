@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { earthLocalToWorld, getEarthPose, setEarthPoseTime, type Vec3 } from '@/lib/brain/earth';
 import { earthLocalPointToWorld, fromFrame } from '@/lib/brain/footing';
+import { isCindraLava } from '@/lib/brain/cindraLava';
 import { blockLines, paintRelief, plotsOn } from '@/lib/brain/groundMap';
 import { canvasToMap, getNorthFrame, unprojectFromMap } from '@/lib/brain/mapProjection';
 import { groundOver, groundToScene, worldRadius } from '@/lib/brain/worldGround';
@@ -263,10 +264,26 @@ describe.each(AWAY)('the ground map of %s', (world) => {
     expect(rgba).toHaveLength(cells * cells * 4);
     const seen = Array.from({ length: cells * cells }, (_, i) => {
       const [e, n] = canvasToMap((i % cells) + 0.5, Math.floor(i / cells) + 0.5, cells, range);
-      return { h: groundOver(unprojectFromMap(frame, e, n, worldRadius(world)), world), light: rgba[i * 4] + rgba[i * 4 + 1] + rgba[i * 4 + 2] };
-    }).sort((a, b) => a.h - b.h);
+      return { hot: rgba[i * 4] === 255 && rgba[i * 4 + 1] === 96, h: groundOver(unprojectFromMap(frame, e, n, worldRadius(world)), world), light: rgba[i * 4] + rgba[i * 4 + 1] + rgba[i * 4 + 2] };
+    }).filter((p) => !p.hot).sort((a, b) => a.h - b.h);
     const mean = (list: typeof seen) => list.reduce((sum, p) => sum + p.light, 0) / list.length;
     const tenth = Math.floor(seen.length / 10);
     expect(mean(seen.slice(-tenth))).toBeGreaterThan(mean(seen.slice(0, tenth)) * 1.1);
   });
+});
+
+it('marks the lava on the ground map of Cindra where it burns, and nowhere else', () => {
+  const lava = spots(20_000).find(isCindraLava)!;
+  const frame = getNorthFrame(lava);
+  const [cells, range] = [40, 20]; // a point a metre
+  const rgba = paintRelief('cindra', frame, range, cells);
+  let hot = 0;
+  for (let i = 0; i < cells * cells; i++) {
+    const [e, n] = canvasToMap((i % cells) + 0.5, Math.floor(i / cells) + 0.5, cells, range);
+    const drawn = rgba[i * 4] === 255 && rgba[i * 4 + 1] === 96;
+    expect(drawn).toBe(isCindraLava(unprojectFromMap(frame, e, n, worldRadius('cindra'))));
+    if (drawn) hot++;
+  }
+  expect(hot).toBeGreaterThan(0);
+  expect(hot).toBeLessThan(cells * cells);
 });

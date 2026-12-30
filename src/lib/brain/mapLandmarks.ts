@@ -15,13 +15,14 @@ import { getHens } from './land/chickens';
 import { VILLAGE_CENTRE } from './npc/villageSite';
 import { isFireLit } from '@/lib/world/fireStore';
 import { dragonHabitat } from './dragons';
+import { EMBER_ISLE_CENTRE, EMBER_ISLE_NAME } from './emberIsle/emberIsleSite';
 import { FIRST_MEADOW_ID, FIRST_SHORE_ID, knownMeadows, knownShores } from './evolution/shore';
 import { landHoldings, tangentToNormal } from '@/lib/world/landFences';
 import type { LandWorldId } from '@/lib/world/landGrid';
 import { landClaimsVersion } from '@/lib/world/landClaimsStore';
 import { loadLandPlots } from '@/lib/world/landPlots';
 
-export type LandmarkKind = 'home' | 'volcano' | 'bar' | 'firePit' | 'hive' | 'nest' | 'mountain' | 'dragonRoost' | 'land' | 'firstWalkers' | 'firstPlants' | 'npcVillage' | 'house' | 'raven';
+export type LandmarkKind = 'home' | 'volcano' | 'bar' | 'firePit' | 'hive' | 'nest' | 'mountain' | 'dragonRoost' | 'land' | 'firstWalkers' | 'firstPlants' | 'npcVillage' | 'emberIsle' | 'house' | 'raven';
 
 export interface MapLandmark {
   kind: LandmarkKind;
@@ -91,7 +92,8 @@ export function getMapLandmarks(now = Date.now()): MapLandmark[] {
   attempt(() => out.push({
     kind: 'npcVillage', key: 'npc-village', n: tangentToNormal(VILLAGE_CENTRE.tx, VILLAGE_CENTRE.tz), label: 'NPC village',
   }));
-  attempt(() => out.push({ kind: 'dragonRoost', key: 'polar-dragon-roost', n: dragonHabitat(), label: 'Magical Eye (Dragon roost)' }));
+  attempt(() => out.push({ kind: 'dragonRoost', key: 'polar-dragon-roost', n: dragonHabitat(), label: "Ember's Throne" }));
+  out.push({ kind: 'emberIsle', key: 'ember-isle', n: EMBER_ISLE_CENTRE, label: EMBER_ISLE_NAME });
   attempt(() => {
     for (const s of knownShores()) {
       out.push({ kind: 'firstWalkers', key: s.id, n: s.home, label: s.id === FIRST_SHORE_ID ? 'First walkers' : 'Walkers' });

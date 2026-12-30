@@ -27,6 +27,7 @@ import { facingForward } from '../facing';
 import { getBrainPhysics } from '../uqrcPhysics';
 import { SWIM_FEET_DEPTH, seaFloorAt } from '../groundHeight';
 import { waterLevelAt } from '../waterLevel';
+import { footingAt, worldToEarthLocal } from '../footing';
 import { isOverDeck } from './deckSupport';
 import { seaLevelAt } from './seaSurface';
 import { getBuilderBlockEngine, type BuilderBlock } from '../builderBlockEngine';
@@ -204,7 +205,8 @@ export function handFloat(): CastSpot | null {
   return line && (phase === 'waiting' || phase === 'bite' || phase === 'fight') ? line.spot : null;
 }
 
-function standing(selfId: string): { n: Vec3; facing: Vec3; feet: number } | null {
+/** Where the angler stands. `away` is off the Earth: in space, or on another world. */
+function standing(selfId: string): { n: Vec3; facing: Vec3; feet: number; away: boolean } | null {
   const physics = getBrainPhysics();
   const body = physics.getBody(selfId);
   const facing = facingForward(physics.getIntent(selfId));
@@ -216,6 +218,7 @@ function standing(selfId: string): { n: Vec3; facing: Vec3; feet: number } | nul
     n: worldPosToLocalNormal([p[0], p[1], p[2]], pose) as Vec3,
     facing: quatRotate(pose.invSpinQuat, [facing[0], facing[1], facing[2]]),
     feet: r - BODY_SHELL_RADIUS - FOOT_CUSHION,
+    away: footingAt(worldToEarthLocal(p, pose), pose) !== null,
   };
 }
 
@@ -224,6 +227,7 @@ export function castSpotFor(selfId: string): { ok: true; spot: CastSpot } | { ok
   if (getCrewRole()) return { ok: false, reason: 'You are busy aboard. Let go of your station first.' };
   const me = standing(selfId);
   if (!me) return { ok: false, reason: 'Stand still a moment, then cast.' };
+  if (me.away) return { ok: false, reason: 'There is no water to fish out here.' };
   if (me.feet < seaLevelAt(me.n) - SWIM_M) return { ok: false, reason: 'You can\'t fish while you swim.' };
   const spot = findCastSpot(me.n, me.facing);
   if (spot) return { ok: true, spot };

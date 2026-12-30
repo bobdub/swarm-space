@@ -150,29 +150,15 @@ set the course from anywhere, and point her at it. More than 3 km from every wor
 
 | Planet | What it is | Pull (Earth 9.81) | Its day | From the Earth |
 | --- | --- | --- | --- | --- |
-| Cindra | iron and ash, cracks that still glow, burnt-out cones | 4.6 m/s² | 45 minutes | 17 to 37 km |
+| Cindra | iron and ash, cracks of glowing lava, burnt-out cones | 4.6 m/s² | 45 minutes | 17 to 37 km |
 | Verdane | copper-green tablelands in steps | 3.3 m/s² | 24 minutes | 25 to 45 km |
 | Nivara | a shell of ice with sunken cracks and low domes | 1.7 m/s² | 80 minutes | 34 to 54 km |
 
 You land, walk down the ramp and go home from them as on the Moon. Each has its own weight, so you walk and jump
 differently, and each turns: stay a while and the Sun sets. She waits while anyone walks there.
 
-### The map on the ground
-
-On the Moon and the three planets the map shows the ground round you, north up, so you can find a place to settle:
-
-- **Hills and hollows** in the colours of that world, higher ground lighter, slopes shaded.
-- **Land.** Yours is green, other people's orange, roads grey. Zoomed in to 80 m across you see the squares land is claimed in,
-  and under the map it says whether the one you stand on is open.
-- **What is built**: 🏡 houses, 🍺 bars and a dark square for each single piece. Violet dots are other people.
-- **The way back.** The Raven (🐦‍⬛) and your nearest land (🚩) are pinned to the edge when they are off the map, and the
-  way to her is told in words.
-
-It zooms from 80 m to 2.2 km across. The compass goes by that world's own north there. What is claimed and built is described
-in [land grid](land-grid.md) and [player buildings](player-buildings.md); nothing can be dug yet.
-
-How it works: `src/lib/brain/groundMap.ts` reads the ground, land and buildings, `src/components/brain/groundMapDraw.ts` draws
-them, and `mapWorld` in `ship/spaceChart.ts` says which map serves. Nothing is sent or stored.
+**Mind the lava on Cindra.** The glowing cracks kill at a touch, and you wake as a ghost in the village pub. Most can be
+jumped. She will not land where her ramp would come down in one.
 
 **Space goes on past them.** You may fly anywhere, with nothing to land on, out to 200 km from the Sun. The space map
 always shows the way back to the Earth and the Moon.
@@ -184,6 +170,24 @@ the equator. The ground is one mesh for drawing and walking (`globe.ts`, shared 
 the planet carries the ship and everyone on it. Between worlds she is reckoned from the Sun against the stars
 (`ship/worlds.ts`). Nothing new is sent but `k` in her state and `rw`, where you walk on a planet. Someone on an older
 version does not see her past the Moon.
+
+### The map on the ground
+
+On the Moon and the three planets the map shows the ground round you, north up, so you can find a place to settle:
+
+- **Hills and hollows** in the colours of that world, higher ground lighter, slopes shaded.
+- **Lava** on Cindra, bright orange, as far out as 500 m across.
+- **Land.** Yours is green, other people's orange, roads grey. Zoomed in to 80 m across you see the squares land is claimed in,
+  and under the map it says whether the one you stand on is open.
+- **What is built**: 🏡 houses, 🍺 bars and a dark square for each single piece. Violet dots are other people.
+- **The way back.** The Raven (🐦‍⬛) and your nearest land (🚩) are pinned to the edge when they are off the map, and the
+  way to her is told in words.
+
+It zooms from 80 m to 2.2 km across. The compass goes by that world's own north there. What is claimed and built is described
+in [land grid](land-grid.md) and [player buildings](player-buildings.md); nothing can be dug yet.
+
+How it works: `src/lib/brain/groundMap.ts` reads the ground, land and buildings, `src/components/brain/groundMapDraw.ts` draws
+them, and `mapWorld` in `ship/spaceChart.ts` says which map serves. Nothing is sent or stored.
 
 ## A crew of seven
 

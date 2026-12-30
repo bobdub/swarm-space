@@ -52,6 +52,7 @@ import {
   worldPosToLocalNormal,
 } from './earth';
 import { causalCollide } from './collide';
+import { standsInCindraLava } from './cindraLava';
 import {
   initLavaMantle,
   lavaMantleReassertDue,
@@ -82,7 +83,7 @@ import {
 import './moon'; // the Moon is ground too
 
 /** Why a body was rescued back to the village. */
-export type RescueReason = 'core' | 'lava';
+export type RescueReason = 'core' | 'lava' | 'cindra';
 
 /** Radial launch speed of a jump (m/s): v = √(2·g·h) for a 1 m rise under
  *  real gravity, ≈ 0.9 s in the air, enough to clear a 0.6 m boat rail. */
@@ -1684,6 +1685,11 @@ export class UqrcPhysics {
           }
         } else if (this.coreDwell.has(b.id)) {
           this.coreDwell.delete(b.id);
+        }
+        // Onto the lava in Cindra's cracks. Each device sees to its own player.
+        if (this.coreRescue && b.kind === 'self' && b.footing?.id === 'cindra' && standsInCindraLava(b.footing.now)) {
+          try { this.coreRescue(b.id, 'cindra'); } catch { /* ignore */ }
+          continue;
         }
         // Down the volcano's vent and into the magma: rescued to the
         // village like a fall through the core.

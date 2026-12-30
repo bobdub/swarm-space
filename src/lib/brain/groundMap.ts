@@ -4,6 +4,7 @@
  * built, who walks there and where The Raven stands. Directions are those of
  * the world's own frame, so the map lies still while the world turns.
  */
+import { isCindraLava } from './cindraLava';
 import { getEarthPose, type EarthPose, type Vec3 } from './earth';
 import { toFrame } from './footing';
 import { unprojectFromMap, type NorthFrame } from './mapProjection';
@@ -32,10 +33,16 @@ const RELIEF: Record<GroundWorld, { from: number; to: number; low: Rgb; high: Rg
 };
 /** How strongly a slope is shaded. */
 const SHADE = 1.1;
+/** What glows in Cindra's cracks kills, so it is drawn where it burns, and looked for this closely (m). */
+const LAVA: Rgb = [255, 96, 24];
+const LAVA_STEP_M = 4;
+/** With points of the map further apart than this (m) the cracks are too thin to draw. */
+const LAVA_TO_M = 8;
 
 /**
  * The ground `range` m each way round `frame.up`, `cells` by `cells`, north
- * up, as RGBA. Higher is lighter, and slopes are lit from the north-west.
+ * up, as RGBA. Higher is lighter, slopes are lit from the north-west, and
+ * Cindra's lava glows.
  */
 export function paintRelief(world: GroundWorld, frame: NorthFrame, range: number, cells: number): Uint8ClampedArray {
   const radius = worldRadius(world);
@@ -49,6 +56,17 @@ export function paintRelief(world: GroundWorld, frame: NorthFrame, range: number
       heights[y * wide + x] = groundOver(unprojectFromMap(frame, (x + 0.5) * step - range, range - (y + 0.5) * step, radius), world);
     }
   }
+  const looks = world === 'cindra' && step <= LAVA_TO_M ? Math.ceil(step / LAVA_STEP_M) : 0;
+  /** Does any of the ground this point of the map stands for burn? */
+  const burns = (x: number, y: number): boolean => {
+    for (let j = 0; j < looks; j++) {
+      for (let i = 0; i < looks; i++) {
+        const n = unprojectFromMap(frame, (x + (i + 0.5) / looks) * step - range, range - (y + (j + 0.5) / looks) * step, radius);
+        if (isCindraLava(n)) return true;
+      }
+    }
+    return false;
+  };
   const out = new Uint8ClampedArray(cells * cells * 4);
   for (let y = 0; y < cells; y++) {
     for (let x = 0; x < cells; x++) {
@@ -58,7 +76,8 @@ export function paintRelief(world: GroundWorld, frame: NorthFrame, range: number
       const light = Math.max(0.45, Math.min(1.5, 1 + (east + south) * SHADE));
       const k = Math.max(0, Math.min(1, (h - from) / (to - from)));
       const i = (y * cells + x) * 4;
-      for (let c = 0; c < 3; c++) out[i + c] = (low[c] + (high[c] - low[c]) * k) * light;
+      const hot = burns(x, y);
+      for (let c = 0; c < 3; c++) out[i + c] = hot ? LAVA[c] : (low[c] + (high[c] - low[c]) * k) * light;
       out[i + 3] = 255;
     }
   }

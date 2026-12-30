@@ -81,8 +81,8 @@ const PACE_MAX = 13;
 
 // ── Their ground ────────────────────────────────────────────────────
 
-/** Smooth noise (0..1) that is the same on every device. */
-function noise(seed: number) {
+/** Smooth noise (0..1) that is the same on every device. Cindra's shader does the same sum (`cindraLava.ts`). */
+export function noise(seed: number) {
   const at = (x: number, y: number, z: number) => {
     let h = Math.imul(x, 0x27d4eb2d) ^ Math.imul(y, 0x165667b1) ^ Math.imul(z, 0x9e3779b1) ^ seed;
     h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
@@ -101,7 +101,7 @@ function noise(seed: number) {
     );
   };
 }
-const smooth = (low: number, high: number, x: number) => {
+export const smooth = (low: number, high: number, x: number) => {
   const t = Math.max(0, Math.min(1, (x - low) / (high - low)));
   return t * t * (3 - 2 * t);
 };
