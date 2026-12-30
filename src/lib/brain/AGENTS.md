@@ -1,6 +1,7 @@
 # Brain and Infinity guidance
 
 - Polar dragons (`dragons.ts`, `components/brain/DragonLayer.tsx`) reconstruct two fixed life slots from the shared Earth clock; never send or persist their routine state, because distant wildlife must not disrupt calls. Rendering stays on the existing three.js stack and `3d-game` skill; the polar ice shelf uses the shared walkable-surface registry so drawing and foot support agree.
+- Ember's Brew island (`emberIsle/`, `components/brain/EmberIsleLayer.tsx`, overview in `docs/features/embers-brew-island.md`): the story's plan is data in `emberIslePlan.ts`; the marks, signposts and clear ground all follow it. Ask `isPolarIce` (`polarIce.ts`) whether ground is ice, never a latitude of your own, because the island is thawed; the shader's `emberThaw` must stay the same circle.
 
 - Infinity never posts canned template filler; when learning yields nothing it stays silent — random stock phrases misrepresent what it has learned.
 - Infinity memory is passive ingestion of text already on the device (idle-time batched, capped, private posts skipped) and never initiates mesh requests, so it cannot compete with user connections.

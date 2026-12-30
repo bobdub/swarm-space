@@ -117,7 +117,7 @@ describe('the village island', () => {
 
   it('the village stands on dry land in the middle of its own island', () => {
     const n = getEarthLocalSiteFrame(VILLAGE).normal;
-    expect(getIslands().length).toBe(1);
+    expect(getIslands()[0].center).toEqual(n);
     expect(sampleLandMask(n)).toBeGreaterThan(0.99);
     expect(groundElevationAt(n)).toBeGreaterThan(LAND_LIFT - 0.3);
     expect(isSwimmingAt(n)).toBe(false);

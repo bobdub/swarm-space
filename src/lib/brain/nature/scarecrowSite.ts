@@ -1,34 +1,30 @@
 /**
- * scarecrowSite — where the scarecrow stands, on the bank of the village pond
- * (the Well of Souls).
+ * scarecrowSite — where the scarecrow stands: by the well on the island of
+ * Ember's Brew, watching over the pumpkin patch, as in the story.
  *
- * Like the rack of rods (`pondRods.ts`) it stands on dry bank just inside the
- * rim, which villagers walk round and nobody can claim, so nothing else needs
- * to know about it. It is a fixed spot: nothing is sent or stored.
+ * It stood on the bank of the village pond until bobdub moved it here
+ * (31 December 2026). Its spot is part of the island's plan
+ * (`emberIsle/emberIslePlan.ts`), which keeps growth off it. It is a fixed
+ * spot: nothing is sent or stored.
  */
 import type { Vec3 } from '../earth';
-import { getPondCarve, pondNormal } from './pondCarve';
-
-/** Distance from the pond's centre (m): dry, and inside the rim. */
-const SCARECROW_M = 6.4;
-/** Where round the pond it stands: a quarter turn on from the rods, clear of the trees. */
-const SCARECROW_ANGLE = (125 * Math.PI) / 180;
+import { EMBER_SCARECROW, planNormal } from '../emberIsle/emberIslePlan';
 
 export interface ScarecrowSite {
   /** Earth-local unit normal under the post. */
   normal: Vec3;
-  /** Earth-local direction it faces: out over the water. */
-  toWater: Vec3;
+  /** Earth-local direction it faces: out over the pumpkins. */
+  facing: Vec3;
 }
 
 let site: ScarecrowSite | null = null;
 
 export function scarecrowSite(): ScarecrowSite {
   if (site) return site;
-  const k = getPondCarve();
-  const normal = pondNormal(k, Math.cos(SCARECROW_ANGLE) * SCARECROW_M, Math.sin(SCARECROW_ANGLE) * SCARECROW_M);
-  const d = [0, 1, 2].map((i) => k.center[i] - normal[i]);
+  const normal = planNormal(EMBER_SCARECROW.at);
+  const ahead = planNormal(EMBER_SCARECROW.watches);
+  const d = [0, 1, 2].map((i) => ahead[i] - normal[i]);
   const l = Math.hypot(d[0], d[1], d[2]);
-  site = { normal, toWater: [d[0] / l, d[1] / l, d[2] / l] };
+  site = { normal, facing: [d[0] / l, d[1] / l, d[2] / l] };
   return site;
 }

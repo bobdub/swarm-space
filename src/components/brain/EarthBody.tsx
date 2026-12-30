@@ -36,6 +36,7 @@ import {
 } from '@/components/brain/sunShadowBinding';
 import { seaStateFor } from '@/lib/brain/sea/vessel';
 import { weatherCurvatureBoost, windAt } from '@/lib/world/weather';
+import { EMBER_THAW_GLSL } from '@/lib/brain/emberIsle/emberIsleSite';
 import { BEACH_LOW_M, BEACH_TOP_M } from '@/lib/brain/beach';
 
 /**
@@ -115,6 +116,7 @@ const earthFragment = /* glsl */ `
   ${SUN_SHADOW_GLSL}
   ${CELESTIAL_RAY_GLSL}
   ${WATER_OPTICS_GLSL}
+  ${EMBER_THAW_GLSL}
 
   // Cheap value noise — enough for a believable continents pattern.
   float hash(vec3 p) {
@@ -172,7 +174,7 @@ const earthFragment = /* glsl */ `
     col = mix(col, uColLand, landMask);
     float volcMask = smoothstep(2.0, 8.0, volcLift);
     col = mix(col, uColVolc, volcMask);
-    float polar = smoothstep(0.78, 0.92, abs(n.y));
+    float polar = smoothstep(0.78, 0.92, abs(n.y)) * (1.0 - emberThaw(n));
     // Beach: one band of the drawn ground's own height, from wet sand just
     // under the waterline to a crisp edge with the grass at uBeachTop.
     float elev = length(vLocalPos) - uEarthR;

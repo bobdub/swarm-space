@@ -537,6 +537,7 @@ function drawEdgePin(
 
 const LANDMARK_STYLE: Record<LandmarkKind, { glyph: string; size: number; z: number; showLabel: boolean }> = {
   dragonRoost: { glyph: '🐉', size: 15, z: 4, showLabel: true },
+  emberIsle: { glyph: '🏰', size: 14, z: 4, showLabel: true },
   mountain: { glyph: '▲', size: 10, z: 0, showLabel: false },
   nest: { glyph: '🥚', size: 11, z: 1, showLabel: false },
   hive: { glyph: '🐝', size: 11, z: 1, showLabel: false },

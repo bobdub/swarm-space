@@ -19,6 +19,7 @@
  */
 
 import { writePinTemplate, idx3, FIELD3D_AXES, type Field3D } from '../uqrc/field3D';
+import { EMBER_ISLE_CENTRE, EMBER_ISLE_RADIUS_M } from './emberIsle/emberIsleSite';
 import { setIslandProvider, snapToLand } from './surfaceProfile';
 import { networkNow } from '../time/networkClock';
 import type { LandWorldId } from './worldGround';
@@ -670,7 +671,11 @@ export const VILLAGE_ISLAND_RADIUS_M = 200;
 // snapped with the BASE land mask, so the island never moves the village
 // (or the volcano, which is snapped the same way).
 setIslandProvider(
-  () => [{ center: getEarthLocalSiteFrame(SHARED_VILLAGE_ISLAND_ANCHOR).normal, radiusM: VILLAGE_ISLAND_RADIUS_M }],
+  () => [
+    { center: getEarthLocalSiteFrame(SHARED_VILLAGE_ISLAND_ANCHOR).normal, radiusM: VILLAGE_ISLAND_RADIUS_M },
+    // Ember's Brew, by the dragons' roost (`emberIsle/`).
+    { center: EMBER_ISLE_CENTRE, radiusM: EMBER_ISLE_RADIUS_M },
+  ],
   EARTH_RADIUS,
 );
 

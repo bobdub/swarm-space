@@ -34,6 +34,7 @@ import { EARTH_RADIUS, SHARED_VILLAGE_ISLAND_ANCHOR, getEarthLocalSiteFrame, reg
 import { WILD_REGROW_MS, wildTaken } from './wildTaken';
 import { groundElevationAt } from '../groundHeight';
 import { BEACH_TOP_M } from '../beach';
+import { isEmberThaw } from '../emberIsle/emberIsleSite';
 import { getVolcanoOrgan, SHARED_VOLCANO_ANCHOR_ID } from '../volcanoOrgan';
 import { isUnderRaven } from '@/lib/raven/ship/berth';
 import { getBuilderBlockEngine } from '../builderBlockEngine';
@@ -226,7 +227,7 @@ function onNpcVillage(p: Vec3): boolean {
 
 /** True when something can grow on the ground at `p`. */
 function groundOk(p: Vec3): boolean {
-  if (Math.abs(p[1]) >= 0.9) return false; // polar ice
+  if (Math.abs(p[1]) >= 0.9 && !isEmberThaw(p)) return false; // polar ice
   const g = getGuards();
   if (arcM(p, g.village) < WILD_VILLAGE_CLEAR_M) return false;
   if (arcM(p, g.volcano) < g.volcanoClearM) return false;

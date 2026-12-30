@@ -29,6 +29,7 @@ import { HIVE_REACH, HUSK_MS, TREE_CLEAR_MS, resolveHive } from './hiveRehome';
 import { NATURE_CATALOG } from './natureCatalog';
 import { getGrowthLayout } from './natureGrowth';
 import { HIVE_BODY_ID, readNatureEvents } from './natureWorld';
+import { isEmberThaw } from '../emberIsle/emberIsleSite';
 import {
   isWildPatchLoaded, wildPatch, wildPatchCentre, wildPatchesNear, wildPieceNormal, type WildPatch, type WildPiece,
 } from './wildLand';
@@ -57,6 +58,8 @@ const CATCH_UP_DAYS = 20;
 const count = (p: WildPatch, kind: string) => p.pieces.reduce((n, x) => n + (x.kind === kind ? 1 : 0), 0);
 
 function livable(site: number): boolean {
+  // Bees never settled on Ember's Brew: their history is older than the island, and stays as it was.
+  if (isEmberThaw(wildPatchCentre(site))) return false;
   const p = wildPatch(site);
   return !!p && count(p, 'tree') >= MIN_TREES && count(p, 'flower') >= MIN_FLOWERS;
 }

@@ -1,5 +1,5 @@
 /**
- * Scarecrow — a straw man on a post by the village pond (the Well of Souls),
+ * Scarecrow — a straw man on a post by the well on the island of Ember's Brew,
  * with a crow that isn't scared of it. Its spot is in `scarecrowSite.ts`.
  *
  * Built once as a single vertex-coloured geometry, so it costs one draw call.
@@ -110,8 +110,8 @@ let _geometry: THREE.BufferGeometry | null = null;
 export function Scarecrow() {
   const geometry = useMemo(() => (_geometry ??= buildScarecrow()), []);
   const { position, quaternion } = useMemo(() => {
-    const { normal, toWater } = scarecrowSite();
-    return { position: at(normal, groundElevationAt(normal)), quaternion: frameQuat(normal, toWater) };
+    const { normal, facing } = scarecrowSite();
+    return { position: at(normal, groundElevationAt(normal)), quaternion: frameQuat(normal, facing) };
   }, []);
   return (
     <EarthLocalGroup>

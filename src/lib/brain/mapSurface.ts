@@ -11,20 +11,18 @@ import type { Vec3 } from './earth';
 import { groundElevationAt } from './groundHeight';
 import { BEACH_TOP_M } from './beach';
 import { pondDepthAt } from './nature/pondCarve';
+import { isPolarIce } from './polarIce';
 import { SHELF_DEPTH_M, WATER_WADE_DEPTH } from './surfaceProfile';
 import { sampleVolcanoElevation, type VolcanoOrgan } from './volcanoOrgan';
 
 export type MapSurface = 'deep' | 'shallow' | 'beach' | 'land' | 'volcano' | 'ice';
-
-/** |n.y| at and above which dry ground reads as polar ice (matches surfaceClass). */
-const ICE_LATITUDE_ABS = 0.92;
 
 export function sampleMapSurface(localNormal: Vec3, volcano?: VolcanoOrgan): MapSurface {
   const e = groundElevationAt(localNormal);
   if (e < -SHELF_DEPTH_M) return 'deep';
   if (e < 0 || pondDepthAt(localNormal) > 0) return 'shallow';
   if (volcano && sampleVolcanoElevation(volcano, localNormal) >= WATER_WADE_DEPTH) return 'volcano';
-  if (Math.abs(localNormal[1]) >= ICE_LATITUDE_ABS) return 'ice';
+  if (isPolarIce(localNormal)) return 'ice';
   // The same sand band the Earth draws and a shovel scoops salt from.
   if (e < BEACH_TOP_M) return 'beach';
   return 'land';
