@@ -1,3 +1,4 @@
+import type { CallReach } from '@/hooks/useVoiceReach';
 import type { VoiceReach } from '@/lib/webrtc/voiceReach';
 
 /** Whether somebody in the chat can hear you: a short label, and the sentence behind it. */
@@ -28,9 +29,9 @@ const REACH: Record<VoiceReach, HearingNote> = {
 };
 const NO_LINK: HearingNote = { label: "Can't hear you yet", detail: 'There is no voice connection between you yet.', tone: 'warn' };
 
-/** Somebody in the call. `reach` is null while your own mic is off, when there is nothing for them to hear. */
-export function reachNote(reach: ReadonlyMap<string, VoiceReach> | null, peerId: string): HearingNote | null {
-  if (!reach) return null;
-  const state = reach.get(peerId);
+/** Somebody in the call. Nothing is said while your own mic is off: there is nothing for them to hear. */
+export function reachNote(call: CallReach | null, peerId: string): HearingNote | null {
+  if (!call?.speaking) return null;
+  const state = call.reach.get(peerId);
   return state ? REACH[state] : NO_LINK;
 }

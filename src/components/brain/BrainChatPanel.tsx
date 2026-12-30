@@ -198,9 +198,9 @@ export function BrainChatPanel({
   const { activeRoom, promoteRoomToPost } = useStreaming();
   const { broadcastPost, announceContent, getPeerId, blocklist, blockPeer, unblockPeer } = useP2PContext();
   const voicePeers = voicePeersProp ?? NO_PEERS;
-  // Only a view of the call itself knows who is connected to it.
-  const inCall = voicePeersProp !== undefined;
-  const reach = useVoiceReach(inCall);
+  // The menu's chat gets no voice peers, yet a Brain call may still be running behind it.
+  const call = useVoiceReach(roomId);
+  const inCall = voicePeersProp !== undefined || call !== null;
   const mutedPeers = useMutedPeers();
   const blockedIds = useMemo(() => new Set(blocklist.map((e) => e.peerId)), [blocklist]);
   const isMobile = useIsMobile();
@@ -651,7 +651,7 @@ export function BrainChatPanel({
         cameraOn: false,
         isSpeaking: false,
         chatOnly: true,
-        hearing: chatOnlyNote(p.inBrain, inCall),
+        hearing: call?.reach.has(p.peerId) ? reachNote(call, p.peerId) : chatOnlyNote(p.inBrain, inCall),
       });
     }
     for (const p of voicePeers) {
@@ -662,7 +662,7 @@ export function BrainChatPanel({
         micOn: true,
         cameraOn: false,
         isSpeaking: activeSpeaker === p.peerId,
-        hearing: reachNote(reach, p.peerId),
+        hearing: reachNote(call, p.peerId),
       });
     }
     for (const p of rtcParticipants) {
@@ -674,12 +674,12 @@ export function BrainChatPanel({
         micOn: !p.isMuted,
         cameraOn: Boolean(p.stream && p.stream.getVideoTracks().length > 0),
         isSpeaking: activeSpeaker === p.peerId,
-        hearing: reachNote(reach, p.peerId),
+        hearing: reachNote(call, p.peerId),
       };
       byId.set(p.peerId, merged);
     }
     return [...byId.values()];
-  }, [chatPeers, voicePeers, rtcParticipants, activeSpeaker, inCall, reach]);
+  }, [chatPeers, voicePeers, rtcParticipants, activeSpeaker, inCall, call]);
 
   // ── Layout sizing ────────────────────────────────────────────────
   // Fullscreen keeps the same translucent glass treatment as the floating

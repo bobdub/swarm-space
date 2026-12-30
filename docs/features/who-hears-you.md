@@ -10,7 +10,7 @@ Brain Chat can be used from inside the Brain or from the main menu. Both share o
 | Voice not confirmed | Connected, but no confirmation is coming back. |
 | Can't hear you / Can't hear you yet | In the Brain, with no voice connection between you. |
 
-While your own mic is off or muted, nothing is said about your voice. In the chat opened from the menu, where you have no voice yourself, people are marked "Chat only" or "In the Brain". A live post's chat uses the same labels.
+While your own mic is off or muted, nothing is said about your voice. In the chat opened from the menu, people are marked "Chat only" or "In the Brain" when you have no voice there yourself. If you left the Brain's page with its call still running, the labels are the same as inside. A live post's chat uses the same labels.
 
 ## What it can't tell
 
