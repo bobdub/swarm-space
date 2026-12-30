@@ -16,7 +16,7 @@ import { blockStatus, claimBlockWithMarker, installLandClaimRules, isWaterBlock,
 import { fencePanelMatrix, landHoldings, saleSignEdge } from '../landFences';
 import {
   LAND_FACE_COUNT, LAND_WORLDS, blockExists, blockIsWhole, blocksAcrossJoin, blocksOnWorld, chordMetres, drawnGroundRadius,
-  gridToWorldPoint, groundMetres, landFaceOfTangent, landFaces, landUnder, landWorldFrame, landWorldOfBlock, normalToTangent,
+  gridToWorldPoint, groundMetres, landFaceAt, landFaceOfTangent, landFaces, landUnder, landWorldFrame, landWorldOfBlock, normalToTangent,
   tangentDirection, tangentToSurfaceLocal, type LandWorldId,
 } from '../landGrid';
 import { _resetLandClaimsForTest, acceptPeerLandClaim, isLandClaimShape, listLandClaims } from '../landClaimsStore';
@@ -239,6 +239,17 @@ describe.each(AWAY)('the ground map of %s', (world) => {
       const k = x === 0.5 ? 'tz' : 'tx';
       expect(lines.some((l) => l.every((n) => Math.abs(normalToTangent(n, world)[k] - side[k]) < 1e-3))).toBe(true);
     }
+  });
+
+  it('draws the lines on both sides of a join of the grid', () => {
+    // Midway between two faces that touch.
+    const [a, b] = landFaces().slice(landFaceAt([0, 1, 0], world)).slice(0, 2).map((f) => f.normal);
+    const n = unit([a[0] + b[0], a[1] + b[1], a[2] + b[2]]);
+    const near = blockLines(world, n, 60).flat().filter((p) => groundMetres(p, n, world) < 40);
+    const count = (face: Vec3, other: Vec3) =>
+      near.filter((p) => p[0] * face[0] + p[1] * face[1] + p[2] * face[2] > p[0] * other[0] + p[1] * other[1] + p[2] * other[2]).length;
+    expect(count(a, b)).toBeGreaterThan(200);
+    expect(count(b, a)).toBeGreaterThan(200);
   });
 
   it('shows what you hold, what others hold, and what is open', async () => {

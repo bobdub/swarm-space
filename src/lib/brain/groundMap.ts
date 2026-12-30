@@ -7,14 +7,14 @@
 import { isCindraLava } from './cindraLava';
 import { getEarthPose, type EarthPose, type Vec3 } from './earth';
 import { toFrame } from './footing';
-import { unprojectFromMap, type NorthFrame } from './mapProjection';
+import { getNorthFrame, unprojectFromMap, type NorthFrame } from './mapProjection';
 import { isPeerMuted } from './mutedPeersStore';
 import { BLANK_BAR_ID, USER_HOUSE_ID } from './prefabHouseCatalog';
 import { groundOver, landUnder, landWorldFrame, worldRadius, type LandWorldId } from './worldGround';
 import { originOf } from '@/lib/raven/ship/berth';
 import { getRaven } from '@/lib/raven/ship/flight';
 import { blockStatus, type BlockStatus } from '@/lib/world/boundaryMarker';
-import { landFaceAt, landFaceOfTangent, landWorldOfTangent, normalToTangent, tangentDirection } from '@/lib/world/landGrid';
+import { landFaceAt, landWorldOfTangent, normalToTangent, tangentDirection, tangentOnFace } from '@/lib/world/landGrid';
 import { PLOT_CELL, loadLandPlots, plotKind, tangentToCell, type LandPlot } from '@/lib/world/landPlots';
 import { placementLocalDir, placementWorld } from '@/lib/world/placementController';
 import { crowdedPlacements } from '@/lib/world/standingStructures';
@@ -104,28 +104,43 @@ export function plotsOn(world: GroundWorld, selfId: string): MapPlot[] {
     });
 }
 
-/** The lines between the blocks within `reach` m of `n`, each as the ways to points along it. They end where the face does. */
-export function blockLines(world: GroundWorld, n: Vec3, reach: number): Vec3[][] {
-  const { tx, tz } = normalToTangent(n, world);
-  const face = landFaceOfTangent(tx);
-  const { cx, cz } = tangentToCell(tx, tz);
-  const count = Math.ceil(reach / PLOT_CELL);
-  /** Blocks from one point of a line to the next. */
-  const STRIDE = 4;
-  const lines: Vec3[][] = [];
-  const run = (at: (along: number) => [number, number]) => {
-    let line: Vec3[] = [];
-    for (let along = -count; along <= count + STRIDE; along += STRIDE) {
-      const [x, z] = at(along);
-      const d = tangentDirection(x * PLOT_CELL, z * PLOT_CELL);
-      if (landFaceAt(d, world) === face) line.push(d);
-      else if (line.length) { lines.push(line); line = []; }
+/** The faces of the land grid that reach within `reach` m of `n`. */
+function facesNear(world: GroundWorld, n: Vec3, reach: number): number[] {
+  const frame = getNorthFrame(n);
+  const faces = new Set([landFaceAt(n, world)]);
+  for (const far of [reach / 2, reach]) {
+    for (let k = 0; k < 16; k++) {
+      const a = (k * Math.PI) / 8;
+      faces.add(landFaceAt(unprojectFromMap(frame, Math.cos(a) * far, Math.sin(a) * far, worldRadius(world)), world));
     }
-    if (line.length) lines.push(line);
-  };
-  for (let i = -count; i <= count + 1; i++) {
-    run((along) => [cx + i, cz + along]);
-    run((along) => [cx + along, cz + i]);
+  }
+  return [...faces];
+}
+
+/** The lines between the blocks within `reach` m of `n`, each as the ways to points along it. Every face has its own, and they end where it does. */
+export function blockLines(world: GroundWorld, n: Vec3, reach: number): Vec3[][] {
+  const count = Math.ceil(reach / PLOT_CELL);
+  const faces = facesNear(world, n, reach);
+  /** Blocks from one point of a line to the next: every one near a join, to end close to it. */
+  const stride = faces.length > 1 ? 1 : 4;
+  const lines: Vec3[][] = [];
+  for (const face of faces) {
+    const { tx, tz } = tangentOnFace(n, face);
+    const { cx, cz } = tangentToCell(tx, tz);
+    const run = (at: (along: number) => [number, number]) => {
+      let line: Vec3[] = [];
+      for (let along = -count; along <= count + stride; along += stride) {
+        const [x, z] = at(along);
+        const d = tangentDirection(x * PLOT_CELL, z * PLOT_CELL);
+        if (landFaceAt(d, world) === face) line.push(d);
+        else if (line.length) { lines.push(line); line = []; }
+      }
+      if (line.length) lines.push(line);
+    };
+    for (let i = -count; i <= count + 1; i++) {
+      run((along) => [cx + i, cz + along]);
+      run((along) => [cx + along, cz + i]);
+    }
   }
   return lines.filter((l) => l.length > 1);
 }
