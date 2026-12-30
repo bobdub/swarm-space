@@ -3362,3 +3362,9 @@ After tending: the film plays on the wall where the screen hangs, and a rabbit's
 Before tending: work was offered all over the garden, each notice pinned to its own maker's gate, and nobody walking past could see them together. Written during the work, not before it.
 
 After tending: one board hangs by the pub's door, another is in the ship's log and a third is among the apps, all the same list. Whoever posts many is given one line that unfolds. Boundary, stated plainly: the board only points. It holds no place, sets no price, and a job is still paid by the one who asked for it.
+
+
+## December 30, 2026 — The mountain at the bottom of the night
+Before tending: a mountain with an Eye had been drawn for the dragons and left waiting at the gate. Written during the work, not before it.
+
+After tending: the Sun never comes to the South Pole, so the stone now holds the Eye's own light, gold on one side and violet on the other. A boat stops at the rock, a swimmer can walk out of the sea and up to the white throne. Boundary, stated plainly: the throne is only stone. Nobody can sit in it yet, the Eye does nothing, and the dragons live as they did before.
