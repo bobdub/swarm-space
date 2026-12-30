@@ -80,6 +80,7 @@ export function LifeMetricsDriver({ selfId }: { selfId: string }): null {
       const minutes = Math.max(1, Math.floor(life.health / COLD_HEALTH_PER_S / 60));
       toast.warning('It is freezing out here', {
         id: 'life-cold',
+        duration: 10_000,
         description: `The cold takes your Health until you are back aboard The Raven. You can last about ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`,
       });
     }

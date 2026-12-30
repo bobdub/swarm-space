@@ -79,7 +79,7 @@ export const COLD_SECONDS = 900;
 export const COLD_HEALTH_PER_S = LIFE_MAX / COLD_SECONDS;
 /** Coming down on Verdane no faster than this (m/s) does no harm: a jump, or a drop of 5 m. */
 export const SAFE_LANDING = 6;
-/** Health taken for each (m/s)² over that, so the harm grows with the height: about 200 for a cliff, everything from 23 m. */
+/** Health taken for each (m/s)² over that, so the harm grows with the height: up to 200 for running off a cliff, about 350 for leaping off, everything from 23 m. */
 const FALL_DAMAGE = 9;
 export const fallDamage = (speed: number): number =>
   (speed > SAFE_LANDING ? Math.round(FALL_DAMAGE * (speed * speed - SAFE_LANDING * SAFE_LANDING)) : 0);
