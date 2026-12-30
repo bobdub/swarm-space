@@ -35,7 +35,7 @@ export function buildTerrainGeometry(): THREE.BufferGeometry {
 }
 
 /** The copy lies this far over the ground (m); `DragonLayer` also draws it nearer in depth. */
-const SKIN_M = 0.05;
+const SKIN_M = 0.4;
 
 /**
  * The dragons' mountain: the Earth mesh's own triangles there, taken out as a mesh

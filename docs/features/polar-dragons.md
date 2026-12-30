@@ -6,15 +6,31 @@ South Pole, about 3.97 km along the surface. The requested 500 km cannot fit
 on the 1.7 km-radius planet; this is the maximum of the two polar choices,
 not the antipode of the village.
 
-The roost is **Ember's Throne**, from bobdub's story *Ember's Brew*: the flat
-45 m-radius summit of the dragons' mountain, 440 m above mean sea level, with
-a golden castle inside a ring of crags. The mountain is baked into the Earth's
-terrain (`dragonMountainLift`), about 270 m in radius. Its top stands above the
-drawn air, whose shell would hide it by day, so `DragonLayer` draws the
-mountain and all that is on it once more after the sky. The summit is
-registered with the existing walkable-surface system, using the same plane for
-drawing and support. The map marks **Ember's Throne**. The dragons circle
-above the summit. Two distinct circular patrols keep the pair
+The roost is the Magical Eye, on the summit of the dragons' mountain, and is
+also **Ember's Throne** from bobdub's story *Ember's Brew*; the map marks it by
+that name. The mountain is baked into the Earth's terrain
+(`dragonMountainLift`): about 270 m in radius and 440 m high, so that the
+island of Ember's Brew can see it ([embers-brew-island.md](embers-brew-island.md)).
+Boats run aground on it as on any shore, and can push off again. A faceted dark
+rock crowns it, its foot buried in the mountain, with a flat summit 45 m in
+radius that holds two immense black monoliths, a simple white throne and a
+dual-colour luminous Eye. A small rainbow inlay on the rock's front honours the
+poem that inspired it. The rock uses the same profile for mesh and support. It
+counts as solid ground, so the camera stays above it and out of the monoliths
+behind you. Solid monument blocks have their own support and walker
+confinement. The nest is to the side of the throne, leaving the open courtyard
+accessible. This is a landmark, not a new teleporter, throne interaction or
+egg lifecycle rule. The dragons circle above the summit.
+
+The summit stands above the drawn air, whose shell would hide it by day, so
+`DragonLayer` draws the mountain and all that is on it after the sky.
+
+The Earth has no seasons: the Sun stays 23° below the horizon at the pole. The
+rock therefore carries its own light, worked out once with its shape
+(`bakeGlow`): faint starlight, and the Eye's gold and violet on the faces
+turned to it.
+
+Two distinct circular patrols keep the pair
 near this one habitat. The procedural models have elongated bodies,
 horns, claws, tapered tails and ribbed, scalloped wings, with a 36 m span.
 These are detailed procedural stand-ins, not photorealistic imported models.
@@ -52,7 +68,8 @@ in a hidden tab. One merged body and two merged wings per dragon keep
 the pair to six animal draw calls; shared resources are disposed on unmount.
 Flight is an absolute-time visual patrol, not a new aerodynamic simulation.
 No existing animal behavior, sailing physics or lighting is changed. One flock
-of wild hens lived where the mountain now stands, and is gone.
+of wild hens lived where the mountain now stands, and is gone. The rock and Eye
+use four merged static meshes and no extra lights.
 
 Dragon is also a cellular morphospace resemblance landmark. That coordinate
 does not seed cells, attract their traits or decide their fitness.

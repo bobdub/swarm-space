@@ -24,7 +24,8 @@ sunrises and the mountain in sight (31 December 2026).
 
 ## Ember's Throne
 
-The throne is the dragons' roost itself, on the flat top of their mountain at the South Pole
+The throne is the dragons' roost itself, the white throne under the Magical Eye on the flat top of their mountain at
+the South Pole
 (`dragons.ts`, [polar-dragons.md](polar-dragons.md)). The mountain is 440 m high because the planet is small: anything
 lower than about 385 m is under the horizon from the middle of the island. The gateway and the tablet stand on the
 island's shore instead, about 1 km from the pole, because the dragons strike whoever comes near.

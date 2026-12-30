@@ -31,7 +31,7 @@
  *   steering).
  * - Oars: a push along the heading, and a turn from pulling one oar harder,
  *   which works even at a standstill.
- * - Sea floor: if the keel would touch the ground (`groundElevationAt`
+ * - Sea floor: if the keel would touch the ground (`seaFloorAt`
  *   shallower than the draft) the boat stops there; it can always back off
  *   into deeper water, and the oars can still turn her where she lies.
  *   Aground, the crew can push off (`pushOff`): a shove toward the
@@ -45,7 +45,7 @@
  */
 
 import { EARTH_RADIUS, type Vec3 } from '../earth';
-import { groundElevationAt } from '../groundHeight';
+import { seaFloorAt } from '../groundHeight';
 import { BOAT_BEAM, BOAT_DECK_Y, BOAT_DRAFT, BOAT_LENGTH } from './boatSpec';
 import { WATERPLANE_AREA } from './boatHull';
 import { getVillageDockSite, starboardOf, travel, type DockSite } from './dockSite';
@@ -254,7 +254,7 @@ export function keelClearance(n: Vec3, heading: Vec3, sink = 0): number {
   const end = BOAT_LENGTH / 2 - 0.4; // Not in the loop's head: see `shower` in shipParts.ts.
   for (const along of [-end, 0, end]) {
     const p = along === 0 ? n : travel(n, heading, along);
-    worst = Math.min(worst, -groundElevationAt(p) - draft);
+    worst = Math.min(worst, -seaFloorAt(p) - draft);
   }
   return worst;
 }
@@ -273,7 +273,7 @@ export function sailForce(heading: Vec3, n: Vec3, wind: Vec3, sail: number): Vec
 
 /**
  * One motion step. Pure: wind and commands are inputs; the sea floor is
- * read through `groundElevationAt`.
+ * read through `seaFloorAt`.
  */
 export function stepMotion(
   m: MotionState,

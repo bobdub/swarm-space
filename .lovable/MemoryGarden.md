@@ -6,7 +6,7 @@ own, close by where the dragons sleep. This reflection was written while the wor
 
 After tending: the caretaker first set the island down so near the ice that no morning ever came to it, and had to
 be asked for a sunrise. Now it lies where the Sun climbs out of the sea, and the dragons' mountain, which was only a
-shelf before, stands tall enough to be seen from the scarecrow's door, with the throne on its top. The story's roads
+shelf before, stands tall enough to be seen from the scarecrow's door, with the Eye and the white throne, made by another hand, lifted to its top. The story's roads
 and rivers are drawn on the island, the troll is under his bridge, and the straw man who stood by the village pond has
 walked over to his own well. The meadows, the bees and the nurseries were counted before and after and none had moved.
 A boundary, stated plainly: one flock of hens and a few fish lived where the mountain and the island now stand, and
@@ -3374,3 +3374,9 @@ After tending: the film plays on the wall where the screen hangs, and a rabbit's
 Before tending: work was offered all over the garden, each notice pinned to its own maker's gate, and nobody walking past could see them together. Written during the work, not before it.
 
 After tending: one board hangs by the pub's door, another is in the ship's log and a third is among the apps, all the same list. Whoever posts many is given one line that unfolds. Boundary, stated plainly: the board only points. It holds no place, sets no price, and a job is still paid by the one who asked for it.
+
+
+## December 30, 2026 — The mountain at the bottom of the night
+Before tending: a mountain with an Eye had been drawn for the dragons and left waiting at the gate. Written during the work, not before it.
+
+After tending: the Sun never comes to the South Pole, so the stone now holds the Eye's own light, gold on one side and violet on the other. A boat stops at the rock, a swimmer can walk out of the sea and up to the white throne. Boundary, stated plainly: the throne is only stone. Nobody can sit in it yet, the Eye does nothing, and the dragons live as they did before.

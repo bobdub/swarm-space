@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { earthLocalToWorld, EARTH_RADIUS, GAME_DAY_SECONDS, getEarthPoseAt, type Vec3 } from '../earth';
 import { dragonHabitat, DRAGON_GENESIS_S, DRAGON_ROOST_TOP_M } from '../dragons';
 import { getHens } from '../land/chickens';
-import { groundElevationAt } from '../groundHeight';
+import { groundElevationAt, seaFloorAt } from '../groundHeight';
 import { sampleBaseContinents, COAST_VALUE } from '../surfaceProfile';
 import { sampleSurfaceClass } from '../surfaceClass';
 import { sampleMapSurface } from '../mapSurface';
@@ -51,7 +51,7 @@ describe("Ember's Brew island", () => {
     const [x, y, z] = EMBER_ISLE_CENTRE;
     const l = Math.hypot(x, z);
     const from = (m: number): Vec3 => [(x / l) * Math.sin(m / EARTH_RADIUS), y < 0 ? -Math.cos(m / EARTH_RADIUS) : 1, (z / l) * Math.sin(m / EARTH_RADIUS)];
-    expect(groundElevationAt(from(5))).toBeCloseTo(DRAGON_ROOST_TOP_M - 1, 0);
+    expect(seaFloorAt(from(5))).toBeCloseTo(DRAGON_ROOST_TOP_M, 0);
     expect(groundElevationAt(from(90))).toBeGreaterThan(50);
     expect(groundElevationAt(from(90))).toBeLessThan(DRAGON_ROOST_TOP_M - 60);
     expect(groundElevationAt(from(500))).toBeLessThan(-1);
