@@ -39,6 +39,7 @@ import {
   BODY_SHELL_RADIUS, EARTH_RADIUS, FOOT_CUSHION, earthLocalToWorld, getEarthPose, getEarthPoseTime,
   quatRotate, worldPosToLocalNormal, type Vec3,
 } from '@/lib/brain/earth';
+import { isCindraLava } from '@/lib/brain/cindraLava';
 import { BODY_LIFT_M, fromFrame, toFrame, worldToEarthLocal } from '@/lib/brain/footing';
 import { PLANET_REACH_M } from '@/lib/brain/planets';
 import { blockAway, blockWorldPos, getBuilderBlockEngine } from '@/lib/brain/builderBlockEngine';
@@ -58,7 +59,7 @@ import { CrewCalendar, type CalendarWire } from './crewCalendar';
 import { StewPot, type PotWire } from './stewPot';
 import { isOnlinePlay } from '@/lib/world/playMode';
 import { SUPPLIES, Supplies, type SuppliesWire, type SupplyId } from './supplies';
-import { BOW_Z, BUNK_SPOTS, CEILING, HELM, STERN_Z, isInside, type BunkId } from './shipLayout';
+import { BOW_Z, BUNK_SPOTS, CEILING, HELM, RAMP_HALF, STERN_Z, isInside, type BunkId } from './shipLayout';
 import { REBOARD_SPOT, inRopeReach, pushedOff, stepRope, type Rope } from './spacewalk';
 import {
   SPACE_EDGE_M, WORLDS, frameOf, isWorld, nearestWorld, realmAt, turnInto, wayIn, type Realm, type World, type WorldId,
@@ -436,11 +437,21 @@ type Passenger = { id: string; x: number; y: number; z: number; /** Outside, on 
 export const PILOT_NOTES = {
   room: 'No room to land here: something is in the way. Find open ground.',
   steep: 'Too steep to land here. Find flatter ground.',
+  hot: 'The ramp would come down in lava. Find another place.',
   wet: 'She can’t stand in the water. Find dry ground.',
   anchor: 'The anchor is down. Raise it by the back door to fly her.',
   edge: 'That is as far out as she goes. Turn back for a world, or home.',
 } as const;
 export type PilotNote = keyof typeof PILOT_NOTES | null;
+
+/** Is there lava on Cindra where you step off her ramp? */
+function rampInLava({ pose, rampLength }: Stand): boolean {
+  const foot = STERN_Z + rampLength;
+  for (let z = foot - 1; z <= foot + 3; z += 0.5) {
+    for (let x = -RAMP_HALF - 0.4; x <= RAMP_HALF + 0.4; x += 0.5) if (isCindraLava(norm(shipToEarth(pose, x, 0, z)))) return true;
+  }
+  return false;
+}
 
 /** Is there room, on dry level ground, for her to stand? */
 export function landingAt(n: Vec3, h: Vec3, obstacles: readonly Obstacle[], world: World = WORLDS.earth): { stand: Stand; why: PilotNote } {
@@ -457,6 +468,7 @@ export function landingAt(n: Vec3, h: Vec3, obstacles: readonly Obstacle[], worl
   const why = blocked || onDeck ? 'room'
     : world.id === 'earth' && stand.low < waterLevelAt(n) + 0.3 ? 'wet'
     : stand.high - stand.low > LANDING_SPAN_M || stand.rampLength > LANDING_RAMP_M ? 'steep'
+    : world.id === 'cindra' && rampInLava(stand) ? 'hot'
     : null;
   return { stand, why };
 }

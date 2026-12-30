@@ -39,6 +39,7 @@ Lifetime metres swum (saved with the rest of the state) widen the range:
 - Shark bite: −200 Health, on top of the existing 2 m shove and Food theft (`SeaLifeLayer`). Sharks ignore ghosts.
 - Polar dragon: −350 Health for a wing buffet (within half the wingspan + 4 m of its body) or breath (standing within 18 m of the point under it). Each dragon then leaves you alone for 20 s. Dragon flight is already a pure function of the shared clock, so this check needs nothing from the network.
 - The volcano: falling down the vent into the magma, or through to the core, takes all Health at once (`volcanoFall.ts`). A ghost who falls in is only carried back to the village.
+- The lava on Cindra: standing in a glowing crack takes all Health at once, and you wake as a ghost in the village pub, by the tavern door. A ghost who steps in it is only carried back. A jump clears a crack, and a floor built over one is safe. `src/lib/brain/cindraLava.ts` works out where the lava is with the same noise the shader draws it with.
 - Home-guarding villagers: **not built yet.** Players cannot attack villagers today, so there is nothing for them to defend against.
 
 ## Food
@@ -60,8 +61,8 @@ Eating with Hunger and Health both full is refused and spends nothing. Sushi is 
 
 ## Death, ghost and rebirth
 
-1. Health reaches 0 (starvation, drowning, shark, dragon, volcano, or The Raven run out of air, power or heat). Aboard The Raven under way the ghost stays on the ship instead of going to the village (`docs/features/the-raven.md`).
-2. The body is carried to the village circle (`spawnNearSharedVillage`), `u = (0, 0, 0)`, `ghost: true`.
+1. Health reaches 0 (starvation, drowning, shark, dragon, volcano, Cindra's lava, or The Raven run out of air, power or heat). Aboard The Raven under way the ghost stays on the ship instead of going to the village (`docs/features/the-raven.md`).
+2. The body is carried to the village circle (`spawnNearSharedVillage`), or into the pub from Cindra's lava (`pubLandingPos`), `u = (0, 0, 0)`, `ghost: true`.
 3. The avatar is drawn spectral: opacity 0.45, cyan-to-violet glow (`GhostTint`).
 4. Tool and weapon swings and building are refused (`applyToolToTarget`, build staging, `PendingBuildsLayer`). Gather tools on nature still work, so fruit and honey can be foraged with the Wooden Bucket (a free starter tool a ghost can still take in hand), and the pond's rod rack lends to ghosts too.
 5. Eating **any** harvested food (fruit, honey, fish, eggs or a meal) resets `u` to full and clears the ghost.

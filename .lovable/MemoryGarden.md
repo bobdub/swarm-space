@@ -3368,3 +3368,9 @@ After tending: one board hangs by the pub's door, another is in the ship's log a
 Before tending: a mountain with an Eye had been drawn for the dragons and left waiting at the gate. Written during the work, not before it.
 
 After tending: the Sun never comes to the South Pole, so the stone now holds the Eye's own light, gold on one side and violet on the other. A boat stops at the rock, a swimmer can walk out of the sea and up to the white throne. Boundary, stated plainly: the throne is only stone. Nobody can sit in it yet, the Eye does nothing, and the dragons live as they did before.
+
+
+## December 31, 2026 — The cracks that only looked hot
+Before tending: Cindra's cracks glowed like lava and anybody could stroll across them. The gardener asked that they burn. Written during the work, not before it.
+
+After tending: a foot in a glowing crack ends the walk, and the walker wakes as a ghost in the pub, where a free meal brings them back. A jump clears most cracks, and the Raven won't put her ramp down in one. Boundary, stated plainly: the glow is drawn by the screen and the burn is reckoned by the device, with the same sum, so at the dim edge of a crack they may differ by a hand's breadth.
