@@ -6,25 +6,29 @@ South Pole, about 3.97 km along the surface. The requested 500 km cannot fit
 on the 1.7 km-radius planet; this is the maximum of the two polar choices,
 not the antipode of the village.
 
-The Magical Eye replaces the plain ice shelf at the same South Pole
-location. Its faceted mountain begins 36 m below mean sea level (under
-the ocean bed), reaches a 45 m-radius summit 32 m above the sea and holds
-two immense black monoliths, a simple white throne and a dual-colour
-luminous Eye. A small rainbow inlay honours the poem that inspired it.
-The summit and polygonal slopes use the same profile for mesh and support;
-the mountain is only walkable above the current swim floor. Solid
-monument blocks have their own support and walker confinement. The nest
-is to the side of the throne, leaving the open courtyard accessible.
-The map marks **Magical Eye (Dragon roost)**. This is a landmark, not a
-new teleporter, throne interaction, flight or egg lifecycle rule. Boats run
-aground on the rock as on any shore, and can push off again; swim or step
-ashore from there and walk up. The rock counts as solid ground, so the camera
-stays above it on the way down and out of the monoliths behind you.
+The roost is the Magical Eye, on the summit of the dragons' mountain, and is
+also **Ember's Throne** from bobdub's story *Ember's Brew*; the map marks it by
+that name. The mountain is baked into the Earth's terrain
+(`dragonMountainLift`): about 270 m in radius and 440 m high, so that the
+island of Ember's Brew can see it ([embers-brew-island.md](embers-brew-island.md)).
+Boats run aground on it as on any shore, and can push off again. A faceted dark
+rock crowns it, its foot buried in the mountain, with a flat summit 45 m in
+radius that holds two immense black monoliths, a simple white throne and a
+dual-colour luminous Eye. A small rainbow inlay on the rock's front honours the
+poem that inspired it. The rock uses the same profile for mesh and support. It
+counts as solid ground, so the camera stays above it and out of the monoliths
+behind you. Solid monument blocks have their own support and walker
+confinement. The nest is to the side of the throne, leaving the open courtyard
+accessible. This is a landmark, not a new teleporter, throne interaction or
+egg lifecycle rule. The dragons circle above the summit.
 
-The Earth has no seasons: the Sun stays 23° below the horizon here, so it is
-always night at the South Pole. The stone therefore carries its own light,
-worked out once with its shape (`bakeGlow`): faint starlight, and the Eye's
-gold and violet on the faces turned to it.
+The summit stands above the drawn air, whose shell would hide it by day, so
+`DragonLayer` draws the mountain and all that is on it after the sky.
+
+The Earth has no seasons: the Sun stays 23° below the horizon at the pole. The
+rock therefore carries its own light, worked out once with its shape
+(`bakeGlow`): faint starlight, and the Eye's gold and violet on the faces
+turned to it.
 
 Two distinct circular patrols keep the pair
 near this one habitat. The procedural models have elongated bodies,
@@ -58,11 +62,14 @@ Device health never changes births or ancestry.
 ## Rendering and boundaries
 
 The layer is inside the memoized world layers and uses the existing
-ambiance frame governor. It draws nothing beyond 750 m of the roost or
+ambiance frame governor. It draws nothing beyond 1,700 m of the roost
+(the island of Ember's Brew has it in view) or
 in a hidden tab. One merged body and two merged wings per dragon keep
 the pair to six animal draw calls; shared resources are disposed on unmount.
 Flight is an absolute-time visual patrol, not a new aerodynamic simulation.
-No existing animal behavior, global terrain or lighting is changed. The mountain and Eye use four merged static meshes and no extra lights.
+No existing animal behavior, sailing physics or lighting is changed. One flock
+of wild hens lived where the mountain now stands, and is gone. The rock and Eye
+use four merged static meshes and no extra lights.
 
 Dragon is also a cellular morphospace resemblance landmark. That coordinate
 does not seed cells, attract their traits or decide their fitness.

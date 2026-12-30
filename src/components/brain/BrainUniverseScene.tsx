@@ -94,6 +94,7 @@ import { SeaLifeLayer } from '@/components/brain/sea/SeaLifeLayer';
 import { CellLifeLayer } from '@/components/brain/evolution/CellLifeLayer';
 import { ChickenLayer } from '@/components/brain/land/ChickenLayer';
 import { DragonLayer } from '@/components/brain/DragonLayer';
+import { EmberIsleLayer } from '@/components/brain/EmberIsleLayer';
 import { BoatHoldButton, JumpButton } from '@/components/brain/sea/BoatControls';
 import { TradingStandPrompt } from '@/components/brain/TradingStandModal';
 import { ShipControls, useCrewRole } from '@/components/brain/sea/ShipWheel';
@@ -253,8 +254,9 @@ import {
 import { commutatorNorm3D, entropyHessianNorm3D, FIELD3D_LAMBDA } from '@/lib/uqrc/field3D';
 import { bindLifeUser, flushLife, isGhost, onLifeDeath, onLifeRebirth } from '@/lib/brain/life/lifeStore';
 import { isSeated, leaveSeat, teleportBody } from '@/lib/pub/seating';
+import { carryToPub } from '@/lib/raven/ship/tavernDoor';
 import { GHOST_WAY_BACK, type DeathCause } from '@/lib/brain/life/lifeMetrics';
-import { fallIntoVolcano } from '@/lib/brain/life/volcanoFall';
+import { fallIntoVolcano, stepInCindraLava } from '@/lib/brain/life/volcanoFall';
 import { LifeMetricsDriver } from '@/components/brain/life/LifeMetricsDriver';
 import { GhostTint } from '@/components/brain/life/GhostTint';
 import { BrainLifeBar } from '@/components/brain/life/BrainLifeBar';
@@ -1023,6 +1025,9 @@ const VillageProps = memo(function VillageProps({ selfId }: { selfId: string | n
   {/* Free-range hens on the land, on the shared clock. A Stone Knife catches one. */}
   <ChickenLayer />
   <DragonLayer />
+  {/* The village of Ember's Brew, traced on its own island by the dragons' roost. */}
+  <EmberIsleLayer />
+  <Scarecrow />
   <PubDrinkProps />
     </>
   );
@@ -1036,8 +1041,6 @@ const VillageLife = memo(function VillageLife() {
   <NatureLayer anchorPeerId={SHARED_VILLAGE_ANCHOR_ID} />
   {/* Fishing rods to borrow, on the pond's bank. */}
   <PondRodRack />
-  {/* And the scarecrow a quarter turn round from them. */}
-  <Scarecrow />
   {/* Phase 7 — live NPC roster + deterministic resource clusters. */}
   <NpcSwarmLayer anchorPeerId={SHARED_VILLAGE_ANCHOR_ID} />
     </>
@@ -2046,8 +2049,20 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
       // Down the vent into the magma, or through to the inner core: a death
       // (`onLifeDeath` below carries the body to the village as a ghost). A
       // player who is a ghost already is only carried back.
-      physics.setCoreRescue((rescuedId: string) => {
+      // The lava on Cindra is one too, and leads to the pub.
+      physics.setCoreRescue((rescuedId, reason) => {
         if (rescuedId !== id) return;
+        if (reason === 'cindra') {
+          stepInCindraLava(() => {
+            carryToPub(id);
+            try {
+              toast.info('You stepped in the lava. You were carried back to the bar.', {
+                description: `You are still a ghost. ${GHOST_WAY_BACK}`,
+              });
+            } catch { /* ignore */ }
+          });
+          return;
+        }
         fallIntoVolcano(() => {
           teleportBody(id, spawnNearSharedVillage(id, getEarthPose()));
           try {
@@ -2137,7 +2152,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
   }, [guestCandidateId, physics, ready]);
 
   // ── Life triad (Health / Hunger / Stamina): death and rebirth ──────
-  // Health 0 rescues the body to the village circle as a ghost; eating any
+  // Health 0 rescues the body to the village circle (from Cindra's lava, to the pub) as a ghost; eating any
   // harvested food brings it back (`lib/brain/life/`). Device-local only.
   useEffect(() => {
     if (!selfId) return;
@@ -2146,19 +2161,22 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
       // Stand up first: a seat pin would pull the body back to its stool.
       if (isSeated()) leaveSeat();
       // Under way aboard The Raven a ghost stays with the crew, who can feed them.
-      const aboard = getRaven()?.keepsGhost() ?? false;
-      if (!aboard) teleportBody(selfId, spawnNearSharedVillage(selfId, getEarthPose()));
+      const aboard = cause !== 'lava' && (getRaven()?.keepsGhost() ?? false);
+      const toBar = cause === 'lava';
+      if (toBar) carryToPub(selfId);
+      else if (!aboard) teleportBody(selfId, spawnNearSharedVillage(selfId, getEarthPose()));
       const why = cause === 'starvation' ? 'You starved.'
         : cause === 'drowning' ? 'You drowned.'
         : cause === 'shark' ? 'A shark took you.'
         : cause === 'volcano' ? 'You fell into the volcano.'
+        : cause === 'lava' ? 'You stepped in the lava on Cindra.'
         : cause === 'elsewhere' ? 'You died on your other device.'
         : cause === 'ship' ? 'The Raven could not keep you alive.'
         : 'A dragon struck you down.';
       try {
         toast.message('You became a ghost', {
           id: 'life-death',
-          description: aboard ? `${why} You can still move about the ship. Eat in the galley to come back. If you have not eaten by the end of tomorrow, you go home to the village.` : `${why} You were carried back to the village circle. ${GHOST_WAY_BACK}`,
+          description: aboard ? `${why} You can still move about the ship. Eat in the galley to come back. If you have not eaten by the end of tomorrow, you go home to the village.` : `${why} You were carried back to ${toBar ? 'the bar' : 'the village circle'}. ${GHOST_WAY_BACK}`,
           duration: 10_000,
         });
       } catch { /* ignore */ }

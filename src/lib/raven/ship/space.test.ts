@@ -10,14 +10,15 @@ import { globeGeometry } from '@/lib/brain/globeGeometry';
 import { _resetDecksForTest, registerDeckSurface } from '@/lib/brain/sea/deckSupport';
 import { JUMP_SPEED, UqrcPhysics, type Body } from '@/lib/brain/uqrcPhysics';
 import * as physicsModule from '@/lib/brain/uqrcPhysics';
-import { earthToShip, getRavenBerth, originOf } from './berth';
+import { earthToShip, getRavenBerth, originOf, shipToEarth } from './berth';
 import { saySight, sightOf } from './crew';
 import { DEEP_MAX, RavenFlight, SPACE_MAX, SPEED_MAX, decodeWalk, decodeRaven, landingAt } from './flight';
 import * as flightModule from './flight';
-import { boardFromTavern, goToTavern, pubLandingPos } from './tavernDoor';
+import { boardFromTavern, carryToPub, goToTavern, pubLandingPos } from './tavernDoor';
 import { INTO_THE_PUB } from './tavernDoorSite';
 import { ravenDeck, ropeFooting, shipFooting } from './shipDeck';
 import { HELM, STERN_Z, TAVERN_LANDING } from './shipLayout';
+import { isCindraLava } from '@/lib/brain/cindraLava';
 import { PLANETS, PLANET_IDS, planetFrame, pullAt } from '@/lib/brain/planets';
 import { SPACE_EDGE_M, WORLDS, frameOf, wayIn, type WorldId } from './worlds';
 
@@ -132,7 +133,7 @@ function flyTo(w: World, id: WorldId, seconds = 500) {
       w.fly(a.off < 0.3 ? 1 : 0, a.turn, a.lift);
       return;
     }
-    if (!recover && w.raven.note() === 'steep') recover = 600;
+    if (!recover && ['steep', 'hot'].includes(w.raven.note() ?? '')) recover = 600;
     w.fly(recover > 0 && recover <= 420 ? 0.4 : 0, 0, recover > 420 ? 1 : recover > 0 ? 0 : -1);
     if (recover) recover--;
   });
@@ -244,6 +245,28 @@ describe('the Moon', () => {
       if (!landingAt(n, h, [], WORLDS.moon).why) good++;
     }
     expect(good).toBeGreaterThan(60);
+  });
+});
+
+describe('landing on Cindra', () => {
+  it('never lets the ramp down into lava, and leaves plenty of ground to land on', () => {
+    let good = 0;
+    let hot = 0;
+    for (let i = 0; i < 1500; i++) {
+      const y = 1 - (2 * (i + 0.5)) / 1500;
+      const a = i * 2.39996;
+      const s = Math.sqrt(1 - y * y);
+      const n: Vec3 = [s * Math.cos(a), y, s * Math.sin(a)];
+      const { stand, why } = landingAt(n, unit([-n[1], n[0], 0]), [], WORLDS.cindra);
+      if (why === 'hot') hot++;
+      if (why) continue;
+      good++;
+      for (const x of [-1, 0, 1]) for (const z of [0, 1.5]) {
+        expect(isCindraLava(unit(shipToEarth(stand.pose, x, 0, STERN_Z + stand.rampLength + z)))).toBe(false);
+      }
+    }
+    expect(hot).toBeGreaterThan(0);
+    expect(good).toBeGreaterThan(450);
   });
 });
 
@@ -846,6 +869,26 @@ describe('the planets', () => {
     expect(w.raven.inSpace()).toBe(false);
     expect(w.raven.world()).toBe(WORLDS.earth);
   }, 60000);
+
+  it('Cindra’s lava takes you off the voyage and to the pub, and she does not have you back aboard', () => {
+    const w = inSpace();
+    flyTo(w, 'cindra');
+    const landed = w.raven.landed()!;
+    w.raven.leaveControls(w.now);
+    w.move('ann', 0, STERN_Z + landed.rampLength + 4, -landed.rampLength * 0.3 + 0.5);
+    w.run(2, undefined, true);
+    expect(w.raven.walkingOn()).toBe(WORLDS.cindra);
+    vi.spyOn(physicsModule, 'getBrainPhysics').mockReturnValue(w.physics);
+    vi.spyOn(flightModule, 'getRaven').mockReturnValue(w.raven);
+    carryToPub('ann');
+    w.run(3, undefined, true);
+    expect(w.raven.aboard()).toBeNull();
+    expect(w.raven.canReturn()).toBe(false);
+    const b = w.physics.getBody('ann')!;
+    expect(b.footing).toBeUndefined();
+    expect(Math.hypot(...b.pos.map((v, i) => v - pubLandingPos()[i]))).toBeLessThan(0.5);
+    expect(boardFromTavern()).toBeNull();
+  });
 
   it('keep a friend and the whole crew together all the way out', () => {
     const a = inSpace('ann');

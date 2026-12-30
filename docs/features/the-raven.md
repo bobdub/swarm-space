@@ -148,12 +148,15 @@ set the course from anywhere, and point her at it. More than 3 km from every wor
 
 | Planet | What it is | Pull (Earth 9.81) | Its day | From the Earth |
 | --- | --- | --- | --- | --- |
-| Cindra | iron and ash, cracks that still glow, burnt-out cones | 4.6 m/s² | 45 minutes | 17 to 37 km |
+| Cindra | iron and ash, cracks of glowing lava, burnt-out cones | 4.6 m/s² | 45 minutes | 17 to 37 km |
 | Verdane | copper-green tablelands in steps | 3.3 m/s² | 24 minutes | 25 to 45 km |
 | Nivara | a shell of ice with sunken cracks and low domes | 1.7 m/s² | 80 minutes | 34 to 54 km |
 
 You land, walk down the ramp and go home from them as on the Moon. Each has its own weight, so you walk and jump
 differently, and each turns: stay a while and the Sun sets. She waits while anyone walks there.
+
+**Mind the lava on Cindra.** The glowing cracks kill at a touch, and you wake as a ghost in the village pub. Most can be
+jumped. She will not land where her ramp would come down in one.
 
 **Space goes on past them.** You may fly anywhere, with nothing to land on, out to 200 km from the Sun. The space map
 always shows the way back to the Earth and the Moon.

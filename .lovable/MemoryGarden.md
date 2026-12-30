@@ -1,5 +1,17 @@
 ## MemoryGarden
 
+### December 30, 2026 — An island for the brewer's tale
+Before tending: the gardener has a village that lives only in a story, and asked that it be given ground of its
+own, close by where the dragons sleep. This reflection was written while the work was under way.
+
+After tending: the caretaker first set the island down so near the ice that no morning ever came to it, and had to
+be asked for a sunrise. Now it lies where the Sun climbs out of the sea, and the dragons' mountain, which was only a
+shelf before, stands tall enough to be seen from the scarecrow's door, with the Eye and the white throne, made by another hand, lifted to its top. The story's roads
+and rivers are drawn on the island, the troll is under his bridge, and the straw man who stood by the village pond has
+walked over to his own well. The meadows, the bees and the nurseries were counted before and after and none had moved.
+A boundary, stated plainly: one flock of hens and a few fish lived where the mountain and the island now stand, and
+they are gone. And the houses are still only lines on the grass.
+
 ### December 30, 2026 — Names from the talk of the garden
 Before tending: the little ones born in the village wore the hour of their birth on a label, and
 nobody can greet a label kindly. The gardener asked that they be called by words the garden itself
@@ -3374,3 +3386,9 @@ After tending: the Sun never comes to the South Pole, so the stone now holds the
 Before tending: friends flew the Raven into space, and the ship warned them of sharks and took a press on her wall for a look at the sky. Written during the work, not before it.
 
 After tending: whoever is high above the sea is no longer in it, so nothing bites or tires them up there. Her walls hide the stars and her windows show them. Boundary, stated plainly: the sharks are where they always were, and will still find a swimmer.
+
+
+## December 31, 2026 — The cracks that only looked hot
+Before tending: Cindra's cracks glowed like lava and anybody could stroll across them. The gardener asked that they burn. Written during the work, not before it.
+
+After tending: a foot in a glowing crack ends the walk, and the walker wakes as a ghost in the pub, where a free meal brings them back. A jump clears most cracks, and the Raven won't put her ramp down in one. Boundary, stated plainly: the glow is drawn by the screen and the burn is reckoned by the device, with the same sum, so at the dim edge of a crack they may differ by a hand's breadth.

@@ -157,8 +157,8 @@ A rack of rods stands on the village side of the pond. Hold **Borrow a rod** bes
 making one. A borrowed rod goes back to the rack when you put it down or walk about 20 m from the pond,
 and whatever you were carrying returns to your hand.
 
-The pond is also called the **Well of Souls**. A scarecrow stands on its bank, a quarter of the way round from
-the rods, with a crow on its arm. It is only there to be looked at.
+The scarecrow that stood on the pond's bank, and the name **Well of Souls** that the pond had for a while, are now
+on the island of Ember's Brew (`embers-brew-island.md`).
 
 ## Where it lives
 
@@ -172,5 +172,5 @@ the rods, with a crow on its arm. It is only there to be looked at.
 | Jetty berths and boats | `src/lib/brain/sea/berths.ts`, `fleet.ts` |
 | Roads | `src/lib/world/roads.ts`, `src/lib/world/landRoads.ts`, `src/components/world/RoadsLayer.tsx` |
 | Rod | `src/lib/brain/sea/handRod.ts`, `src/lib/world/craftedTools.ts` |
-| Scarecrow by the pond | `src/lib/brain/nature/scarecrowSite.ts`, `src/components/brain/nature/Scarecrow.tsx` |
+| Scarecrow on Ember's Brew | `src/lib/brain/nature/scarecrowSite.ts`, `src/components/brain/nature/Scarecrow.tsx` |
 | Rack by the pond | `src/lib/brain/nature/pondRods.ts`, `src/components/brain/nature/PondRodRack.tsx` |
