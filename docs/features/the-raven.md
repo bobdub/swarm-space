@@ -77,10 +77,12 @@ joystick that walk you about now steer her:
 - At the controls your view is outside the window, ahead of her beak and wider than on foot, with nothing of her in
   the way. High up it tips down a little, so the edge of the world stays in sight, until you look about yourself. The
   camera switch (V) shows the whole ship from behind instead. Letting go gives you back the view you had.
-- **The map becomes a chart of space** (the compass button) out there and on the Moon. You are in the middle with her
+- **The map becomes a chart of space** (the compass button) out there. You are in the middle with her
   bow up, seen from above her decks: the Earth and the Moon to scale, how far above (▲) or below (▼) you they lie, and
   the way to each in words. What is off the chart sits on its edge, on the way to it, and so do the Sun and the star
-  figures you have found. Zoom from 2 km to 36 km across. Back in the air it is the Earth's map again.
+  figures you have found. Zoom from 2 km to 120 km across. Back in the air it is the Earth's map again.
+- **Over another world it becomes a map of its ground**, from when she levels off to land and for as long as you are there. See
+  "The map on the ground".
 - Hold E or "Let go" to leave the controls. She hovers where she is.
 - The screen shows her speed and height, and why she can't land. The keys are listed under Controls in the
   builder's Options tab.
@@ -154,6 +156,23 @@ set the course from anywhere, and point her at it. More than 3 km from every wor
 
 You land, walk down the ramp and go home from them as on the Moon. Each has its own weight, so you walk and jump
 differently, and each turns: stay a while and the Sun sets. She waits while anyone walks there.
+
+### The map on the ground
+
+On the Moon and the three planets the map shows the ground round you, north up, so you can find a place to settle:
+
+- **Hills and hollows** in the colours of that world, higher ground lighter, slopes shaded.
+- **Land.** Yours is green, other people's orange, roads grey. Zoomed in to 80 m across you see the squares land is claimed in,
+  and under the map it says whether the one you stand on is open.
+- **What is built**: 🏡 houses, 🍺 bars and a dark square for each single piece. Violet dots are other people.
+- **The way back.** The Raven (🐦‍⬛) and your nearest land (🚩) are pinned to the edge when they are off the map, and the
+  way to her is told in words.
+
+It zooms from 80 m to 2.2 km across. The compass goes by that world's own north there. What is claimed and built is described
+in [land grid](land-grid.md) and [player buildings](player-buildings.md); nothing can be dug yet.
+
+How it works: `src/lib/brain/groundMap.ts` reads the ground, land and buildings, `src/components/brain/groundMapDraw.ts` draws
+them, and `mapWorld` in `ship/spaceChart.ts` says which map serves. Nothing is sent or stored.
 
 **Space goes on past them.** You may fly anywhere, with nothing to land on, out to 200 km from the Sun. The space map
 always shows the way back to the Earth and the Moon.

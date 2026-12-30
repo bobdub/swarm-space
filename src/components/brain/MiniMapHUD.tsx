@@ -6,10 +6,9 @@ import {
   canvasToMap, getNorthFrame, mapToCanvas, projectToMap, unprojectFromMap, worldToLocalNormal, type NorthFrame,
 } from '@/lib/brain/mapProjection';
 import { MAP_SURFACE_FILL, sampleMapSurface } from '@/lib/brain/mapSurface';
-import { placeLabels } from '@/lib/brain/mapLabels';
-import { getHomeNormal, getMapLandmarks, getOwnLandLandmarks, type LandmarkKind, type MapLandmark } from '@/lib/brain/mapLandmarks';
+import { getHomeNormal, getMapLandmarks, getOwnLandLandmarks, type MapLandmark } from '@/lib/brain/mapLandmarks';
 import {
-  bearingTo, compassPoint, edgePin, formatBearing, formatDistance, getViewForward, getViewHeading,
+  bearingTo, compassPoint, formatBearing, formatDistance, getViewHeading,
 } from '@/lib/brain/navigation';
 import { getWeather, isWeatherFallback } from '@/lib/world/weather';
 import { fahrenheitToCelsius } from '@/lib/world/temperature';
@@ -21,9 +20,11 @@ import { getFleet } from '@/lib/brain/sea/fleet';
 import { travel } from '@/lib/brain/sea/dockSite';
 import { listBerths } from '@/lib/brain/sea/berths';
 import { getCrewBoatKey } from '@/lib/brain/sea/crew';
-import { worldToEarthLocal } from '@/lib/brain/footing';
 import { saySight } from '@/lib/raven/ship/crew';
-import { getSpaceChart } from '@/lib/raven/ship/spaceChart';
+import { getSpaceChart, mapWorld } from '@/lib/raven/ship/spaceChart';
+import { WORLDS } from '@/lib/raven/ship/worlds';
+import { GroundMapView, type GroundNote } from './groundMapDraw';
+import { LANDMARK_STYLE, drawEdgePin, drawLabels, drawLandmark, drawNorthAndBorder, drawSelf } from './mapMarks';
 import { drawSpaceChart } from './spaceMapDraw';
 
 interface Props {
@@ -47,6 +48,24 @@ const RANGE_KEY = 'swarm:minimap:range';
 const SPACE_RANGES_M = [1000, 3000, 9000, 18_000, 60_000] as const;
 const DEFAULT_SPACE_RANGE_INDEX = 2;
 const SPACE_RANGE_KEY = 'swarm:minimap:space-range';
+/** On the Moon and the planets: from close enough to tell the blocks of land apart to half the world. */
+const GROUND_RANGES_M = [40, 100, 250, 600, 1100] as const;
+const DEFAULT_GROUND_RANGE_INDEX = 1;
+const GROUND_RANGE_KEY = 'swarm:minimap:ground-range';
+
+/** Which map serves where you are: the Earth's, another world's ground, or the chart of space. */
+type MapMode = 'earth' | 'ground' | 'space';
+const RANGES: Record<MapMode, readonly number[]> = { earth: MAP_RANGES_M, ground: GROUND_RANGES_M, space: SPACE_RANGES_M };
+const RANGE_KEYS: Record<MapMode, string> = { earth: RANGE_KEY, ground: GROUND_RANGE_KEY, space: SPACE_RANGE_KEY };
+
+/** What the ground map says of the block you stand on. */
+const BLOCK_NOTE = {
+  free: ['Open land', 'Open land. Claim it with the Boundary Marker'],
+  own: ['Your land', 'Your land. You can build here'],
+  foreign: ['Claimed', "Somebody else's land"],
+  commons: ['Public land', 'Public land'],
+  water: ['No land', 'No land to claim here'],
+} as const;
 
 function readRangeIndex(key: string, ranges: readonly number[], normal: number): number {
   try {
@@ -67,7 +86,8 @@ function readRangeIndex(key: string, ranges: readonly number[], normal: number):
  * bar, fire pits, hives, nests, mountains, your own land) come from
  * `mapLandmarks.ts`. Your nearest land is pinned to the edge when it is off the map.
  *
- * Out in space, and on any other world, it is a chart of what lies around you instead
+ * On the Moon and the planets it is a map of their ground (`groundMap.ts`),
+ * north up as well. Out in space it is a chart of what lies around you instead
  * (`spaceChart.ts`): The Raven's bow is up, and north means nothing.
  */
 export function MiniMapHUD({ selfId, onClose }: Props) {
@@ -75,15 +95,19 @@ export function MiniMapHUD({ selfId, onClose }: Props) {
   const physics = useMemo(() => getBrainPhysics(), []);
   const isMobile = useIsMobile();
   const [wx, setWx] = useState<LocalWeather | null>(null);
-  /** Off the Earth: the way to each world, in words. */
-  const [space, setSpace] = useState<string[] | null>(null);
-  const [earthRange, setEarthRange] = useState(() => readRangeIndex(RANGE_KEY, MAP_RANGES_M, DEFAULT_RANGE_INDEX));
-  const [spaceRange, setSpaceRange] = useState(() => readRangeIndex(SPACE_RANGE_KEY, SPACE_RANGES_M, DEFAULT_SPACE_RANGE_INDEX));
-  const inSpace = space !== null;
-  const ranges = inSpace ? SPACE_RANGES_M : MAP_RANGES_M;
-  const rangeIndex = inSpace ? spaceRange : earthRange;
-  const rangeRef = useRef<number>(MAP_RANGES_M[earthRange]);
-  const spaceRangeRef = useRef<number>(SPACE_RANGES_M[spaceRange]);
+  const [mode, setMode] = useState<MapMode>('earth');
+  /** In space: the way to each world, in words. */
+  const [space, setSpace] = useState<string[]>([]);
+  /** On another world: its name, the block you stand on, and the way to The Raven. */
+  const [ground, setGround] = useState<GroundNote | null>(null);
+  const [rangeIndices, setRangeIndices] = useState<Record<MapMode, number>>(() => ({
+    earth: readRangeIndex(RANGE_KEY, MAP_RANGES_M, DEFAULT_RANGE_INDEX),
+    ground: readRangeIndex(GROUND_RANGE_KEY, GROUND_RANGES_M, DEFAULT_GROUND_RANGE_INDEX),
+    space: readRangeIndex(SPACE_RANGE_KEY, SPACE_RANGES_M, DEFAULT_SPACE_RANGE_INDEX),
+  }));
+  const ranges = RANGES[mode];
+  const rangeIndex = rangeIndices[mode];
+  const rangesRef = useRef(rangeIndices);
   const [nav, setNav] = useState<NavLine | null>(null);
   const [small, setSmall] = useState(readSmall);
   const toggleSmall = useCallback(() => {
@@ -96,16 +120,13 @@ export function MiniMapHUD({ selfId, onClose }: Props) {
   // The small map draws at screen density so its glyphs stay sharp.
   const dpr = small && typeof window !== 'undefined' ? Math.min(2, Math.max(1, window.devicePixelRatio || 1)) : 1;
   const zoom = useCallback((step: number) => {
-    (inSpace ? setSpaceRange : setEarthRange)((i) => {
-      const next = Math.max(0, Math.min((inSpace ? SPACE_RANGES_M : MAP_RANGES_M).length - 1, i + step));
-      try { localStorage.setItem(inSpace ? SPACE_RANGE_KEY : RANGE_KEY, String(next)); } catch { /* storage unavailable */ }
-      return next;
+    setRangeIndices((all) => {
+      const next = Math.max(0, Math.min(RANGES[mode].length - 1, all[mode] + step));
+      try { localStorage.setItem(RANGE_KEYS[mode], String(next)); } catch { /* storage unavailable */ }
+      return { ...all, [mode]: next };
     });
-  }, [inSpace]);
-  useEffect(() => {
-    rangeRef.current = MAP_RANGES_M[earthRange];
-    spaceRangeRef.current = SPACE_RANGES_M[spaceRange];
-  }, [earthRange, spaceRange]);
+  }, [mode]);
+  useEffect(() => { rangesRef.current = rangeIndices; }, [rangeIndices]);
   // Wheel over the map zooms (needs a non-passive listener to stop page scroll).
   useEffect(() => {
     const cv = canvasRef.current;
@@ -185,6 +206,8 @@ export function MiniMapHUD({ selfId, onClose }: Props) {
     let landmarksAt = 0;
     let navAt = 0;
 
+    const groundView = new GroundMapView(selfId, size, dpr);
+
     let raf = 0;
     const draw = () => {
       try {
@@ -192,25 +215,39 @@ export function MiniMapHUD({ selfId, onClose }: Props) {
         if (!body) throw new Error('no self body yet');
         const pose = getEarthPose();
         const now = Date.now();
-        const chart = getSpaceChart(worldToEarthLocal(body.pos as Vec3, pose), body.footing?.id, getViewForward(), selfId);
+        const world = mapWorld(body.footing?.id);
+        const chart = world === null ? getSpaceChart(selfId) : null;
         if (chart) {
+          setMode('space');
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-          drawSpaceChart(ctx, chart, size, spaceRangeRef.current);
+          drawSpaceChart(ctx, chart, size, SPACE_RANGES_M[rangesRef.current.space]);
           if (now - navAt > 250) {
             navAt = now;
             // The way home always, and to the Moon; on the small map only the nearest of the planets besides.
             const planets = chart.worlds.slice(2).sort((a, b) => a.sight.metres - b.sight.metres);
             const said = [...chart.worlds.slice(0, 2), ...(small ? planets.slice(0, 1) : planets)].map((w) => saySight(w.name, w.sight));
-            setSpace((old) => (old?.join() === said.join() ? old : said));
+            setSpace((old) => (old.join() === said.join() ? old : said));
           }
           raf = requestAnimationFrame(draw);
           return;
         }
-        setSpace(null);
+        if (world && world !== 'earth') {
+          setMode('ground');
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          groundView.draw(ctx, world, body.pos as Vec3, GROUND_RANGES_M[rangesRef.current.ground], now, physics.getBodies());
+          if (now - navAt > 250) {
+            navAt = now;
+            const note = groundView.note(world, body.pos as Vec3);
+            setGround((old) => (JSON.stringify(old) === JSON.stringify(note) ? old : note));
+          }
+          raf = requestAnimationFrame(draw);
+          return;
+        }
+        setMode('earth');
         const self = worldToLocalNormal(body.pos as Vec3, pose);
         const frame = getNorthFrame(self, frameRef);
         frameRef = frame;
-        const range = rangeRef.current;
+        const range = MAP_RANGES_M[rangesRef.current.earth];
         const repaintArc = ((range * 2) / (size / CELL_PX)) / EARTH_RADIUS;
 
         // Repaint land/sea once you've moved about a cell.
@@ -336,30 +373,17 @@ export function MiniMapHUD({ selfId, onClose }: Props) {
           });
         }
 
-        // North is always up: a small arrow and N in the top-right corner,
-        // clear of the middle where landmark labels sit.
-        const nx = size - 14;
-        ctx.fillStyle = 'hsla(265, 70%, 8%, 0.75)';
-        ctx.fillRect(nx - 10, 3, 20, 28);
-        ctx.fillStyle = 'hsl(0, 85%, 65%)';
-        ctx.beginPath();
-        ctx.moveTo(nx, 6); ctx.lineTo(nx + 5, 13); ctx.lineTo(nx - 5, 13); ctx.closePath();
-        ctx.fill();
-        ctx.font = 'bold 12px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'top';
-        ctx.fillText('N', nx, 16);
-
-        // Border
-        ctx.strokeStyle = 'hsla(180, 80%, 60%, 0.5)';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(0, 0, size, size);
+        drawNorthAndBorder(ctx, size);
       } catch { /* best-effort */ }
       raf = requestAnimationFrame(draw);
     };
     raf = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(raf);
   }, [selfId, physics, size, small, dpr]);
+
+  const title = mode === 'space' ? (small ? 'Space' : 'Space Map')
+    : mode === 'ground' && ground ? (small ? WORLDS[ground.world].name : `${WORLDS[ground.world].name} Map`)
+    : small ? 'Map' : 'Mini Map';
 
   return (
     <div
@@ -379,7 +403,7 @@ export function MiniMapHUD({ selfId, onClose }: Props) {
     >
       <div className={`${small ? 'mb-1' : 'mb-2'} flex items-center justify-between gap-1`}>
         <span className="cursor-grab text-[10px] font-bold uppercase tracking-widest text-[hsl(174,59%,66%)]">
-          ⠿ {inSpace ? (small ? 'Space' : 'Space Map') : small ? 'Map' : 'Mini Map'}
+          ⠿ {title}
         </span>
         <div className="flex items-center">
           <Button
@@ -394,7 +418,7 @@ export function MiniMapHUD({ selfId, onClose }: Props) {
           </Button>
         </div>
       </div>
-      {wx && !inSpace && small && (
+      {wx && mode === 'earth' && small && (
         <div
           className="mb-1 flex items-center justify-between gap-1 rounded-md bg-foreground/5 px-1.5 py-0.5 text-[10px] text-foreground/90"
           title={`${wx.label} · ${wx.tempF}°F / ${wx.tempC}°C · ${wx.rainChance}% ${wx.tempF <= 32 ? 'snow' : 'rain'}`}
@@ -403,7 +427,7 @@ export function MiniMapHUD({ selfId, onClose }: Props) {
           <span className="text-foreground/60">{wx.rainChance}% {wx.tempF <= 32 ? '❄' : '☂'}</span>
         </div>
       )}
-      {wx && !inSpace && !small && (
+      {wx && mode === 'earth' && !small && (
         <div className="mb-2 flex items-center justify-between gap-2 rounded-lg bg-foreground/5 px-2 py-1.5 text-xs text-foreground/90">
           <span className="font-semibold">{wx.icon} {wx.label}</span>
           <span className="font-bold">{wx.tempF}°F / {wx.tempC}°C</span>
@@ -438,12 +462,18 @@ export function MiniMapHUD({ selfId, onClose }: Props) {
           </Button>
         </div>
       </div>
-      {space && (
+      {mode === 'space' && space.length > 0 && (
         <div className={`rounded-md bg-foreground/5 px-1.5 py-1 font-semibold text-foreground/90 ${small ? 'mt-1 max-w-[140px] text-[10px]' : 'mt-2 max-w-[220px] text-xs md:max-w-[280px]'}`}>
           {space.map((line) => <p key={line}>{line}</p>)}
         </div>
       )}
-      {nav && !inSpace && small && (
+      {mode === 'ground' && ground && (
+        <div className={`rounded-md bg-foreground/5 px-1.5 py-1 font-semibold text-foreground/90 ${small ? 'mt-1 max-w-[140px] text-[10px]' : 'mt-2 max-w-[220px] text-xs md:max-w-[280px]'}`}>
+          <p>{BLOCK_NOTE[ground.block][small ? 0 : 1]}</p>
+          {ground.raven && <p>{small ? `Raven: ${ground.raven}` : `The Raven: ${ground.raven}`}</p>}
+        </div>
+      )}
+      {nav && mode === 'earth' && small && (
         <div
           className="mt-1 flex items-center justify-between gap-1 rounded-md bg-foreground/5 px-1.5 py-0.5 text-[10px] text-foreground/90"
           title={nav.homeDistanceM < 15 ? 'You are home' : `Home ${formatDistance(nav.homeDistanceM)} ${compassPoint(nav.homeBearing)} · ${formatBearing(nav.homeBearing)}`}
@@ -454,7 +484,7 @@ export function MiniMapHUD({ selfId, onClose }: Props) {
           {nav.heading !== null && <span className="text-foreground/60">➤ {compassPoint(nav.heading)}</span>}
         </div>
       )}
-      {nav && !inSpace && !small && (
+      {nav && mode === 'earth' && !small && (
         <div className="mt-2 flex items-center justify-between gap-2 rounded-lg bg-foreground/5 px-2 py-1.5 text-xs text-foreground/90">
           <span className="font-semibold">
             🏠 {nav.homeDistanceM < 15
@@ -473,131 +503,6 @@ interface NavLine {
   homeDistanceM: number;
   homeBearing: number;
   heading: number | null;
-}
-
-/** You: an arrow at the centre turned to your facing (a dot until the camera reports one). */
-function drawSelf(ctx: CanvasRenderingContext2D, heading: number | null, size: number): void {
-  const c = size / 2;
-  ctx.save();
-  ctx.fillStyle = 'hsl(180, 90%, 65%)';
-  ctx.strokeStyle = 'hsla(265, 70%, 8%, 0.95)';
-  ctx.lineWidth = 1.5;
-  ctx.translate(c, c);
-  ctx.beginPath();
-  if (heading === null) {
-    ctx.arc(0, 0, 5, 0, Math.PI * 2);
-  } else {
-    // Canvas rotation is clockwise, like a compass bearing.
-    ctx.rotate(heading);
-    ctx.moveTo(0, -11); ctx.lineTo(5.5, 7); ctx.lineTo(0, 3); ctx.lineTo(-5.5, 7); ctx.closePath();
-  }
-  ctx.fill(); ctx.stroke();
-  ctx.restore();
-}
-
-/** A place off the map: its icon and an arrow pinned to the edge in its direction, with the distance. */
-function drawEdgePin(
-  ctx: CanvasRenderingContext2D, eastM: number, northM: number, distanceM: number, size: number, glyph: string, hue: number,
-): void {
-  const [x, y] = edgePin(eastM, northM, size, 16);
-  const ang = Math.atan2(-northM, eastM); // canvas angle toward the place
-  ctx.save();
-  // Arrow tip pointing outward past the icon.
-  ctx.translate(x, y);
-  ctx.save();
-  ctx.rotate(ang);
-  ctx.fillStyle = `hsl(${hue}, 90%, 65%)`;
-  ctx.strokeStyle = 'hsla(265, 70%, 8%, 0.95)';
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.moveTo(15, 0); ctx.lineTo(8, -6); ctx.lineTo(8, 6); ctx.closePath();
-  ctx.fill(); ctx.stroke();
-  ctx.restore();
-  ctx.fillStyle = `hsla(${hue}, 90%, 30%, 0.92)`;
-  ctx.strokeStyle = `hsl(${hue}, 90%, 65%)`;
-  ctx.beginPath();
-  ctx.arc(0, 0, 9.5, 0, Math.PI * 2);
-  ctx.fill(); ctx.stroke();
-  ctx.font = '13px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(glyph, 0, 1);
-  // Distance label on the inward side so it never runs off the map.
-  const label = formatDistance(distanceM);
-  ctx.font = 'bold 10px sans-serif';
-  const lx = -Math.cos(ang) * 22;
-  const ly = -Math.sin(ang) * 18;
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = 'hsla(265, 70%, 8%, 0.9)';
-  ctx.strokeText(label, lx, ly);
-  ctx.fillStyle = 'hsl(0, 0%, 96%)';
-  ctx.fillText(label, lx, ly);
-  ctx.restore();
-}
-
-const LANDMARK_STYLE: Record<LandmarkKind, { glyph: string; size: number; z: number; showLabel: boolean }> = {
-  dragonRoost: { glyph: '🐉', size: 15, z: 4, showLabel: true },
-  mountain: { glyph: '▲', size: 10, z: 0, showLabel: false },
-  nest: { glyph: '🥚', size: 11, z: 1, showLabel: false },
-  hive: { glyph: '🐝', size: 11, z: 1, showLabel: false },
-  firePit: { glyph: '🔥', size: 12, z: 2, showLabel: false },
-  bar: { glyph: '🍺', size: 13, z: 3, showLabel: true },
-  volcano: { glyph: '🌋', size: 15, z: 4, showLabel: true },
-  firstWalkers: { glyph: '🦎', size: 14, z: 4, showLabel: true },
-  firstPlants: { glyph: '🌱', size: 14, z: 4, showLabel: true },
-  npcVillage: { glyph: '🛖', size: 14, z: 4, showLabel: true },
-  land: { glyph: '🚩', size: 13, z: 4, showLabel: true },
-  home: { glyph: '🏠', size: 15, z: 5, showLabel: true },
-};
-
-/** One landmark icon on a dark disc so it reads on land and sea alike. */
-function drawLandmark(ctx: CanvasRenderingContext2D, lm: MapLandmark, x: number, y: number): void {
-  const st = LANDMARK_STYLE[lm.kind];
-  ctx.save();
-  if (lm.kind === 'firePit' && !lm.lit) ctx.globalAlpha = 0.45;
-  if (lm.kind === 'mountain') {
-    ctx.fillStyle = 'hsl(30, 8%, 72%)';
-    ctx.strokeStyle = 'hsla(265, 70%, 8%, 0.9)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(x, y - 5); ctx.lineTo(x + 5, y + 4); ctx.lineTo(x - 5, y + 4); ctx.closePath();
-    ctx.fill(); ctx.stroke();
-  } else {
-    const r = st.size * 0.62;
-    ctx.fillStyle = lm.kind === 'home' ? 'hsla(180, 90%, 30%, 0.9)' : 'hsla(265, 70%, 8%, 0.72)';
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fill();
-    if (lm.kind === 'home') {
-      ctx.strokeStyle = 'hsl(180, 90%, 65%)';
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-    }
-    ctx.font = `${st.size}px sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(st.glyph, x, y + 1);
-  }
-  ctx.restore();
-}
-
-/** The places' names over every icon, the most important first, none on top of another. */
-function drawLabels(ctx: CanvasRenderingContext2D, named: { lm: MapLandmark; x: number; y: number }[], size: number): void {
-  ctx.save();
-  ctx.font = 'bold 10px sans-serif';
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = 'hsla(265, 70%, 8%, 0.85)';
-  ctx.fillStyle = 'hsl(0, 0%, 96%)';
-  const labels = named.map(({ lm, x, y }) => ({
-    text: lm.label, x, y, gap: LANDMARK_STYLE[lm.kind].size * 0.7, width: ctx.measureText(lm.label).width,
-  }));
-  for (const { text, left, y } of placeLabels(labels, size)) {
-    ctx.strokeText(text, left, y);
-    ctx.fillText(text, left, y);
-  }
-  ctx.restore();
 }
 
 interface LocalWeather { icon: string; label: string; tempF: number; tempC: number; rainChance: number }

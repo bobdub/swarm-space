@@ -1,15 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { earthLocalToWorld, getEarthPose, setEarthPoseTime, type Vec3 } from '@/lib/brain/earth';
 import { earthLocalPointToWorld, fromFrame } from '@/lib/brain/footing';
+import { blockLines, paintRelief, plotsOn } from '@/lib/brain/groundMap';
+import { canvasToMap, getNorthFrame, unprojectFromMap } from '@/lib/brain/mapProjection';
+import { groundOver, groundToScene, worldRadius } from '@/lib/brain/worldGround';
+import { GroundMapView } from '@/components/brain/groundMapDraw';
 import { getOwnLand, getOwnLandLandmarks } from '@/lib/brain/mapLandmarks';
 import { arrayBufferToBase64, computeUserId } from '@/lib/crypto';
 import { WORLDS } from '@/lib/raven/ship/worlds';
-import { chartFrom, stanceOn } from '@/lib/raven/ship/spaceChart';
+import type { ShipPose } from '@/lib/raven/ship/berth';
+import { chartFrom } from '@/lib/raven/ship/spaceChart';
+import { starboardOf } from '@/lib/brain/sea/dockSite';
 import { blockStatus, claimBlockWithMarker, installLandClaimRules, isWaterBlock, type ClaimDeps } from '../boundaryMarker';
 import { fencePanelMatrix, landHoldings, saleSignEdge } from '../landFences';
 import {
   LAND_FACE_COUNT, LAND_WORLDS, blockExists, blockIsWhole, blocksAcrossJoin, blocksOnWorld, chordMetres, drawnGroundRadius,
-  gridToWorldPoint, landFaceOfTangent, landFaces, landUnder, landWorldFrame, landWorldOfBlock, normalToTangent,
+  gridToWorldPoint, groundMetres, landFaceOfTangent, landFaces, landUnder, landWorldFrame, landWorldOfBlock, normalToTangent,
   tangentDirection, tangentToSurfaceLocal, type LandWorldId,
 } from '../landGrid';
 import { _resetLandClaimsForTest, acceptPeerLandClaim, isLandClaimShape, listLandClaims } from '../landClaimsStore';
@@ -195,17 +201,72 @@ describe('the land market off the Earth', () => {
 });
 
 describe('the space map', () => {
-  it('shows your land on the Moon you stand on, and hides it behind the Moon from afar', async () => {
+  it('shows your land on the side of the Moon towards you, and hides it behind the Moon', async () => {
     const { id, deps } = await buyer();
     const n = unit([0.3, 0.5, -0.8]);
     await claimBlockWithMarker({ ...cellAt(n, 'moon'), ownerId: id }, deps);
-    const moon = WORLDS.moon;
-    const over = (k: number): Vec3 => fromFrame(moon.frame(), [n[0] * k, n[1] * k, n[2] * k]);
-    const near = chartFrom(stanceOn(moon, over(moon.radius + moon.ground(n) + 1), null), null, id, 'moon').land;
-    expect(near).toHaveLength(1);
-    expect(Math.hypot(near[0].x, near[0].ahead)).toBeLessThan(4);
-    expect(chartFrom(stanceOn(moon, over(1500), null), null, id).land).toHaveLength(1);
-    expect(chartFrom(stanceOn(moon, over(-1500), null), null, id).land).toHaveLength(0);
-    expect(chartFrom(stanceOn(moon, over(1500), null), null, 'someone').land).toHaveLength(0);
+    const { frame, radius } = WORLDS.moon;
+    /** From `k` m out over the land, looking down on it. */
+    const from = (k: number): ShipPose => {
+      const { x: heading } = frame();
+      const origin = fromFrame(frame(), [n[0] * k, n[1] * k, n[2] * k]);
+      const up = unit(origin.map((v, i) => v - frame().origin[i]) as Vec3);
+      return { up, heading, starboard: starboardOf(up, heading), deckRadius: 0, origin };
+    };
+    expect(chartFrom(from(radius + 960), id).land).toHaveLength(1);
+    expect(chartFrom(from(-radius - 960), id).land).toHaveLength(0);
+    expect(chartFrom(from(radius + 960), 'someone').land).toHaveLength(0);
+  });
+});
+
+describe.each(AWAY)('the ground map of %s', (world) => {
+  const here = unit([0.3, 0.5, -0.8]);
+
+  it('draws block lines on the very edges land is claimed by', () => {
+    const { cx, cz } = cellAt(here, world);
+    const lines = blockLines(world, here, 30);
+    for (const line of lines) {
+      for (const n of line) {
+        const { tx, tz } = normalToTangent(n, world);
+        const off = (m: number) => Math.abs(m / PLOT_CELL - Math.round(m / PLOT_CELL));
+        expect(Math.min(off(tx), off(tz))).toBeLessThan(1e-3);
+      }
+    }
+    // All four sides of the block underfoot.
+    for (const [x, z] of [[0, 0.5], [1, 0.5], [0.5, 0], [0.5, 1]]) {
+      const side = { tx: (cx + x) * PLOT_CELL, tz: (cz + z) * PLOT_CELL };
+      const k = x === 0.5 ? 'tz' : 'tx';
+      expect(lines.some((l) => l.every((n) => Math.abs(normalToTangent(n, world)[k] - side[k]) < 1e-3))).toBe(true);
+    }
+  });
+
+  it('shows what you hold, what others hold, and what is open', async () => {
+    const { id, deps } = await buyer();
+    const at = groundToScene(here, world, 1);
+    const view = new GroundMapView(id, 280, 1);
+    expect(view.note(world, at)).toEqual({ world, block: 'free', raven: null });
+    await claimBlockWithMarker({ ...cellAt(here, world), ownerId: id }, deps);
+    expect(view.note(world, at).block).toBe('own');
+    expect(new GroundMapView('someone', 280, 1).note(world, at).block).toBe('foreign');
+    expect(plotsOn(world, id).map((p) => p.look)).toEqual(['mine']);
+    const [plot] = plotsOn(world, 'someone');
+    expect(plot.look).toBe('others');
+    for (const c of plot.corners) expect(groundMetres(c, here, world)).toBeLessThan(5);
+    // Each world shows only its own.
+    for (const other of AWAY) if (other !== world) expect(plotsOn(other, id)).toEqual([]);
+  });
+
+  it('paints hills lighter than hollows', () => {
+    const frame = getNorthFrame(here);
+    const [cells, range] = [48, 400];
+    const rgba = paintRelief(world, frame, range, cells);
+    expect(rgba).toHaveLength(cells * cells * 4);
+    const seen = Array.from({ length: cells * cells }, (_, i) => {
+      const [e, n] = canvasToMap((i % cells) + 0.5, Math.floor(i / cells) + 0.5, cells, range);
+      return { h: groundOver(unprojectFromMap(frame, e, n, worldRadius(world)), world), light: rgba[i * 4] + rgba[i * 4 + 1] + rgba[i * 4 + 2] };
+    }).sort((a, b) => a.h - b.h);
+    const mean = (list: typeof seen) => list.reduce((sum, p) => sum + p.light, 0) / list.length;
+    const tenth = Math.floor(seen.length / 10);
+    expect(mean(seen.slice(-tenth))).toBeGreaterThan(mean(seen.slice(0, tenth)) * 1.1);
   });
 });

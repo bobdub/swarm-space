@@ -16,7 +16,7 @@ function draw(chart: Partial<SpaceChart>) {
     },
     set: () => true,
   }) as unknown as CanvasRenderingContext2D;
-  drawSpaceChart(ctx, { worlds: [], sky: [], home: null, ship: null, land: [], ...chart } as SpaceChart, SIZE, RANGE);
+  drawSpaceChart(ctx, { worlds: [], sky: [], home: null, land: [], ...chart } as SpaceChart, SIZE, RANGE);
   return texts;
 }
 

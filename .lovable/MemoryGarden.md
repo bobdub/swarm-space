@@ -3368,3 +3368,9 @@ After tending: one board hangs by the pub's door, another is in the ship's log a
 Before tending: a mountain with an Eye had been drawn for the dragons and left waiting at the gate. Written during the work, not before it.
 
 After tending: the Sun never comes to the South Pole, so the stone now holds the Eye's own light, gold on one side and violet on the other. A boat stops at the rock, a swimmer can walk out of the sea and up to the white throne. Boundary, stated plainly: the throne is only stone. Nobody can sit in it yet, the Eye does nothing, and the dragons live as they did before.
+
+
+## December 30, 2026 — Looking down, now that we have landed
+Before tending: people stepped off the ramp onto new ground, opened the map, and it still showed them the stars. Written during the work, not before it.
+
+After tending: on the Moon and the three planets the map now shows the hills, the squares that can be claimed, whose land is whose, and the way back to the ship. Boundary, stated plainly: it is a map and changes no ground. You can claim and build there, as before, and a shovel still does nothing.

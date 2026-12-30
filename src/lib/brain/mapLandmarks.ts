@@ -21,7 +21,7 @@ import type { LandWorldId } from '@/lib/world/landGrid';
 import { landClaimsVersion } from '@/lib/world/landClaimsStore';
 import { loadLandPlots } from '@/lib/world/landPlots';
 
-export type LandmarkKind = 'home' | 'volcano' | 'bar' | 'firePit' | 'hive' | 'nest' | 'mountain' | 'dragonRoost' | 'land' | 'firstWalkers' | 'firstPlants' | 'npcVillage';
+export type LandmarkKind = 'home' | 'volcano' | 'bar' | 'firePit' | 'hive' | 'nest' | 'mountain' | 'dragonRoost' | 'land' | 'firstWalkers' | 'firstPlants' | 'npcVillage' | 'house' | 'raven';
 
 export interface MapLandmark {
   kind: LandmarkKind;
