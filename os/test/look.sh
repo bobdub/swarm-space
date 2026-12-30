@@ -445,9 +445,50 @@ exec bash <<'LOOK'
   # because a gate that lets it wait on a slow computer is no fault.
   mkdir -p "$links/server/settings" "$links/server/kept/Other/chunks"
   echo Other > "$links/server/settings/mounted"
+  # The hands of the second: only a click answers a call or shows a screen, and the program has no other way in. So the test
+  # starts its window through a program of its own, which presses the buttons when it gets a signal. Nothing of it is in the image.
+  mkdir "$links/hands"
+  cat > "$links/hands/press.py" <<'PRESS'
+import signal
+import sys
+
+signal.signal(signal.SIGUSR1, signal.SIG_IGN)
+import importlib.machinery
+import importlib.util
+
+sys.dont_write_bytecode = True
+loader = importlib.machinery.SourceFileLoader("uqrc_call", "/usr/lib/swarmos/uqrc-call")
+call = importlib.util.module_from_spec(importlib.util.spec_from_loader("uqrc_call", loader))
+loader.exec_module(call)
+ring = call.Window.ring
+
+
+def ring_with_hands(window, door):
+    def press():
+        wanted = "Share screen" if window.media else "Answer"
+        for button in window.buttons.get_children():
+            if button.get_label() == wanted and not (window.media and button.get_active()):
+                button.clicked()
+        return True
+
+    ring(window, door)
+    call.GLib.unix_signal_add(call.GLib.PRIORITY_HIGH, signal.SIGUSR1, press)
+
+
+call.Window.ring = ring_with_hands
+call.main(sys.argv[1:])
+PRESS
+  cat > "$links/hands/systemd-run" <<'HANDS'
+#!/bin/sh
+case " $* " in
+  *' --ring '*) for last; do :; done; setsid python3 "${0%/*}/press.py" --ring "$last" > /dev/null 2>&1 & ;;
+  *) exec /usr/bin/systemd-run "$@" ;;
+esac
+HANDS
+  chmod +x "$links/hands/systemd-run"
   link() {
     local home=$links/$1 own=()
-    [ "$1" = one ] || own=(SWARM_LINK_SERVER="$links/server" UQRC_DOOR=/nobody)
+    [ "$1" = one ] || own=(SWARM_LINK_SERVER="$links/server" UQRC_DOOR=/nobody PATH="$links/hands:$PATH")
     shift
     env "${own[@]}" SWARM_LINK_HOME="$home/config" SWARM_LINK_RUN="$home/run" SWARM_LINK_ADDRESSES=127.0.0.1 swarm-link "$@"
   }
@@ -515,17 +556,26 @@ exec bash <<'LOOK'
   # The link looks at this lock before it says that somebody wrote (test_nobody_is_told_while_the_chat_is_open).
   check 'and holds the notices back' sh -c '! flock -n -s "$0" true' "$links/one/run/chat-$id"
   kill $chat
-  # A call: it rings, nothing goes before the answer, and then the first sees the screen of the second.
-  SWARM_LINK_HOME=$links/one/config SWARM_LINK_RUN=$links/one/run /usr/lib/swarmos/uqrc-call "$id" > "$links/call" 2>&1 &
+  # A call as it comes to a desktop, which the caller gives up again.
+  SWARM_LINK_HOME=$links/two/config SWARM_LINK_RUN=$links/two/run /usr/lib/swarmos/uqrc-call "$other" > /dev/null 2>&1 &
   call=$!
-  check 'a call rings on the other computer' within 60 pgrep -f 'uqrc-call --ring'
+  check 'a call opens a window that asks' within 60 pgrep -f '/usr/lib/swarmos/uqrc-call --ring'
   sleep 3
   picture ring
+  pkill -USR1 -f '/usr/lib/swarmos/uqrc-call --ring'
+  check 'which no signal answers' within 30 sh -c '! pgrep -f "[/]usr/lib/swarmos/uqrc-call --ring"'
+  kill $call
+  check 'and the caller has given up' within 30 flock -n -s "$links/two/run/call" true
+  # The other way round, with hands: nothing goes before the answer, and then the first sees the screen of the second.
+  SWARM_LINK_HOME=$links/one/config SWARM_LINK_RUN=$links/one/run /usr/lib/swarmos/uqrc-call "$id" > "$links/call" 2>&1 &
+  call=$!
+  check 'a call rings on the other computer' within 60 pgrep -f 'press.py --ring'
+  sleep 3
   check 'and nothing goes before the answer' sh -c '! grep -q connected "$0"' "$links/call"
-  on_line() { grep -q '^uqrc-call: connected' "$links/call" || { pkill -USR1 -f 'uqrc-call --ring'; return 1; }; }
+  on_line() { grep -q '^uqrc-call: connected' "$links/call" || { pkill -USR1 -f 'press.py --ring'; return 1; }; }
   check 'after the answer the two are connected' within 120 on_line
   check 'and what can wait knows of the call' sh -c '! flock -n -s "$0" true' "$links/one/run/call"
-  sees_screen() { grep -q '^uqrc-call: shown: screen' "$links/call" || { pkill -USR1 -f 'uqrc-call --ring'; return 1; }; }
+  sees_screen() { grep -q '^uqrc-call: shown: screen' "$links/call" || { pkill -USR1 -f 'press.py --ring'; return 1; }; }
   check 'a screen is seen on the other side' within 120 sees_screen
   check 'as a picture that came' within 60 grep -q '^uqrc-call: a picture came' "$links/call"
   check 'the echo of the loudspeaker is taken out' sh -c '! pactl list short sources | grep -qv -e monitor -e swarm_call || pactl list short modules | grep -q swarm_call_mic'
@@ -535,7 +585,7 @@ exec bash <<'LOOK'
   kill $call
   check 'hung up, the call is over on both' within 60 flock -n -s "$links/two/run/call" true
   check 'and no sound device is left' within 30 sh -c '! pactl list short modules | grep -q swarm_call_mic'
-  pkill -f 'uqrc-call --ring'
+  pkill -f 'press.py --ring'
   pkill -f 'swarm-link run'
   # With the password the screen can be locked. Nobody types here, so the lock is taken away again as only the test can.
   /usr/lib/swarmos/lock &

@@ -24,9 +24,7 @@ import sys
 import threading
 import time
 
-signal.signal(signal.SIGUSR1, signal.SIG_IGN)  # until there is a window (Window.click)
-
-import gi  # noqa: E402
+import gi
 
 for name, version in (("Gdk", "3.0"), ("Gtk", "3.0"), ("Gst", "1.0"), ("GstSdp", "1.0"), ("GstWebRTC", "1.0")):
     gi.require_version(name, version)
@@ -228,7 +226,7 @@ class Media:
 class Window(Gtk.Window):
     def __init__(self, link, name):
         super().__init__(title=f"Call with {name}", icon_name="network-workgroup", default_width=420)
-        self.link, self.name, self.media, self.near, self.began, self.held, self.watch, self.bells = link, name, None, None, None, None, None, None
+        self.link, self.name, self.media, self.near, self.began, self.held, self.watch = link, name, None, None, None, None, None
         self.rest, self.unheard, self.seen, self.changing = b"", "", "nothing", False
         self.rows = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin=12)
         self.add(self.rows)
@@ -319,17 +317,8 @@ class Window(Gtk.Window):
         self.bell.get_by_name("tone").set_property("volume", 0.2 if self.beats % 6 in (1, 3) else 0.0)
         return True
 
-    def click(self):
-        """What the button that matters most would do now."""
-        if self.media:
-            self.screen.set_active(True)
-        elif self.bells:
-            self.answer()
-        return True
-
     def quiet(self):
         GLib.source_remove(self.bells)
-        self.bells = None
         GLib.source_remove(self.watch)
         self.bell.set_state(Gst.State.NULL)
 
@@ -497,8 +486,6 @@ def main(words):
         raise SystemExit("No such computer is linked.")
     for one in (signal.SIGTERM, signal.SIGINT):
         GLib.unix_signal_add(GLib.PRIORITY_HIGH, one, window.destroy)
-    # The same as a click on Answer, or on Share screen once in the call. yad has such a signal too; the test of the image has no hands.
-    GLib.unix_signal_add(GLib.PRIORITY_HIGH, signal.SIGUSR1, window.click)
     Gtk.main()
 
 
