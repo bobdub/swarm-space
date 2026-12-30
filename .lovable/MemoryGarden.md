@@ -3344,3 +3344,9 @@ After tending: he stands on the bank, a quarter turn from the borrowed rods, in 
 Before tending: two friends talked in the Brain while a third sent pictures, and they could not tell whether he heard them. Written during the work, not before it.
 
 After tending: the list of people says who is only in the chat, and whose device your voice has reached. The number on the bar says how many are here, which is what it always counted. Boundary, stated plainly: a voice can arrive at a door and find the speaker off. The list says it arrived, and never that it was heard.
+
+
+## December 30, 2026 — A stranger with an armful of pictures
+Before tending: somebody nobody knew filled the chat with photos and said nothing. Written during the work, not before it.
+
+After tending: twelve pictures in five minutes, and the rest wait folded behind one line with the person's name on it. Boundary, stated plainly: nobody is judged or sent away. Whoever wants to see them presses Show, and there is still no gatekeeper, so a stranger who comes back with a new face is counted from one.
