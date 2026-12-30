@@ -112,6 +112,7 @@ import { SurfaceBar } from '@/components/brain/SurfaceBar';
 import { PubGameLayer } from '@/components/pub/PubGameLayer';
 import { PubDrinkProps } from '@/components/pub/PubDrinkProps';
 import { PondRodPrompt, PondRodRack } from '@/components/brain/nature/PondRodRack';
+import { Scarecrow } from '@/components/brain/nature/Scarecrow';
 import { NatureLayer } from '@/components/brain/nature/NatureLayer';
 import { AssetCaster } from '@/components/world/AssetCaster';
 import { PlacementControls } from '@/components/world/PlacementControls';
@@ -1035,6 +1036,8 @@ const VillageLife = memo(function VillageLife() {
   <NatureLayer anchorPeerId={SHARED_VILLAGE_ANCHOR_ID} />
   {/* Fishing rods to borrow, on the pond's bank. */}
   <PondRodRack />
+  {/* And the scarecrow a quarter turn round from them. */}
+  <Scarecrow />
   {/* Phase 7 — live NPC roster + deterministic resource clusters. */}
   <NpcSwarmLayer anchorPeerId={SHARED_VILLAGE_ANCHOR_ID} />
     </>

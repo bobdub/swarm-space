@@ -1,5 +1,6 @@
 /**
- * Scarecrow — a straw man on a post, with a crow that isn't scared of it.
+ * Scarecrow — a straw man on a post by the village pond (the Well of Souls),
+ * with a crow that isn't scared of it. Its spot is in `scarecrowSite.ts`.
  *
  * Built once as a single vertex-coloured geometry, so it costs one draw call.
  * In its own frame it stands on y = 0 and faces −Z, as `frameQuat` lays things.
@@ -7,6 +8,9 @@
 import { useMemo } from 'react';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { EarthLocalGroup, at, frameQuat } from '@/components/brain/sea/JettyMesh';
+import { groundElevationAt } from '@/lib/brain/groundHeight';
+import { scarecrowSite } from '@/lib/brain/nature/scarecrowSite';
 import { hash01 } from '@/lib/brain/npc/npcIdentity';
 
 const WOOD = '#7a5230';
@@ -68,7 +72,7 @@ function crow(): THREE.BufferGeometry[] {
   ];
 }
 
-export function buildScarecrow(): THREE.BufferGeometry {
+function buildScarecrow(): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [
     part(tube(0.04, 0.05, HEAD_Y + POST_DEPTH_M).translate(0, (HEAD_Y - POST_DEPTH_M) / 2, 0.03), WOOD),
     part(tube(0.03, 0.03, ARM_M * 2 + 0.36).rotateZ(Math.PI / 2).translate(0, SHOULDER_Y, 0.03), WOOD),
@@ -103,12 +107,18 @@ export function buildScarecrow(): THREE.BufferGeometry {
 
 let _geometry: THREE.BufferGeometry | null = null;
 
-export function ScarecrowModel() {
+export function Scarecrow() {
   const geometry = useMemo(() => (_geometry ??= buildScarecrow()), []);
+  const { position, quaternion } = useMemo(() => {
+    const { normal, toWater } = scarecrowSite();
+    return { position: at(normal, groundElevationAt(normal)), quaternion: frameQuat(normal, toWater) };
+  }, []);
   return (
-    // The geometry is shared and kept for the next visit.
-    <mesh geometry={geometry} castShadow receiveShadow dispose={null}>
-      <meshStandardMaterial vertexColors roughness={0.95} />
-    </mesh>
+    <EarthLocalGroup>
+      {/* The geometry is shared and kept for the next visit. */}
+      <mesh geometry={geometry} position={position} quaternion={quaternion} castShadow receiveShadow dispose={null}>
+        <meshStandardMaterial vertexColors roughness={0.95} />
+      </mesh>
+    </EarthLocalGroup>
   );
 }

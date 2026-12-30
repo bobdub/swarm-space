@@ -3332,3 +3332,9 @@ After tending: a release is one named commit from start to end. That commit is t
 Before tending: the gardener looked round the theater and the arcade and found nothing to eat, then wondered whether the bar had a food menu. It had only drinks. Written during the work, not before it.
 
 After tending: a red striped stand waits by the sofas and another by the arcade's doorway, with popcorn, two sodas and two kinds of candy, and the bar sells them too. What you bought floats beside you, so the others can see it and want some. Boundary, stated plainly: it is a treat, like the drinks. It fills nobody's Hunger, nobody stands behind the stands, and a friend on an older copy sees a pint where your popcorn is.
+
+
+## December 30, 2026 — Someone to stand by the Well of Souls
+Before tending: the gardener asked for a scarecrow by the Well of Souls. No map in the garden had that name, so the straw man was made first and the gardener was asked where. The answer was a picture of the pond.
+
+After tending: he stands on the bank, a quarter turn from the borrowed rods, in a red shirt and a crooked hat, looking out over the lilies. Boundary, stated plainly: he scares nobody. A crow has sat on his arm since the first hour, and he can only be looked at. The pond's other name is written down now, so the next one who is asked will know the way.
