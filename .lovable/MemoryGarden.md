@@ -3392,3 +3392,9 @@ After tending: whoever is high above the sea is no longer in it, so nothing bite
 Before tending: Cindra's cracks glowed like lava and anybody could stroll across them. The gardener asked that they burn. Written during the work, not before it.
 
 After tending: a foot in a glowing crack ends the walk, and the walker wakes as a ghost in the pub, where a free meal brings them back. A jump clears most cracks, and the Raven won't put her ramp down in one. Boundary, stated plainly: the glow is drawn by the screen and the burn is reckoned by the device, with the same sum, so at the dim edge of a crack they may differ by a hand's breadth.
+
+
+## December 31, 2026 — A cold that counts, and an edge that lets go
+Before tending: three far worlds, and only one of them could harm a walker. Feet clung to Verdane's cliffs and Nivara's ice was cold in name only. Written during the work, not before it.
+
+After tending: on Nivara the cold takes a walker's Health until they are back aboard, a quarter of an hour at the most, and it says so as they step out. On Verdane a run over a steep edge is a fall that hurts, while the gentle slopes still lead down. Boundary, stated plainly: only the ship keeps the cold out. A house built on the ice does not warm anyone yet.

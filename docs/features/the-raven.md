@@ -158,6 +158,12 @@ differently, and each turns: stay a while and the Sun sets. She waits while anyo
 **Mind the lava on Cindra.** The glowing cracks kill at a touch, and you wake as a ghost in the village pub. Most can be
 jumped. She will not land where her ramp would come down in one.
 
+**Mind the cliffs on Verdane.** Run off a steep one and you fall, which costs up to a fifth of your Health; leap off and it costs a third. The gentler
+slopes can be walked down.
+
+**Mind the cold on Nivara.** It takes your Health for as long as you are off the ship: a quarter of an hour from full to
+nothing. Aboard, or on her ramp, you are out of it. Who dies of either wakes as a ghost in the village pub too.
+
 **Space goes on past them.** You may fly anywhere, with nothing to land on, out to 200 km from the Sun. The space map
 always shows the way back to the Earth and the Moon.
 

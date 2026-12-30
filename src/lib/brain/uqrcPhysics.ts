@@ -334,6 +334,9 @@ export class UqrcPhysics {
   /** Seconds in the air for bodies mid-jump. */
   private airborne = new Map<string, number>();
 
+  /** The hardest the local player came down on another world since it was last asked: on which, and how fast (m/s). */
+  private landings = new Map<string, { on: string; speed: number }>();
+
   /** Register the rescue hook (scene-owned: it knows the village anchor). */
   setCoreRescue(fn: ((id: string, reason: RescueReason) => void) | null): void {
     this.coreRescue = fn;
@@ -490,13 +493,21 @@ export class UqrcPhysics {
   removeBody(id: string): void {
     this.bodies.delete(id);
     this.airborne.delete(id);
+    this.landings.delete(id);
     this.intent.delete(id);
     this.stableSurfaceLocal.delete(id);
     this.pitHeld.delete(id);
   }
 
   /** Hard placement begins on a new floor, not in the middle of an old jump. */
-  resetAirborne(id: string): void { this.airborne.delete(id); }
+  resetAirborne(id: string): void { this.airborne.delete(id); this.landings.delete(id); }
+
+  /** The hardest landing of the local player on another world since the last call, or null. */
+  takeLanding(id: string): { on: string; speed: number } | null {
+    const landing = this.landings.get(id) ?? null;
+    this.landings.delete(id);
+    return landing;
+  }
 
   setIntent(id: string, i: Intent): void {
     this.intent.set(id, i);
@@ -933,6 +944,9 @@ export class UqrcPhysics {
       b.vel = quatRotate(pose.spinQuat, dirFromFrame(end, step.vel));
       if (step.airborne) this.airborne.set(b.id, (this.airborne.get(b.id) ?? 0) + dt);
       else this.airborne.delete(b.id);
+      if (b.kind === 'self' && step.hit !== undefined && step.hit > (this.landings.get(b.id)?.speed ?? 0)) {
+        this.landings.set(b.id, { on: f.id, speed: step.hit });
+      }
     }
     const w = earthLocalPointToWorld(fromFrame(end, next), pose);
     b.pos[0] = w[0]; b.pos[1] = w[1]; b.pos[2] = w[2];
