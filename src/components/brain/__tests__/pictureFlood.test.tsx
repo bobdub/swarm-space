@@ -1,4 +1,4 @@
-/** One person can't fill Brain Chat with pictures, whichever release they use. */
+/** One person can't pour pictures into Brain Chat, whichever release they use. */
 import 'fake-indexeddb/auto';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -24,7 +24,7 @@ let made = 0;
 const pictures = (count: number) => Array.from({ length: count }, () => (
   { hash: (++made).toString(16).padStart(64, '0'), key: 'k'.repeat(43), type: 'png' as const, width: 40, height: 30 }));
 const from = (who: string, n: number, words = '') => ({
-  id: `${who}-${n}`, author: who, authorId: who, peerId: who === 'me' ? undefined : `peer-${who}`, ts: networkNow() - 60_000 + n, text: composeLine(words, pictures(4)),
+  id: `${who}-${n}`, author: who, authorId: who, peerId: who === 'me' ? undefined : `peer-${who}`, ts: networkNow() - 10_000 + n, text: composeLine(words, pictures(4)),
 });
 const show = (lines: ReturnType<typeof from>[], roomId = BRAIN_ROOM_ID) => {
   const onSend = vi.fn();
@@ -40,22 +40,22 @@ beforeEach(() => {
 });
 
 it('folds a flood into one row, and shows it when asked', () => {
-  show([1, 2, 3, 4, 5].map((n) => from('pat', n)));
-  expect(screen.getAllByTestId('picture')).toHaveLength(12);
+  show([1, 2, 3].map((n) => from('pat', n)));
+  expect(screen.getAllByTestId('picture')).toHaveLength(4);
   expect(screen.getByText('posted 8 more pictures in a short time.')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Show' }));
-  expect(screen.getAllByTestId('picture')).toHaveLength(20);
+  expect(screen.getAllByTestId('picture')).toHaveLength(12);
 });
 
 it('folds a flood sent under your own name', () => {
-  show([1, 2, 3, 4].map((n) => ({ ...from('me', n), peerId: 'peer-pat' })));
-  expect(screen.getAllByTestId('picture')).toHaveLength(12);
+  show([1, 2].map((n) => ({ ...from('me', n), peerId: 'peer-pat' })));
+  expect(screen.getAllByTestId('picture')).toHaveLength(4);
 });
 
 it('never hides the words that came with a picture', () => {
-  show([...[1, 2, 3].map((n) => from('pat', n)), from('pat', 4, 'help, is anyone there?')]);
+  show([from('pat', 1), from('pat', 2, 'help, is anyone there?')]);
   expect(screen.getByText('help, is anyone there?')).toBeInTheDocument();
-  expect(screen.getAllByTestId('picture')).toHaveLength(12);
+  expect(screen.getAllByTestId('picture')).toHaveLength(4);
   expect(screen.getByRole('button', { name: 'Show 4 pictures' })).toBeInTheDocument();
 });
 
@@ -65,13 +65,13 @@ it('leaves other chats alone', () => {
 });
 
 it('holds your own back with the reason, and still sends words', async () => {
-  const onSend = show([1, 2, 3].map((n) => from('me', n)));
+  const onSend = show([from('me', 1)]);
   const box = screen.getByRole('textbox');
   fireEvent.change(screen.getByTestId('chat-picture-input'), { target: { files: [new File([new TextEncoder().encode('GIF89a1')], 'a.gif', { type: 'image/gif' })] } });
   await waitFor(() => expect(screen.getByAltText('Picture to send')).toBeInTheDocument());
   fireEvent.keyDown(box, { key: 'Enter' });
   expect(onSend).not.toHaveBeenCalled();
-  expect(error).toHaveBeenCalledWith(expect.stringContaining('12 pictures from one person in 5 minutes'));
+  expect(error).toHaveBeenCalledWith(expect.stringContaining('You can post pictures here again in'));
   fireEvent.click(screen.getByRole('button', { name: 'Remove picture' }));
   fireEvent.change(box, { target: { value: 'sorry' } });
   fireEvent.keyDown(box, { key: 'Enter' });

@@ -75,7 +75,7 @@ import { GuestPeerConnectionPrompt } from './GuestPeerConnectionPrompt';
 import { listDiscoveries, rejectToken, subscribeDiscoveries } from '@/lib/blockchain/wallets/assetDiscovery';
 import { CopyMessageButton } from '@/components/chat/CopyMessageButton';
 import { isNetworkChatRoom } from '@/lib/chat/networkChatRoom';
-import { linesOverPictureLimit, pictureWait, pictureWaitMessage } from '@/lib/chat/pictures/pictureLimit';
+import { picturesTooSoon, pictureWait, pictureWaitMessage } from '@/lib/chat/pictures/picturePace';
 import { ChatPictures } from '@/components/chat/ChatPictures';
 import { AddPictureButton, PictureTray, usePictureComposer } from '@/components/chat/PictureComposer';
 import { AddReactionButton, MessageReactions } from '@/components/chat/MessageReactions';
@@ -398,9 +398,9 @@ export function BrainChatPanel({
     [blockedIds, mutedPeers],
   );
 
-  // ── Too many pictures at once ─────────────────────────────────────
+  // ── Pictures posted too fast ─────────────────────────────────────
   // Only the shared chat is open to strangers; your own are held back as you send.
-  const limitsPictures = isNetworkChatRoom(roomId);
+  const pacesPictures = isNetworkChatRoom(roomId);
   // Anybody can write your name on a line, so one that came from another device is not taken for yours.
   const isOwnLine = useCallback(
     (l: BrainChatLine) => !!user && l.authorId === user.id && (!l.peerId || l.peerId === localPeerId),
@@ -408,11 +408,11 @@ export function BrainChatPanel({
   );
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
   const foldedIds = useMemo(() => {
-    if (!limitsPictures) return new Set<string>();
-    const over = linesOverPictureLimit(allLines.filter((l) => !isOwnLine(l)));
-    for (const id of unfolded) over.delete(id);
-    return over;
-  }, [limitsPictures, allLines, isOwnLine, unfolded]);
+    if (!pacesPictures) return new Set<string>();
+    const folded = picturesTooSoon(allLines.filter((l) => !isOwnLine(l)));
+    for (const id of unfolded) folded.delete(id);
+    return folded;
+  }, [pacesPictures, allLines, isOwnLine, unfolded]);
   const unfold = (ids: string[]) => setUnfolded((prev) => new Set([...prev, ...ids]));
 
   type RenderedLine =
@@ -581,9 +581,9 @@ export function BrainChatPanel({
   const handleSubmit = useCallback(() => {
     const trimmed = text.trim();
     if (composer.preparing || (!trimmed && !composer.pictures.length)) return;
-    if (limitsPictures) {
+    if (pacesPictures && composer.pictures.length) {
       // They stay in the box, to go out later or be taken off.
-      const wait = pictureWait(allLines.filter(isOwnLine), composer.pictures.length, networkNow());
+      const wait = pictureWait(allLines.filter(isOwnLine), networkNow());
       if (wait > 0) { toast.error(pictureWaitMessage(wait)); return; }
     }
     if (engagedAtRef.current == null) engagedAtRef.current = networkNow();
@@ -591,7 +591,7 @@ export function BrainChatPanel({
     setText('');
     setReplyTo(null);
     if (trimmed) try { getSharedFieldEngine().inject(trimmed, { amplitude: 0.2 }); } catch { /* ignore */ }
-  }, [text, composer, onSend, replyTo, setText, limitsPictures, allLines, isOwnLine]);
+  }, [text, composer, onSend, replyTo, setText, pacesPictures, allLines, isOwnLine]);
 
   const insertMention = useCallback((username: string) => {
     setText((prev) => {
