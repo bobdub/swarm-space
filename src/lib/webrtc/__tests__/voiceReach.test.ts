@@ -3,7 +3,7 @@ import { forgetVoiceReach, noteVoiceReach, REACH_FRESH_MS, voiceReachOf } from '
 
 const pc = {} as RTCPeerConnection;
 const sample = (at: number, packetsSent: number, reportAt?: number, fractionLost = 0, on = pc) => noteVoiceReach('ann', on, new Map<string, Record<string, unknown>>([
-  ['out', { type: 'outbound-rtp', kind: 'audio', packetsSent }],
+  ['out', { type: 'outbound-rtp', kind: 'audio', packetsSent, timestamp: at }],
   ['cam', { type: 'remote-inbound-rtp', kind: 'video', timestamp: at, fractionLost: 0 }],
   ...(reportAt === undefined ? [] : [['in', { type: 'remote-inbound-rtp', kind: 'audio', timestamp: reportAt, fractionLost }] as [string, Record<string, unknown>]]),
 ]), at);
@@ -24,6 +24,14 @@ it('stops claiming it once their device goes quiet', () => {
   sample(5_000, 250, 4_000);
   for (let at = 10_000; at <= 30_000; at += 5_000) sample(at, at / 20, 4_000);
   expect(voiceReachOf('ann', pc, 5_000 + REACH_FRESH_MS + 5_000)).toBe('unconfirmed');
+});
+
+it('does not take an old report read late for a voice arriving now', () => {
+  sample(65_000, 250, 1_000);
+  expect(voiceReachOf('ann', pc, 65_000)).toBe('checking');
+  sample(70_000, 500, 55_000);
+  expect(voiceReachOf('ann', pc, 70_000)).toBe('reaching');
+  expect(voiceReachOf('ann', pc, 76_000)).not.toBe('reaching');
 });
 
 it('does not take a total loss, or word about the camera, for a voice that arrived', () => {

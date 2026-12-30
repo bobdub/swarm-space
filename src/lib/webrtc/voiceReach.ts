@@ -37,10 +37,14 @@ export function noteVoiceReach(
 ): void {
   let sent = 0;
   let reportAt = 0;
+  let sampledAt = 0;
   let arrived = false;
   report.forEach((e) => {
     if (e.kind !== 'audio' && e.mediaType !== 'audio') return;
-    if (e.type === 'outbound-rtp') sent += num(e.packetsSent) ?? 0;
+    if (e.type === 'outbound-rtp') {
+      sent += num(e.packetsSent) ?? 0;
+      sampledAt = Math.max(sampledAt, num(e.timestamp) ?? 0);
+    }
     if (e.type === 'remote-inbound-rtp') {
       reportAt = Math.max(reportAt, num(e.timestamp) ?? 0);
       if ((num(e.fractionLost) ?? 0) < 1) arrived = true;
@@ -49,12 +53,16 @@ export function noteVoiceReach(
   const held = seen.get(peerId);
   const prev = held?.pc === pc ? held : undefined;
   const sending = sent > (prev?.sent ?? 0);
-  const confirmed = arrived && reportAt > (prev?.reportAt ?? 0);
+  // A report counts from when it came in, not from when it was read: a page in
+  // the background reads late. Both stamps are the sample's own clock, which
+  // can differ from `now` after the computer slept.
+  const age = Math.max(0, sampledAt - reportAt);
+  const confirmed = arrived && reportAt > (prev?.reportAt ?? 0) && age <= REACH_FRESH_MS;
   seen.set(peerId, {
     pc,
     reportAt: Math.max(reportAt, prev?.reportAt ?? 0),
     sent,
-    confirmedAt: confirmed ? now : prev?.confirmedAt ?? null,
+    confirmedAt: confirmed ? now - age : prev?.confirmedAt ?? null,
     waitingSince: !prev || !sending || confirmed ? now : prev.waitingSince,
   });
 }
