@@ -48,12 +48,12 @@ it('folds a flood into one row, and shows it when asked', () => {
 });
 
 it('folds a flood sent under your own name', () => {
-  show([1, 2].map((n) => ({ ...from('me', n), peerId: 'peer-pat' })));
+  show([1, 2].map((n) => ({ ...from('me', n), peerId: 'peer-bo' })));
   expect(screen.getAllByTestId('picture')).toHaveLength(4);
 });
 
 it('never hides the words that came with a picture', () => {
-  show([from('pat', 1), from('pat', 2, 'help, is anyone there?')]);
+  show([from('cy', 1), from('cy', 2, 'help, is anyone there?')]);
   expect(screen.getByText('help, is anyone there?')).toBeInTheDocument();
   expect(screen.getAllByTestId('picture')).toHaveLength(4);
   expect(screen.getByRole('button', { name: 'Show 4 pictures' })).toBeInTheDocument();

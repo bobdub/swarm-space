@@ -75,7 +75,7 @@ import { GuestPeerConnectionPrompt } from './GuestPeerConnectionPrompt';
 import { listDiscoveries, rejectToken, subscribeDiscoveries } from '@/lib/blockchain/wallets/assetDiscovery';
 import { CopyMessageButton } from '@/components/chat/CopyMessageButton';
 import { isNetworkChatRoom } from '@/lib/chat/networkChatRoom';
-import { picturesTooSoon, pictureWait, pictureWaitMessage } from '@/lib/chat/pictures/picturePace';
+import { brainChatPace, pictureWait, pictureWaitMessage } from '@/lib/chat/pictures/picturePace';
 import { ChatPictures } from '@/components/chat/ChatPictures';
 import { AddPictureButton, PictureTray, usePictureComposer } from '@/components/chat/PictureComposer';
 import { AddReactionButton, MessageReactions } from '@/components/chat/MessageReactions';
@@ -409,7 +409,7 @@ export function BrainChatPanel({
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
   const foldedIds = useMemo(() => {
     if (!pacesPictures) return new Set<string>();
-    const folded = picturesTooSoon(allLines.filter((l) => !isOwnLine(l)));
+    const folded = brainChatPace.tooSoon(allLines.filter((l) => !isOwnLine(l)));
     for (const id of unfolded) folded.delete(id);
     return folded;
   }, [pacesPictures, allLines, isOwnLine, unfolded]);

@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest';
 import { composeLine, type PictureRef } from '../pictureLine';
-import { PICTURE_GAP_MS, picturesTooSoon, pictureWait, pictureWaitMessage } from '../picturePace';
+import { PICTURE_GAP_MS, PicturePace, pictureWait, pictureWaitMessage, type PicturedLine } from '../picturePace';
 
+const picturesTooSoon = (lines: PicturedLine[]) => new PicturePace().tooSoon(lines);
 let made = 0;
 const picture = (): PictureRef => ({ hash: (++made).toString(16).padStart(64, '0'), key: 'k'.repeat(43), type: 'png', width: 40, height: 30 });
 const line = (id: string, ts: number, count = 4, peerId = 'pat', authorId = 'user-pat') =>
@@ -19,6 +20,22 @@ it('folds what comes too soon, whatever order it arrives in, and never words', (
 it('lets one post through each time during a flood', () => {
   const flood = Array.from({ length: 61 }, (_, i) => line(`l${i}`, i * 1_000));
   expect(flood.length - picturesTooSoon(flood).size).toBe(3);
+});
+
+it('keeps its word when the chat drops the oldest lines', () => {
+  const pace = new PicturePace();
+  const flood = Array.from({ length: 10 }, (_, i) => line(`l${i}`, i * 1_000));
+  expect(pace.tooSoon(flood).size).toBe(9);
+  expect(pace.tooSoon(flood.slice(1)).size).toBe(9);
+  expect(pace.tooSoon(flood.slice(5)).size).toBe(5);
+});
+
+it('judges history that arrives late, and a line sent again with other pictures', () => {
+  const pace = new PicturePace();
+  const first = line('a', 60_000);
+  expect(pace.tooSoon([first]).size).toBe(0);
+  expect([...pace.tooSoon([first, line('old', 50_000), line('older', 0)])]).toEqual(['old']);
+  expect([...pace.tooSoon([line('a', 61_000)])]).toEqual(['a']);
 });
 
 it('counts each device apart, even under a borrowed name', () => {
