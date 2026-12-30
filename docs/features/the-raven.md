@@ -55,8 +55,10 @@ come within about 30 m of her, and dim with the lamps when her power is gone.
 
 ## The DWMW screen
 
-On the forward wall of the starboard bunk room, across from the star chart, a screen plays Dude, Where's My Wallet?
-over the whole window: every episode, oldest first. **Back to the ship** or Esc closes it and stops the episode.
+On the forward wall of the starboard bunk room, across from the star chart, a screen plays Dude, Where's My Wallet?:
+every episode, oldest first. The film plays on the screen itself, and you can walk about the bunk rooms while it runs.
+**Maximize** shows it over the whole window; **Back to the ship** or Esc puts it back on the screen, still playing.
+**Turn off** stops it, and so does leaving the bunk rooms.
 Watching is just for you: it is not shared like the pub's screen
 upstairs, nothing about it is saved, and it earns nothing.
 

@@ -28,6 +28,7 @@ import { nextTalk } from '@/lib/raven/talkCount';
 import type { Voyage } from '@/lib/raven/voyage';
 import { postName, type PostId } from '@/lib/raven/ship/crew';
 import { crewName } from './CrewHud';
+import type { ScreenState } from './EpisodeFilm';
 import { headHeight } from './crewParts';
 
 type Spot = { id: AboardCrewId | StationId | PostId | BunkId | 'log' | 'tavern' | 'screen'; name: string; x: number; y: number; z: number; reach?: number };
@@ -125,6 +126,7 @@ const ASIDE_M = 1.2;
 const KEEP_M = 0.15;
 /** The open log closes once you are this far (m) from its stand. */
 const LOG_LEAVE_M = 4.5;
+const SCREEN_ROOM = roomAt(EPISODE_SCREEN.x, EPISODE_SCREEN.z);
 /** How long (s) to hold before they speak, and how fast the ring empties when you let go. */
 const HOLD_S = 0.6;
 const SHOO_S = 0.8;
@@ -153,8 +155,9 @@ export interface ShipLifeProps {
   onCloseLog: () => void;
   /** Go through the door to the tavern. */
   onTavern: () => void;
-  /** Play DWMW from the bunk room's screen. */
-  onOpenScreen: () => void;
+  /** The bunk room's DWMW screen, and turning it on, off or up to the whole window. */
+  screen: ScreenState;
+  setScreen: (screen: ScreenState) => void;
   flight: RavenFlight;
   day: ShipDayLog;
   /** The station being worked this moment, or null. */
@@ -165,7 +168,7 @@ export interface ShipLifeProps {
   busy: boolean;
 }
 
-export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLog, onTavern, onOpenScreen, flight, day, onWork, onHome, busy }: ShipLifeProps) {
+export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLog, onTavern, screen, setScreen, flight, day, onWork, onHome, busy }: ShipLifeProps) {
   const [near, setNear] = useState<Spot | null>(null);
   const [said, setSaid] = useState<Line[] | null>(null);
   const [meal, setMeal] = useState<string | null>(null);
@@ -197,7 +200,7 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
     if (!near) return;
     if (near.id === 'log') return onOpenLog();
     if (near.id === 'tavern') return onTavern();
-    if (near.id === 'screen') return onOpenScreen();
+    if (near.id === 'screen') return setScreen('on');
     if (near.id === 'pilot') { flight.takeControls(); return; }
     if (near.id === 'eat') return setMeal(day.eat(getEarthPoseTime(), flight.crew.manned('cook'), flight.pot).text);
     if (near.id === 'home') return onHome();
@@ -214,7 +217,7 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
     remark.current = noticed && { ...noticed, who: near.id, at: Date.now() };
     setSaid(noticed?.lines ?? talkLines(near.id, voyage, nextTalk(near.id), prefs));
     day.complete('talk', getEarthPoseTime());
-  }, [near, voyage, mind, prefs, onOpenLog, onTavern, onOpenScreen, onHome, flight, day]);
+  }, [near, voyage, mind, prefs, onOpenLog, onTavern, setScreen, onHome, flight, day]);
 
   const shoo = useCallback(() => {
     const me = whereAmI();
@@ -235,6 +238,8 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
     let best: Spot | null = null;
     let bestScore = Infinity;
     const room = me && roomAt(me.x, me.z);
+    // Walking out on the film turns it off.
+    if (screen !== 'off' && room !== SCREEN_ROOM) setScreen('off');
     // Which way you are looking, in the ship frame.
     if (group.current) camera.getWorldDirection(look).applyQuaternion(group.current.getWorldQuaternion(turn).invert());
     const other = flight.flownByOther();
@@ -254,7 +259,7 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
       const cat = flight.cat.at(getEarthPoseTime());
       const bob: Spot[] = cat.walking ? [] : [{ id: 'bob', name: 'Bob the Green Cat', x: cat.x, y: cat.y + headHeight('bob'), z: cat.z }];
       for (const s of [...SPOTS, ...bob]) {
-        if (s.id === mine) continue;
+        if (s.id === mine || (s.id === 'screen' && screen !== 'off')) continue;
         const held = s.id === near?.id;
         const away = Math.hypot(me.x - s.x, me.z - s.z);
         // Whoever you are already facing keeps a little slack, so the prompt never flickers at the edge.
@@ -350,6 +355,11 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
   const label = !near ? '' : station ? station.label : near.id in PLACES ? PLACES[near.id as keyof typeof PLACES] : said ? 'Hold for more' : `Hold to talk to ${near.name}`;
   return (
     <group ref={group}>
+      {/* The buttons go to the dock; Html is only the way there from inside the canvas. */}
+      {screen === 'on' && <Html>
+        <GameAction testId="raven-screen-max" label="Maximize DWMW" text="Maximize" order={-3} onRelease={() => setScreen('max')} />
+        <GameAction testId="raven-screen-off" label="Turn off DWMW" text="Turn off" order={-2} onRelease={() => setScreen('off')} />
+      </Html>}
       {near && (
         <Html position={[near.x, near.y, near.z]} center calculatePosition={onScreen} zIndexRange={[20, 0]}>
           <div className="flex w-max max-w-[15.5rem] select-none flex-col items-center gap-2 text-center text-[15px] leading-snug text-[#f6ecd9]">

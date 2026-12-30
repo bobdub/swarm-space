@@ -3350,3 +3350,9 @@ After tending: the list of people says who is only in the chat, and whose device
 Before tending: somebody nobody knew filled the chat with photos and said nothing. Written during the work, not before it.
 
 After tending: twelve pictures in five minutes, and the rest wait folded behind one line with the person's name on it. Boundary, stated plainly: nobody is judged or sent away. Whoever wants to see them presses Show, and there is still no gatekeeper, so a stranger who comes back with a new face is counted from one.
+
+
+## December 30, 2026 — The picture stays in its frame
+Before tending: in the Raven's bunk room, pressing play swallowed the ship and left only the film. Written during the work, not before it.
+
+After tending: the film plays on the wall where the screen hangs, and a rabbit's ears can get in the way of it. Maximize fills the window, and going back finds the same moment still playing. Boundary, stated plainly: leave the bunk rooms and it stops, and the next play begins from the first episode.
