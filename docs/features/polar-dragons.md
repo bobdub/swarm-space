@@ -6,10 +6,17 @@ South Pole, about 3.97 km along the surface. The requested 500 km cannot fit
 on the 1.7 km-radius planet; this is the maximum of the two polar choices,
 not the antipode of the village.
 
-The roost has a 45 m-radius ice shelf, rising from the polar ocean bed to
-8 m above mean sea level. Its flat top is registered with the existing
-walkable-surface system, using the same plane for drawing and support.
-The map marks **Dragon roost**. Two distinct circular patrols keep the pair
+The Magical Eye replaces the plain ice shelf at the same South Pole
+location. Its faceted mountain begins 36 m below mean sea level (under
+the ocean bed), reaches a 45 m-radius summit 32 m above the sea and holds
+two immense black monoliths, a simple white throne and a dual-colour
+luminous Eye. A small rainbow inlay honours the poem that inspired it.
+The summit and polygonal slopes use the same profile for mesh and support;
+the mountain is only walkable above the current swim floor. Solid
+monument blocks have their own support and walker confinement. The nest
+is to the side of the throne, leaving the open courtyard accessible.
+The map marks **Magical Eye (Dragon roost)**. This is a landmark, not a
+new teleporter, throne interaction, flight or egg lifecycle rule. Two distinct circular patrols keep the pair
 near this one habitat. The procedural models have elongated bodies,
 horns, claws, tapered tails and ribbed, scalloped wings, with a 36 m span.
 These are detailed procedural stand-ins, not photorealistic imported models.
@@ -45,7 +52,7 @@ ambiance frame governor. It draws nothing beyond 750 m of the roost or
 in a hidden tab. One merged body and two merged wings per dragon keep
 the pair to six animal draw calls; shared resources are disposed on unmount.
 Flight is an absolute-time visual patrol, not a new aerodynamic simulation.
-No existing animal behavior, sailing physics, terrain or lighting is changed.
+No existing animal behavior, sailing physics, global terrain or lighting is changed. The mountain and Eye use four merged static meshes and no extra lights.
 
 Dragon is also a cellular morphospace resemblance landmark. That coordinate
 does not seed cells, attract their traits or decide their fitness.
