@@ -24,6 +24,15 @@ export function goToTavern(selfId: string): string | null {
   return null;
 }
 
+/**
+ * Carried off to the pub from wherever you were, as Cindra's lava does. Your place on this voyage is
+ * given up, or she would have you straight back aboard; the door beside you leads to her again.
+ */
+export function carryToPub(selfId: string): void {
+  if (isSeated()) leaveSeat();
+  if (teleportBody(selfId, pubLandingPos())) getRaven()?.steppedAshore(INTO_THE_PUB);
+}
+
 /** From the pub to the bridge. Returns why not, or null if you are on your way. */
 export function boardFromTavern(onRefused?: (why: string) => void): string | null {
   const raven = getRaven();

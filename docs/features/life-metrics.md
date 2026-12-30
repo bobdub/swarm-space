@@ -62,7 +62,7 @@ Eating with Hunger and Health both full is refused and spends nothing. Sushi is 
 ## Death, ghost and rebirth
 
 1. Health reaches 0 (starvation, drowning, shark, dragon, volcano, Cindra's lava, or The Raven run out of air, power or heat). Aboard The Raven under way the ghost stays on the ship instead of going to the village (`docs/features/the-raven.md`).
-2. The body is carried to the village circle (`spawnNearSharedVillage`), or into the pub from Cindra's lava (`pubLandingPos`), `u = (0, 0, 0)`, `ghost: true`.
+2. The body is carried to the village circle (`spawnNearSharedVillage`), or into the pub from Cindra's lava (`carryToPub`), `u = (0, 0, 0)`, `ghost: true`.
 3. The avatar is drawn spectral: opacity 0.45, cyan-to-violet glow (`GhostTint`).
 4. Tool and weapon swings and building are refused (`applyToolToTarget`, build staging, `PendingBuildsLayer`). Gather tools on nature still work, so fruit and honey can be foraged with the Wooden Bucket (a free starter tool a ghost can still take in hand), and the pond's rod rack lends to ghosts too.
 5. Eating **any** harvested food (fruit, honey, fish, eggs or a meal) resets `u` to full and clears the ghost.

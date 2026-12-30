@@ -14,7 +14,7 @@ import { earthToShip, getRavenBerth, originOf, shipToEarth } from './berth';
 import { saySight, sightOf } from './crew';
 import { DEEP_MAX, RavenFlight, SPACE_MAX, SPEED_MAX, decodeWalk, decodeRaven, landingAt } from './flight';
 import * as flightModule from './flight';
-import { boardFromTavern, goToTavern, pubLandingPos } from './tavernDoor';
+import { boardFromTavern, carryToPub, goToTavern, pubLandingPos } from './tavernDoor';
 import { INTO_THE_PUB } from './tavernDoorSite';
 import { ravenDeck, ropeFooting, shipFooting } from './shipDeck';
 import { HELM, STERN_Z, TAVERN_LANDING } from './shipLayout';
@@ -869,6 +869,26 @@ describe('the planets', () => {
     expect(w.raven.inSpace()).toBe(false);
     expect(w.raven.world()).toBe(WORLDS.earth);
   }, 60000);
+
+  it('Cindra’s lava takes you off the voyage and to the pub, and she does not have you back aboard', () => {
+    const w = inSpace();
+    flyTo(w, 'cindra');
+    const landed = w.raven.landed()!;
+    w.raven.leaveControls(w.now);
+    w.move('ann', 0, STERN_Z + landed.rampLength + 4, -landed.rampLength * 0.3 + 0.5);
+    w.run(2, undefined, true);
+    expect(w.raven.walkingOn()).toBe(WORLDS.cindra);
+    vi.spyOn(physicsModule, 'getBrainPhysics').mockReturnValue(w.physics);
+    vi.spyOn(flightModule, 'getRaven').mockReturnValue(w.raven);
+    carryToPub('ann');
+    w.run(3, undefined, true);
+    expect(w.raven.aboard()).toBeNull();
+    expect(w.raven.canReturn()).toBe(false);
+    const b = w.physics.getBody('ann')!;
+    expect(b.footing).toBeUndefined();
+    expect(Math.hypot(...b.pos.map((v, i) => v - pubLandingPos()[i]))).toBeLessThan(0.5);
+    expect(boardFromTavern()).toBeNull();
+  }, 30000);
 
   it('keep a friend and the whole crew together all the way out', () => {
     const a = inSpace('ann');

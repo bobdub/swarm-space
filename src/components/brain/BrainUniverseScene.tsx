@@ -253,7 +253,7 @@ import {
 import { commutatorNorm3D, entropyHessianNorm3D, FIELD3D_LAMBDA } from '@/lib/uqrc/field3D';
 import { bindLifeUser, flushLife, isGhost, onLifeDeath, onLifeRebirth } from '@/lib/brain/life/lifeStore';
 import { isSeated, leaveSeat, teleportBody } from '@/lib/pub/seating';
-import { pubLandingPos } from '@/lib/raven/ship/tavernDoorSite';
+import { carryToPub } from '@/lib/raven/ship/tavernDoor';
 import { GHOST_WAY_BACK, type DeathCause } from '@/lib/brain/life/lifeMetrics';
 import { fallIntoVolcano, stepInCindraLava } from '@/lib/brain/life/volcanoFall';
 import { LifeMetricsDriver } from '@/components/brain/life/LifeMetricsDriver';
@@ -2052,8 +2052,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
         if (rescuedId !== id) return;
         if (reason === 'cindra') {
           stepInCindraLava(() => {
-            if (isSeated()) leaveSeat();
-            teleportBody(id, pubLandingPos());
+            carryToPub(id);
             try {
               toast.info('You stepped in the lava. You were carried back to the bar.', {
                 description: `You are still a ghost. ${GHOST_WAY_BACK}`,
@@ -2160,9 +2159,10 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
       // Stand up first: a seat pin would pull the body back to its stool.
       if (isSeated()) leaveSeat();
       // Under way aboard The Raven a ghost stays with the crew, who can feed them.
-      const aboard = getRaven()?.keepsGhost() ?? false;
+      const aboard = cause !== 'lava' && (getRaven()?.keepsGhost() ?? false);
       const toBar = cause === 'lava';
-      if (!aboard) teleportBody(selfId, toBar ? pubLandingPos() : spawnNearSharedVillage(selfId, getEarthPose()));
+      if (toBar) carryToPub(selfId);
+      else if (!aboard) teleportBody(selfId, spawnNearSharedVillage(selfId, getEarthPose()));
       const why = cause === 'starvation' ? 'You starved.'
         : cause === 'drowning' ? 'You drowned.'
         : cause === 'shark' ? 'A shark took you.'
