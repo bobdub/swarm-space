@@ -45,6 +45,7 @@
  */
 
 import { GAME_HOUR_SECONDS, SHARED_VILLAGE_ISLAND_ANCHOR, getEarthLocalSiteFrame, type Vec3 } from '../earth';
+import { EMBER_FARM_NEST, planNormal } from '../emberIsle/emberIslePlan';
 import { groundElevationAt } from '../groundHeight';
 import { getVolcanoOrgan, SHARED_VOLCANO_ANCHOR_ID } from '../volcanoOrgan';
 import { starboardOf, travel } from '../sea/dockSite';
@@ -302,6 +303,8 @@ export function getHens(): Hen[] {
   for (let i = 0; i < FLOCK_LATTICE; i++) {
     makeFlock(`f${i}`, fibonacci(i + 0.61, FLOCK_LATTICE), 0xe99 + i * 2246822519, all);
   }
+  // Farmer Bill's, on Ember's Brew. Last, so no other flock's id or place depends on it.
+  makeFlock('ember-farm', planNormal(EMBER_FARM_NEST), 0xb111, all);
   cached = all;
   roosters = new Map(all.filter((h) => h.rooster).map((h) => [h.flock, h]));
   return all;

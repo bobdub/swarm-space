@@ -1,5 +1,5 @@
 /** Polar wildlife. Constant-cost shared-clock reconstruction, never networked or saved. */
-import { GAME_DAY_SECONDS, GAME_YEAR_DAYS, getEarthLocalSiteFrame, SHARED_VILLAGE_ISLAND_ANCHOR, type Vec3 } from './earth';
+import { EARTH_RADIUS, GAME_DAY_SECONDS, GAME_YEAR_DAYS, getEarthLocalSiteFrame, SHARED_VILLAGE_ISLAND_ANCHOR, type Vec3 } from './earth';
 
 export const DRAGON_GENESIS_S = 353 * 86400; // December 20, 2026, UTC
 export const DRAGON_MAX = 2;
@@ -11,8 +11,10 @@ export const DRAGON_INCUBATION_S = 30 * GAME_DAY_SECONDS;
 export const DRAGON_REPLACEMENT_S = DRAGON_LAY_DELAY_S + DRAGON_INCUBATION_S;
 export const DRAGON_PERIOD_S = DRAGON_LIFESPAN_S + DRAGON_REPLACEMENT_S;
 export const DRAGON_WINGSPAN_M = 36;
-import { dragonRoostElevation } from './dragonRoost';
+import { DRAGON_ROOST_RADIUS_M, DRAGON_ROOST_TOP_M, dragonRoostElevation } from './dragonRoost';
 export { DRAGON_ROOST_RADIUS_M, DRAGON_ROOST_TOP_M, dragonRoostElevation } from './dragonRoost';
+/** The mountain under the roost meets the sea about this far from the pole (m). */
+export const DRAGON_MOUNTAIN_BASE_M = 270;
 
 export function farthestPole(village: Vec3): Vec3 {
   // Dot products suffice: smaller dot means larger great-circle distance.
@@ -23,10 +25,26 @@ export function dragonHabitat(): Vec3 {
 }
 let roostPole: Vec3 | null = null;
 /** The roost mountain's rock (m above sea level) at an Earth-local normal, or
- *  −Infinity away from it. It stands on the ocean bed, so hulls strike it. */
+ *  −Infinity away from it. It crowns the baked mountain (`dragonMountainLift`). */
 export function roostRockAt(n: Vec3): number {
   roostPole ??= dragonHabitat();
   return dragonRoostElevation(n, roostPole) ?? -Infinity;
+}
+/**
+ * How far the dragons' mountain lifts the ground at `n` (m), 0 off it. Baked into
+ * the terrain (`terrainMesh.ts`), so it is drawn, walked and mapped like any
+ * other ground. The roost's own rock (`dragonRoost.ts`) stands on its shoulders, foot buried, to the summit.
+ */
+export function dragonMountainLift(n: Vec3, pole: Vec3): number {
+  const dot = n[0] * pole[0] + n[1] * pole[1] + n[2] * pole[2];
+  const m = Math.acos(Math.max(-1, Math.min(1, dot))) * EARTH_RADIUS;
+  const top = DRAGON_ROOST_TOP_M - 1, shoulder = DRAGON_ROOST_TOP_M - 75;
+  if (m <= DRAGON_ROOST_RADIUS_M) return shoulder;
+  if (m >= DRAGON_MOUNTAIN_BASE_M) return 0;
+  const down = (m - DRAGON_ROOST_RADIUS_M) / (DRAGON_MOUNTAIN_BASE_M - DRAGON_ROOST_RADIUS_M);
+  const a = Math.atan2(n[2], n[0]);
+  const ridges = 1 + Math.min(1, down * 3) * (0.2 * Math.sin(a * 3 + 1) + 0.12 * Math.sin(a * 7));
+  return Math.min(shoulder, top * Math.pow(1 - down, 1.5) * ridges);
 }
 export function canLayDragonEgg(living: number, storedForS: number, hasEgg: boolean): boolean {
   return living === 1 && !hasEgg && storedForS >= 0 && storedForS <= DRAGON_FERTILITY_S;
@@ -69,6 +87,6 @@ export function dragonFlightAt(life: DragonLife, t: number): DragonFlight {
   const phase = t / 42 + life.slot * Math.PI;
   const radius = 115 + life.slot * 55;
   return { x: Math.cos(phase) * radius, z: Math.sin(phase) * radius,
-    y: 65 + life.slot * 30 + Math.sin(t / 23 + life.slot) * 8,
+    y: DRAGON_ROOST_TOP_M + 57 + life.slot * 30 + Math.sin(t / 23 + life.slot) * 8,
     heading: Math.PI - phase, bank: -0.15, wing: Math.sin(t * 1.7 + life.slot) * 0.32, scale: hatchScale };
 }

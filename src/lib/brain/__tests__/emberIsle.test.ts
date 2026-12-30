@@ -1,0 +1,147 @@
+import { describe, expect, it } from 'vitest';
+import { earthLocalToWorld, EARTH_RADIUS, GAME_DAY_SECONDS, getEarthPoseAt, type Vec3 } from '../earth';
+import { dragonHabitat, DRAGON_GENESIS_S, DRAGON_ROOST_TOP_M } from '../dragons';
+import { getHens } from '../land/chickens';
+import { groundElevationAt, seaFloorAt } from '../groundHeight';
+import { sampleBaseContinents, COAST_VALUE } from '../surfaceProfile';
+import { sampleSurfaceClass } from '../surfaceClass';
+import { sampleMapSurface } from '../mapSurface';
+import { getMapLandmarks } from '../mapLandmarks';
+import { skyCadenceAt } from '../skyCadence';
+import { EMBER_ISLE_CENTRE, EMBER_THAW_OUTER_M } from '../emberIsle/emberIsleSite';
+import {
+  bridgeAxis, bridgeRiseAt, EMBER_BRIDGES, EMBER_ISLE_NORTH, EMBER_PLACES, EMBER_PROPS, EMBER_TRACES, emberIsleNormal, onEmberTrace, planMetres, planNormal, traceLine,
+} from '../emberIsle/emberIslePlan';
+
+const arcM = (a: Vec3, b: Vec3) => Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))) * EARTH_RADIUS;
+/** Every 5 degrees round the island, `m` metres from its middle. */
+const round = (m: number) => Array.from({ length: 72 }, (_, i) => {
+  const a = (i * Math.PI) / 36;
+  return emberIsleNormal(Math.cos(a) * m, Math.sin(a) * m);
+});
+
+describe("Ember's Brew island", () => {
+  /** How high the Sun stands for someone in the middle of the island, every 2 minutes through one game day. */
+  const skies = () => Array.from({ length: Math.ceil(GAME_DAY_SECONDS / 120) }, (_, i) => {
+    const pose = getEarthPoseAt(DRAGON_GENESIS_S + i * 120);
+    return skyCadenceAt(earthLocalToWorld(EMBER_ISLE_CENTRE.map((v) => v * (EARTH_RADIUS + 8)) as Vec3, pose), pose);
+  });
+
+  it('has a day and a night, so the Sun rises on it', () => {
+    const h = skies();
+    // Full daylight by noon, and a dark night to rise from.
+    expect(Math.max(...h.map((s) => s.daylight))).toBeGreaterThan(0.9);
+    expect(Math.min(...h.map((s) => s.solarElevation))).toBeLessThan(-0.2);
+    expect(h.filter((s) => s.solarElevation > 0).length / h.length).toBeGreaterThan(0.18);
+  });
+
+  it("sees Ember's Throne over the horizon from its middle and its north road", () => {
+    const over = (m: number) => Math.acos(EARTH_RADIUS / (EARTH_RADIUS + m)) * EARTH_RADIUS;
+    for (const north of [0, 60]) {
+      const n = emberIsleNormal(0, north);
+      expect(arcM(n, dragonHabitat())).toBeLessThan(over(groundElevationAt(n) + 1.6) + over(DRAGON_ROOST_TOP_M));
+    }
+  });
+
+  it("is well out of the dragons' reach", () => {
+    expect(arcM(EMBER_ISLE_CENTRE, dragonHabitat()) - EMBER_THAW_OUTER_M).toBeGreaterThan(400);
+  });
+
+  it("has the dragons' mountain as solid ground across the water", () => {
+    const [x, y, z] = EMBER_ISLE_CENTRE;
+    const l = Math.hypot(x, z);
+    const from = (m: number): Vec3 => [(x / l) * Math.sin(m / EARTH_RADIUS), y < 0 ? -Math.cos(m / EARTH_RADIUS) : 1, (z / l) * Math.sin(m / EARTH_RADIUS)];
+    expect(seaFloorAt(from(5))).toBeCloseTo(DRAGON_ROOST_TOP_M, 0);
+    expect(groundElevationAt(from(90))).toBeGreaterThan(50);
+    expect(groundElevationAt(from(90))).toBeLessThan(DRAGON_ROOST_TOP_M - 60);
+    expect(groundElevationAt(from(500))).toBeLessThan(-1);
+  });
+
+  it('is an island of its own: sea all round, no natural land near', () => {
+    for (const n of round(260)) expect(groundElevationAt(n)).toBeLessThan(-1);
+    for (let m = 0; m <= 400; m += 20) for (const n of round(m)) expect(sampleBaseContinents(n)).toBeLessThan(COAST_VALUE);
+  });
+
+  it('is green ground, not polar ice', () => {
+    for (let m = 0; m <= 260; m += 20) for (const n of round(m)) expect(sampleSurfaceClass(n)).not.toBe('ice');
+    expect(sampleMapSurface(EMBER_ISLE_CENTRE)).toBe('land');
+  });
+
+  it('lays the plan with its top towards the dragons and its right hand unmirrored', () => {
+    const north = planNormal([560, 100]);
+    expect(arcM(north, dragonHabitat())).toBeLessThan(arcM(EMBER_ISLE_CENTRE, dragonHabitat()) - 80);
+    // Seen from above, right is north × up.
+    const e = planNormal([900, 480]);
+    const [f, u] = [EMBER_ISLE_NORTH, EMBER_ISLE_CENTRE];
+    const right = [f[1] * u[2] - f[2] * u[1], f[2] * u[0] - f[0] * u[2], f[0] * u[1] - f[1] * u[0]];
+    expect(e[0] * right[0] + e[1] * right[1] + e[2] * right[2]).toBeGreaterThan(0);
+  });
+
+  it('keeps every signpost, road and building on dry land', () => {
+    for (const p of EMBER_PLACES) expect(groundElevationAt(planNormal(p.at)), p.id).toBeGreaterThan(1);
+    for (const t of EMBER_TRACES) {
+      if (t.kind === 'water') continue; // Streams run down to the sea.
+      for (const [x, z] of traceLine(t)) expect(groundElevationAt(emberIsleNormal(x, z)), t.id).toBeGreaterThan(0.5);
+    }
+  });
+
+  it('gives each place one signpost, apart from the next', () => {
+    expect(new Set(EMBER_PLACES.map((p) => p.id)).size).toBe(EMBER_PLACES.length);
+    for (const a of EMBER_PLACES) for (const b of EMBER_PLACES) {
+      if (a !== b) expect(arcM(planNormal(a.at), planNormal(b.at)), `${a.id} ${b.id}`).toBeGreaterThan(5);
+    }
+  });
+
+  it('stands everything on dry land, each with a signpost by it', () => {
+    for (const p of EMBER_PROPS) {
+      const n = planNormal(p.at);
+      expect(groundElevationAt(n), p.id).toBeGreaterThan(0.8);
+      expect(Math.min(...EMBER_PLACES.map((s) => arcM(planNormal(s.at), n))), p.id).toBeLessThan(12);
+    }
+  });
+
+  it("keeps the gateway and its tablet far out of the dragons' reach", () => {
+    for (const p of EMBER_PROPS) expect(arcM(planNormal(p.at), dragonHabitat()), p.id).toBeGreaterThan(900);
+  });
+
+  it('runs every river that leaves the island down to the sea', () => {
+    for (const id of ['frog-stream', 'bar-stream', 'lake-stream']) {
+      const line = traceLine(EMBER_TRACES.find((t) => t.id === id)!);
+      expect(groundElevationAt(emberIsleNormal(...line[0])), id).toBeGreaterThan(1);
+      expect(groundElevationAt(emberIsleNormal(...line[line.length - 1])), id).toBeLessThan(-0.5);
+    }
+  });
+
+  it('has bridges that meet the ground at both ends, with room under the first for the troll', () => {
+    for (const b of EMBER_BRIDGES) {
+      const [x, z] = planMetres(b.at);
+      const [ax, az] = bridgeAxis(b);
+      expect(bridgeRiseAt(b, emberIsleNormal(x, z))).toBeCloseTo(b.crownM, 3);
+      for (const s of [-1, 1]) expect(bridgeRiseAt(b, emberIsleNormal(x + ax * s * (b.halfM - 0.01), z + az * s * (b.halfM - 0.01)))).toBeLessThan(0.1);
+      expect(bridgeRiseAt(b, emberIsleNormal(x - az * b.widthM, z + ax * b.widthM))).toBeNull();
+    }
+    expect(EMBER_BRIDGES[0].crownM).toBeGreaterThan(2.4);
+  });
+
+  it('gives Farmer Bill a flock by his house', () => {
+    const flock = getHens().filter((h) => h.flock === 'ember-farm');
+    expect(flock.length).toBeGreaterThan(2);
+    const farm = planNormal(EMBER_PLACES.find((p) => p.id === 'farm')!.at);
+    for (const h of flock) expect(arcM(h.home, farm)).toBeLessThan(35);
+  });
+
+  it('keeps growth off the roads and signposts, and nowhere else', () => {
+    for (const p of EMBER_PLACES) expect(onEmberTrace(planNormal(p.at), 0.3)).toBe(true);
+    for (const t of EMBER_TRACES) for (const [x, z] of traceLine(t)) expect(onEmberTrace(emberIsleNormal(x, z), 0)).toBe(true);
+    const [x, z] = planMetres([600, 720]);
+    expect(onEmberTrace(emberIsleNormal(x, z), 2)).toBe(false);
+    expect(onEmberTrace([0, 1, 0], 2)).toBe(false);
+    expect(onEmberTrace(dragonHabitat(), 2)).toBe(false);
+  });
+
+  it('is one pin on the map', () => {
+    const pins = getMapLandmarks().filter((l) => l.kind === 'emberIsle');
+    expect(pins).toHaveLength(1);
+    expect(pins[0]).toMatchObject({ label: "Ember's Brew", n: EMBER_ISLE_CENTRE });
+  });
+});

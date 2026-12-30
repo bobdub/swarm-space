@@ -94,6 +94,7 @@ import { SeaLifeLayer } from '@/components/brain/sea/SeaLifeLayer';
 import { CellLifeLayer } from '@/components/brain/evolution/CellLifeLayer';
 import { ChickenLayer } from '@/components/brain/land/ChickenLayer';
 import { DragonLayer } from '@/components/brain/DragonLayer';
+import { EmberIsleLayer } from '@/components/brain/EmberIsleLayer';
 import { BoatHoldButton, JumpButton } from '@/components/brain/sea/BoatControls';
 import { TradingStandPrompt } from '@/components/brain/TradingStandModal';
 import { ShipControls, useCrewRole } from '@/components/brain/sea/ShipWheel';
@@ -1024,6 +1025,9 @@ const VillageProps = memo(function VillageProps({ selfId }: { selfId: string | n
   {/* Free-range hens on the land, on the shared clock. A Stone Knife catches one. */}
   <ChickenLayer />
   <DragonLayer />
+  {/* The village of Ember's Brew, traced on its own island by the dragons' roost. */}
+  <EmberIsleLayer />
+  <Scarecrow />
   <PubDrinkProps />
     </>
   );
@@ -1037,8 +1041,6 @@ const VillageLife = memo(function VillageLife() {
   <NatureLayer anchorPeerId={SHARED_VILLAGE_ANCHOR_ID} />
   {/* Fishing rods to borrow, on the pond's bank. */}
   <PondRodRack />
-  {/* And the scarecrow a quarter turn round from them. */}
-  <Scarecrow />
   {/* Phase 7 — live NPC roster + deterministic resource clusters. */}
   <NpcSwarmLayer anchorPeerId={SHARED_VILLAGE_ANCHOR_ID} />
     </>

@@ -27,6 +27,7 @@
  */
 import { EARTH_RADIUS, EARTH_SPHERE_RINGS, EARTH_SPHERE_SEGMENTS } from './earth';
 import { getVolcanoOrgan, SHARED_VOLCANO_ANCHOR_ID, sampleVolcanoElevation } from './volcanoOrgan';
+import { dragonHabitat, dragonMountainLift } from './dragons';
 import { sampleContinents, LAND_LIFT, landMaskFromContinents, seaDepthFromContinents } from './surfaceProfile';
 
 type Vec3 = [number, number, number];
@@ -39,7 +40,7 @@ export interface TerrainGrid {
   /** Unit directions, (H+1)·(W+1)·3, in three.js SphereGeometry order. */
   dirs: Float64Array;
   /** Metres above sea level (EARTH_RADIUS) at each vertex: land lift +
-   *  volcano on land, negative (the sea floor) out at sea. */
+   *  volcano or the dragons' mountain on land, negative (the sea floor) out at sea. */
   lift: Float64Array;
   /** Continents noise value at each vertex (drives colour bands). */
   continents: Float64Array;
@@ -72,6 +73,7 @@ export function getTerrainGrid(): TerrainGrid {
   const continents = new Float64Array(count);
   const volcano = new Float64Array(count);
   const organ = getVolcanoOrgan(SHARED_VOLCANO_ANCHOR_ID);
+  const roost = dragonHabitat();
   let i = 0;
   for (let iy = 0; iy <= H; iy++) {
     for (let ix = 0; ix <= W; ix++, i++) {
@@ -84,10 +86,11 @@ export function getTerrainGrid(): TerrainGrid {
       continents[i] = c;
       volcano[i] = v;
       const land = landMaskFromContinents(c);
-      const raised = land * LAND_LIFT + v;
+      const mountain = dragonMountainLift(d, roost);
+      const raised = land * LAND_LIFT + v + mountain;
       // Off the coast the ground is the sea floor: shelf, slope, ocean bed.
-      // The volcano cone still rises out of the sea where it reaches it.
-      lift[i] = raised - seaDepthFromContinents(c) * (1 - Math.min(1, v / 2));
+      // The volcano cone and the dragons' mountain still rise out of it.
+      lift[i] = raised - seaDepthFromContinents(c) * (1 - Math.min(1, (v + mountain) / 2));
     }
   }
   _grid = { W, H, dirs, lift, continents, volcano };

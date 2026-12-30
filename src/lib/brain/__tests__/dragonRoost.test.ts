@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { EARTH_RADIUS, type Vec3 } from '../earth';
 import {
   confineDragonMonument, dragonMonumentTop, dragonRoostElevation, monumentCameraReach,
-  DRAGON_ROOST_PROFILE, DRAGON_ROOST_TOP_M,
+  DRAGON_ROOST_PROFILE, DRAGON_ROOST_TOP_M, roostOutlineRadius,
 } from '../dragonRoost';
 import { groundElevationAt, seaFloorAt } from '../groundHeight';
 import { deckElevationAt, registerDeckSurface, _resetDecksForTest } from '../sea/deckSupport';
@@ -17,31 +17,35 @@ function normal(x: number, y: number, z: number, south = true): Vec3 {
 }
 
 describe('Magical Eye polar roost', () => {
-  it('rises continuously from beneath the ocean bed to a flat summit at the original pole', () => {
+  it('crowns the mountain at the original pole, its foot buried at every bearing', () => {
     expect(dragonRoostElevation(pole, pole)).toBe(DRAGON_ROOST_TOP_M);
     for (const { r, y } of DRAGON_ROOST_PROFILE) {
       expect(dragonRoostElevation(normal(0, y, r), pole)).toBeCloseTo(Math.hypot(EARTH_RADIUS + y, r) - EARTH_RADIUS, 6);
     }
-    expect(DRAGON_ROOST_PROFILE[DRAGON_ROOST_PROFILE.length - 1].y).toBeLessThan(-30);
-    expect(dragonRoostElevation(normal(0, 0, 150), pole)).toBeNull();
+    for (let i = 0; i < 72; i++) {
+      const a = i * Math.PI / 36, { r, y } = DRAGON_ROOST_PROFILE[DRAGON_ROOST_PROFILE.length - 1];
+      const R = r * roostOutlineRadius(a) - 0.01, n = normal(R * Math.sin(a), y, R * Math.cos(a));
+      expect(dragonRoostElevation(n, pole)!, `bearing ${i * 5}`).toBeLessThan(groundElevationAt(n));
+    }
+    expect(dragonRoostElevation(normal(0, DRAGON_ROOST_TOP_M, 150), pole)).toBeNull();
     expect(dragonRoostElevation([0, 1, 0], pole)).toBeNull();
     // North is still supported if the shared village ever moves there.
-    expect(dragonRoostElevation(normal(0, 12, 72, false), [0, 1, 0])).toBeCloseTo(Math.hypot(EARTH_RADIUS + 12, 72) - EARTH_RADIUS, 6);
+    expect(dragonRoostElevation(normal(0, DRAGON_ROOST_TOP_M - 60, 70, false), [0, 1, 0])).toBeCloseTo(Math.hypot(EARTH_RADIUS + DRAGON_ROOST_TOP_M - 60, 70) - EARTH_RADIUS, 6);
   });
 
   it('matches the drawn polygon and slopes, also between the polygon vertices', () => {
     const g = buildDragonRoostGeometry();
     const m = new THREE.Mesh(g.rock, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
-    const ray = new THREE.Raycaster();
+    const ray = new THREE.Raycaster(), near = DRAGON_ROOST_TOP_M - 40;
     for (const r of [20, 48, 60, 76, 86, 96]) {
       for (const theta of [0, 0.037, 0.19, 0.31, 0.83]) {
         const x = Math.sin(theta) * r, z = Math.cos(theta) * r;
-        const direction = new THREE.Vector3(x, EARTH_RADIUS + 15, z).normalize();
-        ray.set(direction.clone().multiplyScalar(EARTH_RADIUS + 150).sub(new THREE.Vector3(0, EARTH_RADIUS, 0)), direction.clone().negate());
+        const direction = new THREE.Vector3(x, EARTH_RADIUS + near, z).normalize();
+        ray.set(direction.clone().multiplyScalar(EARTH_RADIUS + near + 150).sub(new THREE.Vector3(0, EARTH_RADIUS, 0)), direction.clone().negate());
         const hit = ray.intersectObject(m)[0];
         expect(hit, `r=${r}, theta=${theta}`).toBeDefined();
         const height = hit.point.clone().add(new THREE.Vector3(0, EARTH_RADIUS, 0)).length() - EARTH_RADIUS;
-        expect(dragonRoostElevation(normal(x, 15, z), pole)).toBeCloseTo(height, 3);
+        expect(dragonRoostElevation(normal(x, near, z), pole)).toBeCloseTo(height, 3);
       }
     }
     // The pole never sees the Sun: the stone carries the Eye's light itself.
@@ -62,15 +66,15 @@ describe('Magical Eye polar roost', () => {
     expect(dragonMonumentTop(normal(19.5, y + 23, -14), pole)).toBeCloseTo(Math.hypot(EARTH_RADIUS + y + 23, 19.5, 14) - EARTH_RADIUS, 6);
   });
 
-  it('stops a boat at the rock with her bow outside it, and lets her push off', () => {
-    let m: MotionState = { n: normal(0, 0, 130), heading: [0, 0, -1], vel: [0, 0, -4], yawRate: 0, aground: false };
+  it('stops a boat at the mountain with her bow outside it, and lets her push off', () => {
+    let m: MotionState = { n: normal(0, 0, 320), heading: [0, 0, -1], vel: [0, 0, -4], yawRate: 0, aground: false };
     for (let i = 0; i < 60 * 60 && !m.aground; i++) {
       m = stepMotion({ ...m, vel: [0, 0, -4] }, { wheel: 0, sail: 0, row: 1, rowTurn: 0 }, [0, 0, 0], 1 / 60);
     }
     expect(m.aground).toBe(true);
     const fromPole = Math.hypot(m.n[0], m.n[2]) * EARTH_RADIUS;
-    expect(fromPole).toBeGreaterThan(80);
-    expect(fromPole).toBeLessThan(105);
+    expect(fromPole).toBeGreaterThan(260);
+    expect(fromPole).toBeLessThan(300);
     expect(keelClearance(m.n, m.heading)).toBeGreaterThan(-0.2);
     const off = pushOff(m, { wheel: 0, sail: 1, row: 0, rowTurn: 0 });
     expect(off).not.toBeNull();
@@ -80,7 +84,7 @@ describe('Magical Eye polar roost', () => {
   });
 
   it('is ground to whoever is on it: nobody is ever held under the rock', () => {
-    const climb = normal(0, 12, 72), up = dragonRoostElevation(climb, pole)!;
+    const climb = normal(0, DRAGON_ROOST_TOP_M - 60, 70), up = dragonRoostElevation(climb, pole)!;
     registerDeckSurface({ id: 'rock', solid: true, elevationAt: n => dragonRoostElevation(n, pole) });
     try {
       expect(deckElevationAt(climb, up - 5)).toBeCloseTo(up, 6);
