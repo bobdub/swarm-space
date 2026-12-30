@@ -26,6 +26,7 @@ import {
   setGazeProgress,
   setSkyView,
 } from '@/lib/brain/starHuntStore';
+import { isSkyBlocked } from '@/lib/brain/skyBlockers';
 
 /** Same shell as the background stars (galaxy.ts puts them at 70–90 units). */
 const SKY_RADIUS = 75 * WORLD_SCALE;
@@ -143,6 +144,8 @@ export function Constellations() {
       // plain click, and never hints where a hidden figure is.
       const dark = skyCadenceAt(camPos, pose).starOpacity >= MIN_FIND_STAR_OPACITY;
       if (!dark || isIndoors()) return;
+      // Nor through a ship's wall. Her windows are open to the sky.
+      if (isSkyBlocked(camera, ray)) return;
       const ux = camPos[0] - pose.center[0];
       const uy = camPos[1] - pose.center[1];
       const uz = camPos[2] - pose.center[2];
@@ -217,6 +220,7 @@ export function Constellations() {
         best = off;
         target = id;
       }
+      if (target && isSkyBlocked(camera, h.forward)) target = null;
     }
     setSkyView({ night, dark, indoors });
     // Moving from one figure to another starts the hold over.

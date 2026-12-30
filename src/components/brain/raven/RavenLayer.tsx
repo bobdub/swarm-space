@@ -47,6 +47,7 @@ import { goToTavern } from '@/lib/raven/ship/tavernDoor';
 import type { StationId } from '@/lib/raven/ship/shipLayout';
 import { ravenDeck, ropeFooting, shipFooting } from '@/lib/raven/ship/shipDeck';
 import { registerFooting } from '@/lib/brain/footing';
+import { registerSkyBlocker } from '@/lib/brain/skyBlockers';
 import { getEarthPose, getEarthPoseTime } from '@/lib/brain/earth';
 import { getLocalMeshPeerId } from '@/lib/streaming/webrtcSignalingBridge.standalone';
 import { getGlobalCell } from '@/lib/p2p/globalCell';
@@ -223,6 +224,9 @@ export function RavenWorld({ host, selfId, busy, toVillage }: { host: RavenHost;
     basis.makeBasis(axes[0].set(...at.starboard), axes[1].set(...at.up), axes[2].set(...at.heading).negate());
     ship.quaternion.setFromRotationMatrix(basis);
   });
+
+  // Her walls hide the stars; her windows don't.
+  useEffect(() => (raven && shipRef.current ? registerSkyBlocker(shipRef.current) : undefined), [raven]);
 
   const whereAmI = useCallback(() => {
     const me = getRaven()?.aboard() ?? null;
