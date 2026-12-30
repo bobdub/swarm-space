@@ -65,6 +65,21 @@ describe('the stars from aboard The Raven', () => {
     expect(clear.length).toBeGreaterThan(0);
   });
 
+  it('are hidden by where she is now, not where she was last drawn', () => {
+    const world = new THREE.Group();
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 0.2), new THREE.MeshBasicMaterial());
+    world.add(wall);
+    wall.position.z = -3;
+    off = registerSkyBlocker(wall);
+    const camera = new THREE.PerspectiveCamera();
+    const ahead = new THREE.Vector3(0, 0, -1);
+    expect(isSkyBlocked(camera, ahead)).toBe(true);
+    world.position.x = 50;
+    expect(isSkyBlocked(camera, ahead)).toBe(false);
+    camera.position.x = 50;
+    expect(isSkyBlocked(camera, ahead)).toBe(true);
+  });
+
   it('are hidden by nothing once she is gone', () => {
     registerSkyBlocker(ship)();
     expect(hidden(eyes[0], new THREE.Vector3(0, 9, -13))).toBe(false);

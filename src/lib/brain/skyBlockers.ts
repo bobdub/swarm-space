@@ -24,6 +24,8 @@ export function isSkyBlocked(camera: THREE.Camera, dir: THREE.Vector3): boolean 
   raycaster.ray.direction.copy(dir);
   // Sprites are raycast against a camera; without one they throw.
   raycaster.camera = camera;
+  // The renderer has not been over this frame's moves yet, and the raycaster reads what it left.
+  for (const b of blockers) b.updateWorldMatrix(true, true);
   return raycaster.intersectObjects([...blockers], true).some(({ object, face }) => {
     if (!(object instanceof THREE.Mesh) || !isShown(object)) return false;
     const material: THREE.Material | undefined = Array.isArray(object.material) ? object.material[face?.materialIndex ?? 0] : object.material;

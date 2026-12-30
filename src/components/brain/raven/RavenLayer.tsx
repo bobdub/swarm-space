@@ -223,7 +223,8 @@ export function RavenWorld({ host, selfId, busy, toVillage }: { host: RavenHost;
     ship.position.set(...at.origin);
     basis.makeBasis(axes[0].set(...at.starboard), axes[1].set(...at.up), axes[2].set(...at.heading).negate());
     ship.quaternion.setFromRotationMatrix(basis);
-  });
+    // After the camera (-1), before whatever asks where her walls are (0), such as the star hunt.
+  }, -0.5);
 
   // Her walls hide the stars; her windows don't.
   useEffect(() => (raven && shipRef.current ? registerSkyBlocker(shipRef.current) : undefined), [raven]);
