@@ -13,6 +13,8 @@ import {
   BarFurnitureMesh, buildBarFurniture, useBarFurnitureAnchors,
   COUNTER_COLOR, COUNTER_TOP_COLOR, TABLE_COLOR, STOOL_COLOR, COUNTER_LEN, COUNTER_DEPTH, COUNTER_H, COUNTER_FORWARD, COUNTER_COLLIDER_R, STOOL_R, STOOL_H, STOOL_FORWARD, DARTS_H, DARTS_R, CARD_TABLE_R, CARD_TABLE_H, TABLE_R, TABLE_H,
 } from '@/components/brain/BarFurniture';
+import { BountyWallBoard } from '@/components/brain/BountyWallBoard';
+import { BOUNTY_BOARD_TABLE, BOUNTY_BOARD_TAG, BOUNTY_BOARD_YAW, BOUNTY_H, BOUNTY_RIGHT, BOUNTY_W } from '@/lib/pub/bountyWall';
 import { BarSignArt, DonorLeaderboardBoard, BAR_SIGN_ASPECT } from '@/components/brain/BarSignage';
 import { WorldClockFace } from '@/components/brain/WorldClockFace';
 import { StarChartBoard } from '@/components/brain/StarChartBoard';
@@ -287,6 +289,13 @@ export const SurfaceBar = memo(function SurfaceBar({
   const starsBlockId = `${id}:stars:${anchorPeerId}`;
   const starsBodyId = `bar-stars:${starsBlockId}`;
 
+  // The bounty board on the front wall, left of the door as you come in.
+  const bountyBlockId = `${id}:bounties:${anchorPeerId}`;
+  const bountyBodyId = `bar-bounties:${bountyBlockId}`;
+  useEffect(() => registerPubAnchor({
+    key: bountyBodyId, tag: BOUNTY_BOARD_TAG, bodyId: bountyBodyId, tableId: BOUNTY_BOARD_TABLE,
+  }), [bountyBodyId]);
+
   // The watch-party screen on the east wall.
   const screenBlockId = `${id}:screen:${anchorPeerId}`;
   const screenBodyId = `pub-screen:${screenBlockId}`;
@@ -502,6 +511,17 @@ export const SurfaceBar = memo(function SurfaceBar({
       meta: { width: STAR_GRID_HALF * 2, height: STARS_H * 2 + STARS_GAP },
     });
     engine.placeBlock({
+      id: bountyBlockId,
+      kind: 'bar-bounties',
+      anchorPeerId,
+      rightOffset: rightOffset + BOUNTY_RIGHT,
+      forwardOffset: forwardOffset - HALF_D + WALL_T / 2 + 0.08,
+      upOffset: 2.0,
+      mass: 4,
+      basin: 0,
+      meta: { width: BOUNTY_W, height: BOUNTY_H },
+    });
+    engine.placeBlock({
       id: screenBlockId,
       kind: 'pub-screen',
       anchorPeerId,
@@ -574,13 +594,14 @@ export const SurfaceBar = memo(function SurfaceBar({
       engine.removeBlock(donorBlockId, 'bar-donors');
       engine.removeBlock(clockBlockId, 'bar-clock');
       engine.removeBlock(starsBlockId, 'bar-stars');
+      engine.removeBlock(bountyBlockId, 'bar-bounties');
       engine.removeBlock(screenBlockId, 'pub-screen');
       for (const seat of loungeSeats) engine.removeBlock(seat.blockId, 'pub-sofa');
       for (const { blockId } of arcadeSpots) engine.removeBlock(blockId, 'pub-arcade');
       for (const { blockId } of snackStands) engine.removeBlock(blockId, 'pub-snacks');
       for (const m of mirrors) engine.removeBlock(m.blockId, 'bar-mirror');
     };
-  }, [blocks, anchorPeerId, rightOffset, forwardOffset, roofBlockId, furniture, counterColliders, signBlockId, outSignBlockId, donorBlockId, clockBlockId, starsBlockId, screenBlockId, loungeSeats, arcadeSpots, snackStands, mirrors]);
+  }, [blocks, anchorPeerId, rightOffset, forwardOffset, roofBlockId, furniture, counterColliders, signBlockId, outSignBlockId, donorBlockId, clockBlockId, starsBlockId, bountyBlockId, screenBlockId, loungeSeats, arcadeSpots, snackStands, mirrors]);
 
   return (
     <>
@@ -724,6 +745,13 @@ export const SurfaceBar = memo(function SurfaceBar({
         {() => (
           <group rotation={[0, DONOR_BOARD_YAW, 0]}>
             <WorldClockFace width={CLOCK_W} look="tavern" />
+          </group>
+        )}
+      </BuilderBlockView>
+      <BuilderBlockView bodyId={bountyBodyId}>
+        {() => (
+          <group rotation={[0, BOUNTY_BOARD_YAW, 0]}>
+            <BountyWallBoard width={BOUNTY_W} height={BOUNTY_H} />
           </group>
         )}
       </BuilderBlockView>

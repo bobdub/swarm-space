@@ -18,6 +18,7 @@ Defined in `src/lib/world/barInteractions.ts`:
 | ----------- | --------------- | ------ |
 | Sit         | `bar-stool`     | 1.0 m  |
 | Order at the bar | `bar-counter` | 1.8 m |
+| See the bounties | `bounty-board` | 2.2 m |
 | Get snacks  | `snack-stand`   | 1.8 m  |
 | Play darts  | `darts-board`   | 2.5 m  |
 | Play pool   | `pool-table`    | 2.0 m  |

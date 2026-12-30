@@ -79,6 +79,7 @@ const SiteView = lazy(() => import("./pages/SiteView"));
 const SwarmScan = lazy(() => import("./pages/SwarmScan"));
 const TokenPage = lazy(() => import("./pages/TokenPage"));
 const NotFound = lazy(() => import("./pages/NotFound"));
+const Bounties = lazy(() => import("./pages/Bounties"));
 const Posts = lazy(() => import("./pages/Posts"));
 const PostDetail = lazy(() => import("./pages/PostDetail"));
 const BlogDetail = lazy(() => import("./pages/BlogDetail"));
@@ -268,6 +269,7 @@ function AppContent() {
             <Route element={<AuthGuard />}>
               <Route path="/welcome" element={<Welcome />} />
               <Route path="/posts" element={<Posts />} />
+              <Route path="/bounties" element={<Bounties />} />
               <Route path="/posts/:postId" element={<PostDetail />} />
               <Route path="/blog/:postId" element={<BlogDetail />} />
               <Route path="/settings" element={<Settings />} />

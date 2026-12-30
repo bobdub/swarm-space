@@ -104,9 +104,10 @@ describe('bounties', () => {
     await expect(act.reclaim(b)).rejects.toThrow('nothing to reclaim');
   });
 
-  it('allows ten active at a time and needs a peer', async () => {
-    for (let i = 0; i < 10; i++) await bounty({ name: `B${i}`, reward: 1, slots: 1 });
-    await expect(bounty({ reward: 1, slots: 1 })).rejects.toThrow('10 active');
+  it('has no limit on how many are open, and needs a peer', async () => {
+    for (let i = 0; i < 12; i++) await bounty({ name: `B${i}`, reward: 1, slots: 1 });
+    expect(led.activeBounties(chain(), maker.id)).toHaveLength(12);
+    expect(led.activeBounties(chain())).toHaveLength(12);
     const [b] = led.activeBounties(chain(), maker.id);
     _resetPlayModeForTest({ online: false });
     as(ann); await expect(act.submitBounty(b.campaign, 'x')).rejects.toThrow('Connect to a peer');

@@ -5,13 +5,31 @@ them need an open peer connection, for making one and for claiming from one.
 
 | | Where | Who makes it | How it ends |
 | --- | --- | --- | --- |
-| **Bounty** | Creator's market page, **Claim Bounties** | The token's creator, up to 10 open at once | Every place is paid, or it is cancelled |
+| **Bounty** | Creator's market page, **Claim Bounties** | The token's creator, as many as they like | Every place is paid, or it is cancelled |
 | **Airdrop** | Banner on the same page | The token's creator, one at a time | Every place is taken, or its game-days pass (7 game-days is about 1 real day) |
 | **Drop** | Builder panel, **Drops** tab, in the Main Brain | Anyone signed in, up to 20 lying about | The first player to click it keeps it |
 
 What is left of a bounty or an airdrop goes back when its creator presses
 **Reclaim**. An airdrop cannot be stopped early. The owner of a drop can take it
 back from the Drops tab until somebody finds it.
+
+## The Bounty Board
+
+Every open bounty a device knows is on one list, newest first: `/bounties` (the
+**Bounties** tile in Apps), the board on the pub's front wall, left of the door as you
+come in, and the **Bounties** card in The Raven's ship log. A row goes to the
+post that announced the bounty, or to the creator's market page when that post
+isn't on the device. It adds no rules: bounties are submitted to, paid and cancelled
+as before.
+
+- Posting is free and has no limit. A poster with more than three open bounties
+  gets one row that opens into the rest. A device keeps at most 200 bounties and
+  airdrops of one creator, so nobody can fill it; finished ones count until they are
+  cleared after 30 days.
+- Bounties of members you blocked are left out.
+- Releases from before the board list only a creator's ten oldest open bounties.
+- `src/lib/tokenHolds/bountyBoard.ts` stacks them, `components/bounties/BountyBoard.tsx`
+  is the list and `components/brain/BountyWallBoard.tsx` the painted board.
 
 ## Where the tokens wait
 

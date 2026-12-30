@@ -33,6 +33,7 @@ import { getSeatPose, subscribeSeat } from '@/lib/pub/seatStore';
 import { arcadeSlot, houseInSlot, memberInSlot, useUpstairs } from '@/lib/pub/pubArcade';
 import { ADD_GAME } from '@/lib/arcade/arcadePath';
 import { useArcadeGames } from '@/lib/arcade/arcadeGames';
+import { BOUNTY_BOARD_TABLE } from '@/lib/pub/bountyWall';
 import { barTableForStool, isBarStoolTable } from '@/lib/pub/barStools';
 import { isSnackTable } from '@/lib/pub/snackStands';
 import { leaveTable, setLocalPeerAliasResolver, setLocalPeerId } from '@/lib/pub/gameTableStore';
@@ -44,6 +45,8 @@ import {
 } from '@/lib/pub/spectatorCameraStore';
 
 const ArcadeOverlay = lazy(() => import('@/components/arcade/ArcadeOverlay').then((m) => ({ default: m.ArcadeOverlay })));
+
+const BountyOverlay = lazy(() => import('@/components/bounties/BountyOverlay'));
 
 /** How long to hold the prompt before you sit down or step up to play. */
 const SIT_HOLD_MS = 900;
@@ -77,6 +80,8 @@ export function PubGameLayer({
   const promptLabel = ghost && near?.interaction.id === 'order' ? 'Get a free meal'
     : slot !== undefined ? inCabinet ? `Play ${inCabinet.title}` : 'Add your game'
       : near?.interaction.label ?? '';
+
+  const [bountiesOpen, setBountiesOpen] = useState(false);
 
   // Camera-only QA modes: overhead spectator view + seat debug read-out.
   const [, forceSpec] = useState(0);
@@ -113,6 +118,7 @@ export function PubGameLayer({
     }
     // The remote is not a table either: it never takes your seat or your game.
     if (nearTableId.startsWith('pub:screen:')) { setRemoteOpen(true); return; }
+    if (nearTableId === BOUNTY_BOARD_TABLE) { setBountiesOpen(true); return; }
     // A cabinet is its own window, with nobody to share a table with.
     if (slot !== undefined) {
       setArcadeAt(!inCabinet ? ADD_GAME : 'address' in inCabinet ? inCabinet.address : inCabinet.id);
@@ -185,7 +191,7 @@ export function PubGameLayer({
   // Press-and-hold to sit or play, the same gesture as raising a build.
   const hold = usePressAndHold(open, {
     durationMs: SIT_HOLD_MS,
-    enabled: (!openTableId || atStool) && !!nearTableId && !remoteOpen && !arcadeAt && showPrompt,
+    enabled: (!openTableId || atStool) && !!nearTableId && !remoteOpen && !arcadeAt && !bountiesOpen && showPrompt,
   });
 
   // Keyboard: Q still leaves. Joining is press-and-hold only.
@@ -223,6 +229,12 @@ export function PubGameLayer({
       {arcadeAt && (
         <Suspense fallback={null}>
           <ArcadeOverlay start={arcadeAt} onClose={() => setArcadeAt(null)} />
+        </Suspense>
+      )}
+
+      {bountiesOpen && (
+        <Suspense fallback={null}>
+          <BountyOverlay onClose={() => setBountiesOpen(false)} />
         </Suspense>
       )}
 

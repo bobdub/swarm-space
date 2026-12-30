@@ -14,7 +14,6 @@ import { CREATOR_TOKEN_MAX_SUPPLY } from '@/lib/blockchain/types';
 import { canonicalJsonBytes } from '@/lib/utils/canonicalJson';
 import { signWithIdentity, signedByOwner } from '@/lib/world/landClaimsStore';
 
-export const MAX_ACTIVE_BOUNTIES = 10;
 export const MAX_BOUNTY_CLAIMANTS = 100;
 export const MAX_AIRDROP_CLAIMANTS = 500;
 export const MAX_AIRDROP_GAME_DAYS = 210;

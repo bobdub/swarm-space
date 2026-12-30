@@ -8,7 +8,7 @@ import { creatorTipAssetId, creatorTokenAmount, creatorTokenUnits } from '@/lib/
 import { microsOf } from '@/lib/roleplay/vaultPool';
 import { networkNow } from '@/lib/time/networkClock';
 import { entriesOf, listCampaigns, recordsAbout } from './holdStore';
-import { MAX_ACTIVE_BOUNTIES, poolTotal, type Airdrop, type AnyCampaign, type AnyVaultRecord, type Bounty, type Entry, type TokenDrop } from './records';
+import { poolTotal, type Airdrop, type AnyCampaign, type AnyVaultRecord, type Bounty, type Entry, type TokenDrop } from './records';
 
 export type HoldStep = 'lock' | 'pay' | 'claim' | 'reclaim';
 /** `meta.holdStep` of a transfer into or out of a hold, or null for any other entry. */
@@ -134,9 +134,8 @@ const viewsOf = <T extends AnyCampaign['type']>(ledger: LedgerView, type: T, own
   .filter((v) => v.funded)
   .sort((a, b) => a.campaign.createdAt - b.campaign.createdAt);
 
-/** The creator's open bounties, oldest first. No device shows more than ten, whatever arrives. */
-export const activeBounties = (ledger: LedgerView, ownerId: string): CampaignView<Bounty>[] =>
-  viewsOf(ledger, 'bounty', ownerId).filter(isBountyOpen).slice(0, MAX_ACTIVE_BOUNTIES);
+/** Open bounties, oldest first: one creator's, or everybody's. */
+export const activeBounties = (ledger: LedgerView, ownerId?: string): CampaignView<Bounty>[] => viewsOf(ledger, 'bounty', ownerId).filter(isBountyOpen);
 export const bountiesOf = (ledger: LedgerView, ownerId: string): CampaignView<Bounty>[] => viewsOf(ledger, 'bounty', ownerId);
 export const airdropsOf = (ledger: LedgerView, ownerId?: string): CampaignView<Airdrop>[] => viewsOf(ledger, 'airdrop', ownerId);
 
