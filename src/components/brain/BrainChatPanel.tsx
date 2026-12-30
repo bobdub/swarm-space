@@ -74,6 +74,8 @@ import { isPeerMuted, mutePeer, unmutePeer, useMutedPeers } from '@/lib/brain/mu
 import { GuestPeerConnectionPrompt } from './GuestPeerConnectionPrompt';
 import { listDiscoveries, rejectToken, subscribeDiscoveries } from '@/lib/blockchain/wallets/assetDiscovery';
 import { CopyMessageButton } from '@/components/chat/CopyMessageButton';
+import { isNetworkChatRoom } from '@/lib/chat/networkChatRoom';
+import { brainChatLimit, pictureWait, pictureWaitMessage } from '@/lib/chat/pictures/pictureLimit';
 import { ChatPictures } from '@/components/chat/ChatPictures';
 import { AddPictureButton, PictureTray, usePictureComposer } from '@/components/chat/PictureComposer';
 import { AddReactionButton, MessageReactions } from '@/components/chat/MessageReactions';
@@ -396,7 +398,25 @@ export function BrainChatPanel({
     [blockedIds, mutedPeers],
   );
 
+  // ── Pictures posted too fast ─────────────────────────────────────
+  // Only the shared chat is open to strangers; your own are held back as you send.
+  const limitsPictures = isNetworkChatRoom(roomId);
+  // Anybody can write your name on a line, so one that came from another device is not taken for yours.
+  const isOwnLine = useCallback(
+    (l: BrainChatLine) => !!user && l.authorId === user.id && (!l.peerId || l.peerId === localPeerId),
+    [user, localPeerId],
+  );
+  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
+  const foldedIds = useMemo(() => {
+    if (!limitsPictures) return new Set<string>();
+    const folded = brainChatLimit.over(allLines.filter((l) => !isOwnLine(l)));
+    for (const id of unfolded) folded.delete(id);
+    return folded;
+  }, [limitsPictures, allLines, isOwnLine, unfolded]);
+  const unfold = (ids: string[]) => setUnfolded((prev) => new Set([...prev, ...ids]));
+
   type RenderedLine =
+    | { kind: 'folded'; lines: BrainChatLine[]; count: number }
     | { kind: 'line'; line: BrainChatLine }
     | { kind: 'placeholder'; key: string; status: 'muted' | 'blocked'; line: BrainChatLine };
   // Hidden users collapse into ONE placeholder at their first hidden
@@ -407,7 +427,16 @@ export function BrainChatPanel({
     for (const line of allLines) {
       const status = lineHiddenStatus(line);
       if (!status) {
-        out.push({ kind: 'line', line });
+        const { words, pictures } = splitLine(line.text);
+        if (words || !foldedIds.has(line.id)) { out.push({ kind: 'line', line }); continue; }
+        // Nothing but folded pictures: a run of them takes one row, not one each.
+        const last = out[out.length - 1];
+        if (last?.kind === 'folded' && (last.lines[0].peerId ?? last.lines[0].authorId) === (line.peerId ?? line.authorId)) {
+          last.lines.push(line);
+          last.count += pictures.length;
+        } else {
+          out.push({ kind: 'folded', lines: [line], count: pictures.length });
+        }
         continue;
       }
       const key = line.authorId ?? line.peerId ?? line.author;
@@ -416,7 +445,7 @@ export function BrainChatPanel({
       out.push({ kind: 'placeholder', key, status, line });
     }
     return out;
-  }, [allLines, lineHiddenStatus]);
+  }, [allLines, lineHiddenStatus, foldedIds]);
 
   const handleUnhide = useCallback(
     (status: 'muted' | 'blocked', line: BrainChatLine) => {
@@ -481,6 +510,18 @@ export function BrainChatPanel({
     );
   };
 
+  /** A name in the log that opens Mute and Block. */
+  const renderAuthor = (line: BrainChatLine) => (
+    <Popover>
+      <PopoverTrigger asChild>
+        <button type="button" className="truncate font-medium hover:underline" title={`@${line.author} — user tools`}>
+          {line.author}
+        </button>
+      </PopoverTrigger>
+      {renderUserTools(line.author, line.peerId, line.authorId, railUsers.find((u) => u.peerId === line.peerId)?.hearing)}
+    </Popover>
+  );
+
   useEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
   }, [allLines]);
@@ -540,12 +581,17 @@ export function BrainChatPanel({
   const handleSubmit = useCallback(() => {
     const trimmed = text.trim();
     if (composer.preparing || (!trimmed && !composer.pictures.length)) return;
+    if (limitsPictures) {
+      // They stay in the box, to go out later or be taken off.
+      const wait = pictureWait(allLines.filter(isOwnLine), composer.pictures.length, networkNow());
+      if (wait > 0) { toast.error(pictureWaitMessage(wait)); return; }
+    }
     if (engagedAtRef.current == null) engagedAtRef.current = networkNow();
     onSend(composeLine(trimmed, composer.take()), replyTo ?? undefined);
     setText('');
     setReplyTo(null);
     if (trimmed) try { getSharedFieldEngine().inject(trimmed, { amplitude: 0.2 }); } catch { /* ignore */ }
-  }, [text, composer, onSend, replyTo, setText]);
+  }, [text, composer, onSend, replyTo, setText, limitsPictures, allLines, isOwnLine]);
 
   const insertMention = useCallback((username: string) => {
     setText((prev) => {
@@ -1058,6 +1104,16 @@ export function BrainChatPanel({
                     </div>
                   );
                 }
+                if (entry.kind === 'folded') {
+                  const [first] = entry.lines;
+                  return (
+                    <div key={`folded-${first.id}`} className="flex flex-wrap items-center gap-x-1 rounded-md border border-white/10 bg-black/10 px-2 py-1.5 text-[11px] text-foreground/60">
+                      {renderAuthor(first)}
+                      <span>posted {entry.count} more {entry.count === 1 ? 'picture' : 'pictures'} in a short time.</span>
+                      <button type="button" onClick={() => unfold(entry.lines.map((l) => l.id))} className="text-primary/70 hover:text-primary">Show</button>
+                    </div>
+                  );
+                }
                 const line = entry.line;
                 if (line.systemNotice) {
                   return (
@@ -1112,18 +1168,7 @@ export function BrainChatPanel({
                           size="sm"
                         />
                         {hasUserTools ? (
-                          <Popover>
-                            <PopoverTrigger asChild>
-                              <button
-                                type="button"
-                                className="truncate font-medium hover:underline"
-                                title={`@${line.author} — user tools`}
-                              >
-                                {line.author}
-                              </button>
-                            </PopoverTrigger>
-                            {renderUserTools(line.author, line.peerId, line.authorId, railUsers.find((u) => u.peerId === line.peerId)?.hearing)}
-                          </Popover>
+                          renderAuthor(line)
                         ) : (
                           <span
                             className={cn(
@@ -1158,7 +1203,11 @@ export function BrainChatPanel({
                         {formatChatMarkdown(display)}
                       </ReactMarkdown>
                     </div>
-                    <ChatPictures pictures={pictures} author={line.author} />
+                    {foldedIds.has(line.id) ? (
+                      <button type="button" onClick={() => unfold([line.id])} className="text-[11px] text-primary/70 hover:text-primary">
+                        Show {pictures.length === 1 ? 'the picture' : `${pictures.length} pictures`}
+                      </button>
+                    ) : <ChatPictures pictures={pictures} author={line.author} />}
                     {isLong && (
                       <button
                         type="button"

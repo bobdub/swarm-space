@@ -10,6 +10,12 @@ Every chat takes pictures: Brain Chat, project chats, live rooms, meetings and d
 - Tap a picture in the chat to see it large and to save it.
 - Mute or Block hides a person's pictures together with their messages.
 
+## Too many at once
+
+In Brain Chat, which anybody connected can write in, one person can post 12 pictures in 5 minutes. Past that, the message box keeps the pictures and says how long to wait; words still go. Project chats, live rooms, meetings and direct messages have no such limit.
+
+Each device also applies the limit to what it receives, so an older or changed release can't get round it: pictures over the limit fold into one row, "Pat posted 8 more pictures in a short time", with a button to show them, and aren't fetched until then. The person's name there opens Mute and Block. The count goes by device, so somebody who comes back as a new device starts again, and a device on an older release shows everything.
+
 ## Limits, stated plainly
 
 - A picture comes from a device that has it. When everybody who has it is offline, the chat says "Waiting for someone who has it" and shows it once one is back.
@@ -29,6 +35,7 @@ The line carries, for each picture, the hash of its sealed bytes and the key tha
 | Making a picture ready, sealing and opening | `src/lib/chat/pictures/pictureSeal.ts` |
 | What this device holds | `src/lib/chat/pictures/pictureStore.ts` |
 | Fetching and handing over | `src/lib/chat/pictures/pictureExchange.ts` |
+| The limit in Brain Chat | `src/lib/chat/pictures/pictureLimit.ts` |
 | Pictures picked and not sent yet | `src/lib/chat/pictures/pictureDraft.ts` |
 | Button, paste, drop and tray | `src/components/chat/PictureComposer.tsx` |
 | Pictures in the log | `src/components/chat/ChatPictures.tsx` |
