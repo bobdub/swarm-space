@@ -534,18 +534,23 @@ class Calls(unittest.TestCase):
 
     def test_no_window_no_answer_and_a_no_are_a_no(self):
         for answers in (b"no\n", b"y\n", b"yes!\n"):
-            self.link.quiet.clear()
+            self.link.unrung.clear()
             self.desktop(answers)
             self.refused("Nobody at alpha answered")
-        self.link.quiet.clear()
+        self.link.unrung.clear()
         self.a.window = lambda *_: False
         self.refused("Nobody at alpha answered")
-        self.link.quiet.clear()
+        self.link.unrung.clear()
         self.a.RING_SECONDS = 1
         self.desktop(b"")
         self.refused("Nobody at alpha answered")
         self.refused("can't be called just now")  # and not again at once
         self.assertEqual(self.fired, [])
+
+    def test_a_no_to_a_file_is_no_no_to_a_call(self):
+        self.link.quiet[self.at_a] = time.monotonic() + 3600
+        self.desktop(b"yes\n")
+        self.b.dial("alpha").close()
 
     def test_a_caller_who_hangs_up_ends_the_ringing(self):
         self.desktop(b"")

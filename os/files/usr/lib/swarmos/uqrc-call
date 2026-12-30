@@ -463,7 +463,7 @@ class Window(Gtk.Window):
     def ended(self, words):
         """It stays until it is read, and holds nothing any more."""
         self.stop()
-        note("over")
+        note(f"over: {words.replace(self.name, 'it')}")
         self.bare()
         self.frame.hide()
         self.unheard = ""

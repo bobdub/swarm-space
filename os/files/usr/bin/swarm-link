@@ -806,6 +806,7 @@ class Link:
         self.state, self.fire, self.person, self.tell_person, self.gate = state, fire, person, tell_person, gate
         self.tell_message, self.ring = tell_message, ring
         self.calling = threading.Lock()  # one call at a time
+        self.unrung = {}  # mark -> until when it may not ring again. A no to a file is no no to a call.
         self.wrote = collections.defaultdict(collections.deque)  # mark -> when its last messages came
         self.syncs = {}  # mark -> how its Personal Server and the one here stand
         self.due = {}  # mark -> when they are compared next, and never while that is under way
@@ -911,12 +912,12 @@ class Link:
     def called_by(self, safe, who, name):
         """Another computer's person calls the person here."""
         say = lambda word: safe.sendall(json.dumps({"answer": word}).encode() + b"\n")
-        if time.monotonic() < self.quiet.get(who, 0) or in_call() or not self.calling.acquire(blocking=False):
+        if time.monotonic() < self.unrung.get(who, 0) or in_call() or not self.calling.acquire(blocking=False):
             return say("busy")
         try:
             near = self.ring(safe, who, name)
             if near is None or who not in peers():
-                self.quiet[who] = time.monotonic() + QUIET_SECONDS
+                self.unrung[who] = time.monotonic() + QUIET_SECONDS
                 return say("no")
             with near:
                 say("yes")
