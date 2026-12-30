@@ -1,16 +1,22 @@
 /**
- * PubDrinkProps — a pint glass floats beside anyone who has just been
- * bought a drink. Purely cosmetic, TTL-bounded, no physics bodies.
+ * PubDrinkProps — a pint glass, or the snack they got, floats beside anyone
+ * who has just been served. Purely cosmetic, TTL-bounded, no physics bodies.
  */
 
 import { useFrame } from '@react-three/fiber';
-import { useRef } from 'react';
-import type { Group } from 'three';
+import { useRef, type ReactNode } from 'react';
+import { Vector3, type Group } from 'three';
 import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
 import { getEarthPose } from '@/lib/brain/earth';
+import { SnackProp } from '@/components/brain/SnackStands';
+import { findDrink } from '@/lib/blockchain/infinity/barTab';
 import { activeDrinkHolders, useDrinks } from '@/lib/pub/drinks';
 
-function Glass({ peerId }: { peerId: string }) {
+const Y = new Vector3(0, 1, 0);
+const up = new Vector3();
+
+/** Whatever is in it hangs beside that player. */
+function Held({ peerId, children }: { peerId: string; children: ReactNode }) {
   const ref = useRef<Group>(null);
 
   useFrame(() => {
@@ -27,12 +33,19 @@ function Glass({ peerId }: { peerId: string }) {
     const len = Math.hypot(ux, uy, uz) || 1;
     // Hover just above shoulder height, offset along local up.
     g.position.set(p[0] + (ux / len) * 1.1, p[1] + (uy / len) * 1.1, p[2] + (uz / len) * 1.1);
-    g.up.set(ux / len, uy / len, uz / len);
+    // Upright on the planet, not in the scene's own axes.
+    g.quaternion.setFromUnitVectors(Y, up.set(ux / len, uy / len, uz / len));
     g.visible = true;
   });
 
   return (
-    <group ref={ref}>
+    <group ref={ref}>{children}</group>
+  );
+}
+
+function Pint() {
+  return (
+    <>
       <mesh>
         <cylinderGeometry args={[0.09, 0.07, 0.22, 12, 1, true]} />
         <meshStandardMaterial color="#cfe8ff" transparent opacity={0.35} />
@@ -45,8 +58,13 @@ function Glass({ peerId }: { peerId: string }) {
         <cylinderGeometry args={[0.085, 0.085, 0.04, 12]} />
         <meshStandardMaterial color="#fff6e6" />
       </mesh>
-    </group>
+    </>
   );
+}
+
+function Served({ itemId }: { itemId?: string }) {
+  const snack = findDrink(itemId ?? '')?.snack;
+  return snack ? <SnackProp {...snack} /> : <Pint />;
 }
 
 export function PubDrinkProps() {
@@ -56,7 +74,9 @@ export function PubDrinkProps() {
   return (
     <>
       {holders.map((h) => (
-        <Glass key={`${h.peerId}-${h.since}`} peerId={h.peerId} />
+        <Held key={`${h.peerId}-${h.since}`} peerId={h.peerId}>
+          <Served itemId={h.itemId} />
+        </Held>
       ))}
     </>
   );

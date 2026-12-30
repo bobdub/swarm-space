@@ -54,7 +54,7 @@ export const ARCADE_CABINETS: readonly ArcadeSpot[] = [
 /** Where games are added, against the lounge's wall. Its front faces west. */
 export const ARCADE_DESK: ArcadeSpot = { r: ARCADE.east - DESK.depth / 2 - 0.1, f: 2, yaw: Math.PI / 2 };
 
-const boxOf = ({ r, f, yaw }: ArcadeSpot, size: { width: number; depth: number; height: number }): SolidBox => {
+export const boxOf = ({ r, f, yaw }: ArcadeSpot, size: { width: number; depth: number; height: number }): SolidBox => {
   const alongF = Math.abs(Math.sin(yaw)) > 0.5;
   const halfR = (alongF ? size.depth : size.width) / 2;
   const halfF = (alongF ? size.width : size.depth) / 2;

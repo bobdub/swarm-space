@@ -314,7 +314,7 @@ function drawDrinksMenu(canvas: HTMLCanvasElement) {
   ctx.fillText('Drinks', W / 2, 70);
   ctx.fillStyle = '#a8c98a';
   ctx.font = 'italic 26px Georgia, serif';
-  ctx.fillText('Order at the bar · put it on the tab', W / 2, 115);
+  ctx.fillText('Popcorn, soda and candy too · just ask', W / 2, 115);
   const left = 60;
   const right = W - 60;
   const rowH = (H - 190) / DRINKS_MENU.length;

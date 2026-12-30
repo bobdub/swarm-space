@@ -24,6 +24,8 @@ import { Lamp } from '@/components/brain/Lamp';
 import { PubLounge } from '@/components/brain/PubLounge';
 import { PubArcade } from '@/components/brain/PubArcade';
 import { ARCADE_CABINETS, ARCADE_DESK, ARCADE_TAG, arcadeTableId, type ArcadeSpot } from '@/lib/pub/pubArcade';
+import { SNACK_STANDS, SNACK_TAG, snackTableId } from '@/lib/pub/snackStands';
+import { SnackStands } from '@/components/brain/SnackStands';
 import { registerDeckSurface } from '@/lib/brain/sea/deckSupport';
 import { LOUNGE_FLOOR, LOUNGE_SEATS, LOUNGE_WALL_H, loungeDeck, SCREEN_F, SEAT_H, STAIRS, stairHeight } from '@/lib/pub/pubLounge';
 import { MIRROR_RIGHTS, MIRROR_UP, type BarRoomLayout, type V3 } from '@/lib/brain/barMirror';
@@ -246,6 +248,17 @@ export const SurfaceBar = memo(function SurfaceBar({
       registerPubAnchor({ key: bodyId, tag: ARCADE_TAG, bodyId, tableId: arcadeTableId(slot) }));
     return () => cleanups.forEach((fn) => fn());
   }, [arcadeSpots]);
+
+  // The snack stands in the lounge and the arcade, for walking up to.
+  const snackStands = useMemo(() => SNACK_STANDS.map(({ room, spot }) => {
+    const blockId = `${id}:snacks-${room}:${anchorPeerId}`;
+    return { spot, room, blockId, bodyId: `pub-snacks:${blockId}` };
+  }), [id, anchorPeerId]);
+  useEffect(() => {
+    const cleanups = snackStands.map(({ room, bodyId }) =>
+      registerPubAnchor({ key: bodyId, tag: SNACK_TAG, bodyId, tableId: snackTableId(room) }));
+    return () => cleanups.forEach((fn) => fn());
+  }, [snackStands]);
 
   // The lounge floor, its stairs and walls are ground you can walk on.
   useEffect(
@@ -525,6 +538,19 @@ export const SurfaceBar = memo(function SurfaceBar({
         meta: { solidRadius: 0 }, // solid through `loungeDeck`
       });
     }
+    for (const { spot, blockId } of snackStands) {
+      engine.placeBlock({
+        id: blockId,
+        kind: 'pub-snacks',
+        anchorPeerId,
+        rightOffset: rightOffset + spot.r,
+        forwardOffset: forwardOffset + spot.f,
+        upOffset: LOUNGE_FLOOR + 1,
+        mass: 6,
+        basin: 0,
+        meta: { solidRadius: 0 }, // solid through `loungeDeck`
+      });
+    }
     for (const m of mirrors) {
       engine.placeBlock({
         id: m.blockId,
@@ -551,9 +577,10 @@ export const SurfaceBar = memo(function SurfaceBar({
       engine.removeBlock(screenBlockId, 'pub-screen');
       for (const seat of loungeSeats) engine.removeBlock(seat.blockId, 'pub-sofa');
       for (const { blockId } of arcadeSpots) engine.removeBlock(blockId, 'pub-arcade');
+      for (const { blockId } of snackStands) engine.removeBlock(blockId, 'pub-snacks');
       for (const m of mirrors) engine.removeBlock(m.blockId, 'bar-mirror');
     };
-  }, [blocks, anchorPeerId, rightOffset, forwardOffset, roofBlockId, furniture, counterColliders, signBlockId, outSignBlockId, donorBlockId, clockBlockId, starsBlockId, screenBlockId, loungeSeats, arcadeSpots, mirrors]);
+  }, [blocks, anchorPeerId, rightOffset, forwardOffset, roofBlockId, furniture, counterColliders, signBlockId, outSignBlockId, donorBlockId, clockBlockId, starsBlockId, screenBlockId, loungeSeats, arcadeSpots, snackStands, mirrors]);
 
   return (
     <>
@@ -589,6 +616,7 @@ export const SurfaceBar = memo(function SurfaceBar({
             <group position={[0, -(WALL_H + 0.15), 0]}>
               <PubLounge />
               <PubArcade />
+              <SnackStands />
               {/* Drawn in the wall's own frame, not its block's, whose up leans
                   with the planet and would sink the top into the wall. */}
               <group position={[-SCREEN_RIGHT, SCREEN_UP, SCREEN_F]} rotation={[0, SCREEN_YAW, 0]}>

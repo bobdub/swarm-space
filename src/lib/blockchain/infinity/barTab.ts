@@ -1,5 +1,6 @@
 /**
- * The bar tab — drinks bought at the counter of The Green Cat & Red Dragon.
+ * The bar tab — drinks bought at the counter of The Green Cat & Red Dragon,
+ * and the popcorn, sodas and candy of the snack stands upstairs.
  *
  * A drink is paid in SWARM into the same Market Vault as a Support the Vault
  * donation: an ordinary signed `pool_donate`, so the vault balance, peer
@@ -30,6 +31,8 @@ export interface BarDrink {
   /** One line for the menu. */
   blurb: string;
   emoji: string;
+  /** What a snack looks like in your hand. Without one it comes in a glass. */
+  snack?: { kind: "popcorn" | "soda" | "candy"; color: string };
 }
 
 /** What's behind the bar, cheapest first. Prices are in SWARM. */
@@ -42,8 +45,19 @@ export const DRINKS_MENU: readonly BarDrink[] = [
   { id: "dragonfire-whisky", name: "Dragonfire Whisky", price: 5, blurb: "A single measure. Sip it slowly.", emoji: "🥃" },
 ] as const;
 
+/** The snack stands in the lounge and the arcade. Apart from the drinks, which villagers order from too. */
+export const SNACKS_MENU: readonly BarDrink[] = [
+  { id: "buttered-popcorn", name: "Buttered Popcorn", price: 1, blurb: "Hot from the machine, heaped over the top.", emoji: "🍿", snack: { kind: "popcorn", color: "#ffe9a8" } },
+  { id: "honey-popcorn", name: "Honey Popcorn", price: 1.5, blurb: "Tossed in honey from the hive out back.", emoji: "🍿", snack: { kind: "popcorn", color: "#d9913a" } },
+  { id: "swarm-cola", name: "Swarm Cola", price: 1, blurb: "Ice cold, and it buzzes.", emoji: "🥤", snack: { kind: "soda", color: "#4a2314" } },
+  { id: "orchard-fizz", name: "Orchard Fizz", price: 1, blurb: "Apple soda with too many bubbles.", emoji: "🥤", snack: { kind: "soda", color: "#8fd14f" } },
+  { id: "dragon-gummies", name: "Dragon Gummies", price: 0.5, blurb: "Small red dragons. They bite back a little.", emoji: "🍬", snack: { kind: "candy", color: "#e0342f" } },
+  { id: "star-drops", name: "Star Drops", price: 0.5, blurb: "Hard candy in every colour of the night sky.", emoji: "🍭", snack: { kind: "candy", color: "#7c5cff" } },
+] as const;
+
+/** Anything sold at the bar or a snack stand. */
 export function findDrink(id: string): BarDrink | undefined {
-  return DRINKS_MENU.find((d) => d.id === id);
+  return DRINKS_MENU.find((d) => d.id === id) ?? SNACKS_MENU.find((d) => d.id === id);
 }
 
 const round6 = (n: number) => Math.round(n * 1_000_000) / 1_000_000;
@@ -210,9 +224,9 @@ export function __resetBarTabCache(): void {
   minedCache = { hashes: [], orders: [] };
 }
 
-/** "3 drinks" / "1 drink". */
-export function formatDrinkCount(n: number): string {
-  return `${n.toLocaleString()} drink${n === 1 ? "" : "s"}`;
+/** "3 served": drinks and snacks together. */
+export function formatServed(n: number): string {
+  return `${n.toLocaleString()} served`;
 }
 
 /** "2.5 SWARM". */

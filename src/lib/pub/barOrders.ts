@@ -1,5 +1,6 @@
 /**
- * barOrders — ordering a drink for yourself at the bar counter.
+ * barOrders — ordering for yourself at the bar counter, or at a snack stand
+ * upstairs, where nobody serves and so nobody is tipped.
  *
  * The SWARM goes into the Market Vault as a signed pool donation, exactly
  * like Support the Vault, but marked for the bar tab so it lands on the
@@ -23,11 +24,13 @@ import { serveDrink, type DrinkEvent } from './drinks';
 
 let ordering = false;
 
+export const SNACK_STAND = 'at the snack stand';
+
 /** Why `user` can't order right now (signed out, a guest, or offline), or null when they can. */
-export function barOrderProblem(user: ReturnType<typeof getCurrentUser>): string | null {
-  if (!user) return 'Sign in to order at the bar.';
+export function barOrderProblem(user: ReturnType<typeof getCurrentUser>, where = 'at the bar'): string | null {
+  if (!user) return `Sign in to order ${where}.`;
   if (isGuestUser(user)) return 'Guests can look at the menu. Sign in as a member to order.';
-  return offlineSpendProblem('order at the bar');
+  return offlineSpendProblem(`order ${where}`);
 }
 
 export async function orderAtBar(params: {
@@ -36,8 +39,10 @@ export async function orderAtBar(params: {
   /** Who to show the glass beside: the local avatar's body id(s). */
   bodyIds: string[];
   fromName: string;
+  /** Ordered at a snack stand upstairs. */
+  stand?: boolean;
 }): Promise<{ drink: BarDrink; qty: number; cost: number; tip: { to: string; amount: number } | null }> {
-  if (ordering) throw new Error('The barkeep is still pouring your last order.');
+  if (ordering) throw new Error('Your last order is still being served.');
   const drink = findDrink(params.drinkId);
   if (!drink) throw new Error("That's not on the menu.");
   const qty = Math.floor(params.qty);
@@ -45,10 +50,10 @@ export async function orderAtBar(params: {
     throw new Error(`Order between 1 and ${MAX_DRINKS_PER_ORDER} at a time.`);
   }
   const user = getCurrentUser();
-  const problem = barOrderProblem(user);
+  const problem = barOrderProblem(user, params.stand ? SNACK_STAND : undefined);
   if (problem || !user) throw new Error(problem ?? 'Sign in to order at the bar.');
   const cost = orderCost(drink, qty);
-  const bartender = servingBartender();
+  const bartender = params.stand ? null : servingBartender();
   const { tip, vault } = shareOrder(cost, bartender);
   let tipped: { to: string; amount: number } | null = null;
   ordering = true;
@@ -82,6 +87,8 @@ export async function orderAtBar(params: {
     round: false,
     solo: true,
     drinkName: drink.name,
+    itemId: drink.id,
+    ...(params.stand ? { stand: true } : null),
     qty,
     ts: Date.now(),
   };

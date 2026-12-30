@@ -21,6 +21,7 @@ vi.mock("@/lib/blockchain/chain", () => ({
 }));
 
 import { BarMenuPanel } from "../BarMenuPanel";
+import { activeDrinkHolders } from "@/lib/pub/drinks";
 import { orderAtBar } from "@/lib/pub/barOrders";
 import { _resetPlayModeForTest, setMeshOnline } from "@/lib/world/playMode";
 import { blocksLook } from "@/lib/brain/lookGuard";
@@ -77,6 +78,22 @@ describe("BarMenuPanel", () => {
     // A blurb is plain text, not a button: pressing or dragging it must still not turn the view.
     expect(blocksLook(screen.getByText(/Drawn from the village pond/))).toBe(true);
     expect(screen.getByRole("dialog", { name: /drinks menu/i })).toBeTruthy();
+  });
+
+  it("sells snacks at the bar and at a stand, which has no drinks", async () => {
+    const bar = render(<BarMenuPanel selfId="alice" username="Alice" onClose={() => {}} />);
+    expect(screen.queryByText(/Buttered Popcorn/)).toBeNull();
+    fireEvent.click(screen.getByText("Snacks"));
+    expect(screen.getByText(/Buttered Popcorn/)).toBeTruthy();
+    bar.unmount();
+    render(<BarMenuPanel stand selfId="alice" username="Alice" onClose={() => {}} />);
+    expect(screen.getByRole("dialog", { name: /snack stand/i })).toBeTruthy();
+    expect(screen.queryByText("Drinks")).toBeNull();
+    const buttons = await screen.findAllByText(/^Order · 1 SWARM$/);
+    await waitFor(() => expect((buttons[0].closest("button") as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(buttons[0]);
+    await waitFor(() => expect(donate).toHaveBeenCalledWith("alice", 1, expect.objectContaining({ barTab: 1, drink: "buttered-popcorn", qty: 1 })));
+    await waitFor(() => expect(activeDrinkHolders().find((h) => h.peerId === "mesh-alice")?.itemId).toBe("buttered-popcorn"));
   });
 
   it("pays an order into the vault as a bar-tab donation", async () => {
