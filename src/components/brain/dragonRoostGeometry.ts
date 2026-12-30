@@ -94,7 +94,7 @@ function bakeGlow(g: THREE.BufferGeometry, starlight = 1) {
 
 /** Stone that shows its baked `glow` as well as the light of the scene. */
 export function buildRoostStoneMaterial() {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, flatShading: true });
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, flatShading: true, transparent: true });
   m.onBeforeCompile = shader => {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec3 glow;\nvarying vec3 vGlow;')
@@ -171,14 +171,16 @@ export function buildDragonRoostGeometry() {
     .translate(0, eyeY, eyeZ), '#111224'));
   light.push(colored(new THREE.SphereGeometry(1, 12, 8).scale(0.35, 3.5, 0.12)
     .translate(0, eyeY, eyeZ + 0.65), '#fff0cb'));
-  // The poem's rainbows lie below the throne. Seven thin veins emerge
-  // from the water along the actual front rock face, never a floating ring.
+  // The poem's rainbows lie below the throne: seven thin veins along the
+  // actual front rock face, never a floating ring.
+  const [, high, low] = DRAGON_ROOST_PROFILE;
+  const faceY = (r: number) => high.y + (low.y - high.y) * (r - high.r) / (low.r - high.r);
   const spectrum = ['#d95d75', '#e9a354', '#ecda71', '#80c994', '#69bce2', '#7c81dc', '#c785d9'];
   for (let i = 0; i < spectrum.length; i++) {
     const theta = -0.13 + i * 0.041;
     const scale = roostOutlineRadius(theta);
     const pt = (r: number, h: number) => new THREE.Vector3((r * scale + 0.10) * Math.sin(theta), h + 0.07, (r * scale + 0.10) * Math.cos(theta));
-    const line = new THREE.LineCurve3(pt(87.6, -1.16), pt(78, 6.94));
+    const line = new THREE.LineCurve3(pt(low.r - 1, faceY(low.r - 1)), pt(high.r + 1, faceY(high.r + 1)));
     light.push(colored(new THREE.TubeGeometry(line, 1, 0.23, 5, false), spectrum[i]));
   }
   return { rock: bakeGlow(merged(rock)), light: merged(light), halo: merged(halo), throne: bakeGlow(merged(throne), 1.6) };

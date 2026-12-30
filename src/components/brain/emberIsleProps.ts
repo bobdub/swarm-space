@@ -1,0 +1,113 @@
+/**
+ * emberIsleProps — the things that stand on the island of Ember's Brew:
+ * gravestones, Cane's big tree, the bridges, the one-eyed troll and the way
+ * into the underworld, the fishing stand, and the gateway with its stone
+ * tablet. Each part is a coloured geometry in its own frame (y up, metres,
+ * its front along +Z); `EmberIsleLayer` places them and merges them.
+ */
+import * as THREE from 'three';
+import { hash01 } from '@/lib/brain/npc/npcIdentity';
+import type { EmberPropKind } from '@/lib/brain/emberIsle/emberIslePlan';
+
+export type Part = [geometry: THREE.BufferGeometry, color: string];
+
+const STONE = '#9aa09c', DARK_STONE = '#5d635f', WOOD = '#7a5230', DARK_WOOD = '#4a3420', LEAF = '#3f7d34', LEAF_2 = '#57983f';
+const TROLL = '#5f7f4a', CLOTH = '#5a4030', EYE = '#ffe27a', INK = '#0b0710', GLOW = '#8a3fd0', IRON = '#aab3bb', GOLD = '#d9ac3e', BLUE = '#2f63c8';
+
+const box = (w: number, h: number, d: number, x = 0, y = 0, z = 0) => new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z);
+const tube = (top: number, bottom: number, h: number, x = 0, y = 0, z = 0, sides = 10) => new THREE.CylinderGeometry(top, bottom, h, sides).translate(x, y + h / 2, z);
+const ball = (r: number, x: number, y: number, z: number) => new THREE.SphereGeometry(r, 12, 9).translate(x, y, z);
+
+function grave(): Part[] {
+  return [
+    [box(0.8, 0.75, 0.16, 0, -0.1, 0), STONE],
+    [new THREE.CylinderGeometry(0.4, 0.4, 0.16, 16, 1, false, 0, Math.PI).rotateX(Math.PI / 2).rotateZ(Math.PI / 2).translate(0, 0.65, 0), STONE],
+    [box(0.08, 0.42, 0.03, 0, 0.36, 0.09), DARK_STONE],
+    [box(0.28, 0.08, 0.03, 0, 0.58, 0.09), DARK_STONE],
+    [box(0.9, 0.12, 1.7, 0, -0.02, 0.95), '#5b4028'],
+  ];
+}
+
+function bigTree(): Part[] {
+  const parts: Part[] = [[tube(0.6, 1.05, 6.5, 0, -0.4, 0, 9), WOOD]];
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2;
+    parts.push([tube(0.12, 0.5, 1.8, 0, 0, 0, 6).rotateZ(-1.15).translate(0.3, 0, 0).rotateY(a), WOOD]);
+    parts.push([tube(0.14, 0.3, 3.2, 0, 0, 0, 6).rotateZ(-0.8).translate(0.2, 5, 0).rotateY(a + 0.5), WOOD]);
+    parts.push([ball(2.1 + hash01(`tree:${i}`) * 0.6, Math.cos(a) * 2.5, 7.4 + hash01(`tree:h${i}`), Math.sin(a) * 2.5), i % 2 ? LEAF : LEAF_2]);
+  }
+  parts.push([ball(2.9, 0, 9.4, 0), LEAF]);
+  return parts;
+}
+
+function troll(): Part[] {
+  const parts: Part[] = [
+    [ball(0.62, 0, 0.95, 0).scale(1, 1, 0.85), TROLL], [tube(0.5, 0.62, 0.45, 0, 0.45, 0), CLOTH],
+    [ball(0.36, 0, 1.62, 0.2), TROLL], [ball(0.13, 0, 1.7, 0.5), EYE], [ball(0.055, 0, 1.7, 0.62), INK],
+    [box(0.34, 0.05, 0.06, 0, 1.45, 0.52), INK], [ball(0.1, 0, 1.58, 0.57), TROLL],
+    // A club to lean on.
+    [tube(0.17, 0.07, 1.25, 0.85, 0, 0.35), DARK_WOOD],
+  ];
+  for (const s of [-1, 1]) {
+    parts.push([tube(0.2, 0.24, 0.55, s * 0.28, 0, 0), TROLL], [tube(0.13, 0.17, 0.85, 0, 0, 0).rotateZ(s * 0.35).translate(s * 0.55, 0.55, 0.15), TROLL]);
+    parts.push([new THREE.ConeGeometry(0.1, 0.34, 6).rotateZ(-s * 1.2).translate(s * 0.44, 1.7, 0.15), TROLL], [new THREE.ConeGeometry(0.04, 0.14, 5).translate(s * 0.1, 1.5, 0.54), '#efe6cf']);
+  }
+  return parts;
+}
+
+/** A mound of rock with a dark mouth, and the troll's wall of old weapons beside it. */
+function underworld(): Part[] {
+  const parts: Part[] = [
+    [new THREE.IcosahedronGeometry(3, 1).scale(1.25, 1.05, 0.9).translate(0, 0.7, -1.6), DARK_STONE],
+    [box(2.5, 2.3, 0.3, 0, -0.1, 0.95), INK],
+    [new THREE.CylinderGeometry(1.25, 1.25, 0.3, 18).rotateX(Math.PI / 2).translate(0, 2.2, 0.95), INK],
+    [new THREE.TorusGeometry(1.45, 0.24, 6, 16, Math.PI).translate(0, 2.2, 1.05), STONE],
+    [new THREE.TorusGeometry(1.16, 0.05, 5, 20, Math.PI).translate(0, 2.2, 1.14), GLOW],
+    [box(2.3, 0.05, 0.9, 0, 0.02, 1.5), GLOW],
+  ];
+  for (const s of [-1, 1]) {
+    parts.push([box(0.5, 2.3, 0.5, s * 1.45, -0.1, 1.05), STONE], [box(0.06, 2.1, 0.06, s * 1.14, 0, 1.13), GLOW]);
+    for (let i = 0; i < 4; i++) {
+      const x = s * (2.1 + i * 0.42), lean = (hash01(`blade:${s}:${i}`) - 0.5) * 0.4, h = 1.3 + hash01(`blade:h${s}:${i}`) * 0.6;
+      parts.push([box(0.12, h, 0.03).rotateZ(lean).translate(x, 0, 1.3), IRON], [box(0.42, 0.07, 0.07, 0, h * 0.72, 0).rotateZ(lean).translate(x, 0, 1.3), DARK_WOOD]);
+    }
+  }
+  return parts;
+}
+
+function fishingStand(): Part[] {
+  const parts: Part[] = [
+    [box(3.4, 0.9, 0.7, 0, 0, 0.9), WOOD], [box(3.6, 0.1, 0.9, 0, 0.9, 0.9), DARK_WOOD],
+    [box(3.9, 0.1, 2.9, 0, 0, 0).rotateX(0.16).translate(0, 2.45, 0.1), BLUE],
+    [box(3.4, 1.9, 0.1, 0, 0, -1.1), WOOD],
+  ];
+  for (const x of [-1.65, 1.65]) for (const z of [-1.1, 1.25]) parts.push([tube(0.07, 0.07, z < 0 ? 2.65 : 2.3, x, 0, z, 7), DARK_WOOD]);
+  // Rods leaning on the side, and the catch on the counter.
+  for (let i = 0; i < 3; i++) parts.push([tube(0.012, 0.03, 2.7, 0, 0, 0, 5).rotateZ(0.2 + i * 0.05).translate(2.35, 0, 0.7 - i * 0.4), '#c89a5a']);
+  for (let i = 0; i < 3; i++) parts.push([ball(0.12, 0, 0, 0).scale(2.3, 0.6, 1).translate(-0.9 + i * 0.75, 1.07, 0.9), i % 2 ? '#d98a6a' : IRON]);
+  return parts;
+}
+
+function gateway(): Part[] {
+  const parts: Part[] = [[box(5.6, 0.7, 0.8, 0, 4.4, 0), GOLD]];
+  for (const s of [-1, 1]) {
+    parts.push([box(0.9, 4.6, 0.9, s * 2.3, -0.2, 0), STONE], [new THREE.ConeGeometry(0.62, 1.3, 4).rotateY(Math.PI / 4).translate(s * 2.3, 5.7, 0), BLUE]);
+    // The gate's leaves, standing open.
+    for (let i = 0; i < 5; i++) parts.push([box(0.07, 3.3, 0.07, s * 1.8, 0.15, -0.3 - i * 0.38), GOLD]);
+    for (const y of [0.5, 2.9]) parts.push([box(0.06, 0.09, 1.7, s * 1.8, y, -1.05), GOLD]);
+  }
+  return parts;
+}
+
+function tablet(): Part[] {
+  const parts: Part[] = [[box(1.7, 2.3, 0.35, 0, -0.1, 0).rotateX(-0.06), '#c9cec6'], [box(2.2, 0.3, 0.9, 0, -0.1, 0), STONE]];
+  for (let i = 0; i < 6; i++) parts.push([box(1.25 - 0.3 * hash01(`line:${i}`), 0.07, 0.03, 0, 1.85 - i * 0.25, 0.1 + 0.017 * i).translate(0, 0, 0.0), DARK_STONE]);
+  return parts;
+}
+
+export const EMBER_PROP_PARTS: Record<EmberPropKind, () => Part[]> = {
+  grave, bigTree, troll, underworld, fishingStand, gateway, tablet,
+};
+
+/** Colours of the two kinds of bridge: deck and sides. */
+export const BRIDGE_COLORS = { stone: [STONE, DARK_STONE], wood: [WOOD, DARK_WOOD] } as const;

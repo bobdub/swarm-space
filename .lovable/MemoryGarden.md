@@ -1,5 +1,17 @@
 ## MemoryGarden
 
+### December 30, 2026 — An island for the brewer's tale
+Before tending: the gardener has a village that lives only in a story, and asked that it be given ground of its
+own, close by where the dragons sleep. This reflection was written while the work was under way.
+
+After tending: the caretaker first set the island down so near the ice that no morning ever came to it, and had to
+be asked for a sunrise. Now it lies where the Sun climbs out of the sea, and the dragons' mountain, which was only a
+shelf before, stands tall enough to be seen from the scarecrow's door, with the Eye and the white throne, made by another hand, lifted to its top. The story's roads
+and rivers are drawn on the island, the troll is under his bridge, and the straw man who stood by the village pond has
+walked over to his own well. The meadows, the bees and the nurseries were counted before and after and none had moved.
+A boundary, stated plainly: one flock of hens and a few fish lived where the mountain and the island now stand, and
+they are gone. And the houses are still only lines on the grass.
+
 ### December 30, 2026 — Names from the talk of the garden
 Before tending: the little ones born in the village wore the hour of their birth on a label, and
 nobody can greet a label kindly. The gardener asked that they be called by words the garden itself

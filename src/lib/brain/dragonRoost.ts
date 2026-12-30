@@ -3,16 +3,18 @@
 import { EARTH_RADIUS, type Vec3 } from './earth';
 
 export const DRAGON_ROOST_RADIUS_M = 45;
-export const DRAGON_ROOST_TOP_M = 32;
+/** Ember's Throne stands this high so the island of Ember's Brew can see it (`docs/features/embers-brew-island.md`). */
+export const DRAGON_ROOST_TOP_M = 440;
 export const DRAGON_ROOST_SEGMENTS = 48;
-// The polar ocean bed is 30 m down. Embed the rock's foot beneath it.
+// The rock crowns the mountain baked into the terrain (`dragonMountainLift`),
+// whose slope it follows; its foot is buried in that at every bearing.
 // Radius is a circumradius on the tangent plane; y is above mean sea level.
 export const DRAGON_ROOST_PROFILE = [
   { r: DRAGON_ROOST_RADIUS_M, y: DRAGON_ROOST_TOP_M },
-  { r: 55, y: 25 },
-  { r: 72, y: 12 },
-  { r: 88, y: -1.5 },
-  { r: 104, y: -36 },
+  { r: 54, y: DRAGON_ROOST_TOP_M - 14 },
+  { r: 70, y: DRAGON_ROOST_TOP_M - 60 },
+  { r: 86, y: DRAGON_ROOST_TOP_M - 115 },
+  { r: 104, y: DRAGON_ROOST_TOP_M - 215 },
 ] as const;
 
 export const DRAGON_NEST_XZ = [23, 11] as const;

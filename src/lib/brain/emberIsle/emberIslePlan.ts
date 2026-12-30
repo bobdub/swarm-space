@@ -1,0 +1,260 @@
+/**
+ * emberIslePlan — the village of Ember's Brew (MindsGaming, Wattpad) traced
+ * on its island: each place, road and stream of the story's map.
+ *
+ * The plan is written in the units of that map (x to the right, y down, the
+ * dragon's mountain off the top) and laid on the ground at `METRES_PER_UNIT`,
+ * its top towards the mountain. The mountain itself, with Ember's Throne, is the
+ * dragons' roost across the water (`dragons.ts`); the road to it ends at the shore. It is a tracing, to build on: marks on
+ * the ground and a signpost at each place, a few things that stand there, no houses yet and no real water.
+ */
+import { EARTH_RADIUS, type Vec3 } from '../earth';
+import { starboardOf, travel } from '../sea/dockSite';
+import { EMBER_ISLE_CENTRE } from './emberIsleSite';
+
+export type PlanPoint = readonly [x: number, y: number];
+export type TraceKind = 'road' | 'path' | 'water' | 'building' | 'field';
+
+export interface Trace {
+  id: string;
+  kind: TraceKind;
+  /** The line's points in plan units; a curve runs through them unless `straight`. */
+  points: readonly PlanPoint[];
+  widthM: number;
+  closed?: boolean;
+  straight?: boolean;
+}
+
+export interface EmberPlace { id: string; label: string; at: PlanPoint }
+
+const MIDDLE: PlanPoint = [560, 480];
+export const METRES_PER_UNIT = 0.24;
+
+/** Earth-local tangent at the island's middle, towards the dragons' roost (the South Pole). */
+export const EMBER_ISLE_NORTH: Vec3 = (() => {
+  const [x, y, z] = EMBER_ISLE_CENTRE;
+  const l = Math.hypot(x, z);
+  return [(x * y) / l, -l, (z * y) / l];
+})();
+const RIGHT = starboardOf(EMBER_ISLE_CENTRE, EMBER_ISLE_NORTH);
+
+/** Earth-local unit normal `right` and `north` metres from the island's middle. */
+export function emberIsleNormal(right: number, north: number): Vec3 {
+  const d = Math.hypot(right, north);
+  if (d < 1e-9) return EMBER_ISLE_CENTRE;
+  const t = [0, 1, 2].map((i) => (RIGHT[i] * right + EMBER_ISLE_NORTH[i] * north) / d) as Vec3;
+  return travel(EMBER_ISLE_CENTRE, t, d);
+}
+
+/** Metres right of and north of the island's middle for a point of the plan. */
+export const planMetres = ([x, y]: PlanPoint): [number, number] =>
+  [(x - MIDDLE[0]) * METRES_PER_UNIT, (MIDDLE[1] - y) * METRES_PER_UNIT];
+
+export const planNormal = (p: PlanPoint): Vec3 => emberIsleNormal(...planMetres(p));
+
+/** Where each signpost stands: beside its place, clear of the road. */
+export const EMBER_PLACES: readonly EmberPlace[] = [
+  { id: 'throne-road', label: "To Ember's Throne", at: [975, 135] },
+  { id: 'tablet', label: 'Stone tablet', at: [905, 142] },
+  { id: 'jill', label: "Jill's house", at: [898, 742] },
+  { id: 'bar', label: 'Potions of Ale', at: [955, 662] },
+  { id: 'bartender', label: "Bartender's grave", at: [1048, 668] },
+  { id: 'lake', label: 'The lake', at: [868, 530] },
+  { id: 'fishing-stand', label: 'Fishing stand', at: [752, 535] },
+  { id: 'toad-bridge', label: "Toad's bridge", at: [735, 395] },
+  { id: 'stump', label: 'The stump', at: [752, 445] },
+  { id: 'pumpkins', label: 'Pumpkin patch', at: [605, 448] },
+  { id: 'scarecrow', label: 'Scarecrow', at: [484, 368] },
+  { id: 'well', label: 'Well of Souls', at: [462, 398] },
+  { id: 'mansion', label: "Scarecrow's mansion", at: [425, 322] },
+  { id: 'barn', label: 'Barn', at: [345, 303] },
+  { id: 'ember-grave', label: "Little Ember's grave", at: [512, 335] },
+  { id: 'sue', label: "Sue's hut", at: [668, 588] },
+  { id: 'graves', label: 'Jack and Sue', at: [806, 588] },
+  { id: 'blueberries', label: 'Blueberry patch', at: [595, 572] },
+  { id: 'stand', label: 'Trading stand', at: [466, 600] },
+  { id: 'farm', label: "Farmer Bill's farm", at: [455, 762] },
+  { id: 'frog-bridge', label: "Frog's bridge", at: [325, 610] },
+  { id: 'underworld', label: 'The underworld', at: [238, 690] },
+  { id: 'forest-path', label: 'Forest path', at: [248, 590] },
+  { id: 'chopped-tree', label: 'Chopped tree', at: [205, 603] },
+  { id: 'still', label: 'The still', at: [132, 722] },
+  { id: 'cane', label: "Cane's cottage", at: [122, 818] },
+  { id: 'cane-grave', label: "Cane's grave", at: [103, 757] },
+  { id: 'corn', label: 'Corn and wheat', at: [205, 775] },
+];
+
+/** The scarecrow's own spot, and what it looks towards (`nature/scarecrowSite.ts`). */
+export const EMBER_SCARECROW: { at: PlanPoint; watches: PlanPoint } = { at: [480, 386], watches: [605, 392] };
+
+export type EmberPropKind = 'grave' | 'bigTree' | 'troll' | 'underworld' | 'fishingStand' | 'gateway' | 'tablet';
+
+/** What stands on the island (`components/brain/emberIsleProps.ts`). `turn` is from facing down the plan, anticlockwise (radians). */
+export interface EmberProp { id: string; kind: EmberPropKind; at: PlanPoint; turn?: number; clearM: number }
+
+export const EMBER_PROPS: readonly EmberProp[] = [
+  { id: 'jack', kind: 'grave', at: [775, 584], clearM: 1.5 },
+  { id: 'sue', kind: 'grave', at: [785, 584], clearM: 1.5 },
+  { id: 'bartender', kind: 'grave', at: [1062, 668], clearM: 1.5 },
+  { id: 'cane', kind: 'grave', at: [88, 768], clearM: 1.5 },
+  { id: 'little-ember', kind: 'grave', at: [527, 335], clearM: 1.5 },
+  { id: 'cane-tree', kind: 'bigTree', at: [66, 760], clearM: 5 },
+  { id: 'troll', kind: 'troll', at: [285, 636], clearM: 1.5 },
+  { id: 'underworld', kind: 'underworld', at: [246, 668], turn: Math.PI * 0.72, clearM: 5 },
+  { id: 'fishing-stand', kind: 'fishingStand', at: [775, 528], turn: Math.PI * 0.8, clearM: 4 },
+  // At the island's end of the way to the throne: the dragons strike only round their mountain.
+  { id: 'gateway', kind: 'gateway', at: [945, 116], clearM: 4 },
+  { id: 'tablet', kind: 'tablet', at: [922, 130], clearM: 2 },
+];
+
+export interface EmberBridge {
+  id: string;
+  look: 'stone' | 'wood';
+  /** Its middle, over the water, and a point the way across leads towards. */
+  at: PlanPoint;
+  towards: PlanPoint;
+  halfM: number;
+  widthM: number;
+  /** Height of the deck over the ground at the middle (m). */
+  crownM: number;
+}
+
+export const EMBER_BRIDGES: readonly EmberBridge[] = [
+  { id: 'frog-bridge', look: 'stone', at: [285, 633], towards: [430, 641], halfM: 8, widthM: 4.6, crownM: 2.7 },
+  { id: 'toad-bridge', look: 'wood', at: [724, 420], towards: [800, 408], halfM: 4, widthM: 2.4, crownM: 0.9 },
+];
+
+/** Height of a bridge's deck over the ground, `along` metres from its middle. */
+export const bridgeRise = (b: EmberBridge, along: number): number => b.crownM * (0.5 + 0.5 * Math.cos((Math.PI * along) / b.halfM));
+
+/** Where Farmer Bill's hens live (`land/chickens.ts`). */
+export const EMBER_FARM_NEST: PlanPoint = [365, 800];
+
+const rect = (x: number, y: number, w: number, h: number): readonly PlanPoint[] =>
+  [[x - w / 2, y - h / 2], [x + w / 2, y - h / 2], [x + w / 2, y + h / 2], [x - w / 2, y + h / 2]];
+const ring = (x: number, y: number, rx: number, ry: number): readonly PlanPoint[] =>
+  Array.from({ length: 12 }, (_, i): PlanPoint => [x + Math.cos((i * Math.PI) / 6) * rx, y + Math.sin((i * Math.PI) / 6) * ry]);
+const building = (id: string, x: number, y: number, w: number, h: number): Trace =>
+  ({ id, kind: 'building', points: rect(x, y, w, h), widthM: 0.5, closed: true, straight: true });
+const field = (id: string, x: number, y: number, w: number, h: number): Trace =>
+  ({ id, kind: 'field', points: rect(x, y, w, h), widthM: 0.6, closed: true, straight: true });
+
+/** Drawn in this order, so a road lies over the water it crosses. */
+export const EMBER_TRACES: readonly Trace[] = [
+  { id: 'frog-stream', kind: 'water', widthM: 3.5, points: [[272, 500], [290, 570], [285, 640], [272, 740], [300, 880], [330, 1080], [350, 1450]] },
+  { id: 'bar-stream', kind: 'water', widthM: 3.5, points: [[1118, 430], [1092, 520], [1098, 610], [1062, 740], [1050, 860], [1090, 1040], [1160, 1300]] },
+  { id: 'lake', kind: 'water', widthM: 3, closed: true, points: ring(840, 478, 78, 36) },
+  { id: 'lake-stream', kind: 'water', widthM: 2.6, points: [[764, 474], [736, 440], [712, 400], [690, 335], [610, 304], [520, 300], [440, 282], [392, 230], [366, 120], [330, -60], [230, -420]] },
+  field('corn-field', 185, 825, 110, 76),
+  field('pumpkin-field', 605, 392, 180, 74),
+  field('blueberry-field', 598, 602, 92, 34),
+  { id: 'main-road', kind: 'road', widthM: 4, points: [[60, 640], [180, 630], [285, 633], [430, 641], [560, 640], [760, 641], [955, 640]] },
+  { id: 'throne-road', kind: 'road', widthM: 3, points: [[955, 640], [980, 530], [960, 440], [950, 392], [985, 350], [1022, 310], [985, 270], [945, 235], [965, 180], [945, 112]] },
+  { id: 'farm-lane', kind: 'path', widthM: 2.4, points: [[400, 638], [400, 690], [425, 762]] },
+  { id: 'mushroom-path', kind: 'path', widthM: 2, points: [[165, 632], [170, 700], [150, 745], [100, 795]] },
+  { id: 'forest-path', kind: 'path', widthM: 2, points: [[225, 632], [224, 545], [290, 480], [360, 445], [445, 420]] },
+  { id: 'lake-path', kind: 'path', widthM: 2, points: [[958, 430], [880, 408], [800, 408], [722, 420], [640, 446], [560, 446], [445, 420]] },
+  { id: 'sue-path', kind: 'path', widthM: 2, points: [[694, 638], [695, 603]] },
+  { id: 'sons-trail', kind: 'path', widthM: 1.2, points: [[460, 800], [560, 850], [690, 838], [800, 800], [920, 775], [1010, 730], [1005, 690]] },
+  building('bar-floor', 990, 672, 62, 40),
+  building('farm-house', 430, 792, 50, 36),
+  building('sue-hut', 695, 588, 30, 24),
+  building('sue-shed', 745, 590, 20, 16),
+  building('mansion-floor', 425, 356, 68, 40),
+  building('jill-house', 935, 722, 44, 32),
+  building('well-barn', 356, 334, 30, 24),
+  building('cane-cottage', 88, 815, 36, 28),
+];
+
+/** A trace as ground points about `stepM` apart, in metres right and north of the middle. */
+export function traceLine(t: Trace, stepM = 2): [number, number][] {
+  const p = t.points.map(planMetres);
+  const n = p.length;
+  const get = (i: number) => (t.closed ? p[(i + n) % n] : p[Math.max(0, Math.min(n - 1, i))]);
+  const out: [number, number][] = [];
+  const legs = t.closed ? n : n - 1;
+  for (let i = 0; i < legs; i++) {
+    const [a, b, c, d] = [get(i - 1), get(i), get(i + 1), get(i + 2)];
+    const steps = Math.max(1, Math.ceil(Math.hypot(c[0] - b[0], c[1] - b[1]) / stepM));
+    for (let k = 0; k < steps; k++) {
+      const u = k / steps;
+      // Catmull-Rom through the points, or the straight side of a building.
+      const mix = (j: 0 | 1) => t.straight
+        ? b[j] + (c[j] - b[j]) * u
+        : 0.5 * (2 * b[j] + (c[j] - a[j]) * u + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * u * u + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * u * u * u);
+      out.push([mix(0), mix(1)]);
+    }
+  }
+  out.push(t.closed ? out[0] : p[n - 1]);
+  return out;
+}
+
+/** The lines to draw for a trace: a building's or field's sides one by one, so its corners stay square. */
+export function traceRuns(t: Trace): [number, number][][] {
+  if (!t.straight) return [traceLine(t)];
+  return t.points.map((p, i) => traceLine({ ...t, closed: false, points: [p, t.points[(i + 1) % t.points.length]] }));
+}
+
+/** Room (m) kept clear round a signpost. */
+const POST_CLEAR_M = 2.5;
+const CELL_M = 4;
+let clear: Map<string, [number, number, number][]> | null = null;
+
+/** Every kept-clear disc, filed under the grid squares it could touch. */
+function clearDiscs() {
+  if (clear) return clear;
+  clear = new Map();
+  const add = (x: number, z: number, r: number) => {
+    const key = `${Math.floor(x / CELL_M)}:${Math.floor(z / CELL_M)}`;
+    const list = clear!.get(key);
+    if (list) list.push([x, z, r]); else clear!.set(key, [[x, z, r]]);
+  };
+  for (const t of EMBER_TRACES) for (const [x, z] of traceLine(t)) add(x, z, t.widthM / 2 + 0.6);
+  for (const p of EMBER_PROPS) add(...planMetres(p.at), p.clearM);
+  for (const p of [...EMBER_PLACES.map((s) => s.at), EMBER_SCARECROW.at]) add(...planMetres(p), POST_CLEAR_M);
+  return clear;
+}
+
+/** Metres right of and north of the island's middle for an Earth-local unit normal, or null far from the island. */
+export function emberMetres(n: Vec3): [number, number] | null {
+  const dot = (v: Vec3) => n[0] * v[0] + n[1] * v[1] + n[2] * v[2];
+  const up = dot(EMBER_ISLE_CENTRE);
+  if (up < 0.98) return null;
+  // Arc metres from the middle, as `emberIsleNormal` lays them out.
+  const [r, f] = [dot(RIGHT), dot(EMBER_ISLE_NORTH)];
+  const s = Math.hypot(r, f);
+  const k = s < 1e-9 ? 0 : (Math.atan2(s, up) * EARTH_RADIUS) / s;
+  return [r * k, f * k];
+}
+
+/** A bridge's unit direction across, in metres right and north. */
+export function bridgeAxis(b: EmberBridge): [number, number] {
+  const [a, t] = [planMetres(b.at), planMetres(b.towards)];
+  const l = Math.hypot(t[0] - a[0], t[1] - a[1]);
+  return [(t[0] - a[0]) / l, (t[1] - a[1]) / l];
+}
+
+/** Height of a bridge's deck over the ground under `n`, or null off it. */
+export function bridgeRiseAt(b: EmberBridge, n: Vec3): number | null {
+  const m = emberMetres(n);
+  if (!m) return null;
+  const [mid, axis] = [planMetres(b.at), bridgeAxis(b)];
+  const [dx, dz] = [m[0] - mid[0], m[1] - mid[1]];
+  const along = dx * axis[0] + dz * axis[1];
+  if (Math.abs(along) > b.halfM || Math.abs(dx * axis[1] - dz * axis[0]) > b.widthM / 2) return null;
+  return bridgeRise(b, along);
+}
+
+/** Is this Earth-local spot on a traced line or by a signpost, or within `marginM` of one? */
+export function onEmberTrace(n: Vec3, marginM: number): boolean {
+  const m = emberMetres(n);
+  if (!m) return false;
+  const [x, z] = m;
+  const discs = clearDiscs();
+  const reach = Math.ceil((marginM + 5) / CELL_M);
+  const [i, j] = [Math.floor(x / CELL_M), Math.floor(z / CELL_M)];
+  for (let a = -reach; a <= reach; a++) for (let b = -reach; b <= reach; b++) {
+    for (const [dx, dz, dr] of discs.get(`${i + a}:${j + b}`) ?? []) if (Math.hypot(x - dx, z - dz) < dr + marginM) return true;
+  }
+  return false;
+}
