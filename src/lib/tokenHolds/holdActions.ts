@@ -27,12 +27,12 @@ import { networkIso } from '@/lib/time/networkStamp';
 import { isOnlinePlay } from '@/lib/world/playMode';
 import { makeHoldKey, openHoldKey, sealHoldKey, type HoldKey } from './holdKeys';
 import {
-  airdropEnded, airdropsOf, campaignView, canReclaim, dropView, isAirdropOpen, isBountyOpen, isDropOpen, lostClaims,
+  activeBounties, airdropEnded, airdropsOf, campaignView, canReclaim, dropView, isAirdropOpen, isBountyOpen, isDropOpen, lostClaims,
   holdStepOf, owedClaims, pendingEntries, vaultHoldings, type CampaignView, type HoldStep, type VaultHolding,
 } from './holdLedger';
 import { MAX_TRIES, acceptRecords, entriesOf, getHoldRecord, hydrateHolds, listCampaigns, listDrops, listPageVaults, listVaults, notifyHolds, removeRecords } from './holdStore';
 import {
-  poolTotal, signRecord,
+  MAX_ACTIVE_BOUNTIES, poolTotal, signRecord,
   type AdventureVaultRecord, type Airdrop, type AnyCampaign, type AnyVaultRecord, type Bounty, type DropBody, type Entry, type PageVaultRecord, type RecordBody, type Signer, type TokenDrop,
 } from './records';
 
@@ -142,6 +142,7 @@ async function newCampaign(token: CreatorTokenRef, reward: number, slots: number
 export function createBounty(token: CreatorTokenRef, input: { name: string; task: string; done: string; reward: number; slots: number }): Promise<Bounty> {
   return inTurn(async () => {
     const who = await member('create a bounty');
+    if (activeBounties(getSwarmChain(), who.id).length >= MAX_ACTIVE_BOUNTIES) throw new Error(`You can have ${MAX_ACTIVE_BOUNTIES} active bounties at a time.`);
     const { total, body } = await newCampaign(token, input.reward, input.slots, who);
     return await lockInto({
       type: 'bounty', ...body, name: input.name.trim(), task: input.task.trim(), done: input.done.trim(),
