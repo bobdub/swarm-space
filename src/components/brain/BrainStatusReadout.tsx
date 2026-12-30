@@ -2,8 +2,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
 import { BODY_CENTER_HEIGHT, EARTH_RADIUS, getEarthPose, radiusFromEarth } from '@/lib/brain/earth';
 
-/** Slow status sampling stays outside the component that owns the Canvas. */
-export function BrainStatusReadout({ title, selfId, voiceCount, compact = false }: { title?: string; selfId: string; voiceCount: number; compact?: boolean }) {
+/** `hereCount` is everyone in this Brain, you included, mic or no mic.
+ *  Slow status sampling stays outside the component that owns the Canvas. */
+export function BrainStatusReadout({ title, selfId, hereCount, compact = false }: { title?: string; selfId: string; hereCount: number; compact?: boolean }) {
   const physics = useMemo(() => getBrainPhysics(), []);
   const [, refresh] = useState(0);
   useEffect(() => {
@@ -19,7 +20,7 @@ export function BrainStatusReadout({ title, selfId, voiceCount, compact = false 
     <span>{title || 'Brain'}</span>
     <span>q={q.toFixed(3)}</span>
     <span>alt={altitude}</span>
-    <span>voice:{voiceCount}</span>
+    <span>{hereCount} here</span>
   </>;
-  return <>{title ? `${title} · ` : ''}|Ψ_Brain⟩ q={q.toFixed(4)} · alt={altitude} · voice:{voiceCount}</>;
+  return <>{title ? `${title} · ` : ''}|Ψ_Brain⟩ q={q.toFixed(4)} · alt={altitude} · {hereCount} here</>;
 }

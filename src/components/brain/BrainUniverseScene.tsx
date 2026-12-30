@@ -3001,7 +3001,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
           <div className="relative flex w-full justify-end">
             <div className="pointer-events-none max-w-[min(22rem,calc(100vw-2rem))] rounded-lg border border-accent/25 bg-background/70 px-2 py-1 text-[9px] leading-3 font-mono tracking-normal text-foreground/80 [&_span]:tracking-normal">
               <div className="flex flex-wrap justify-end gap-x-1">
-                <BrainStatusReadout title={title} selfId={selfId} voiceCount={voicePeers.length + 1} compact />
+                <BrainStatusReadout title={title} selfId={selfId} hereCount={voicePeers.length + 1} compact />
               </div>
               {/* Brain Bar: Health, Hunger and swimming Stamina. */}
               <div className="ml-auto mt-1 w-40 max-w-full"><BrainLifeBar /></div>

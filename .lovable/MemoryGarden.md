@@ -3338,3 +3338,9 @@ After tending: a red striped stand waits by the sofas and another by the arcade'
 Before tending: the gardener asked for a scarecrow by the Well of Souls. No map in the garden had that name, so the straw man was made first and the gardener was asked where. The answer was a picture of the pond.
 
 After tending: he stands on the bank, a quarter turn from the borrowed rods, in a red shirt and a crooked hat, looking out over the lilies. Boundary, stated plainly: he scares nobody. A crow has sat on his arm since the first hour, and he can only be looked at. The pond's other name is written down now, so the next one who is asked will know the way.
+
+
+## December 30, 2026 — Is anyone listening?
+Before tending: two friends talked in the Brain while a third sent pictures, and they could not tell whether he heard them. Written during the work, not before it.
+
+After tending: the list of people says who is only in the chat, and whose device your voice has reached. The number on the bar says how many are here, which is what it always counted. Boundary, stated plainly: a voice can arrive at a door and find the speaker off. The list says it arrived, and never that it was heard.
