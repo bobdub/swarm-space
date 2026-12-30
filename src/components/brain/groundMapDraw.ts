@@ -11,7 +11,7 @@ import { dirOverWorld, worldRadius } from '@/lib/brain/worldGround';
 import type { BlockStatus } from '@/lib/world/boundaryMarker';
 import { landClaimsVersion } from '@/lib/world/landClaimsStore';
 import { PLOT_CELL } from '@/lib/world/landPlots';
-import { drawEdgePin, drawLabels, drawLandmark, drawNorthAndBorder, drawSelf } from './mapMarks';
+import { drawEdgePin, drawLabels, drawLandmark, drawNorthAndBorder, drawSelf, isMutedBody } from './mapMarks';
 
 /** The ground is painted this much wider than the map, so you can walk a way before it must be painted again. */
 const SPARE = 1.6;
@@ -112,7 +112,7 @@ export class GroundMapView {
     // The others who walk here.
     ctx.fillStyle = 'hsl(265, 80%, 70%)';
     for (const b of bodies) {
-      if (b.id === selfId || b.kind !== 'avatar') continue;
+      if (b.id === selfId || b.kind !== 'avatar' || isMutedBody(b.id)) continue;
       const n = placeOn(world, b.pos as Vec3, pose);
       const p = n && toMap(n);
       if (!p) continue;

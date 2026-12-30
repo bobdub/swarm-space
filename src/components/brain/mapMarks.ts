@@ -1,7 +1,11 @@
 /** The marks the Earth's map and the ground maps of the other worlds share. */
 import { placeLabels } from '@/lib/brain/mapLabels';
 import type { LandmarkKind, MapLandmark } from '@/lib/brain/mapLandmarks';
+import { isPeerMuted } from '@/lib/brain/mutedPeersStore';
 import { edgePin, formatDistance } from '@/lib/brain/navigation';
+
+/** Is this body a person you muted? They are hidden in the world, so on the maps too. */
+export const isMutedBody = (id: string): boolean => isPeerMuted(id.replace(/^peer-/, ''));
 
 /** You: an arrow at the centre turned to your facing (a dot until the camera reports one). */
 export function drawSelf(ctx: CanvasRenderingContext2D, heading: number | null, size: number): void {

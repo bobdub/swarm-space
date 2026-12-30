@@ -24,7 +24,7 @@ import { saySight } from '@/lib/raven/ship/crew';
 import { getSpaceChart, mapWorld } from '@/lib/raven/ship/spaceChart';
 import { WORLDS } from '@/lib/raven/ship/worlds';
 import { GroundMapView, type GroundNote } from './groundMapDraw';
-import { LANDMARK_STYLE, drawEdgePin, drawLabels, drawLandmark, drawNorthAndBorder, drawSelf } from './mapMarks';
+import { LANDMARK_STYLE, drawEdgePin, drawLabels, drawLandmark, drawNorthAndBorder, drawSelf, isMutedBody } from './mapMarks';
 import { drawSpaceChart } from './spaceMapDraw';
 
 interface Props {
@@ -301,7 +301,7 @@ export function MiniMapHUD({ selfId, onClose }: Props) {
         // Remote bodies: violet peers, amber portals.
         for (const b of physics.getBodies()) {
           if (b.id === selfId) continue;
-          if (b.kind !== 'avatar' && b.kind !== 'portal') continue;
+          if ((b.kind !== 'avatar' && b.kind !== 'portal') || isMutedBody(b.id)) continue;
           const p = toMap(worldToLocalNormal(b.pos as Vec3, pose));
           if (!p) continue;
           ctx.fillStyle = b.kind === 'portal' ? 'hsl(38, 90%, 60%)' : 'hsl(265, 80%, 70%)';
