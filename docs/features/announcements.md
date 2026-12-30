@@ -20,6 +20,8 @@ releases show an ordinary post. `PostCard` reads it and loads a live card.
 The bounty card reads the hold ledger. It shows a bounty only in its own
 creator's post. A submission still needs the creator to accept it.
 
+The [Bounty Board](token-holds.md#the-bounty-board) lists open bounties and links to these posts.
+
 ## The alert
 
 A packet is only a hint, an id and an owner. Nothing in it is shown

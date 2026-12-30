@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { getBuilderBlockEngine } from '@/lib/brain/builderBlockEngine';
 import { blockWorldBasis } from '@/lib/brain/blockFrame';
 import { DARTS_BOARD_ROLL } from './BarFurniture';
+import { BOUNTY_BOARD_YAW, BOUNTY_RIGHT, BOUNTY_W } from '@/lib/pub/bountyWall';
 import { CLOCK_RIGHT, DONOR_BOARD_YAW, DONOR_RIGHT, STAR_CHART_FORWARD, STAR_CHART_RIGHT, STAR_CHART_YAW, STAR_GRID_HALF } from './SurfaceBar';
 
 // Wall-hung bar pieces must face the bar's centre. The render frame's local
@@ -35,6 +36,14 @@ describe('bar wall pieces face the room', () => {
     const face = new THREE.Vector3(0, 0, 1).applyEuler(new THREE.Euler(0, DONOR_BOARD_YAW, 0));
     expect(facing([CLOCK_RIGHT, 9.6], [CLOCK_RIGHT, 0], face)).toBeGreaterThan(0.95);
     expect(facing([CLOCK_RIGHT, 9.6], [0, -9.6], face)).toBeGreaterThan(0.7);
+  });
+
+  it('bounty board on the front wall faces the counter, clear of the switch and the sconce', () => {
+    const face = new THREE.Vector3(0, 0, 1).applyEuler(new THREE.Euler(0, BOUNTY_BOARD_YAW, 0));
+    expect(facing([BOUNTY_RIGHT, -9.6], [BOUNTY_RIGHT, 0], face)).toBeGreaterThan(0.95);
+    // The switch is about a metre wide at −2.7, the sconce 0.35 m at −7.2.
+    expect(BOUNTY_RIGHT + BOUNTY_W / 2).toBeLessThan(-3.2);
+    expect(BOUNTY_RIGHT - BOUNTY_W / 2).toBeGreaterThan(-7);
   });
 
   it('dartboard on the west wall shows its rings, not its backing', () => {

@@ -16,6 +16,7 @@ day's goal, a chat with each of the crew and the story so far. Walking away clos
 - **The goal** is to complete all seven of the day's tasks. It is new every ship's day, at midnight, and each day another of
   the crew sets it. There is nothing to tick: a task counts when you do it at its place aboard. The morning check-in pays too,
   but needs a crewmate, so it is not part of the goal.
+- **Bounties** shows the three newest open bounties, and all of them on a press. It is the same list as the [Bounty Board](token-holds.md#the-bounty-board) in the pub; a row opens the bounty's post, which leaves the Brain.
 - **The crew** are listed under it: Captain Otto, Mike, Bob, Roger, Robert, Lord Edworthy, Dan, Storyella and Death. Choose
   one and write to them. Each says hello and tells you how things stand, and you can ask where you are, what is left
   to do today, how the story goes, what the ship is short of, who is aboard, the time, or anything you like. Their facts

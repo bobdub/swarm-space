@@ -20,6 +20,7 @@ import type { ShipDayLog } from '@/lib/raven/ship/shipDay';
 import { CREW_SPOTS, type AboardCrewId } from '@/lib/raven/ship/shipLayout';
 import { readNews, type ShipNews } from '@/lib/raven/ship/shipNews';
 import { goalOfDay, storySoFar } from '@/lib/raven/ship/shipStory';
+import { BountyBoard } from '@/components/bounties/BountyBoard';
 import { CrewPortrait } from '../CrewPortrait';
 import { crewName } from './CrewHud';
 
@@ -64,6 +65,10 @@ export function ShipLogPanel({ raven, day, mind, chats, voyage, onAction, onRese
   return (
     <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3">
       <GoalCard news={news} />
+      <section aria-label="Bounties" className={CARD}>
+        <h3 className="mb-2 font-semibold text-[#e9a94c]">Bounties</h3>
+        <BountyBoard first={3} />
+      </section>
       <CrewList chats={chats} news={news} onPick={setWho} />
       <StoryCard voyage={voyage} onAction={onAction} />
       <Settings saved={saved} guest={guest} onReset={onReset} />

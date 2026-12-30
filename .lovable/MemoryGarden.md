@@ -3356,3 +3356,9 @@ After tending: twelve pictures in five minutes, and the rest wait folded behind 
 Before tending: in the Raven's bunk room, pressing play swallowed the ship and left only the film. Written during the work, not before it.
 
 After tending: the film plays on the wall where the screen hangs, and a rabbit's ears can get in the way of it. Maximize fills the window, and going back finds the same moment still playing. Boundary, stated plainly: leave the bunk rooms and it stops, and the next play begins from the first episode.
+
+
+## December 31, 2026 — A board by the door
+Before tending: work was offered all over the garden, each notice pinned to its own maker's gate, and nobody walking past could see them together. Written during the work, not before it.
+
+After tending: one board hangs by the pub's door, another is in the ship's log and a third is among the apps, all the same list. Whoever posts many is given one line that unfolds. Boundary, stated plainly: the board only points. It holds no place, sets no price, and a job is still paid by the one who asked for it.
