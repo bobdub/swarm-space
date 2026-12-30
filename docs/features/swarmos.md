@@ -638,6 +638,14 @@ the other (`swarm-link join <code>`).
   - Each computer keeps the last 1000 or more in `~/.config/swarmos-uqrc-link/chat`, readable for its person alone. That file is
     not encrypted by itself. *Delete chat* deletes it on this computer only, and so does removing the computer.
   - No more than 20 messages in ten seconds are taken from one computer.
+- **Calls and screen sharing**: *Call* in that window or in a chat, or `swarm-link call <name>`. It rings on the other computer for
+  45 seconds, and only a click on *Answer* there takes it: the window takes no keys. After a no that computer can't ring again for 30 seconds.
+  - A call begins as voice alone. *Camera* and *Share screen* send a picture only while the person in front has that button pressed,
+    and the window says so. It is always the whole screen, without its sound. Nothing on the other side can turn on a microphone, a camera or a screen here.
+  - Voice and pictures go straight between the two computers (`os/files/usr/lib/swarmos/uqrc-call`: WebRTC by GStreamer, Opus and
+    VP8), encrypted with keys whose fingerprints go over the paired link. No server helps, so it works on one network only.
+  - Two people, one call at a time, nothing recorded. During a call torrents are slowed and the copying of servers waits.
+  - PipeWire takes the echo of the loudspeaker out of the microphone.
 - **Who may know**: only paired computers. Pairing exchanges the certificates of both, proven with the code, which is never
   sent. Then they speak TLS 1.3 and take only those certificates.
 - **What others on the network can see**: that some computer has a link turned on. The calls by which computers find each
@@ -648,7 +656,7 @@ the other (`swarm-link join <code>`).
   calls go no further, and it answers only private addresses.
 - **Limits**: both computers have to be on the same network, and one that keeps its devices apart (guest Wi-Fi) hides them
   from each other. SwarmOS installed from a stick has the stick's account, and with it the same key: pair only one of them.
-  Shared tasks, calls and screen sharing are not built on it yet.
+  Shared tasks are not built on it yet.
 
 `os/test/swarm_link_test.py` holds this with several computers made up on one. Two real ones have not been tried.
 
@@ -664,7 +672,8 @@ the other (`swarm-link join <code>`).
 - **Slowing down**: while it is open, the gate is asked every ten seconds. At *throttle* it goes on with 500 KB/s down and 50 up, at
   *defer* with 100 and 10, and at full speed again after half a minute of calm. Nothing is stopped. The turtle in its window shows
   it. Whoever clicks the turtle gets the full speed until the computer was calm once, and whoever turned it on keeps it.
-  Pressure is what `uqrcd` measures (processor, memory, battery, heat, drive). It doesn't know of a call in the browser.
+  Pressure is what `uqrcd` measures (processor, memory, battery, heat, drive). A call with a linked computer counts as *defer*. A call in
+  the browser is not known.
 - **What it does not do**: it hides nothing (no VPN), opens no port on the router, tells the local network nothing, and does not check
   files for anything harmful. It is not joined with linked computers: they don't hear of it.
 - `transmission-gtk` typed by its name is the same (`bin/transmission-gtk`), because Transmission registers itself under

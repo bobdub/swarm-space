@@ -6,7 +6,7 @@
 Nothing of it runs until the person opens it and says yes once, and all of it ends with its window. It starts with a queue and with
 limits on what it gives to others; the person can change them in Transmission's own preferences, and they stay changed.
 
-While its window is open this program asks the manifold's gate every ten seconds. Under pressure it turns on Transmission's own
+During a call with a linked computer it is slowed as well. While its window is open this program asks the manifold's gate every ten seconds. Under pressure it turns on Transmission's own
 slower speeds, and turns them off once the computer was calm for half a minute. It only ever slows: nothing is stopped, and without
 a manifold nothing is slowed. A person who sets the slower speeds by hand is left alone. It speaks to Transmission over a socket that only
 this person can open, never over the network.
@@ -28,6 +28,7 @@ RUN = os.environ.get("SWARM_TORRENTS_RUN") or os.path.join(os.environ.get("XDG_R
 UQRC = os.environ.get("SWARM_TORRENTS_UQRC") or "/usr/bin/uqrc"
 PROGRAM = os.environ.get("SWARM_TORRENTS_PROGRAM") or "/usr/bin/transmission-gtk"
 DOOR = os.path.join(RUN, "door")
+CALL = os.path.join(os.environ.get("SWARM_LINK_RUN") or os.path.join(os.path.dirname(RUN), "swarmos-uqrc-link"), "call")  # held during a call (uqrc-call)
 SETTINGS = os.path.join(HOME, "settings.json")
 SLOWED = os.path.join(HOME, "slowed")  # there while this program holds the speed down: to what, and what the person's own slower speeds were
 LOOK_SECONDS = 10
@@ -154,6 +155,17 @@ class Governor:
         self.held, self.left = None, by_person
 
 
+def in_call():
+    try:
+        with open(CALL, "rb") as file:
+            fcntl.flock(file, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        return False
+    except BlockingIOError:
+        return True
+    except OSError:
+        return False
+
+
 def manifold():
     sys.dont_write_bytecode = True
     loader = importlib.machinery.SourceFileLoader("uqrc", UQRC)
@@ -204,7 +216,7 @@ def main(what):
     # What the person looks at comes first.
     program = subprocess.Popen(start, preexec_fn=lambda: os.nice(10))
     uqrc = manifold()
-    governor = Governor(Client(), lambda: uqrc.gate("torrent"), lambda name, axis, amp: uqrc.call({"op": "fire", "id": name, "axis": axis, "amp": amp}))
+    governor = Governor(Client(), lambda: "defer" if in_call() else uqrc.gate("torrent"), lambda name, axis, amp: uqrc.call({"op": "fire", "id": name, "axis": axis, "amp": amp}))
     while True:
         try:
             return program.wait(LOOK_SECONDS)

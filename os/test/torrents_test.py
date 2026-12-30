@@ -89,6 +89,21 @@ class Speed(unittest.TestCase):
         self.assertEqual(self.look("defer"), (True, 100, 10))  # and the next time it is busy, slow again
 
 
+class Calls(unittest.TestCase):
+    def test_a_call_is_known_by_its_lock(self):
+        os.environ["SWARM_LINK_RUN"] = tempfile.mkdtemp()
+        try:
+            t = program()
+        finally:
+            del os.environ["SWARM_LINK_RUN"]
+        self.assertFalse(t.in_call())
+        with open(t.CALL, "wb") as held:
+            self.assertFalse(t.in_call())
+            t.fcntl.flock(held, t.fcntl.LOCK_EX)
+            self.assertTrue(t.in_call())
+        self.assertFalse(t.in_call())
+
+
 class Settings(unittest.TestCase):
     def setUp(self):
         self.t = program()

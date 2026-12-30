@@ -1,0 +1,493 @@
+#!/usr/bin/python3 -I
+"""The window of a call with one linked computer.
+
+    uqrc-call <id>            calls that computer (the id is the one that swarm-link --json shows)
+    uqrc-call --ring <file>   a call comes in: swarm-link starts this, and says in the file who calls
+
+It begins as voice alone. The camera and the screen are sent only while the person here has that button pressed. Voice and
+pictures go straight to the other computer (WebRTC, by GStreamer), encrypted with keys whose fingerprints are exchanged over the link
+of the two computers, which takes only paired ones. No server is asked for anything, and nothing of a call is kept.
+
+What the other computer sends is played and shown, and nothing else: one sound (Opus) and one picture (VP8), and no other kind is
+taken. It can't turn on a microphone, a camera or a screen here.
+"""
+import fcntl
+import importlib.machinery
+import importlib.util
+import json
+import os
+import re
+import signal
+import socket
+import subprocess
+import sys
+import threading
+import time
+
+import gi
+
+for name, version in (("Gdk", "3.0"), ("Gtk", "3.0"), ("Gst", "1.0"), ("GstSdp", "1.0"), ("GstWebRTC", "1.0")):
+    gi.require_version(name, version)
+from gi.repository import Gdk, GLib, Gst, GstSdp, GstWebRTC, Gtk, Pango  # noqa: E402
+
+PROGRAM = os.environ.get("SWARM_LINK_PROGRAM") or "/usr/bin/swarm-link"
+MOST_SAID = 1 << 17  # a line longer than this is no line of ours
+HERE_SECONDS = 5  # so often each side says that it is still there
+CAMERA = "v4l2src ! decodebin ! videoconvert ! videoscale ! videorate ! video/x-raw,width=640,height=480,framerate=20/1,pixel-aspect-ratio=1/1"
+NOTHING = "videotestsrc is-live=true pattern=black ! video/x-raw,width=160,height=120,framerate=2/1"
+
+
+def program():
+    sys.dont_write_bytecode = True
+    loader = importlib.machinery.SourceFileLoader("swarm_link", PROGRAM)
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader("swarm_link", loader))
+    loader.exec_module(module)
+    return module
+
+
+def note(words):
+    """For the journal and the test of the image. Never who is called."""
+    print("uqrc-call:", words, flush=True)
+
+
+# ── Sound ───────────────────────────────────────────────────────────────────────────────────────────────────────────
+class Sound:
+    """The microphone and the loudspeaker, with the loudspeaker taken out of what the microphone hears. Pipewire does that,
+    in two devices that are there only during the call."""
+
+    def __init__(self):
+        self.clear()
+        self.mic = any(".monitor" not in line and "swarm_call" not in line for line in self.ctl("list", "short", "sources").splitlines())
+        self.module = self.mic and self.ctl("load-module", "module-echo-cancel", "aec_method=webrtc", f"source_name=swarm_call_mic_{os.getpid()}",
+                                            f"sink_name=swarm_call_out_{os.getpid()}").strip()
+
+    @staticmethod
+    def ctl(*words):
+        try:
+            done = subprocess.run(["pactl", *words], capture_output=True, text=True, timeout=5)
+            return done.stdout if done.returncode == 0 else ""
+        except (OSError, subprocess.SubprocessError):
+            return ""
+
+    def clear(self):
+        """Also what a call that was stopped the hard way left."""
+        for line in self.ctl("list", "short", "modules").splitlines():
+            of = re.search(r"swarm_call_mic_(\d+)", line)
+            if of and (int(of[1]) == os.getpid() or not os.path.exists(f"/proc/{of[1]}")):
+                self.ctl("unload-module", line.split()[0])
+
+    def source(self):
+        if not self.mic:
+            return "audiotestsrc is-live=true wave=silence"
+        return f"pulsesrc device=swarm_call_mic_{os.getpid()}" if self.module else "pulsesrc"
+
+    def sink(self):
+        return f"pulsesink device=swarm_call_out_{os.getpid()}" if self.module else "autoaudiosink"
+
+
+# ── Voice and pictures ──────────────────────────────────────────────────────────────────────────────────────────────
+class Media:
+    def __init__(self, link, say, picture, over, first):
+        """`say` sends words to the other window, `picture` is given the widget that shows the other side, `over` ends the call."""
+        self.link, self.say, self.picture, self.over = link, say, picture, over
+        self.sound, self.shown, self.source, self.ice = Sound(), None, None, 0
+        self.pipe = Gst.parse_launch(
+            "webrtcbin name=rtc bundle-policy=max-bundle latency=100 "
+            f"{self.sound.source()} ! audioconvert ! audioresample ! volume name=mic ! queue ! opusenc audio-type=voice ! rtpopuspay pt=97 ! "
+            "application/x-rtp,media=audio,encoding-name=OPUS,payload=97 ! rtc. "
+            "queue name=pictures leaky=downstream max-size-buffers=2 ! videoconvert ! vp8enc name=coder deadline=1 cpu-used=8 error-resilient=default "
+            "keyframe-max-dist=40 target-bitrate=1000000 threads=2 ! rtpvp8pay pt=96 picture-id-mode=15-bit ! "
+            "application/x-rtp,media=video,encoding-name=VP8,payload=96 ! rtc.")
+        self.rtc = self.pipe.get_by_name("rtc")
+        self.rtc.connect("on-ice-candidate", lambda _, line, candidate: GLib.idle_add(self.tell, {"ice": candidate, "line": line}))
+        self.rtc.connect("pad-added", self.comes)
+        self.rtc.connect("notify::connection-state", lambda *_: GLib.idle_add(self.stands))
+        bus = self.pipe.get_bus()
+        bus.add_signal_watch()
+        bus.connect("message::error", self.wrong)
+        self.show("nothing")
+        self.pipe.set_state(Gst.State.PLAYING)
+        if first:
+            self.rtc.emit("create-offer", None, Gst.Promise.new_with_change_func(self.made, "offer"))
+
+    def tell(self, words):
+        self.say(words)
+        return False
+
+    def stands(self):
+        state = self.rtc.get_property("connection-state")
+        if state == GstWebRTC.WebRTCPeerConnectionState.CONNECTED:
+            note("connected")
+            self.over(None)
+        elif state == GstWebRTC.WebRTCPeerConnectionState.FAILED:
+            self.over("The two computers can't reach each other for voice. The network may keep its devices apart.")
+
+    def wrong(self, _, message):
+        what = message.parse_error()[0].message
+        note(f"error: {what}")
+        if self.shown in ("camera", "screen") and message.src and message.src.has_as_ancestor(self.source):
+            camera = self.shown == "camera"
+            self.show("nothing")
+            self.over(None, "No camera can be used. There is none, or another program has it." if camera else "The screen can't be shown.")
+        else:
+            self.over(f"The call broke off: {what}")
+
+    def made(self, promise, kind):
+        """The own offer or answer."""
+        reply = promise.get_reply()  # the words belong to it, so it has to stay as long as they are used
+        words = reply.get_value(kind) if reply else None
+        if not words or not words.sdp:
+            return GLib.idle_add(self.over, "The call could not be set up.")
+        text = words.sdp.as_text()
+        self.rtc.emit("set-local-description", words, Gst.Promise.new())
+        GLib.idle_add(self.tell, {"sdp": text, "type": kind})
+
+    def hears(self, said):
+        """What the other window says about the connection. The computer is paired, and still it is not believed more than needed."""
+        if isinstance(said.get("sdp"), str) and said.get("type") in ("offer", "answer"):
+            # Where to send comes by "ice" alone, which is looked at below.
+            text = "".join(line + "\r\n" for line in said["sdp"].splitlines() if line and not line.startswith("a=candidate"))
+            done, sdp = GstSdp.SDPMessage.new_from_text(text)
+            if done != GstSdp.SDPResult.OK:
+                return self.over("The other computer sent something that can't be read.")
+            offer = said["type"] == "offer"
+            words = GstWebRTC.WebRTCSessionDescription.new(GstWebRTC.WebRTCSDPType.OFFER if offer else GstWebRTC.WebRTCSDPType.ANSWER, sdp)
+            self.rtc.emit("set-remote-description", words, Gst.Promise.new())
+            if offer:
+                self.rtc.emit("create-answer", None, Gst.Promise.new_with_change_func(self.made, "answer"))
+        elif isinstance(said.get("ice"), str) and type(said.get("line")) is int and 0 <= said["line"] < 4 and self.ice < 100:
+            parts = said["ice"].split()
+            # Only this network: a call is no way to make this computer send to somewhere else.
+            if len(parts) > 7 and self.link.private(parts[4]):
+                self.ice += 1
+                self.rtc.emit("add-ice-candidate", said["line"], said["ice"])
+
+    def comes(self, _, pad):
+        """One sound or one picture of the other side, and only of the kinds that were agreed."""
+        if pad.direction != Gst.PadDirection.SRC:
+            return
+        kind = (pad.get_current_caps() or pad.query_caps()).get_structure(0).get_string("encoding-name")
+        play = {"OPUS": f"rtpopusdepay ! opusdec plc=true ! audioconvert ! audioresample ! {self.sound.sink()}",
+                "VP8": "rtpvp8depay ! vp8dec ! videoconvert ! gtksink name=picture sync=false"}.get(kind)
+        if not play or self.pipe.get_by_name(f"play-{kind}"):
+            return
+        # A queue of its own, so that neither waits for the other.
+        bin_ = Gst.parse_bin_from_description(f"queue ! {play}", True)
+        bin_.set_name(f"play-{kind}")
+        if kind == "VP8":
+            widget = bin_.get_by_name("picture").get_property("widget")
+            GLib.idle_add(self.picture, widget)
+            pad.add_probe(Gst.PadProbeType.BUFFER, self.first_picture)
+        self.pipe.add(bin_)
+        bin_.sync_state_with_parent()
+        pad.link(bin_.get_static_pad("sink"))
+
+    @staticmethod
+    def first_picture(*_):
+        note("a picture came")
+        return Gst.PadProbeReturn.REMOVE
+
+    def show(self, what):
+        """What the other side sees: nothing, the camera or the screen."""
+        all_of_it = Gdk.get_default_root_window()
+        wide, high = all_of_it.get_width(), all_of_it.get_height()
+        part = min(1, 1920 / wide, 1200 / high)
+        size = f"width={int(wide * part) // 2 * 2},height={int(high * part) // 2 * 2}"
+        text = {"nothing": NOTHING, "camera": CAMERA,
+                "screen": f"ximagesrc use-damage=false ! video/x-raw,framerate=10/1 ! videoconvert ! videoscale ! video/x-raw,{size},pixel-aspect-ratio=1/1"}[what]
+        try:
+            fresh = Gst.parse_bin_from_description(f"{text} ! identity", True)
+        except GLib.Error as error:
+            note(f"error: {error.message}")
+            return False
+        pictures = self.pipe.get_by_name("pictures")
+        old = self.source
+        if old:
+            old.set_state(Gst.State.NULL)  # the light of the camera goes out before anything else happens
+            old.unlink(pictures)
+            self.pipe.remove(old)
+        self.pipe.get_by_name("coder").set_property("target-bitrate", 2500000 if what == "screen" else 1000000)
+        self.pipe.add(fresh)
+        fresh.link(pictures)
+        self.source, self.shown = fresh, what
+        fresh.sync_state_with_parent()
+        self.say({"shows": what})
+        return True
+
+    def mute(self, on):
+        self.pipe.get_by_name("mic").set_property("mute", on)
+
+    def end(self):
+        self.pipe.set_state(Gst.State.NULL)
+        self.sound.clear()
+
+
+# ── The window ──────────────────────────────────────────────────────────────────────────────────────────────────────
+class Window(Gtk.Window):
+    def __init__(self, link, name):
+        super().__init__(title=f"Call with {name}", icon_name="network-workgroup", default_width=420)
+        self.link, self.name, self.media, self.near, self.began, self.held, self.watch = link, name, None, None, None, None, None
+        self.rest, self.unheard, self.seen, self.changing = b"", "", "nothing", False
+        self.rows = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin=12)
+        self.add(self.rows)
+        self.frame = Gtk.Box()
+        self.rows.pack_start(self.frame, True, True, 0)
+        self.how = Gtk.Label(wrap=True, max_width_chars=48)
+        self.rows.pack_start(self.how, False, False, 0)
+        self.own = Gtk.Label(no_show_all=True)
+        self.own.get_style_context().add_class("warning")
+        self.rows.pack_start(self.own, False, False, 0)
+        self.buttons = Gtk.Box(spacing=8, halign=Gtk.Align.CENTER)
+        self.rows.pack_start(self.buttons, False, False, 0)
+        self.connect("destroy", lambda *_: self.leave())
+
+    def button(self, label, work, toggle=False):
+        made = Gtk.ToggleButton(label=label) if toggle else Gtk.Button(label=label)
+        made.connect("toggled" if toggle else "clicked", work)
+        self.buttons.pack_start(made, False, False, 0)
+        return made
+
+    def bare(self):
+        for old in self.buttons.get_children():
+            old.destroy()
+
+    def alone(self):
+        """One call at a time. The link looks at this lock before it rings, and torrents and the copying of servers slow down."""
+        os.makedirs(self.link.RUN, mode=0o700, exist_ok=True)
+        self.held = open(os.path.join(self.link.RUN, "call"), "wb")
+        for _ in range(5):  # who only looks at the lock holds it for a moment
+            try:
+                fcntl.flock(self.held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return True
+            except BlockingIOError:
+                time.sleep(0.05)
+        self.held.close()
+        self.held = None
+        return False
+
+    # A call from here.
+    def call(self, who):
+        if not self.alone():
+            return self.ended("You are in a call already.")
+        self.how.set_text(f"Calling {self.name}…")
+        self.button("Hang up", lambda *_: self.destroy())
+        self.show_all()
+
+        def dial():
+            try:
+                safe = self.link.dial(who)
+            except SystemExit as why:
+                return GLib.idle_add(self.ended, str(why))
+            near, far = socket.socketpair()
+
+            def carry():
+                try:
+                    self.link.carry(safe, far)
+                except OSError:
+                    pass
+                safe.close()
+                far.close()
+
+            threading.Thread(target=carry, daemon=True).start()
+            GLib.idle_add(self.start, near, True)
+
+        threading.Thread(target=dial, daemon=True).start()
+
+    # A call from there.
+    def ring(self, door):
+        self.near = socket.socket(socket.AF_UNIX)
+        self.near.connect(door)
+        self.how.set_text(f"{self.name} is calling you.")
+        self.button("Decline", lambda *_: self.destroy())
+        self.button("Answer", lambda *_: self.answer())
+        # The window comes by itself, so it takes no keys, which may be meant for what the person was typing.
+        self.set_focus_on_map(False)
+        self.set_accept_focus(False)
+        self.set_keep_above(True)
+        self.set_position(Gtk.WindowPosition.CENTER)
+        self.show_all()
+        self.bell = Gst.parse_launch("audiotestsrc is-live=true freq=660 volume=0 name=tone ! audioconvert ! autoaudiosink")
+        self.bell.set_state(Gst.State.PLAYING)
+        self.beats = 0
+        self.bells = GLib.timeout_add(400, self.beat)
+        self.watch = GLib.io_add_watch(self.near.fileno(), GLib.PRIORITY_DEFAULT, GLib.IOCondition.IN | GLib.IOCondition.HUP, self.missed)
+
+    def beat(self):
+        self.beats += 1
+        self.bell.get_by_name("tone").set_property("volume", 0.2 if self.beats % 6 in (1, 3) else 0.0)
+        return True
+
+    def quiet(self):
+        GLib.source_remove(self.bells)
+        GLib.source_remove(self.watch)
+        self.bell.set_state(Gst.State.NULL)
+
+    def missed(self, *_):
+        self.quiet()
+        self.watch = None
+        self.ended(f"{self.name} called you at {time.strftime('%H:%M')}.")
+        return False
+
+    def answer(self):
+        self.quiet()
+        if not self.alone():
+            return self.ended("You are in a call already.")
+        self.set_accept_focus(True)
+        self.set_keep_above(False)
+        self.near.sendall(b"yes\n")
+        self.start(self.near, False)
+
+    # Both.
+    def start(self, near, first):
+        self.near = near
+        self.bare()
+        self.how.set_text(f"Connecting with {self.name}…")
+        self.mute = self.button("Mute", lambda b: self.media.mute(b.get_active()), True)
+        self.camera = self.button("Camera", lambda b: self.shows(b, "camera"), True)
+        self.screen = self.button("Share screen", lambda b: self.shows(b, "screen"), True)
+        self.button("Hang up", lambda *_: self.destroy())
+        self.near.settimeout(5)
+        self.watch = GLib.io_add_watch(near.fileno(), GLib.PRIORITY_DEFAULT, GLib.IOCondition.IN | GLib.IOCondition.HUP, self.heard)
+        self.media = Media(self.link, self.say, self.picture, self.over, first)
+        self.unheard = "" if self.media.sound.mic else "No microphone was found, so you are not heard."
+        self.own_words("")
+        GLib.timeout_add_seconds(HERE_SECONDS, lambda: self.say({"here": True}))
+        GLib.timeout_add_seconds(1, self.tick)
+        self.show_all()
+        return False
+
+    def tick(self):
+        if self.began and self.media:
+            past = int(time.monotonic() - self.began)
+            self.how.set_text(f"In a call with {self.name}, {past // 60}:{past % 60:02d}")
+        return bool(self.media)
+
+    def say(self, words):
+        if self.media is None and "here" in words:
+            return False
+        try:
+            self.near.sendall(json.dumps(words).encode() + b"\n")
+        except OSError:
+            pass  # the watch on it ends the call
+        return True
+
+    def heard(self, *_):
+        try:
+            said = self.near.recv(65536)
+        except OSError:
+            said = b""
+        self.rest += said
+        if not said or len(self.rest) > MOST_SAID:
+            self.watch = None
+            self.ended("The call is over.")
+            return False
+        *lines, self.rest = self.rest.split(b"\n")
+        for line in lines:
+            try:
+                words = json.loads(line)
+            except (ValueError, RecursionError):
+                continue
+            if isinstance(words, dict) and self.media:
+                if words.get("shows") in ("nothing", "camera", "screen"):
+                    self.seen = words["shows"]
+                    note(f"shown: {self.seen}")
+                    self.frame.set_visible(self.seen != "nothing")
+                    self.resize(960 if self.seen == "screen" else 640 if self.seen == "camera" else 420, 1 if self.seen == "nothing" else 600)
+                else:
+                    self.media.hears(words)
+        return True
+
+    def picture(self, widget):
+        for old in self.frame.get_children():
+            old.destroy()
+        self.frame.pack_start(widget, True, True, 0)
+        widget.show()
+        self.frame.set_visible(self.seen != "nothing")
+        return False
+
+    def own_words(self, words):
+        words = "\n".join(filter(None, (self.unheard, words)))
+        self.own.set_text(words)
+        self.own.set_visible(bool(words))
+
+    def shows(self, button, what):
+        if self.changing:
+            return
+        self.changing = True
+        on = button.get_active()
+        (self.screen if button is self.camera else self.camera).set_active(False)
+        done = self.media.show(what if on else "nothing")
+        button.set_active(on and done)
+        self.own_words({"camera": f"{self.name} sees your camera.", "screen": f"{self.name} sees your whole screen."}[what] if on and done else "")
+        self.changing = False
+
+    def over(self, why, only=None):
+        """The media say how it goes: connected, one part that failed, or the end."""
+        if why:
+            self.ended(why)
+        elif only:
+            self.changing = True
+            self.camera.set_active(False)
+            self.screen.set_active(False)
+            self.changing = False
+            self.own_words(only)
+        elif not self.began:
+            self.began = time.monotonic()
+            self.tick()
+
+    def stop(self):
+        if self.media:
+            self.media.end()
+            self.media = None
+        if self.near:
+            if self.watch:
+                GLib.source_remove(self.watch)
+                self.watch = None
+            self.near.close()
+            self.near = None
+        if self.held:
+            self.held.close()
+            self.held = None
+
+    def ended(self, words):
+        """It stays until it is read, and holds nothing any more."""
+        self.stop()
+        note(f"over: {words.replace(self.name, 'it')}")
+        self.bare()
+        self.frame.hide()
+        self.unheard = ""
+        self.own_words("")
+        self.how.set_text(words)
+        self.button("Close", lambda *_: self.destroy())
+        self.set_accept_focus(True)
+        self.resize(420, 1)
+        self.show_all()
+        self.frame.hide()
+        return False
+
+    def leave(self):
+        self.stop()
+        Gtk.main_quit()
+
+
+def main(words):
+    link = program()
+    Gst.init(None)
+    if len(words) == 2 and words[0] == "--ring":
+        with open(words[1]) as file:
+            about = json.load(file)
+        os.remove(words[1])
+        window = Window(link, link.clean(about["from"]))
+        window.ring(about["door"])
+    elif len(words) == 1 and words[0] in link.peers():
+        window = Window(link, link.peers()[words[0]]["name"])
+        window.call(words[0])
+    else:
+        raise SystemExit("No such computer is linked.")
+    for one in (signal.SIGTERM, signal.SIGINT):
+        GLib.unix_signal_add(GLib.PRIORITY_HIGH, one, window.destroy)
+    Gtk.main()
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

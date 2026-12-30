@@ -481,6 +481,108 @@ class Messages(unittest.TestCase):
         self.assertEqual(opened, [("wrote", {"id": self.at_a, "from": "beta"}, False)])
 
 
+class Calls(unittest.TestCase):
+    def setUp(self):
+        self.a, self.b = computer(), computer()
+        paired(self.a, self.b)
+        self.rang, self.fired, self.windows = [], [], []
+        self.link = self.a.Link(lambda: STATE, lambda *f: self.fired.append(f), ring=lambda link, who, name: self.rang.append(name) or self.ring(link, who, name))
+        self.ring = lambda *_: None
+        self.door = door(self.link)
+        self.at_b, self.at_a = next(iter(self.b.peers())), next(iter(self.a.peers()))
+        self.b.keep(os.path.join(self.b.RUN, "seen"), json.dumps({self.at_b: {"address": "127.0.0.1", "port": self.door.getsockname()[1]}}))
+
+    def tearDown(self):
+        self.door.close()
+
+    def desktop(self, answers):
+        """The real ring, with a window that is a thread. It keeps what the window sees."""
+        self.ring = self.a.ring
+
+        def opened(kind, about, wait):
+            near = socket.socket(socket.AF_UNIX)
+            near.connect(about["door"])
+            self.windows.append((kind, about["from"], near))
+            if answers:
+                near.sendall(answers)
+            return True
+        self.a.window = opened
+
+    def refused(self, why):
+        with self.assertRaises(SystemExit) as end:
+            self.b.dial("alpha")
+        self.assertIn(why, str(end.exception))
+
+    def test_after_a_yes_the_two_windows_hear_each_other(self):
+        self.desktop(b"yes\n")
+        with self.b.dial("alpha") as far:
+            near = self.windows[0][2]
+            for from_, to, said in ((far, near, b"x" * 200_000), (near, far, b"y" * 200_000), (far, near, b"over")):
+                threading.Thread(target=from_.sendall, args=(said,), daemon=True).start()
+                self.assertEqual(self.a.exactly(to, len(said)), said)
+            self.assertEqual((self.windows[0][:2], self.fired), (("ring", "beta"), [("link.call", 0, 0.15)]))
+            self.assertTrue(self.link.calling.locked())
+        self.assertEqual(near.recv(10), b"")  # hung up there, so it is over here
+        self.assertTrue(eventually(lambda: not self.link.calling.locked()))
+        self.assertEqual([f for f in os.listdir(self.a.RUN) if f.startswith("ring-")], [])
+
+    def test_what_the_window_says_right_after_the_yes_reaches_the_caller(self):
+        self.desktop(b'yes\n{"shows": "nothing"}\n')
+        with self.b.dial("alpha") as far:
+            far.settimeout(60)
+            self.assertEqual(self.a.exactly(far, 21), b'{"shows": "nothing"}\n')
+
+    def test_no_window_no_answer_and_a_no_are_a_no(self):
+        for answers in (b"no\n", b"y\n", b"yes!\n"):
+            self.link.unrung.clear()
+            self.desktop(answers)
+            self.refused("Nobody at alpha answered")
+        self.link.unrung.clear()
+        self.a.window = lambda *_: False
+        self.refused("Nobody at alpha answered")
+        self.link.unrung.clear()
+        self.a.RING_SECONDS = 1
+        self.desktop(b"")
+        self.refused("Nobody at alpha answered")
+        self.refused("can't be called just now")  # and not again at once
+        self.assertEqual(self.fired, [])
+
+    def test_a_no_to_a_file_is_no_no_to_a_call(self):
+        self.link.quiet[self.at_a] = time.monotonic() + 3600
+        self.desktop(b"yes\n")
+        self.b.dial("alpha").close()
+
+    def test_a_caller_who_hangs_up_ends_the_ringing(self):
+        self.desktop(b"")
+        context = self.b.guard(ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT), [self.a.own()[2]])
+        with socket.create_connection(self.door.getsockname(), timeout=60) as link, context.wrap_socket(link) as safe:
+            safe.sendall(b'{"ask":"call"}\n')
+            self.assertTrue(eventually(lambda: self.windows))
+        self.windows[0][2].settimeout(60)
+        self.assertEqual(self.windows[0][2].recv(10), b"")
+
+    def test_one_call_at_a_time(self):
+        self.link.calling.acquire()
+        self.refused("can't be called just now")
+        self.link.calling.release()
+        os.makedirs(self.a.RUN, exist_ok=True)
+        with open(os.path.join(self.a.RUN, "call"), "wb") as held:  # the person here calls somebody
+            self.a.fcntl.flock(held, self.a.fcntl.LOCK_EX)
+            self.refused("can't be called just now")
+        self.assertEqual(self.rang, [])
+
+    def test_strangers_and_the_forgotten_do_not_get_through(self):
+        stranger = computer()
+        stranger.keep_peer("alpha", self.a.own()[2], b"k" * 32)
+        stranger.keep(os.path.join(stranger.RUN, "seen"), json.dumps({self.at_b: {"address": "127.0.0.1", "port": self.door.getsockname()[1]}}))
+        with self.assertRaises(SystemExit):
+            stranger.dial("alpha")
+        self.assertEqual(self.rang, [])
+        ends = socket.socketpair()
+        self.ring = lambda *_: self.a.remove("beta") or ends[0]
+        self.refused("Nobody at alpha answered")
+
+
 class Windows(unittest.TestCase):
     def test_two_at_once_are_each_about_their_own(self):
         a, started = computer(), []

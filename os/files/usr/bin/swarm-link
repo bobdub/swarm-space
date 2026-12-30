@@ -10,6 +10,7 @@
     swarm-link chat <name> on | off   messages between the two people, once both computers have it on
     swarm-link say <name> [words]     sends a message. Without words it reads them from what is piped into it
     swarm-link chat <name> [forget]   what was said, or deletes that on this computer
+    swarm-link call <name>            opens a call, which rings there until somebody answers
     swarm-link on | off         both are the person's: it is off until the first computer is paired
     swarm-link --json           the linked computers as JSON
     swarm-link run              what systemd starts (swarmos-uqrc-link.service)
@@ -28,6 +29,11 @@ against its hash. What a computer has it also gives on to others that it has thi
 A message goes only when the person here sends it, and only between two computers that both have chat turned on for each other. It
 is words and nothing else: nothing in it is opened, run or made into a link. Each computer keeps what was said for its person
 alone. One that can't be delivered is not kept waiting: the person is told, and sends it again.
+
+A call rings on the other computer, and nothing is heard or seen until the person there answers, with a click, each time. It begins
+as voice alone. A camera or a screen is shown only while the person in front of it has that turned on. Voice and pictures go
+straight between the two computers (uqrc-call), encrypted with keys that are agreed over this link. This program only passes on what the two
+windows agree, and keeps nothing of a call.
 
 Who may know. Each computer has a key of its own. Pairing exchanges the certificates of both, proven with the code, which is
 never sent. After that they speak TLS 1.3 and each takes only the certificates it was paired with. On the network a computer
@@ -49,6 +55,7 @@ import math
 import os
 import re
 import secrets
+import select
 import shutil
 import socket
 import ssl
@@ -92,6 +99,7 @@ SERVER_KEPT = SERVER + "/kept" if SERVER else os.path.expanduser("~/.local/share
 MESSAGE_BYTES = 2000  # with each sign escaped it still fits in a line
 CHAT_KEPT = 1000  # so many messages are kept for each computer, and up to twice that between two clearings
 CHAT_BURST = (20, 10)  # no more messages than this from one computer in so many seconds
+RING_SECONDS = 45  # so long a call rings
 STRESS = ("calm", "raised", "severe")
 NO_CHECK_TIME = 0x200000  # X509_V_FLAG_NO_CHECK_TIME
 
@@ -380,6 +388,65 @@ def tell_message(who, name):
     """Says that somebody wrote, not what. With the chat open the person sees it there."""
     if not open_now(f"chat-{who}") and not open_now(f"wrote-{who}"):
         window("wrote", {"id": who, "from": name}, False)
+
+
+# ── Calls ───────────────────────────────────────────────────────────────────────────────────────────────────────────
+def in_call():
+    """Whether the person here is in a call, or rings somebody (uqrc-call holds this lock)."""
+    return open_now("call")
+
+
+def carry(safe, near):
+    """Passes on what the two windows of a call say to each other until one is gone. Each says something every few seconds. All in
+    one thread, because one TLS connection can't be read and written at once."""
+    near.settimeout(STALL_SECONDS)
+    safe.settimeout(STALL_SECONDS)
+    while True:
+        ready = [safe] if safe.pending() else select.select([safe, near], [], [], STALL_SECONDS)[0]
+        if not ready:
+            return
+        for one in ready:
+            said = one.recv(65536)
+            if not said:
+                return
+            (near if one is safe else safe).sendall(said)
+
+
+def ring(link, who, name):
+    """Lets the desktop ring. Gives back the connection to the window in which the person here answered, or None."""
+    os.makedirs(RUN, mode=0o700, exist_ok=True)
+    path = os.path.join(RUN, f"ring-{secrets.token_hex(8)}")
+    with socket.socket(socket.AF_UNIX) as door:
+        try:
+            door.bind(path)
+            door.listen(1)
+            if not window("ring", {"from": name, "door": path}, False):
+                return None
+            until, near = time.monotonic() + RING_SECONDS, None
+            while (left := until - time.monotonic()) > 0:
+                ready = select.select([link, near or door], [], [], left)[0]
+                if link in ready:
+                    break  # it says nothing before it has an answer, so it hung up
+                if near is None and ready:
+                    near = door.accept()[0]
+                elif ready:
+                    # These four signs and no more: what the window says next comes right behind them, and is for the caller.
+                    near.settimeout(5)
+                    said = b""
+                    try:
+                        while b"yes\n".startswith(said) and len(said) < 4 and (sign := near.recv(1)):
+                            said += sign
+                    except OSError:
+                        pass
+                    if said == b"yes\n":
+                        return near
+                    break
+            if near is not None:
+                near.close()  # the window says that somebody called
+            return None
+        finally:
+            if os.path.exists(path):
+                os.remove(path)
 
 
 # ── The pieces of the Personal Server ───────────────────────────────────────────────────────────────────────────────
@@ -735,9 +802,11 @@ def called(key, nonce, who):
 
 
 class Link:
-    def __init__(self, state, fire, person=person, tell_person=tell_person, gate=lambda: "allow", tell_message=tell_message):
+    def __init__(self, state, fire, person=person, tell_person=tell_person, gate=lambda: "allow", tell_message=tell_message, ring=ring):
         self.state, self.fire, self.person, self.tell_person, self.gate = state, fire, person, tell_person, gate
-        self.tell_message = tell_message
+        self.tell_message, self.ring = tell_message, ring
+        self.calling = threading.Lock()  # one call at a time
+        self.unrung = {}  # mark -> until when it may not ring again. A no to a file is no no to a call.
         self.wrote = collections.defaultdict(collections.deque)  # mark -> when its last messages came
         self.syncs = {}  # mark -> how its Personal Server and the one here stand
         self.due = {}  # mark -> when they are compared next, and never while that is under way
@@ -770,6 +839,9 @@ class Link:
                     elif isinstance(asked, dict) and asked.get("ask") == "message":
                         who = mark(safe.getpeercert(True))
                         self.written(safe, who, known[who]["name"], asked)
+                    elif asked == {"ask": "call"}:
+                        who = mark(safe.getpeercert(True))
+                        self.called_by(safe, who, known[who]["name"])
                     elif asked == {"ask": "pieces"}:
                         who = mark(safe.getpeercert(True))
                         may = lambda: synced_with(who) and who in peers()
@@ -836,6 +908,23 @@ class Link:
         if said == "kept":
             self.fire("link.message", 0, 0.15)
             self.tell_message(who, sender)
+
+    def called_by(self, safe, who, name):
+        """Another computer's person calls the person here."""
+        say = lambda word: safe.sendall(json.dumps({"answer": word}).encode() + b"\n")
+        if time.monotonic() < self.unrung.get(who, 0) or in_call() or not self.calling.acquire(blocking=False):
+            return say("busy")
+        try:
+            near = self.ring(safe, who, name)
+            if near is None or who not in peers():
+                self.unrung[who] = time.monotonic() + QUIET_SECONDS
+                return say("no")
+            with near:
+                say("yes")
+                self.fire("link.call", 0, 0.15)
+                carry(safe, near)
+        finally:
+            self.calling.release()
 
     def ask(self, who, peer, address, port):
         try:
@@ -1131,6 +1220,29 @@ def tell(name, text, say=print):
     say(f"{name} has it.")
 
 
+def dial(name):
+    """Rings on another computer. Gives back the connection to it once the person there answered."""
+    who = the_one(name)
+    peer, there = peers()[who], seen_now().get(who)
+    name = peer["name"]
+    if not there:
+        raise SystemExit(f"{name} is not seen now. Is it on, and on the same network?")
+    try:
+        link = socket.create_connection((there["address"], there["port"]), timeout=5)
+        safe = guard(ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT), [peer["certificate"]]).wrap_socket(link)
+        if mark(safe.getpeercert(True)) != who:
+            raise OSError("another computer")
+        safe.sendall(b'{"ask":"call"}\n')
+        said = json.loads(line_from(safe, time.monotonic() + RING_SECONDS + 30))
+        answer = said.get("answer") if isinstance(said, dict) else None
+    except (OSError, ValueError, RecursionError):
+        raise SystemExit(f"{name} gave no answer. Its SwarmOS may be too old for calls.")
+    if answer != "yes":
+        safe.close()
+        raise SystemExit({"no": f"Nobody at {name} answered.", "busy": f"{name} can't be called just now. Try again in a minute."}.get(answer, f"{name} gave no answer."))
+    return safe
+
+
 def chat_shown(name):
     who = the_one(name)
     name, said = peers()[who]["name"], Chat(who).said()
@@ -1183,6 +1295,8 @@ def main(words):
             Chat(the_one(name)).forget()
         case ["say", name, *words]:
             tell(name, " ".join(words) if words else sys.stdin.read(MESSAGE_BYTES * 4), say)
+        case ["call", name]:
+            os.execv("/usr/lib/swarmos/uqrc-call", ["uqrc-call", the_one(name)])
         case ["send", name, path]:
             send(name, path, say)
         case ["on"]:
@@ -1194,7 +1308,8 @@ def main(words):
         case ["run"]:
             uqrc = manifold()
             Link(lambda: uqrc.call({"op": "state"}), lambda name, axis, amp: uqrc.call({"op": "fire", "id": name, "axis": axis, "amp": amp}),
-                 gate=lambda: uqrc.gate("link.sync")).run()
+                 # What can wait also waits for the end of a call.
+                 gate=lambda: "defer" if in_call() else uqrc.gate("link.sync")).run()
         case _:
             print(__doc__.split("\n\n")[1])
             raise SystemExit(0 if words in (["-h"], ["--help"]) else 1)
