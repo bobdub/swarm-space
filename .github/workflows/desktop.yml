@@ -309,11 +309,20 @@ jobs:
           path: passed.txt
           key: ${{ needs.look.outputs.key }}
 
+  # The app carries a copy of the site, so what is published has passed the site's tests too.
+  tests:
+    name: Every test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/pr-checks.yml
+    with:
+      ref: ${{ github.sha }}
+
   publish:
     name: Publish the downloads
-    needs: build
+    needs: [build, tests]
     # Also when a build did not pass: GitHub has too few Macs, and that must not hold up the files for Windows and Linux.
-    if: ${{ !cancelled() && needs.build.result != 'skipped' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+    # Never when a test did not pass.
+    if: ${{ !cancelled() && needs.build.result != 'skipped' && needs.tests.result == 'success' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

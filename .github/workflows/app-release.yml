@@ -4,6 +4,10 @@ name: Site for the apps
 # phones, on one fixed release (tag "swarm-site"). The apps update from here,
 # so they need no web host. Runs once the release number has gone up.
 #
+# The commit is looked up once, at the start. The tests, the build and the published
+# files are all of that one commit, and nothing is published unless every test passed.
+# When a test failed only by chance, "Re-run failed jobs" tries the same commit again.
+#
 # The apps accept only a file list signed with ANDROID_SIGNING_KEY (the key of
 # the Android app). It is used in a job of its own that installs no packages.
 on:
@@ -21,16 +25,40 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  commit:
+    name: Pick the commit
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      sha: ${{ steps.pick.outputs.sha }}
+    steps:
+      # main as it is now: the commit that started this has the old number.
+      - id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Could not see the newest commit of main."; exit 1; }
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "This release is commit $sha." >> "$GITHUB_STEP_SUMMARY"
+
+  tests:
+    name: Every test
+    needs: commit
+    uses: ./.github/workflows/pr-checks.yml
+    with:
+      ref: ${{ needs.commit.outputs.sha }}
+
   build:
     name: Build the site
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+    needs: commit
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      # main as it is now: the commit that started this has the old number.
       - uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ needs.commit.outputs.sha }}
           persist-credentials: false
 
       - uses: actions/setup-node@v4
@@ -58,7 +86,7 @@ jobs:
 
   publish:
     name: Sign and publish
-    needs: build
+    needs: [commit, tests, build]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -69,7 +97,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ needs.commit.outputs.sha }}
           sparse-checkout: |
             scripts/app-release.mjs
             scripts/app-sign.sh
@@ -80,6 +108,24 @@ jobs:
         with:
           name: packed
           path: packed
+
+      # A run that is started again later must not put an older release over a newer one.
+      # Whatever goes wrong while looking stops it, except that nothing is published yet.
+      - name: Check that nothing newer is published
+        run: |
+          set -o pipefail
+          release=$(node -p 'require("./packed/offline-files.json").release')
+          if ! names=$(gh api "repos/$GH_REPO/releases/tags/swarm-site" --jq '.assets[].name' 2> said.txt); then
+            cat said.txt
+            grep -q 'HTTP 404' said.txt || { echo "::error::Could not see what is published, so nothing is published."; exit 1; }
+            names=
+          fi
+          if grep -qx swarm-site.json <<< "$names"; then
+            now=$(gh release download swarm-site --pattern swarm-site.json --output - |
+              node -p 'JSON.parse(JSON.parse(require("fs").readFileSync(0, "utf8")).list).release')
+            [[ "$now" =~ ^[0-9]+$ ]] || { echo "::error::Could not read which release is published."; exit 1; }
+            [ "$release" -ge "$now" ] || { echo "::error::Release $now is published already, and this is the older $release."; exit 1; }
+          fi
 
       - name: Sign the file list
         env:

@@ -243,9 +243,17 @@ jobs:
           path: passed.txt
           key: ${{ needs.look.outputs.key }}
 
+  # The app carries a copy of the site, so what is published has passed the site's tests too.
+  tests:
+    name: Every test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/pr-checks.yml
+    with:
+      ref: ${{ github.sha }}
+
   publish:
     name: Publish the download
-    needs: build
+    needs: [build, tests]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
