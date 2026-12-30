@@ -34,6 +34,7 @@ import { arcadeSlot, houseInSlot, memberInSlot, useUpstairs } from '@/lib/pub/pu
 import { ADD_GAME } from '@/lib/arcade/arcadePath';
 import { useArcadeGames } from '@/lib/arcade/arcadeGames';
 import { barTableForStool, isBarStoolTable } from '@/lib/pub/barStools';
+import { isSnackTable } from '@/lib/pub/snackStands';
 import { leaveTable, setLocalPeerAliasResolver, setLocalPeerId } from '@/lib/pub/gameTableStore';
 import { getLocalMeshPeerId } from '@/lib/streaming/webrtcSignalingBridge.standalone';
 import { SeatDebugOverlay } from '@/components/pub/SeatDebugOverlay';
@@ -249,7 +250,7 @@ export function PubGameLayer({
             data-testid="bar-menu-layer"
             className="pointer-events-none fixed inset-0 z-[100] flex items-center justify-center p-3"
           >
-            <BarMenuPanel selfId={selfId} username={username} onClose={close} />
+            <BarMenuPanel selfId={selfId} username={username} onClose={close} stand={isSnackTable(openTableId)} />
           </div>,
           document.body,
         )}

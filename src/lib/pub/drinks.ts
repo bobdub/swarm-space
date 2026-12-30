@@ -7,6 +7,7 @@
  */
 
 import { useSyncExternalStore } from 'react';
+import { findDrink } from '@/lib/blockchain/infinity/barTab';
 import { transferSwarm } from '@/lib/blockchain/token';
 import { BAR_SINK_ADDRESS } from './stakes';
 
@@ -25,6 +26,10 @@ export interface DrinkEvent {
   solo?: boolean;
   /** What they ordered at the counter, e.g. "Red Dragon Stout". */
   drinkName?: string;
+  /** Its id on the menu, which says what to draw. Older releases don't send it. */
+  itemId?: string;
+  /** True when they got it at a snack stand upstairs instead of the counter. */
+  stand?: boolean;
   /** How many they ordered at the counter. */
   qty?: number;
   ts: number;
@@ -65,6 +70,8 @@ export function drinkChatLine(evt: DrinkEvent): string {
   if (evt.solo) {
     const what = typeof evt.drinkName === 'string' && evt.drinkName.trim() ? evt.drinkName.trim().slice(0, 40) : 'a drink';
     const qty = Number.isSafeInteger(evt.qty) && (evt.qty ?? 0) > 1 ? Math.min(evt.qty as number, 6) : 1;
+    const snack = findDrink(evt.itemId ?? '');
+    if (snack?.snack) return `${snack.emoji} ${who} got ${qty > 1 ? `${qty} × ` : ''}${snack.name} at the ${evt.stand ? 'snack stand' : 'bar'}.`;
     return qty > 1 ? `🍺 ${who} ordered ${qty} × ${what} at the bar.` : `🍺 ${who} ordered a ${what} at the bar.`;
   }
   if (evt.round) return `🍺 ${who} bought the table a round.`;
@@ -137,16 +144,16 @@ export function serveDrink(evt: DrinkEvent): void {
 }
 
 /** Live glasses — one entry per (recipient, event) still inside the TTL. */
-export function activeDrinkHolders(): { peerId: string; since: number }[] {
+export function activeDrinkHolders(): { peerId: string; since: number; itemId?: string }[] {
   prune();
-  const out = new Map<string, number>();
+  const out = new Map<string, { since: number; itemId?: string }>();
   for (const d of drinks) {
     for (const p of d.toPeerIds) {
-      const prev = out.get(p) ?? 0;
-      if (d.ts > prev) out.set(p, d.ts);
+      const prev = out.get(p)?.since ?? 0;
+      if (d.ts > prev) out.set(p, { since: d.ts, itemId: d.itemId });
     }
   }
-  return [...out.entries()].map(([peerId, since]) => ({ peerId, since }));
+  return [...out.entries()].map(([peerId, held]) => ({ peerId, ...held }));
 }
 
 export function useDrinks(): DrinkEvent[] {

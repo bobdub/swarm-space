@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SwarmTransaction } from "../types";
-import { barOrderFromTx, barTabMeta, buildBarTab, DRINKS_MENU, findDrink, foldMinedBarOrders, isBarTabTx, orderCost } from "./barTab";
+import { barOrderFromTx, barTabMeta, buildBarTab, DRINKS_MENU, SNACKS_MENU, findDrink, foldMinedBarOrders, isBarTabTx, orderCost } from "./barTab";
 import { buildDonorLeaderboard } from "./donorLeaderboard";
 import { drinkChatLine } from "@/lib/pub/drinks";
 
@@ -62,6 +62,28 @@ describe("bar tab", () => {
     const base = { id: "x", fromPeerId: "p", fromName: "Ada", toPeerIds: ["p"], round: false, ts: 0 };
     expect(drinkChatLine({ ...base, solo: true, drinkName: "Red Dragon Stout", qty: 1 })).toBe("🍺 Ada ordered a Red Dragon Stout at the bar.");
     expect(drinkChatLine({ ...base, solo: true, drinkName: "Green Cat Ale", qty: 2 })).toBe("🍺 Ada ordered 2 × Green Cat Ale at the bar.");
+  });
+});
+
+describe("snacks", () => {
+  const popcorn = SNACKS_MENU[0];
+  it("sells popcorn, soda and candy, none under a drink's id", () => {
+    expect(new Set(SNACKS_MENU.map((s) => s.snack?.kind))).toEqual(new Set(["popcorn", "soda", "candy"]));
+    for (const s of SNACKS_MENU) {
+      expect(s.price).toBeGreaterThan(0);
+      expect(findDrink(s.id)).toBe(s);
+      expect(DRINKS_MENU.some((d) => d.id === s.id)).toBe(false);
+    }
+  });
+  it("goes on the tab, not the Donor Leaderboard", () => {
+    const order = drink("alice", popcorn, 2);
+    expect(buildBarTab([order]).patrons[0]).toMatchObject({ drinks: 2, usual: { name: popcorn.name } });
+    expect(buildDonorLeaderboard([order]).donors).toEqual([]);
+  });
+  it("is announced where it was bought", () => {
+    const evt = { id: "x", fromPeerId: "p", fromName: "Ada", toPeerIds: ["p"], round: false, ts: 0, solo: true, drinkName: popcorn.name, itemId: popcorn.id };
+    expect(drinkChatLine({ ...evt, qty: 2 })).toBe("🍿 Ada got 2 × Buttered Popcorn at the bar.");
+    expect(drinkChatLine({ ...evt, qty: 1, stand: true })).toBe("🍿 Ada got Buttered Popcorn at the snack stand.");
   });
 });
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { confineToLounge, loungeCameraReach, LOUNGE, LOUNGE_FLOOR, loungeDeck, loungeHeight, STAIRS, stairHeight } from '@/lib/pub/pubLounge';
 import { ARCADE, ARCADE_CABINETS, ARCADE_DESK, ARCADE_TAG, arcadeSlot, arcadeTableId, DOORWAY, houseInSlot } from '@/lib/pub/pubArcade';
+import { isSnackTable, SNACK_STANDS, SNACK_TAG, snackTableId, STAND } from '@/lib/pub/snackStands';
 import { findBarInteractionByTag } from '@/lib/world/barInteractions';
 import { DECK_STEP_UP } from '@/lib/brain/sea/deckSupport';
 import { barTableForStool, isBarStoolTable, isLoungeSeat, loungeSeatTableId } from '@/lib/pub/barStools';
@@ -102,6 +103,20 @@ describe('the lounge upstairs', () => {
       const there = walk(middle, (front.r - middle.r) / steps, (front.f - middle.f) / steps, steps);
       expect(Math.hypot(there.r - front.r, there.f - front.f)).toBeLessThan(0.01);
     }
+  });
+
+  it('has a snack stand in both rooms that you can walk up to but not through', () => {
+    const reach = STAND.depth / 2 + R + 0.05;
+    expect(reach).toBeLessThan(findBarInteractionByTag(SNACK_TAG)!.radiusM);
+    for (const { room, spot } of SNACK_STANDS) {
+      const start = { r: room === 'arcade' ? -6 : spot.r, f: room === 'arcade' ? spot.f : 5, feet: LOUNGE_FLOOR };
+      const front = { r: spot.r - Math.sin(spot.yaw) * reach, f: spot.f + Math.cos(spot.yaw) * reach };
+      const there = walk(start, (front.r - start.r) / 100, (front.f - start.f) / 100, 100);
+      expect(Math.hypot(there.r - front.r, there.f - front.f)).toBeLessThan(0.01);
+      expect(confineToLounge(spot.r, spot.f, LOUNGE_FLOOR, R)).not.toBeNull();
+      expect(isSnackTable(snackTableId(room))).toBe(true);
+    }
+    expect(isSnackTable('pub:bar:bar-01')).toBe(false);
   });
 
   it('lets the camera look back through the doorway', () => {

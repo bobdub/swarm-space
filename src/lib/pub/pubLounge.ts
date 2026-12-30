@@ -13,9 +13,12 @@ import { groundElevationAt } from '@/lib/brain/groundHeight';
 import { DECK_STEP_UP, type DeckSurface } from '@/lib/brain/sea/deckSupport';
 import { BAR_HALF_D_M, BAR_HALF_W_M } from '@/lib/brain/barSite';
 import { ARCADE, ARCADE_SOLIDS, DOORWAY, throughDoorway } from '@/lib/pub/pubArcade';
+import { SNACK_SOLIDS } from '@/lib/pub/snackStands';
 import { pushOutOfBoxes } from '@/lib/world/structureDeck';
 
 type Vec3 = [number, number, number];
+
+const UPSTAIRS_SOLIDS = [...ARCADE_SOLIDS, ...SNACK_SOLIDS];
 
 const WALL_T = 0.5;
 /** Top of the ground floor's roof slab, which is the lounge floor. */
@@ -77,7 +80,7 @@ export function loungeHeight(r: number, f: number): number | null {
 
 /**
  * Keep a walker of the given body radius out of the walls, stair side, rails
- * and arcade cabinets. `feet` is their height above the bar's ground. Null when clear.
+ * arcade cabinets and snack stands. `feet` is their height above the bar's ground. Null when clear.
  */
 export function confineToLounge(r0: number, f0: number, feet: number, radius: number): { r: number; f: number } | null {
   let r = r0;
@@ -104,7 +107,7 @@ export function confineToLounge(r0: number, f0: number, feet: number, radius: nu
       const room = r < 0 ? ARCADE : LOUNGE;
       r = Math.min(room.east - radius, Math.max(room.west + radius, r));
       f = Math.min(room.north - radius, Math.max(room.south + radius, f));
-      const clear = pushOutOfBoxes(ARCADE_SOLIDS, r, f, feet - LOUNGE_FLOOR, radius);
+      const clear = pushOutOfBoxes(UPSTAIRS_SOLIDS, r, f, feet - LOUNGE_FLOOR, radius);
       if (clear) ({ r, f } = clear);
     }
     // The rail across the open end of the stairwell.

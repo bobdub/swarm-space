@@ -3326,3 +3326,9 @@ After tending: the coin arrived, the seller was paid, the coin was sold on, and 
 Before tending: every path into the garden was tried before it joined, but what was then carried out to the neighbours was never tried itself, and a change planted straight from Lovable was tried by nobody. The gardener was asked whether a version should leave only when that very version has passed every test, and said yes.
 
 After tending: a release is one named commit from start to end. That commit is tested, built and signed, and stays home if a single test fails. An older release can't be laid over a newer one. Boundary, stated plainly: the website is published by the gardener's own hand in Lovable, and no gate on GitHub can hold that hand; the green mark on the release only says when it is safe.
+
+
+## December 30, 2026 — Something to chew during the film
+Before tending: the gardener looked round the theater and the arcade and found nothing to eat, then wondered whether the bar had a food menu. It had only drinks. Written during the work, not before it.
+
+After tending: a red striped stand waits by the sofas and another by the arcade's doorway, with popcorn, two sodas and two kinds of candy, and the bar sells them too. What you bought floats beside you, so the others can see it and want some. Boundary, stated plainly: it is a treat, like the drinks. It fills nobody's Hunger, nobody stands behind the stands, and a friend on an older copy sees a pint where your popcorn is.

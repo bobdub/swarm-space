@@ -1,5 +1,7 @@
 /**
- * BarMenuPanel — the drinks menu at the bar counter.
+ * BarMenuPanel — the menu at the bar counter: drinks, and the popcorn,
+ * sodas and candy that the stands upstairs sell too. A stand (`stand`) has
+ * only the snacks.
  *
  * A patron walks up to the counter, holds the prompt, and orders for
  * themselves. Payment goes into the Market Vault like a donation, but onto
@@ -9,7 +11,7 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
-import { Beer, Loader2, Minus, Plus, X } from 'lucide-react';
+import { Beer, Loader2, Minus, Plus, Popcorn, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { get } from '@/lib/store';
 import { getCurrentUser } from '@/lib/auth';
@@ -17,14 +19,15 @@ import type { User } from '@/types';
 import { getSpendableSwarmBalance } from '@/lib/blockchain/token';
 import {
   DRINKS_MENU,
+  SNACKS_MENU,
   MAX_DRINKS_PER_ORDER,
-  formatDrinkCount,
+  formatServed,
   formatSwarm,
   loadBarTab,
   orderCost,
   type BarTab,
 } from '@/lib/blockchain/infinity/barTab';
-import { barOrderProblem, orderAtBar } from '@/lib/pub/barOrders';
+import { barOrderProblem, orderAtBar, SNACK_STAND } from '@/lib/pub/barOrders';
 import { servingBartender } from '@/lib/pub/bartenderTip';
 import { getLocalMeshPeerId } from '@/lib/streaming/webrtcSignalingBridge.standalone';
 import { useOnlinePlay } from '@/lib/world/useOnlinePlay';
@@ -101,22 +104,24 @@ export function BarMenuPanel({
   selfId,
   username,
   onClose,
+  stand = false,
 }: {
   selfId: string;
   username: string;
   onClose: () => void;
+  stand?: boolean;
 }) {
   const user = getCurrentUser();
   // Re-render when the mesh comes or goes: ordering is online play only.
   useOnlinePlay();
-  const problem = barOrderProblem(user);
+  const problem = barOrderProblem(user, stand ? SNACK_STAND : undefined);
   const bartender = useBartender();
   const ghost = useIsGhost();
   const { tab, names, ready } = useBarTab();
   const [qty, setQty] = useState<Record<string, number>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const [balance, setBalance] = useState<number | null>(null);
-  const [view, setView] = useState<'menu' | 'tab'>('menu');
+  const [view, setView] = useState<'drinks' | 'snacks' | 'tab'>(stand ? 'snacks' : 'drinks');
 
   const refreshBalance = useCallback(async () => {
     if (!user || problem) return;
@@ -132,8 +137,8 @@ export function BarMenuPanel({
     try {
       let mesh = '';
       try { mesh = getLocalMeshPeerId() ?? ''; } catch { /* not on the mesh yet */ }
-      const { drink, cost, tip } = await orderAtBar({ drinkId, qty: n, bodyIds: [selfId, mesh], fromName: username });
-      toast.success(`${drink.emoji} ${n > 1 ? `${n} × ` : ''}${drink.name} poured. ${tip ? `${formatSwarm(cost)} paid, ${formatSwarm(tip.amount)} of it a tip for ${tip.to}.` : `${formatSwarm(cost)} on your tab, paid into the vault.`}`);
+      const { drink, cost, tip } = await orderAtBar({ drinkId, qty: n, bodyIds: [selfId, mesh], fromName: username, stand });
+      toast.success(`${drink.emoji} ${n > 1 ? `${n} × ` : ''}${drink.name} served. ${tip ? `${formatSwarm(cost)} paid, ${formatSwarm(tip.amount)} of it a tip for ${tip.to}.` : `${formatSwarm(cost)} on your tab, paid into the vault.`}`);
       setQty((q) => ({ ...q, [drinkId]: 1 }));
       void refreshBalance();
     } catch (err) {
@@ -147,7 +152,7 @@ export function BarMenuPanel({
     <div
       data-testid="bar-menu-panel"
       role="dialog"
-      aria-label="The Bar drinks menu"
+      aria-label={stand ? 'Snack stand menu' : 'The Bar drinks menu'}
       // Presses, drags and scrolls in the menu belong to the menu, never the camera.
       {...NO_LOOK}
       className="pointer-events-auto flex max-h-[min(85dvh,40rem)] w-[min(92vw,26rem)] overscroll-contain flex-col rounded-2xl border border-amber-400/50 bg-[hsla(25,55%,8%,0.95)] p-4 text-foreground shadow-[0_0_28px_hsla(35,80%,50%,0.3)]"
@@ -155,24 +160,24 @@ export function BarMenuPanel({
       <div className="mb-3 flex items-start justify-between gap-2">
         <div>
           <h2 className="flex items-center gap-1.5 text-sm font-bold uppercase tracking-wide text-amber-200">
-            <Beer className="h-4 w-4" /> The Bar
+            {stand ? <><Popcorn className="h-4 w-4" /> Snack stand</> : <><Beer className="h-4 w-4" /> The Bar</>}
           </h2>
           <p className="text-[11px] text-muted-foreground">
-            Every drink is paid into the Market Vault and kept on the bar tab, not the Donor Leaderboard.
+            {stand ? 'Every snack' : 'Every order'} is paid into the Market Vault and kept on the bar tab, not the Donor Leaderboard.
           </p>
-          {bartender && <p className="text-[11px] text-amber-200/80">{bartender} is serving. 2% of what you pay is their tip.</p>}
+          {bartender && !stand && <p className="text-[11px] text-amber-200/80">{bartender} is serving. 2% of what you pay is their tip.</p>}
         </div>
         <button
           type="button"
           onClick={onClose}
-          aria-label="Step away from the bar"
+          aria-label={stand ? 'Step away from the snack stand' : 'Step away from the bar'}
           className="rounded-full border border-foreground/25 p-1.5 text-foreground/70 hover:bg-foreground/10"
         >
           <X className="h-4 w-4" />
         </button>
       </div>
 
-      {ghost && (
+      {ghost && !stand && (
         // Never paid for and never on the tab, so it works offline, for guests and with an empty wallet.
         <div className="mb-3 rounded-xl border border-cyan-300/50 bg-cyan-400/10 p-3" data-testid="ghost-meal">
           <p className="text-[12px] text-cyan-100">You look a little pale. Have some grilled fish, on the house.</p>
@@ -187,20 +192,20 @@ export function BarMenuPanel({
       )}
 
       <div className="mb-3 flex gap-1 rounded-full bg-foreground/10 p-0.5 text-[11px] font-semibold uppercase tracking-wide">
-        {(['menu', 'tab'] as const).map((v) => (
+        {(stand ? ['snacks', 'tab'] as const : ['drinks', 'snacks', 'tab'] as const).map((v) => (
           <button
             key={v}
             type="button"
             onClick={() => setView(v)}
             className={`flex-1 rounded-full px-3 py-1 ${view === v ? 'bg-amber-400 text-black' : 'text-foreground/70 hover:bg-foreground/10'}`}
           >
-            {v === 'menu' ? 'Drinks menu' : `Bar tab · ${tab.patrons.length}`}
+            {v === 'drinks' ? 'Drinks' : v === 'snacks' ? 'Snacks' : `Bar tab · ${tab.patrons.length}`}
           </button>
         ))}
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto pr-1">
-        {view === 'menu' ? (
+        {view !== 'tab' ? (
           <>
             {problem ? (
               <p className="mb-2 rounded-lg border border-dashed border-foreground/25 px-3 py-2 text-xs text-muted-foreground">{problem}</p>
@@ -211,7 +216,7 @@ export function BarMenuPanel({
               </div>
             )}
             <ul className="space-y-1.5">
-              {DRINKS_MENU.map((d) => {
+              {(view === 'snacks' ? SNACKS_MENU : DRINKS_MENU).map((d) => {
                 const n = qty[d.id] ?? 1;
                 const cost = orderCost(d, n);
                 const short = balance !== null && cost > balance;
@@ -265,17 +270,17 @@ export function BarMenuPanel({
         ) : (
           <>
             <section className="mb-3 rounded-lg border border-amber-400/30 bg-amber-400/5 px-3 py-2">
-              <h3 className="mb-1 text-[11px] font-bold uppercase tracking-wide text-amber-200">Your drinking record</h3>
+              <h3 className="mb-1 text-[11px] font-bold uppercase tracking-wide text-amber-200">Your record</h3>
               {!user ? (
                 <p className="text-xs text-muted-foreground">Sign in to keep a record.</p>
               ) : !mine ? (
                 <p className="text-xs text-muted-foreground">Nothing on your tab yet. The first one is on you.</p>
               ) : (
                 <div className="space-y-1 text-xs">
-                  <div className="flex justify-between"><span>Drinks</span><span className="font-mono tabular-nums">{mine.drinks}</span></div>
+                  <div className="flex justify-between"><span>Drinks and snacks</span><span className="font-mono tabular-nums">{mine.drinks}</span></div>
                   <div className="flex justify-between"><span>Paid into the vault</span><span className="font-mono tabular-nums">{formatSwarm(mine.spent)}</span></div>
                   {mine.usual && <div className="flex justify-between"><span>Your usual</span><span>{mine.usual.name}</span></div>}
-                  <div className="flex justify-between"><span>First drink</span><span>{ago(mine.firstAt)}</span></div>
+                  <div className="flex justify-between"><span>First order</span><span>{ago(mine.firstAt)}</span></div>
                   <ul className="mt-1 space-y-0.5 border-t border-foreground/10 pt-1 text-[11px] text-muted-foreground">
                     {mine.history.slice(0, 6).map((o) => (
                       <li key={o.txId} className="flex justify-between gap-2">
@@ -288,7 +293,7 @@ export function BarMenuPanel({
               )}
             </section>
             <h3 className="mb-1 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
-              On the tab · {formatDrinkCount(tab.drinksPoured)} poured
+              On the tab · {formatServed(tab.drinksPoured)}
             </h3>
             {!ready ? (
               <p className="text-xs text-muted-foreground">Reading the ledger…</p>
@@ -307,7 +312,7 @@ export function BarMenuPanel({
                         {p.usual ? `${p.usual.name} · ` : ''}{ago(p.lastAt)}
                       </span>
                     </span>
-                    <span className="shrink-0 font-mono tabular-nums">{formatDrinkCount(p.drinks)}</span>
+                    <span className="shrink-0 font-mono tabular-nums">{formatServed(p.drinks)}</span>
                   </li>
                 ))}
               </ul>

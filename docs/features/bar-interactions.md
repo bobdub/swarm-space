@@ -17,7 +17,8 @@ Defined in `src/lib/world/barInteractions.ts`:
 | Interaction | Anchor tag      | Radius |
 | ----------- | --------------- | ------ |
 | Sit         | `bar-stool`     | 1.0 m  |
-| Order drink | `bar-counter`   | 1.5 m  |
+| Order at the bar | `bar-counter` | 1.8 m |
+| Get snacks  | `snack-stand`   | 1.8 m  |
 | Play darts  | `darts-board`   | 2.5 m  |
 | Play pool   | `pool-table`    | 2.0 m  |
 | Pick a song | `jukebox`       | 1.5 m  |
@@ -98,6 +99,20 @@ Its prompts open a window of their own (`ArcadeOverlay`) and never take a table 
   `alpha: true` for this.
 - YouTube refuses to embed some videos and may show ads at different times on
   different accounts; sync resumes when the film does.
+
+## Popcorn, sodas and candy
+
+- The bar counter's menu has a **Snacks** tab beside the drinks. Upstairs a snack
+  stand sells the same: one against the lounge's back wall, one in the arcade by
+  the doorway (`src/lib/pub/snackStands.ts`, drawn by `SnackStands.tsx`, solid
+  through `pubLounge.ts`). Their table ids begin with `pub:bar:`, so walking up,
+  holding and leaving work as at the counter.
+- The menu is `SNACKS_MENU` in `barTab.ts`, apart from `DRINKS_MENU`, from which
+  every device works out what the villagers order. An order is an ordinary bar tab
+  payment into the Market Vault. A stand has no bartender, so there is no tip.
+- What you got floats beside you for two minutes, for everyone to see, and a line
+  goes into the chat. An older release shows a pint instead. Snacks, like drinks,
+  are for fun and don't fill Hunger.
 
 ## World clock and calendar
 
