@@ -31,6 +31,10 @@ export interface DeckSurface {
    *  null when `localN` is not over this deck. `localN` is an Earth-local
    *  unit normal. */
   elevationAt(localN: Vec3): number | null;
+  /** Solid rock with nothing beneath it. It then holds you whatever level
+   *  your feet are at, and keeps the camera behind you above it, as the
+   *  ground does: there is no room under it to be in. */
+  solid?: boolean;
   /** Optional walls. Given a walker's Earth-local unit normal, feet
    *  elevation (m above sea level) and body radius (m), return the
    *  corrected unit normal when a wall pushes them, else null. */
@@ -68,7 +72,7 @@ export function deckElevationAt(localN: Vec3, feet?: number, excludeId?: string,
     if (!isOn(deck, world) || (excludeId !== undefined && deck.id === excludeId)) continue;
     const h = deck.elevationAt(localN);
     if (h === null || h <= best) continue;
-    if (feet !== undefined && feet < h - DECK_STEP_UP) continue;
+    if (feet !== undefined && !deck.solid && feet < h - DECK_STEP_UP) continue;
     best = h;
   }
   return best;

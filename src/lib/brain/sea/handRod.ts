@@ -25,7 +25,7 @@ import { getToolAny } from '../toolCatalog';
 import { getHeldTool } from '@/lib/world/heldToolStore';
 import { facingForward } from '../facing';
 import { getBrainPhysics } from '../uqrcPhysics';
-import { SWIM_FEET_DEPTH, groundElevationAt } from '../groundHeight';
+import { SWIM_FEET_DEPTH, seaFloorAt } from '../groundHeight';
 import { waterLevelAt } from '../waterLevel';
 import { isOverDeck } from './deckSupport';
 import { seaLevelAt } from './seaSurface';
@@ -121,7 +121,7 @@ export function sharkAhead(selfId: string): NearShark | null {
 export function waterAt(n: Vec3): { depth: number; pond: boolean } | null {
   const inPond = pondDepthAt(n);
   if (inPond > 0) return inPond >= MIN_CAST_DEPTH_M ? { depth: inPond, pond: true } : null;
-  const depth = waterLevelAt(n) - groundElevationAt(n);
+  const depth = waterLevelAt(n) - seaFloorAt(n);
   return depth >= MIN_CAST_DEPTH_M ? { depth, pond: false } : null;
 }
 

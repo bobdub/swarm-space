@@ -1,6 +1,6 @@
 # Brain and Infinity guidance
 
-- Polar dragons (`dragons.ts`, `components/brain/DragonLayer.tsx`) reconstruct two fixed life slots from the shared Earth clock; never send or persist their routine state, because distant wildlife must not disrupt calls. Rendering stays on the existing three.js stack and `3d-game` skill; the polar ice shelf uses the shared walkable-surface registry so drawing and foot support agree.
+- Polar dragons (`dragons.ts`, `components/brain/DragonLayer.tsx`) reconstruct two fixed life slots from the shared Earth clock; never send or persist their routine state, because distant wildlife must not disrupt calls. Rendering stays on the existing three.js stack and `3d-game` skill; the roost mountain (`dragonRoost.ts`) uses the shared walkable-surface registry so drawing and foot support agree. It is not in the baked terrain: hulls, anchors and hooks must read the bed from `seaFloorAt`, never `groundElevationAt`, or boats pass through it.
 
 - Infinity never posts canned template filler; when learning yields nothing it stays silent — random stock phrases misrepresent what it has learned.
 - Infinity memory is passive ingestion of text already on the device (idle-time batched, capped, private posts skipped) and never initiates mesh requests, so it cannot compete with user connections.

@@ -43,7 +43,7 @@ import {
 import { setFocusBoatResolver } from './vessel';
 import { ROD_SPOTS, getFishing } from './fishing';
 import { sharkNearFloat } from './handRod';
-import { SWIM_FEET_DEPTH, groundElevationAt } from '../groundHeight';
+import { SWIM_FEET_DEPTH, seaFloorAt } from '../groundHeight';
 import { seaLevelAt } from './seaSurface';
 import { schoolNear } from './seaLife';
 import { hookableShark, sharkGone, sharkStillHookable } from './sharks';
@@ -316,7 +316,7 @@ export function disembarkSpot(action: BoatAction, pos: [number, number, number])
   const x = action.side * (hullHalfBeam(tAt(along)) + 0.8);
   const water = fromBoatFrame(frame, x, along, EARTH_RADIUS);
   // Afloat at swim depth, or standing on the bottom where it is shallower.
-  const feet = Math.max(seaLevelAt(water) - SWIM_FEET_DEPTH, groundElevationAt(water));
+  const feet = Math.max(seaLevelAt(water) - SWIM_FEET_DEPTH, seaFloorAt(water));
   return at(water, feet);
 }
 
@@ -400,5 +400,5 @@ setSharkSeeker((b) => sharkNearFloat(floatBeside(b), fishingDepth(), getEarthPos
 export function fishingDepth(): number {
   const b = getFleet().focus();
   if (!b) return 0;
-  return Math.max(0, -groundElevationAt(b.vessel.motion.n));
+  return Math.max(0, -seaFloorAt(b.vessel.motion.n));
 }

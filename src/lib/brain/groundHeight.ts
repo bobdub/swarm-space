@@ -4,6 +4,7 @@ import { deckElevationAt } from './sea/deckSupport';
 import { WATER_WADE_DEPTH, WATER_WALK_SCALE } from './surfaceProfile';
 import { seaLevelAt } from './sea/seaSurface';
 import { waterLevelAt } from './waterLevel';
+import { roostRockAt } from './dragons';
 import { pondGroundAt, pondLevelAt } from './nature/pondCarve';
 
 /** Water this deep over the pond's bed gives its full drag (m). */
@@ -41,6 +42,15 @@ export function groundWalkScaleAt(localN: [number, number, number], feet?: numbe
  */
 export function groundElevationAt(localN: [number, number, number]): number {
   return solidGroundAt(localN);
+}
+
+/**
+ * What a hull or a sinking hook meets below the water: the ground, or the
+ * dragons' mountain standing on the ocean bed (`dragonRoost.ts`), which is
+ * not part of the baked terrain.
+ */
+export function seaFloorAt(localN: [number, number, number]): number {
+  return Math.max(groundElevationAt(localN), roostRockAt(localN));
 }
 
 /**
