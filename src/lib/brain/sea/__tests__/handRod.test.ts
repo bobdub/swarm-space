@@ -9,6 +9,7 @@ import { fishGrowth } from '../../nature/pondFish';
 import { listNatureEvents } from '@/lib/world/natureEventsStore';
 import { groundElevationAt } from '../../groundHeight';
 import { waterLevelAt } from '../../waterLevel';
+import { registerFooting } from '../../footing';
 import { isOverDeck, registerDeckSurface } from '../deckSupport';
 import { tideAt } from '../seaSurface';
 import { POND_CENTRE, POND_RADIUS } from '../../nature/pond';
@@ -72,6 +73,18 @@ beforeEach(() => {
   setFishingRandom(() => 0.5);
 });
 afterEach(() => { vi.restoreAllMocks(); setFishingRandom(null); setFishingReward(null); setSharkCheck(null); time(T0); setEarthPoseTime(null); });
+
+describe('a rod off the Earth', () => {
+  it('casts into no sea and hears of no shark, in space or on another world', () => {
+    stand(shore, site.jettyDir);
+    expect(castSpotFor('self').ok).toBe(true);
+    const off = registerFooting({ id: 'far-off', holds: () => true } as never);
+    try {
+      expect(castSpotFor('self')).toEqual({ ok: false, reason: 'There is no water to fish out here.' });
+      expect(sharkAhead('self')).toBeNull();
+    } finally { off(); }
+  });
+});
 
 describe('evolved life on the line', () => {
   it.each(['fish', 'shark'] as const)('casts right at %s-kin ashore, and they are gone once landed', (kin) => {

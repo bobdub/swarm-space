@@ -83,8 +83,16 @@ export function supportElevationAt(localN: [number, number, number], feet?: numb
   return Math.max(solidGroundAt(localN, feet), waterLevelAt(localN) - SWIM_FEET_DEPTH, deckElevationAt(localN, feet));
 }
 
-/** True when the walker at this point is swimming rather than standing. */
+/** Feet this far (m) above the water are out of it. A swimmer's hang `SWIM_FEET_DEPTH` below. */
+const OUT_OF_WATER_M = 1;
+
+/**
+ * True when the walker at this point is swimming rather than standing. Pass
+ * `feet` wherever it is known: someone in space or on another world is over
+ * some sea of the Earth's too, and is not in it.
+ */
 export function isSwimmingAt(localN: [number, number, number], feet?: number): boolean {
+  if (feet !== undefined && feet > waterLevelAt(localN) + OUT_OF_WATER_M) return false;
   return groundElevationAt(localN) < waterLevelAt(localN) - SWIM_FEET_DEPTH && deckElevationAt(localN, feet) === -Infinity;
 }
 

@@ -3382,6 +3382,12 @@ Before tending: a mountain with an Eye had been drawn for the dragons and left w
 After tending: the Sun never comes to the South Pole, so the stone now holds the Eye's own light, gold on one side and violet on the other. A boat stops at the rock, a swimmer can walk out of the sea and up to the white throne. Boundary, stated plainly: the throne is only stone. Nobody can sit in it yet, the Eye does nothing, and the dragons live as they did before.
 
 
+## December 30, 2026 — No sharks among the stars
+Before tending: friends flew the Raven into space, and the ship warned them of sharks and took a press on her wall for a look at the sky. Written during the work, not before it.
+
+After tending: whoever is high above the sea is no longer in it, so nothing bites or tires them up there. Her walls hide the stars and her windows show them. Boundary, stated plainly: the sharks are where they always were, and will still find a swimmer.
+
+
 ## December 31, 2026 — The cracks that only looked hot
 Before tending: Cindra's cracks glowed like lava and anybody could stroll across them. The gardener asked that they burn. Written during the work, not before it.
 
