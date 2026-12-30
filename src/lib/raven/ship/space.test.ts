@@ -888,7 +888,7 @@ describe('the planets', () => {
     expect(b.footing).toBeUndefined();
     expect(Math.hypot(...b.pos.map((v, i) => v - pubLandingPos()[i]))).toBeLessThan(0.5);
     expect(boardFromTavern()).toBeNull();
-  }, 30000);
+  });
 
   it('keep a friend and the whole crew together all the way out', () => {
     const a = inSpace('ann');
