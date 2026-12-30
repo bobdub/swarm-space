@@ -34,7 +34,6 @@ import { EARTH_RADIUS, SHARED_VILLAGE_ISLAND_ANCHOR, getEarthLocalSiteFrame, reg
 import { WILD_REGROW_MS, wildTaken } from './wildTaken';
 import { groundElevationAt } from '../groundHeight';
 import { BEACH_TOP_M } from '../beach';
-import { isEmberThaw } from '../emberIsle/emberIsleSite';
 import { getVolcanoOrgan, SHARED_VOLCANO_ANCHOR_ID } from '../volcanoOrgan';
 import { isUnderRaven } from '@/lib/raven/ship/berth';
 import { getBuilderBlockEngine } from '../builderBlockEngine';
@@ -225,17 +224,9 @@ function onNpcVillage(p: Vec3): boolean {
   return onVillagePlot((dot(p, f.right) / up) * EARTH_RADIUS, (dot(p, f.forward) / up) * EARTH_RADIUS, 2.5);
 }
 
-/**
- * Nothing wild grows at or above this |n.y|: the cold ground just short of the
- * polar ice (`polarIce.ts`), and the ice itself. The thaw round Ember's Brew is
- * warm enough. Not the ice rule, and never moved to it: every wild patch, and the
- * bees' shared history, follow from this limit.
- */
-const WILD_MAX_ABS_LAT = 0.9;
-
 /** True when something can grow on the ground at `p`. */
 function groundOk(p: Vec3): boolean {
-  if (Math.abs(p[1]) >= WILD_MAX_ABS_LAT && !isEmberThaw(p)) return false;
+  if (Math.abs(p[1]) >= 0.9) return false; // polar ice
   const g = getGuards();
   if (arcM(p, g.village) < WILD_VILLAGE_CLEAR_M) return false;
   if (arcM(p, g.volcano) < g.volcanoClearM) return false;

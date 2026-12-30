@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { EARTH_RADIUS, getEarthLocalSiteFrame, SHARED_VILLAGE_ISLAND_ANCHOR } from '../earth';
-import { canLayDragonEgg, dragonFlightAt, dragonHabitat, dragonLivesAt, dragonRoostElevation, DRAGON_FERTILITY_S, DRAGON_GENESIS_S, DRAGON_INCUBATION_S, DRAGON_LAY_DELAY_S, DRAGON_LIFESPAN_S, DRAGON_PERIOD_S, DRAGON_REPLACEMENT_S, DRAGON_YEAR_S, farthestPole } from '../dragons';
+import { canLayDragonEgg, dragonFlightAt, dragonHabitat, dragonLivesAt, dragonRoostElevation, DRAGON_FERTILITY_S, DRAGON_GENESIS_S, DRAGON_INCUBATION_S, DRAGON_LAY_DELAY_S, DRAGON_LIFESPAN_S, DRAGON_PERIOD_S, DRAGON_REPLACEMENT_S, DRAGON_ROOST_TOP_M, DRAGON_YEAR_S, farthestPole } from '../dragons';
 
 describe('polar dragons', () => {
   it('selects the pole farthest from the actual village, South on this Earth', () => {
@@ -58,7 +58,7 @@ describe('polar dragons', () => {
     expect(dragonFlightAt({ ...adult, generation: 1, ageS: 0 }, now).scale).toBeLessThan(dragonFlightAt(adult, now).scale);
   });
   it('registers a bounded physical roost, never a planet-wide floor', () => {
-    expect(dragonRoostElevation([0, -1, 0], [0, -1, 0])).toBe(8);
+    expect(dragonRoostElevation([0, -1, 0], [0, -1, 0])).toBe(DRAGON_ROOST_TOP_M);
     expect(dragonRoostElevation([0, 1, 0], [0, -1, 0])).toBeNull();
     expect(dragonRoostElevation([1, 0, 0], [0, -1, 0])).toBeNull();
   });

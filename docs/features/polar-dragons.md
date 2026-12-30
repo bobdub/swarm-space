@@ -6,10 +6,15 @@ South Pole, about 3.97 km along the surface. The requested 500 km cannot fit
 on the 1.7 km-radius planet; this is the maximum of the two polar choices,
 not the antipode of the village.
 
-The roost has a 45 m-radius ice shelf, rising from the polar ocean bed to
-8 m above mean sea level. Its flat top is registered with the existing
-walkable-surface system, using the same plane for drawing and support.
-The map marks **Dragon roost**. Two distinct circular patrols keep the pair
+The roost is **Ember's Throne**, from bobdub's story *Ember's Brew*: the flat
+45 m-radius summit of the dragons' mountain, 440 m above mean sea level, with
+a golden castle inside a ring of crags. The mountain is baked into the Earth's
+terrain (`dragonMountainLift`), about 270 m in radius. Its top stands above the
+drawn air, whose shell would hide it by day, so `DragonLayer` draws the
+mountain and all that is on it once more after the sky. The summit is
+registered with the existing walkable-surface system, using the same plane for
+drawing and support. The map marks **Ember's Throne**. The dragons circle
+above the summit. Two distinct circular patrols keep the pair
 near this one habitat. The procedural models have elongated bodies,
 horns, claws, tapered tails and ribbed, scalloped wings, with a 36 m span.
 These are detailed procedural stand-ins, not photorealistic imported models.
@@ -41,11 +46,13 @@ Device health never changes births or ancestry.
 ## Rendering and boundaries
 
 The layer is inside the memoized world layers and uses the existing
-ambiance frame governor. It draws nothing beyond 750 m of the roost or
+ambiance frame governor. It draws nothing beyond 1,700 m of the roost
+(the island of Ember's Brew has it in view) or
 in a hidden tab. One merged body and two merged wings per dragon keep
 the pair to six animal draw calls; shared resources are disposed on unmount.
 Flight is an absolute-time visual patrol, not a new aerodynamic simulation.
-No existing animal behavior, sailing physics, terrain or lighting is changed.
+No existing animal behavior, sailing physics or lighting is changed. One flock
+of wild hens lived where the mountain now stands, and is gone.
 
 Dragon is also a cellular morphospace resemblance landmark. That coordinate
 does not seed cells, attract their traits or decide their fitness.

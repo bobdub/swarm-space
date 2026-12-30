@@ -12,7 +12,10 @@ export const DRAGON_REPLACEMENT_S = DRAGON_LAY_DELAY_S + DRAGON_INCUBATION_S;
 export const DRAGON_PERIOD_S = DRAGON_LIFESPAN_S + DRAGON_REPLACEMENT_S;
 export const DRAGON_WINGSPAN_M = 36;
 export const DRAGON_ROOST_RADIUS_M = 45;
-export const DRAGON_ROOST_TOP_M = 8;
+/** The roost is the flat summit of the dragons' mountain: Ember's Throne (`docs/features/embers-brew-island.md`). */
+export const DRAGON_ROOST_TOP_M = 440;
+/** The mountain meets the sea about this far from the pole (m). */
+export const DRAGON_MOUNTAIN_BASE_M = 270;
 
 export function farthestPole(village: Vec3): Vec3 {
   // Dot products suffice: smaller dot means larger great-circle distance.
@@ -24,6 +27,22 @@ export function dragonHabitat(): Vec3 {
 export function dragonRoostElevation(n: Vec3, pole: Vec3): number | null {
   const dot = n[0] * pole[0] + n[1] * pole[1] + n[2] * pole[2];
   return dot >= Math.cos(DRAGON_ROOST_RADIUS_M / EARTH_RADIUS) ? (EARTH_RADIUS + DRAGON_ROOST_TOP_M) / dot - EARTH_RADIUS : null;
+}
+/**
+ * How far the dragons' mountain lifts the ground at `n` (m), 0 off it. Baked into
+ * the terrain (`terrainMesh.ts`), so it is drawn, walked and mapped like any
+ * other ground. Its flat top lies just under the roost's shelf.
+ */
+export function dragonMountainLift(n: Vec3, pole: Vec3): number {
+  const dot = n[0] * pole[0] + n[1] * pole[1] + n[2] * pole[2];
+  const m = Math.acos(Math.max(-1, Math.min(1, dot))) * EARTH_RADIUS;
+  const top = DRAGON_ROOST_TOP_M - 1;
+  if (m <= DRAGON_ROOST_RADIUS_M) return top;
+  if (m >= DRAGON_MOUNTAIN_BASE_M) return 0;
+  const down = (m - DRAGON_ROOST_RADIUS_M) / (DRAGON_MOUNTAIN_BASE_M - DRAGON_ROOST_RADIUS_M);
+  const a = Math.atan2(n[2], n[0]);
+  const ridges = 1 + 0.2 * Math.sin(a * 3 + 1) + 0.12 * Math.sin(a * 7);
+  return Math.min(top, top * Math.pow(1 - down, 1.5) * ridges);
 }
 export function canLayDragonEgg(living: number, storedForS: number, hasEgg: boolean): boolean {
   return living === 1 && !hasEgg && storedForS >= 0 && storedForS <= DRAGON_FERTILITY_S;
@@ -66,6 +85,6 @@ export function dragonFlightAt(life: DragonLife, t: number): DragonFlight {
   const phase = t / 42 + life.slot * Math.PI;
   const radius = 115 + life.slot * 55;
   return { x: Math.cos(phase) * radius, z: Math.sin(phase) * radius,
-    y: 65 + life.slot * 30 + Math.sin(t / 23 + life.slot) * 8,
+    y: DRAGON_ROOST_TOP_M + 57 + life.slot * 30 + Math.sin(t / 23 + life.slot) * 8,
     heading: Math.PI - phase, bank: -0.15, wing: Math.sin(t * 1.7 + life.slot) * 0.32, scale: hatchScale };
 }

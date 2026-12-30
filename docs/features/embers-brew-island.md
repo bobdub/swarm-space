@@ -1,25 +1,33 @@
 # Ember's Brew island
 
-The village of *Ember's Brew* (MindsGaming, Wattpad) traced on an island of its own in the Brain, close to the
-polar dragons' roost. bobdub asked for a separate island for the village, very close to the dragons
-(30 December 2026).
+The village of *Ember's Brew* (MindsGaming, Wattpad) traced on an island of its own in the Brain, across the water
+from the dragons' mountain. bobdub asked for a separate island for the village, very close to the dragons, with
+sunrises and the mountain in sight (31 December 2026).
 
-- **Where:** its middle is 450 m from the South Pole and the island is about 380 m across, in the widest open water
-  round the pole. Its nearest shore is outside the dragons' patrol, so they fly in view and harm nobody on it.
+- **Where:** its middle is 1.2 km from the South Pole and the island is about 380 m across. Nearer than about 1 km the
+  Sun never clears the horizon. Here it is up for about a fifth of each game day and stays low, so sunrise and sunset
+  are long.
 - **Ground:** registered in `earth.ts` like the shared village's island, so the terrain, the map and walking all read
-  it. The polar ice is thawed round it: the code asks `polarIce.ts`, and the Earth shader thaws the same circle
-  (`EMBER_THAW_GLSL`). Trees, flowers and grass grow there by the ordinary wild rules, off the roads.
-- **Plan:** `emberIsle/emberIslePlan.ts` holds each place, road and stream in the units of the story's map, with the
-  dragon's mountain at the top, nearest the roost. Change a place there and its mark, signpost and clear ground move.
-- **What is drawn:** `EmberIsleLayer.tsx` marks the roads, streams, fields and the outlines of buildings on the
-  ground, and puts a named signpost at each place. It is a tracing: no
-  buildings, no raised mountain, no real water in
-  the lake or streams yet.
-- **Scarecrow:** moved here from the bank of the village pond (bobdub asked, 31 December 2026). It stands by the
-  well and watches the pumpkin patch. That well is the story's **Well of Souls**, so the pond no longer has the name.
-- **Light:** the Brain's Sun stands north of the equator all year, so it never rises on the island or the dragons'
-  roost. Eight signposts carry a lantern, and the marks on the ground show faintly in the dark.
-- **Map:** one pin, "Ember's Brew".
+  it. The Earth shader fades to polar ice from about here, and thaws a circle round the island (`EMBER_THAW_GLSL`).
+  Trees, flowers and grass grow by the ordinary wild rules, off the roads.
+- **Plan:** `emberIsle/emberIslePlan.ts` holds each place, road, stream, bridge and thing in the units of the story's
+  map, its top towards the mountain. Change one there and its mark, signpost and clear ground move with it.
+- **What stands there** (`emberIsleProps.ts`): the scarecrow by the Well of Souls (moved from the home pond), five
+  graves, Cane's big tree, Frog's Bridge with the one-eyed troll under it and the way into the underworld beside it,
+  Toad's Bridge, the fishing stand by the lake, and the gateway to Ember's Throne with its stone tablet. The bridges
+  carry walkers. The troll and the underworld's door are only to look at.
+- **What is only traced:** the houses, the scarecrow's mansion, the bar and the fields are outlines. The lake and the
+  rivers, which run into the sea, are drawn on the ground and hold no real water.
+- **Farmer Bill's chickens** are an ordinary flock (`ember-farm`), added last in `land/chickens.ts` so no other flock's
+  name or place depends on it.
+- **Light:** the nights are long this far south, so ten signposts carry a lantern and the marks show faintly.
+
+## Ember's Throne
+
+The throne is the dragons' roost itself, on the flat top of their mountain at the South Pole
+(`dragons.ts`, [polar-dragons.md](polar-dragons.md)). The mountain is 440 m high because the planet is small: anything
+lower than about 385 m is under the horizon from the middle of the island. The gateway and the tablet stand on the
+island's shore instead, about 1 km from the pole, because the dragons strike whoever comes near.
 
 The island is worked out alike on every device; nothing is sent or stored. Bees do not settle on it, because their
 shared history began before it was there. The land may be claimed like any other.
