@@ -112,6 +112,9 @@ export interface SealedCoinView {
   mine: { sale: SealedCoinSale; order?: SealedCoinOrder; price: number }[];
   /** Escrows with an entry from this device that isn't in a block yet. */
   leaving: Set<string>;
+  /** Coins this member paid for, and coins they put on sale, that aren't in a block yet. */
+  buying: Set<string>;
+  listing: { id: string; bytes: number }[];
 }
 
 export async function getSealedCoinView(userId: string): Promise<SealedCoinView> {
@@ -120,6 +123,7 @@ export async function getSealedCoinView(userId: string): Promise<SealedCoinView>
   const held = weightOnSale(market);
   const priceOf = (s: SealedCoinSale) => sealedCoinPrice(pool, s.bytes, held);
   const sales = [...market.sales.values()];
+  const waits = chain.getPendingTransactions().filter((tx) => tx.type === "coin_market_list" && tx.from === userId);
   return {
     offers: sales.filter((s) => s.state === "open" && s.seller !== userId).map((s) => ({ ...s, price: priceOf(s) })),
     orders: [...market.orders.values()].filter((o) => o.buyer === userId && o.state === "open")
@@ -127,6 +131,8 @@ export async function getSealedCoinView(userId: string): Promise<SealedCoinView>
     mine: sales.filter((s) => s.seller === userId).map((sale) => ({ sale, order: market.orders.get(sale.orderId ?? ""), price: priceOf(sale) }))
       .filter(({ sale, order }) => sale.state === "open" || order?.state === "open"),
     leaving,
+    buying: new Set(waits.filter((tx) => tx.meta?.kind === SEALED_COIN_ORDER).map((tx) => String(tx.meta?.saleId))),
+    listing: waits.filter((tx) => tx.meta?.kind === SEALED_COIN_SALE).map((tx) => ({ id: String(tx.meta?.listingId), bytes: Number(tx.meta?.bytes) })),
   };
 }
 
@@ -168,7 +174,7 @@ export async function sellSealedCoin(userId: string, coinId: string): Promise<st
     // Vaulted first: a coin on the ledger's shelf is never also spendable here.
     await put(COINS, shelved(coin, id));
     try {
-      await record({ type: "coin_market_list", from: userId, to: escrowOf(id), amount: SEALED_COIN_SWARM, meta: { listingId: id, kind: SEALED_COIN_SALE, coinId, ...print } });
+      await record({ type: "coin_market_list", from: userId, to: escrowOf(id), amount: SEALED_COIN_SWARM, meta: { listingId: id, kind: SEALED_COIN_SALE, coinId, ...print, tier: engravingTier(print.bytes) } });
     } catch (error) {
       await put(COINS, coin);
       throw error;
@@ -187,7 +193,7 @@ export async function withdrawSealedCoin(userId: string, saleId: string): Promis
   const { market, leaving } = await readyMarket();
   const sale = market.sales.get(saleId);
   if (!sale || sale.seller !== userId || sale.state !== "open" || leaving.has(escrowOf(saleId))) throw new Error("This coin is no longer on sale.");
-  await leave("coin_market_cancel", SEALED_COIN_SALE, saleId, userId, SEALED_COIN_SWARM);
+  await leave("coin_market_cancel", SEALED_COIN_SALE, saleId, userId, SEALED_COIN_SWARM, { tier: engravingTier(sale.bytes) });
   announce();
 }
 
@@ -263,6 +269,7 @@ export function settleSealedCoins(userId: string): Promise<void> {
 async function settle(userId: string): Promise<void> {
   if (!userId || getCurrentUser()?.id !== userId || !await getCachedPrivateKey()) return;
   let moved = false;
+  const paid: number[] = [];
 
   await withEngravingLock(userId, async () => {
     // Read inside the lock: a coin may have gone on sale while this waited for it.
@@ -283,7 +290,11 @@ async function settle(userId: string): Promise<void> {
       const order = market.orders.get(sale?.orderId ?? "");
       if (sale?.state === "sold") {
         // Kept until it is paid for, so it can be handed over again.
-        if (order && order.state !== "open") { await remove(COINS, coin.coinId); moved = true; }
+        if (order && order.state !== "open") {
+          await remove(COINS, coin.coinId);
+          if (order.state === "paid") paid.push(order.price);
+          moved = true;
+        }
       } else if (sale?.state === "withdrawn" || (!sale && !listed.has(coin.vaultAddress) && Date.now() - shelvedAt(coin) > LISTING_LOST_MS)) {
         const { vaultAddress: _sale, locked: _locked, ...rest } = coin;
         void _sale; void _locked;
@@ -293,13 +304,15 @@ async function settle(userId: string): Promise<void> {
     }
   });
 
+  for (const price of paid) await tell(userId, "You were paid for your sealed coin", `It reached its buyer, and ${price} SWARM is in your wallet.`);
+
   const { market, leaving } = await readyMarket();
   for (const sale of market.sales.values()) {
     if (sale.seller !== userId || sale.state !== "open" || leaving.has(escrowOf(sale.id))) continue;
     const order = [...market.orders.values()].find((o) => o.saleId === sale.id && o.state === "open" && o.fair);
     // Only the device that holds the coin can hand it over.
     if (!order || (await get<SwarmCoin>(COINS, sale.coinId))?.vaultAddress !== escrowOf(sale.id)) continue;
-    await leave("coin_market_settle", SEALED_COIN_SALE, sale.id, order.buyer, SEALED_COIN_SWARM, { orderId: order.id });
+    await leave("coin_market_settle", SEALED_COIN_SALE, sale.id, order.buyer, SEALED_COIN_SWARM, { orderId: order.id, tier: engravingTier(sale.bytes) });
     await tell(userId, "Your sealed coin was bought", `${order.price} SWARM is locked for it and is paid to you when the coin arrives. Keep this device online until then.`);
     moved = true;
   }

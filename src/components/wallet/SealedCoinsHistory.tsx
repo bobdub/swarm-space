@@ -56,9 +56,10 @@ export function SealedCoinsHistory({ userId }: { userId: string }) {
                 <Badge variant="secondary" className="capitalize">{r.tier}</Badge>
               </div>
               <div className="mt-1 flex flex-wrap justify-between gap-2 text-muted-foreground tabular-nums">
-                <span>Weight {coinWeight(r.bytes).toFixed(2)} MB · {r.entries} entries</span>
+                <span>Weight {coinWeight(r.bytes).toFixed(2)} MB · {r.entries} {r.entries === 1 ? "item" : "items"}</span>
                 <span>{r.sealedAt ? new Date(r.sealedAt).toLocaleString() : "—"}</span>
               </div>
+              {r.names.length > 0 && <p className="mt-1 line-clamp-2 break-words">{r.names.slice(0, 5).join(" · ")}{r.names.length > 5 ? ` and ${r.names.length - 5} more` : ""}</p>}
               <div className="mt-2 flex items-center justify-end">
                 {!r.held ? <span className="text-muted-foreground">On sale in the Market</span>
                   : r.entries > 0 && r.bytes >= ENGRAVING_MANUAL_MIN_BYTES && <Button size="sm" variant="outline" disabled={busy} onClick={() => void ask(r)}>Sell</Button>}

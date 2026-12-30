@@ -50,8 +50,9 @@ export function SealedCoinMarket({ userId }: { userId: string }) {
           <span className="tabular-nums">{weight(o.bytes)} <span className="text-xs text-muted-foreground">· {o.entries} engraved</span></span>
           <span className="flex items-center gap-2 tabular-nums">
             {swarm(o.price)}
-            <Button size="sm" disabled={busy || !userId || view.orders.some((x) => x.order.saleId === o.id)}
-              onClick={() => void run(() => buySealedCoin(userId, o.id, o.price), "Your SWARM is locked for this coin. It is sent once its seller is online.")}>Buy</Button>
+            {view.buying.has(o.id) ? <span className="text-xs text-muted-foreground">Waiting for a block</span>
+              : <Button size="sm" disabled={busy || !userId || view.orders.some((x) => x.order.saleId === o.id)}
+                onClick={() => void run(() => buySealedCoin(userId, o.id, o.price), "Your SWARM is locked for this coin. It is sent once its seller is online.")}>Buy</Button>}
           </span>
         </div>
       ))}
@@ -64,7 +65,13 @@ export function SealedCoinMarket({ userId }: { userId: string }) {
             : <Button size="sm" variant="outline" disabled={busy} onClick={() => void run(() => cancelSealedCoinOrder(userId, order.id), "Your SWARM comes back with the next block.")}>Take it back</Button>}
         </div>
       ))}
-      {!!view?.mine.length && <h4 className="text-sm font-medium">Your coins on sale</h4>}
+      {!!(view?.mine.length || view?.listing.length) && <h4 className="text-sm font-medium">Your coins on sale</h4>}
+      {view?.listing.map(({ id, bytes }) => (
+        <div key={id} className={row}>
+          <span className="tabular-nums">{weight(bytes)}</span>
+          <span className="text-xs text-muted-foreground">Waiting for a block</span>
+        </div>
+      ))}
       {view?.mine.map(({ sale, order, price }) => (
         <div key={sale.id} className={row}>
           <span className="tabular-nums">{weight(sale.bytes)} <span className="text-xs text-muted-foreground">· {swarm(order?.price ?? price)}</span></span>
