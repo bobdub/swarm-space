@@ -3349,4 +3349,4 @@ After tending: the list of people says who is only in the chat, and whose device
 ## December 30, 2026 — A stranger with an armful of pictures
 Before tending: somebody nobody knew filled the chat with photos and said nothing. Written during the work, not before it.
 
-After tending: half a minute between one armful and the next, as many armfuls as they like, and what comes sooner waits folded behind one line with the person's name on it. The gardener was first handed a count of twelve, and asked for time instead. Boundary, stated plainly: nobody is judged or sent away. Whoever wants to see them presses Show, and there is still no gatekeeper, so a stranger who comes back with a new face is counted from one.
+After tending: twelve pictures in five minutes, and the rest wait folded behind one line with the person's name on it. Boundary, stated plainly: nobody is judged or sent away. Whoever wants to see them presses Show, and there is still no gatekeeper, so a stranger who comes back with a new face is counted from one.
