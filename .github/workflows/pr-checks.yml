@@ -7,19 +7,29 @@ name: PR checks
 # zone is split across four runners so the wait is the slowest quarter.
 # "All checks" passes only when every job did: it is the one to require on main.
 #
-# It never runs on pushes to main, so Lovable's direct commits and the
-# release bot (bump-release.yml) are untouched. It only reads the repository.
+# The workflows that publish the site or Swarm Browser (app-release.yml, desktop.yml,
+# android.yml) call it too, with the exact commit they are about to publish, and publish
+# only when all of it passed. That also covers what Lovable commits straight to main,
+# which no pull request has tried. It only reads the repository.
 on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: The full SHA of the commit to try
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: pr-checks-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # When another workflow calls this one, github.workflow is the name of that one.
+  group: pr-checks-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  # The tests of a release are left to finish.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
@@ -27,7 +37,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      # Without a ref (a pull request), this is the commit that started the run.
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
 
       - uses: actions/setup-node@v4
         with:
@@ -64,7 +77,10 @@ jobs:
     env:
       TZ: ${{ matrix.tz }}
     steps:
+      # Without a ref (a pull request), this is the commit that started the run.
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
 
       - uses: actions/setup-node@v4
         with:

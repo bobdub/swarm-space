@@ -114,6 +114,8 @@ bun run dev
 
 Every pull request into main runs `.github/workflows/pr-checks.yml`: a clean Bun install, typecheck, build, and the tests in UTC and Pacific/Auckland, each split across four runners. "All checks" passes only when every one of them did.
 
+The same checks run again on the exact commit of every release, before `app-release.yml`, `desktop.yml` or `android.yml` publishes it, so a commit made straight to main in Lovable is tested as well. A release whose tests fail is not published. Publishing the website in Lovable is a separate step that GitHub can't hold back: publish only when the newest "Site for the apps" run under Actions is green. `version.json` on the website names the commit that is live.
+
 Open [http://localhost:8080](http://localhost:8080).
 
 To test the mesh locally without the throttled shared PeerJS Cloud, run `bun run dev:mesh` instead: it starts a local PeerServer on port 9000 and points the dev server at it. See [ops/PEERJS.md](ops/PEERJS.md#0-local-peerserver-for-development-and-ci).

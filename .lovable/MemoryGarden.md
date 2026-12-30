@@ -3314,3 +3314,9 @@ After tending: a sealed coin can be put on the Market's shelf at a price read fr
 Before tending: the shelf for full coins had been tried by its rules, never by two people. So two made-up neighbours met on a private path, and one sold the other a small film.
 
 After tending: the coin arrived, the seller was paid, the coin was sold on, and a sale whose keeper had gone home finished when they came back. What was missing was only words: the counter now says a purchase is waiting for its block, the wallet's book names each step of a sale, a seller hears when they are paid, and a coin says what is engraved on it. Boundary, stated plainly: this was one 6 MB film between two browsers on one machine; a long road and a heavy coin are still to be walked.
+
+
+## December 30, 2026 — Tried before it leaves
+Before tending: every path into the garden was tried before it joined, but what was then carried out to the neighbours was never tried itself, and a change planted straight from Lovable was tried by nobody. The gardener was asked whether a version should leave only when that very version has passed every test, and said yes.
+
+After tending: a release is one named commit from start to end. That commit is tested, built and signed, and stays home if a single test fails. An older release can't be laid over a newer one. Boundary, stated plainly: the website is published by the gardener's own hand in Lovable, and no gate on GitHub can hold that hand; the green mark on the release only says when it is safe.

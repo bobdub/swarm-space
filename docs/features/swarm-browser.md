@@ -133,7 +133,7 @@ be built in (`?worker&inline`); what they fetch is seen.
 
 The copy comes with the app and is then kept up to date from GitHub, not from the site:
 `.github/workflows/app-release.yml` builds every release and puts it on the fixed release
-`swarm-site` (`scripts/app-release.mjs`): two packs of files, and `swarm-site.json`, the
+`swarm-site` (`scripts/app-release.mjs`), once that exact commit has passed every test (`pr-checks.yml`): two packs of files, and `swarm-site.json`, the
 file list with SHA-256 of each file (`build/offlineFiles.ts`), signed with the key in the
 secret `ANDROID_SIGNING_KEY`. After each page load the app reads that list
 (`src/updates.cjs`). It saves a release only when it is newer, the signature is ours,

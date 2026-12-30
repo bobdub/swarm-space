@@ -104,7 +104,7 @@ The Source of Truth for mesh operations emphasizes Creative Flux values: adaptab
 
 ## Operations & Tooling
 - **Local Development** — Run `npm install` then `npm run dev` (Vite default port 5173). Equivalent Bun commands are documented in [`README.md`](../README.md#quick-start).
-- **Deployment Guidance** — Lovable builds and publishes the app from `main`; every pull request runs [`.github/workflows/pr-checks.yml`](../.github/workflows/pr-checks.yml), and PeerJS signaling operations are in [`ops/PEERJS.md`](../ops/PEERJS.md). Contributor credits and training updates are in [`docs/TRAINING_UPDATES.md`](TRAINING_UPDATES.md).
+- **Deployment Guidance** — Lovable builds and publishes the app from `main`; every pull request runs [`.github/workflows/pr-checks.yml`](../.github/workflows/pr-checks.yml), and every release for Swarm Browser runs it again on its exact commit before it is published, and PeerJS signaling operations are in [`ops/PEERJS.md`](../ops/PEERJS.md). Contributor credits and training updates are in [`docs/TRAINING_UPDATES.md`](TRAINING_UPDATES.md).
 - **Configuration & Linting** — Tailwind, TypeScript, and Vite configuration live at the repo root (`tailwind.config.ts`, `tsconfig*.json`, `vite.config.ts`). ESLint rules consolidate in [`eslint.config.js`](../eslint.config.js).
 
 ## Quick Reference Index
