@@ -11,6 +11,7 @@ export const DRAGON_INCUBATION_S = 30 * GAME_DAY_SECONDS;
 export const DRAGON_REPLACEMENT_S = DRAGON_LAY_DELAY_S + DRAGON_INCUBATION_S;
 export const DRAGON_PERIOD_S = DRAGON_LIFESPAN_S + DRAGON_REPLACEMENT_S;
 export const DRAGON_WINGSPAN_M = 36;
+import { dragonRoostElevation } from './dragonRoost';
 export { DRAGON_ROOST_RADIUS_M, DRAGON_ROOST_TOP_M, dragonRoostElevation } from './dragonRoost';
 
 export function farthestPole(village: Vec3): Vec3 {
@@ -19,6 +20,13 @@ export function farthestPole(village: Vec3): Vec3 {
 }
 export function dragonHabitat(): Vec3 {
   return farthestPole(getEarthLocalSiteFrame(SHARED_VILLAGE_ISLAND_ANCHOR).normal);
+}
+let roostPole: Vec3 | null = null;
+/** The roost mountain's rock (m above sea level) at an Earth-local normal, or
+ *  −Infinity away from it. It stands on the ocean bed, so hulls strike it. */
+export function roostRockAt(n: Vec3): number {
+  roostPole ??= dragonHabitat();
+  return dragonRoostElevation(n, roostPole) ?? -Infinity;
 }
 export function canLayDragonEgg(living: number, storedForS: number, hasEgg: boolean): boolean {
   return living === 1 && !hasEgg && storedForS >= 0 && storedForS <= DRAGON_FERTILITY_S;

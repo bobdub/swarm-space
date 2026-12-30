@@ -1,4 +1,4 @@
-/** Two static meshes for the Magical Eye: faceted stone and emissive inlay.
+/** Four static meshes for the Magical Eye: faceted stone and emissive inlay.
  * No new lights, textures, timers or per-frame allocations. */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -59,6 +59,54 @@ function wallGeometry(b: RoostBlock, y: number) {
   return triangles(positions);
 }
 
+const EYE_Y = DRAGON_ROOST_TOP_M + 16.2, EYE_Z = -8.4;
+const GOLD = '#ffbd59', VIOLET = '#d790ff';
+
+/**
+ * The pole never sees the Sun, so the stone carries its own light: faint
+ * starlight, and the Eye's gold and violet on the faces turned to it, worked
+ * out once here. It costs nothing a frame and adds no light to the scene.
+ */
+function bakeGlow(g: THREE.BufferGeometry, starlight = 1) {
+  const p = g.getAttribute('position'), n = g.getAttribute('normal'), c = g.getAttribute('color');
+  const glow = new Float32Array(p.count * 3);
+  const lamps = [
+    { at: new THREE.Vector3(-13, EYE_Y, EYE_Z + 2), color: new THREE.Color(GOLD) },
+    { at: new THREE.Vector3(13, EYE_Y, EYE_Z + 2), color: new THREE.Color(VIOLET) },
+  ];
+  const at = new THREE.Vector3(), out = new THREE.Vector3(), to = new THREE.Vector3();
+  const stars = [0.32, 0.38, 0.55].map(v => v * starlight);
+  for (let i = 0; i < p.count; i++) {
+    at.fromBufferAttribute(p, i); out.fromBufferAttribute(n, i);
+    const sky = 0.55 + 0.3 * out.y + 0.15 * out.x;
+    const lit = stars.map(v => v * sky);
+    for (const lamp of lamps) {
+      to.copy(lamp.at).sub(at);
+      const d = to.length();
+      const k = 1.5 * Math.max(0, out.dot(to) / d) / (1 + (d / 16) ** 2);
+      lit[0] += lamp.color.r * k; lit[1] += lamp.color.g * k; lit[2] += lamp.color.b * k;
+    }
+    glow.set([lit[0] * c.getX(i), lit[1] * c.getY(i), lit[2] * c.getZ(i)], i * 3);
+  }
+  g.setAttribute('glow', new THREE.BufferAttribute(glow, 3));
+  return g;
+}
+
+/** Stone that shows its baked `glow` as well as the light of the scene. */
+export function buildRoostStoneMaterial() {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, flatShading: true });
+  m.onBeforeCompile = shader => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec3 glow;\nvarying vec3 vGlow;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlow = glow;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vGlow;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vGlow;');
+  };
+  m.customProgramCacheKey = () => 'dragon-roost-stone';
+  return m;
+}
+
 export function buildDragonRoostGeometry() {
   const rock: THREE.BufferGeometry[] = [];
   const light: THREE.BufferGeometry[] = [];
@@ -78,9 +126,16 @@ export function buildDragonRoostGeometry() {
     }
     rock.push(colored(triangles(v), shades[i - 1], true));
   }
+  // Rings across the flat summit, so the Eye's light can fall off over it.
   const top: number[] = [];
-  for (let i = 0; i < DRAGON_ROOST_SEGMENTS; i++) {
-    top.push(0, y, 0, ...ringPoint(DRAGON_ROOST_RADIUS_M, y, i), ...ringPoint(DRAGON_ROOST_RADIUS_M, y, i + 1));
+  const rings = [0, 8, 16, 25, 35, DRAGON_ROOST_RADIUS_M];
+  for (let k = 1; k < rings.length; k++) {
+    for (let i = 0; i < DRAGON_ROOST_SEGMENTS; i++) {
+      const p = ringPoint(rings[k - 1], y, i), q = ringPoint(rings[k - 1], y, i + 1);
+      const r = ringPoint(rings[k], y, i), t = ringPoint(rings[k], y, i + 1);
+      top.push(...p, ...r, ...t);
+      if (k > 1) top.push(...p, ...t, ...q);
+    }
   }
   rock.push(colored(triangles(top), '#696c78', true));
 
@@ -94,8 +149,8 @@ export function buildDragonRoostGeometry() {
 
   // The eye is a three-dimensional luminous emblem between the walls.
   // Love (gold) and Death (violet) share a single dark pupil.
-  const eyeY = y + 16.2, eyeZ = -8.4;
-  const gold = '#ffbd59', violet = '#d790ff';
+  const eyeY = EYE_Y, eyeZ = EYE_Z;
+  const gold = GOLD, violet = VIOLET;
   for (const side of [-1, 1]) {
     const color = side < 0 ? gold : violet;
     for (const sign of [-1, 1]) {
@@ -126,5 +181,5 @@ export function buildDragonRoostGeometry() {
     const line = new THREE.LineCurve3(pt(87.6, -1.16), pt(78, 6.94));
     light.push(colored(new THREE.TubeGeometry(line, 1, 0.23, 5, false), spectrum[i]));
   }
-  return { rock: merged(rock), light: merged(light), halo: merged(halo), throne: merged(throne) };
+  return { rock: bakeGlow(merged(rock)), light: merged(light), halo: merged(halo), throne: bakeGlow(merged(throne), 1.6) };
 }

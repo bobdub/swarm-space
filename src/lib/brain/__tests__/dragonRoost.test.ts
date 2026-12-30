@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { EARTH_RADIUS, type Vec3 } from '../earth';
 import {
-  confineDragonMonument, dragonMonumentTop, dragonRoostElevation,
+  confineDragonMonument, dragonMonumentTop, dragonRoostElevation, monumentCameraReach,
   DRAGON_ROOST_PROFILE, DRAGON_ROOST_TOP_M,
 } from '../dragonRoost';
+import { groundElevationAt, seaFloorAt } from '../groundHeight';
+import { deckElevationAt, registerDeckSurface, _resetDecksForTest } from '../sea/deckSupport';
+import { keelClearance, pushOff, stepMotion, type MotionState } from '../sea/vessel';
 import { buildDragonRoostGeometry } from '@/components/brain/dragonRoostGeometry';
 
 const pole: Vec3 = [0, -1, 0];
@@ -41,6 +44,10 @@ describe('Magical Eye polar roost', () => {
         expect(dragonRoostElevation(normal(x, 15, z), pole)).toBeCloseTo(height, 3);
       }
     }
+    // The pole never sees the Sun: the stone carries the Eye's light itself.
+    const glow = g.rock.getAttribute('glow');
+    expect(glow.count).toBe(g.rock.getAttribute('position').count);
+    for (let i = 0; i < glow.count * 3; i++) expect(glow.array[i]).toBeGreaterThan(0);
     expect(g.rock.getAttribute('position').count).toBeLessThan(12000);
     expect(g.light.getAttribute('position').count).toBeLessThan(12000);
     g.rock.dispose(); g.light.dispose(); g.halo.dispose(); g.throne.dispose(); m.material.dispose();
@@ -53,5 +60,37 @@ describe('Magical Eye polar roost', () => {
     const hit = confineDragonMonument(normal(19.5, y, -14), pole, Math.hypot(EARTH_RADIUS + y, 19.5, 14) - EARTH_RADIUS, 0.35);
     expect(hit).not.toBeNull();
     expect(dragonMonumentTop(normal(19.5, y + 23, -14), pole)).toBeCloseTo(Math.hypot(EARTH_RADIUS + y + 23, 19.5, 14) - EARTH_RADIUS, 6);
+  });
+
+  it('stops a boat at the rock with her bow outside it, and lets her push off', () => {
+    let m: MotionState = { n: normal(0, 0, 130), heading: [0, 0, -1], vel: [0, 0, -4], yawRate: 0, aground: false };
+    for (let i = 0; i < 60 * 60 && !m.aground; i++) {
+      m = stepMotion({ ...m, vel: [0, 0, -4] }, { wheel: 0, sail: 0, row: 1, rowTurn: 0 }, [0, 0, 0], 1 / 60);
+    }
+    expect(m.aground).toBe(true);
+    const fromPole = Math.hypot(m.n[0], m.n[2]) * EARTH_RADIUS;
+    expect(fromPole).toBeGreaterThan(80);
+    expect(fromPole).toBeLessThan(105);
+    expect(keelClearance(m.n, m.heading)).toBeGreaterThan(-0.2);
+    const off = pushOff(m, { wheel: 0, sail: 1, row: 0, rowTurn: 0 });
+    expect(off).not.toBeNull();
+    expect(off!.vel[2]).toBeGreaterThan(0);
+    // Beyond the foot the bed is the baked one.
+    expect(seaFloorAt(normal(0, 0, 150))).toBe(groundElevationAt(normal(0, 0, 150)));
+  });
+
+  it('is ground to whoever is on it: nobody is ever held under the rock', () => {
+    const climb = normal(0, 12, 72), up = dragonRoostElevation(climb, pole)!;
+    registerDeckSurface({ id: 'rock', solid: true, elevationAt: n => dragonRoostElevation(n, pole) });
+    try {
+      expect(deckElevationAt(climb, up - 5)).toBeCloseTo(up, 6);
+    } finally { _resetDecksForTest(); }
+  });
+
+  it('keeps the camera out of the stones behind a player, and full length in the open', () => {
+    const y = DRAGON_ROOST_TOP_M;
+    expect(monumentCameraReach(normal(0, y, 20), normal(0, y, 24.5), pole, y)).toBe(1);
+    const reach = monumentCameraReach(normal(19.5, y, -6), normal(19.5, y, -10.5), pole, y);
+    expect(reach).toBeLessThan(0.5);
   });
 });

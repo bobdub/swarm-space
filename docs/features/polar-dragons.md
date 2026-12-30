@@ -16,7 +16,17 @@ the mountain is only walkable above the current swim floor. Solid
 monument blocks have their own support and walker confinement. The nest
 is to the side of the throne, leaving the open courtyard accessible.
 The map marks **Magical Eye (Dragon roost)**. This is a landmark, not a
-new teleporter, throne interaction, flight or egg lifecycle rule. Two distinct circular patrols keep the pair
+new teleporter, throne interaction, flight or egg lifecycle rule. Boats run
+aground on the rock as on any shore, and can push off again; swim or step
+ashore from there and walk up. The rock counts as solid ground, so the camera
+stays above it on the way down and out of the monoliths behind you.
+
+The Earth has no seasons: the Sun stays 23° below the horizon here, so it is
+always night at the South Pole. The stone therefore carries its own light,
+worked out once with its shape (`bakeGlow`): faint starlight, and the Eye's
+gold and violet on the faces turned to it.
+
+Two distinct circular patrols keep the pair
 near this one habitat. The procedural models have elongated bodies,
 horns, claws, tapered tails and ribbed, scalloped wings, with a 36 m span.
 These are detailed procedural stand-ins, not photorealistic imported models.
@@ -52,7 +62,7 @@ ambiance frame governor. It draws nothing beyond 750 m of the roost or
 in a hidden tab. One merged body and two merged wings per dragon keep
 the pair to six animal draw calls; shared resources are disposed on unmount.
 Flight is an absolute-time visual patrol, not a new aerodynamic simulation.
-No existing animal behavior, sailing physics, global terrain or lighting is changed. The mountain and Eye use four merged static meshes and no extra lights.
+No existing animal behavior, global terrain or lighting is changed. The mountain and Eye use four merged static meshes and no extra lights.
 
 Dragon is also a cellular morphospace resemblance landmark. That coordinate
 does not seed cells, attract their traits or decide their fitness.

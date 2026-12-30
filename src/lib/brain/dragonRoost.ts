@@ -128,3 +128,27 @@ export function confineDragonMonument(n: Vec3, pole: Vec3, feet: number, radius:
   const length = Math.hypot(x, dist * dot, z);
   return [x * pole[1] / length, dist * dot * pole[1] / length, z / length];
 }
+
+/** Height of the eye over the feet, near enough to tell which stone it is behind (m). */
+const CAMERA_OVER_FEET_M = 2;
+const CAMERA_GAP_M = 0.4;
+const CAMERA_STEPS = 12;
+
+/** How far (0..1) the camera may pull back from `from` towards `to` before
+ * it would be inside one of the monument's stones. */
+export function monumentCameraReach(from: Vec3, to: Vec3, pole: Vec3, feet: number): number {
+  if (poleDot(from, pole) < 0.9995) return 1;
+  const inStone = (k: number) => {
+    const n = [0, 1, 2].map(i => from[i] + (to[i] - from[i]) * k) as unknown as Vec3;
+    const dist = (EARTH_RADIUS + feet + CAMERA_OVER_FEET_M) / Math.hypot(...n);
+    const x = dist * n[0] * pole[1], z = dist * n[2];
+    const y = dist * poleDot(n, pole) - EARTH_RADIUS - DRAGON_ROOST_TOP_M;
+    return DRAGON_ROOST_BLOCKS.some(b => {
+      if (y < b.bottom - CAMERA_GAP_M || y > b.top + CAMERA_GAP_M) return false;
+      const scale = roostBlockScale(b, y);
+      return Math.abs(x - b.x) < b.halfX * scale + CAMERA_GAP_M && Math.abs(z - b.z) < b.halfZ * scale + CAMERA_GAP_M;
+    });
+  };
+  for (let i = 1; i <= CAMERA_STEPS; i++) if (inStone(i / CAMERA_STEPS)) return (i - 1) / CAMERA_STEPS;
+  return 1;
+}
