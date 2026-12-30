@@ -47,7 +47,6 @@ const head = /* glsl */ `
   uniform vec3 uToSun;
   uniform float uRadius;
   ${SUN_SHADOW_GLSL}
-  // Cindra's lava is reckoned with these on the device too: change cindraLava.ts along with them.
   float hash(vec3 p) {
     p = fract(p * vec3(0.1031, 0.1030, 0.0973));
     p += dot(p, p.yzx + 33.33);
@@ -71,7 +70,7 @@ const SURFACE: Record<PlanetId, string> = {
     float ash = noise(n * 5.0) * 0.6 + noise(n * 19.0) * 0.4;
     base = mix(vec3(0.17, 0.13, 0.14), vec3(0.54, 0.32, 0.24), ash);
     base = mix(base, vec3(0.66, 0.36, 0.22), smoothstep(12.0, 30.0, h) * 0.7);
-    ${CINDRA_VEIN_GLSL}
+    float vein = cindraVein(vLocal, n);
     float fine = crack(vLocal / 9.0, 0.05) * near;
     float ember = vein * (0.55 + 0.45 * noise(vLocal / 5.0)) + vein * fine;
     glow = vec3(1.0, 0.27, 0.05) * ember * 0.9 * flatness;
@@ -96,6 +95,7 @@ const SURFACE: Record<PlanetId, string> = {
 
 const fragmentShader = (id: PlanetId) => /* glsl */ `
   ${head}
+  ${id === 'cindra' ? CINDRA_VEIN_GLSL : ''}
   void main() {
     vec3 n = normalize(vLocal);
     float h = length(vLocal) - uRadius;
