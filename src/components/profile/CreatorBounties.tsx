@@ -15,7 +15,7 @@ import {
 } from "@/lib/tokenHolds/holdLedger";
 import { acceptSubmission, cancelBounty, createBounty, declineSubmission, reclaim } from "@/lib/tokenHolds/holdActions";
 import {
-  MAX_BOUNTY_CLAIMANTS, MAX_NAME, MAX_TEXT, poolTotal, type Bounty, type Entry,
+  MAX_ACTIVE_BOUNTIES, MAX_BOUNTY_CLAIMANTS, MAX_NAME, MAX_TEXT, poolTotal, type Bounty, type Entry,
 } from "@/lib/tokenHolds/records";
 import { useHolds, useMemberName, useOnline } from "@/lib/tokenHolds/useHolds";
 import { useAnnounce } from "@/hooks/useAnnounce";
@@ -35,7 +35,7 @@ interface Props {
 
 export function CreatorBounties({ ownerId, token, isCreator, viewerId, held, marketClosed }: Props) {
   const all = useHolds(useCallback((ledger: LedgerView) => bountiesOf(ledger, ownerId), [ownerId]));
-  const active = all.filter(isBountyOpen);
+  const active = all.filter(isBountyOpen).slice(0, MAX_ACTIVE_BOUNTIES);
   const owed = isCreator ? all.filter(canReclaim) : [];
   const waiting = isCreator ? active.reduce((n, v) => n + pendingEntries(v).length, 0) : 0;
   const online = useOnline();
@@ -67,7 +67,9 @@ export function CreatorBounties({ ownerId, token, isCreator, viewerId, held, mar
         {isCreator && !marketClosed && (creating
           ? <BountyForm token={token} held={held} online={online} onClose={() => setCreating(false)} />
           : (
-            <Button type="button" size="sm" onClick={() => setCreating(true)}>Create a bounty</Button>
+            <Button type="button" size="sm" disabled={active.length >= MAX_ACTIVE_BOUNTIES} onClick={() => setCreating(true)}>
+              {active.length >= MAX_ACTIVE_BOUNTIES ? `${MAX_ACTIVE_BOUNTIES} bounties active, the most at a time` : "Create a bounty"}
+            </Button>
           ))}
         {active.length === 0 && <p className="text-sm text-foreground/60">No active bounties right now.</p>}
         <ul className="space-y-3">
