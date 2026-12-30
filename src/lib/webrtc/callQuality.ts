@@ -10,6 +10,8 @@
  * no added delay.
  */
 
+import { forgetVoiceReach, noteVoiceReach } from './voiceReach';
+
 export interface CallQuality {
   /** Audio jitter seen at our end, in ms. */
   jitterMs: number | null;
@@ -130,7 +132,7 @@ export function startCallQualityMonitor(
     const connections = getConnections();
     for (const id of [...prevCounters.keys()]) if (!connections.has(id)) prevCounters.delete(id);
     for (const id of [...lastTarget.keys()]) if (!connections.has(id)) lastTarget.delete(id);
-    for (const id of [...cachedFor.keys()]) if (!connections.has(id)) cachedFor.delete(id);
+    for (const id of [...cachedFor.keys()]) if (!connections.has(id)) { cachedFor.delete(id); forgetVoiceReach(id); }
     for (const [peerId, pc] of connections) {
       if (cachedFor.get(peerId) !== pc) {
         // A reconnect replaced this peer's connection: start its numbers fresh
@@ -145,6 +147,7 @@ export function startCallQualityMonitor(
         const { quality, counters } = summarizeCallStats(report as unknown as Iterable<StatsEntry>, prevCounters.get(peerId) ?? null);
         if (counters) prevCounters.set(peerId, counters);
         latestQuality.set(peerId, quality);
+        noteVoiceReach(peerId, pc, report as unknown as Parameters<typeof noteVoiceReach>[2]);
 
         const target = playoutTargetMs(quality);
         if (!lastTarget.has(peerId) || lastTarget.get(peerId) !== target) {
@@ -168,6 +171,7 @@ export function startCallQualityMonitor(
     stopped = true;
     clearInterval(timer);
     latestQuality.clear();
+    forgetVoiceReach();
   };
 }
 

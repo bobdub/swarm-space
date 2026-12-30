@@ -67,6 +67,9 @@ import type { SwarmCoin } from '@/lib/blockchain/types';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { useVoiceReach } from '@/hooks/useVoiceReach';
+import { HearingLabel } from './HearingLabel';
+import { chatOnlyNote, reachNote, type HearingNote } from '@/lib/brain/hearingNote';
 import { isPeerMuted, mutePeer, unmutePeer, useMutedPeers } from '@/lib/brain/mutedPeersStore';
 import { GuestPeerConnectionPrompt } from './GuestPeerConnectionPrompt';
 import { listDiscoveries, rejectToken, subscribeDiscoveries } from '@/lib/blockchain/wallets/assetDiscovery';
@@ -120,6 +123,8 @@ function formatChatMarkdown(text: string): string {
     .join('\n\n');
 }
 
+const NO_PEERS: BrainVoicePeer[] = [];
+
 interface Props {
   lines: BrainChatLine[];
   onSend: (text: string, replyTo?: BrainChatLine['replyTo']) => void;
@@ -171,7 +176,7 @@ export function BrainChatPanel({
   lines,
   onSend,
   onClose,
-  voicePeers = [],
+  voicePeers: voicePeersProp,
   rtcParticipants = [],
   chatPeers = [],
   voiceOn = false,
@@ -192,6 +197,10 @@ export function BrainChatPanel({
   const { user } = useAuth();
   const { activeRoom, promoteRoomToPost } = useStreaming();
   const { broadcastPost, announceContent, getPeerId, blocklist, blockPeer, unblockPeer } = useP2PContext();
+  const voicePeers = voicePeersProp ?? NO_PEERS;
+  // The menu's chat gets no voice peers, yet a Brain call may still be running behind it.
+  const call = useVoiceReach(roomId);
+  const inCall = voicePeersProp !== undefined || call !== null;
   const mutedPeers = useMutedPeers();
   const blockedIds = useMemo(() => new Set(blocklist.map((e) => e.peerId)), [blocklist]);
   const isMobile = useIsMobile();
@@ -422,7 +431,7 @@ export function BrainChatPanel({
   );
 
   /** Shared Mute/Block menu content for a name click (messages + rail). */
-  const renderUserTools = (username: string, peerId?: string, userId?: string) => {
+  const renderUserTools = (username: string, peerId?: string, userId?: string, hearing?: HearingNote | null) => {
     const ids = [peerId, userId].filter((v): v is string => Boolean(v));
     const muted = ids.some((id) => isPeerMuted(id));
     const blocked = ids.some((id) => blockedIds.has(id));
@@ -431,6 +440,7 @@ export function BrainChatPanel({
     return (
       <PopoverContent align="start" className="w-52 p-1">
         <p className="truncate px-2 py-1 text-[11px] font-medium text-foreground/70">@{username}</p>
+        {hearing && <p className="px-2 pb-1 text-[10px] leading-snug text-foreground/60">{hearing.detail}</p>}
         <button type="button" className={itemClass} onClick={() => insertMention(username)}>
           <AtSign className="h-3.5 w-3.5" /> Mention
         </button>
@@ -625,6 +635,10 @@ export function BrainChatPanel({
     micOn: boolean;
     cameraOn: boolean;
     isSpeaking: boolean;
+    /** Known only from the chat, so they have no mic or camera here to be on or off. */
+    chatOnly?: boolean;
+    /** Whether they can hear you, as far as this device can tell. */
+    hearing: HearingNote | null;
   };
   const railUsers: RailUser[] = useMemo(() => {
     const byId = new Map<string, RailUser>();
@@ -636,6 +650,8 @@ export function BrainChatPanel({
         micOn: false,
         cameraOn: false,
         isSpeaking: false,
+        chatOnly: true,
+        hearing: call?.reach.has(p.peerId) ? reachNote(call, p.peerId) : chatOnlyNote(p.inBrain, inCall),
       });
     }
     for (const p of voicePeers) {
@@ -646,6 +662,7 @@ export function BrainChatPanel({
         micOn: true,
         cameraOn: false,
         isSpeaking: activeSpeaker === p.peerId,
+        hearing: reachNote(call, p.peerId),
       });
     }
     for (const p of rtcParticipants) {
@@ -657,11 +674,12 @@ export function BrainChatPanel({
         micOn: !p.isMuted,
         cameraOn: Boolean(p.stream && p.stream.getVideoTracks().length > 0),
         isSpeaking: activeSpeaker === p.peerId,
+        hearing: reachNote(call, p.peerId),
       };
       byId.set(p.peerId, merged);
     }
     return [...byId.values()];
-  }, [chatPeers, voicePeers, rtcParticipants, activeSpeaker]);
+  }, [chatPeers, voicePeers, rtcParticipants, activeSpeaker, inCall, call]);
 
   // ── Layout sizing ────────────────────────────────────────────────
   // Fullscreen keeps the same translucent glass treatment as the floating
@@ -906,9 +924,15 @@ export function BrainChatPanel({
                         displayName={u.username}
                         size="sm"
                       />
+                      {u.hearing && (
+                        <span className="flex flex-col items-start pr-1 text-left">
+                          <span className="max-w-[8rem] truncate text-[11px] leading-tight text-foreground/90">{u.username}</span>
+                          <HearingLabel note={u.hearing} className="whitespace-nowrap" />
+                        </span>
+                      )}
                       <div className="flex items-center gap-0.5 pr-1 text-foreground/50">
-                        {u.micOn ? <Mic className="h-3 w-3 text-primary" /> : <MicOff className="h-3 w-3" />}
-                        {u.cameraOn ? <Video className="h-3 w-3 text-primary" /> : <VideoOff className="h-3 w-3" />}
+                        {!u.chatOnly && (u.micOn ? <Mic className="h-3 w-3 text-primary" /> : <MicOff className="h-3 w-3" />)}
+                        {!u.chatOnly && (u.cameraOn ? <Video className="h-3 w-3 text-primary" /> : <VideoOff className="h-3 w-3" />)}
                         <RoomLinkBadge link={roomLinks.get(u.peerId)} iconOnly />
                         {blockedIds.has(u.peerId) ? (
                           <Shield className="h-3 w-3 text-destructive" />
@@ -918,7 +942,7 @@ export function BrainChatPanel({
                       </div>
                     </button>
                   </PopoverTrigger>
-                  {renderUserTools(u.username, u.peerId, undefined)}
+                  {renderUserTools(u.username, u.peerId, undefined, u.hearing)}
                 </Popover>
               ))}
             </div>
@@ -960,14 +984,15 @@ export function BrainChatPanel({
                             ) : null}
                           </p>
                           <div className="flex items-center gap-1 text-foreground/40">
-                            {u.micOn ? <Mic className="h-2.5 w-2.5 text-primary" /> : <MicOff className="h-2.5 w-2.5" />}
-                            {u.cameraOn ? <Video className="h-2.5 w-2.5 text-primary" /> : <VideoOff className="h-2.5 w-2.5" />}
+                            {!u.chatOnly && (u.micOn ? <Mic className="h-2.5 w-2.5 text-primary" /> : <MicOff className="h-2.5 w-2.5" />)}
+                            {!u.chatOnly && (u.cameraOn ? <Video className="h-2.5 w-2.5 text-primary" /> : <VideoOff className="h-2.5 w-2.5" />)}
                             <RoomLinkBadge link={roomLinks.get(u.peerId)} />
                           </div>
+                          <HearingLabel note={u.hearing} className="mt-0.5 block" />
                         </div>
                       </button>
                     </PopoverTrigger>
-                    {renderUserTools(u.username, u.peerId, undefined)}
+                    {renderUserTools(u.username, u.peerId, undefined, u.hearing)}
                   </Popover>
                 ))}
                 {!isClassic && <BrainInviteControl />}
@@ -1097,7 +1122,7 @@ export function BrainChatPanel({
                                 {line.author}
                               </button>
                             </PopoverTrigger>
-                            {renderUserTools(line.author, line.peerId, line.authorId)}
+                            {renderUserTools(line.author, line.peerId, line.authorId, railUsers.find((u) => u.peerId === line.peerId)?.hearing)}
                           </Popover>
                         ) : (
                           <span

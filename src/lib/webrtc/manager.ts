@@ -3,6 +3,7 @@ import { applyHighMediaPriority, registerCallActivityProbe } from '@/lib/p2p/cal
 import { wasMutedBeforeUpdate } from '@/lib/session/callAfterUpdate';
 import { hiddenPeers, isQuietOnRequest } from './hiddenCameras';
 import { startCallQualityMonitor } from './callQuality';
+import { voiceReachOf, type VoiceReach } from './voiceReach';
 import {
   sendSignalViaMesh,
   sendReconnectRequest,
@@ -2384,6 +2385,15 @@ export class WebRTCManager {
     this.selfMuted = !enabled || this.hostMuteLocked;
     this.applyLocalMuteState();
     this.announceMediaState();
+  }
+
+  /** Whether our voice reaches each person we have a working connection with. Someone missing here has none. */
+  getVoiceReach(): Map<string, VoiceReach> {
+    const reach = new Map<string, VoiceReach>();
+    for (const [peerId, pc] of this.connections) {
+      if (pc.connectionState === 'connected') reach.set(peerId, voiceReachOf(peerId, pc));
+    }
+    return reach;
   }
 
   /** True when the user has muted themselves. */
