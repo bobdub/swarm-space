@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { reconcileLiveTimestamp } from '@/lib/time/networkClock';
 import { composeLine, type PictureRef } from '../pictureLine';
 import { PICTURE_LIMIT, PICTURE_WINDOW_MS, PictureLimit, pictureWait, pictureWaitMessage, type PicturedLine } from '../pictureLimit';
 
@@ -48,4 +49,15 @@ it('tells the sender how long to wait, and words never wait', () => {
   expect(pictureWait(own, 4, PICTURE_WINDOW_MS)).toBe(0);
   expect(pictureWait(own.slice(1), PICTURE_LIMIT - 8, 61_000)).toBe(0);
   expect(pictureWaitMessage(239_000)).toBe('Brain Chat takes 12 pictures from one person in 5 minutes. You can send these in about 4 minutes.');
+});
+
+it('holds a burst whose stamps are spread as far as a live line may be off', () => {
+  const now = 10 * PICTURE_WINDOW_MS;
+  const burst = Array.from({ length: 9 }, (_, i) => line(`s${i}`, reconcileLiveTimestamp(now - 120_000 + i * 30_000, now)));
+  expect(burst.map((l) => l.ts - now)).toEqual([-120, -90, -60, -30, 0, 30, 60, 90, 120].map((s) => s * 1_000));
+  // Handed over one at a time, as they arrive.
+  const limit = new PictureLimit();
+  let folded = new Set<string>();
+  burst.forEach((_, i) => { folded = limit.over(burst.slice(0, i + 1)); });
+  expect(folded.size).toBe(6);
 });
