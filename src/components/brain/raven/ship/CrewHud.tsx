@@ -37,6 +37,7 @@ export function groundCall(why: PilotNote): string {
   return why === null ? 'Good ground to land on below'
     : why === 'wet' ? 'Water below'
     : why === 'steep' ? 'Too steep to land below'
+    : why === 'hot' ? 'Lava below'
     : 'Something in the way below';
 }
 
