@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { EARTH_RADIUS, getEarthPose, quatRotate, type EarthPose, type Vec3 } from '../earth';
+import { dirToScene, groundToScene } from '../worldGround';
 import { getNorthFrame, unprojectFromMap } from '../mapProjection';
 import {
   bearingTo, compassPoint, edgePin, formatBearing, formatDistance, headingFromCamera,
@@ -73,6 +74,17 @@ describe('navigation', () => {
       const fwd = norm([0, 1, 2].map((i) => frame.north[i] * Math.cos(pitch) + frame.up[i] * Math.sin(pitch)) as Vec3);
       const scrUp = norm([0, 1, 2].map((i) => -frame.north[i] * Math.sin(pitch) + frame.up[i] * Math.cos(pitch)) as Vec3);
       expect(angleGap(headingFromCamera(toWorld(fwd), toWorld(scrUp), body, pose), 0)).toBeLessThan(1e-6);
+    }
+  });
+
+  it('measures north by the world under your feet', () => {
+    const pose = getEarthPose();
+    for (const world of ['moon', 'cindra', 'verdane', 'nivara'] as const) {
+      const at = groundToScene(here, world, 1, pose);
+      const scene = (v: Vec3) => dirToScene(v, world, pose);
+      const up = scene(frame.up);
+      expect(angleGap(headingFromCamera(scene(frame.north), up, at, pose), 0)).toBeLessThan(1e-6);
+      expect(angleGap(headingFromCamera(scene(frame.east), up, at, pose), Math.PI / 2)).toBeLessThan(1e-6);
     }
   });
 });

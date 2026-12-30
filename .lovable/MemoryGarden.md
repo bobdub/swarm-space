@@ -3398,3 +3398,9 @@ After tending: a foot in a glowing crack ends the walk, and the walker wakes as 
 Before tending: three far worlds, and only one of them could harm a walker. Feet clung to Verdane's cliffs and Nivara's ice was cold in name only. Written during the work, not before it.
 
 After tending: on Nivara the cold takes a walker's Health until they are back aboard, a quarter of an hour at the most, and it says so as they step out. On Verdane a run over a steep edge is a fall that hurts, while the gentle slopes still lead down. Boundary, stated plainly: only the ship keeps the cold out. A house built on the ice does not warm anyone yet.
+
+
+## December 30, 2026 — Looking down, now that we have landed
+Before tending: people stepped off the ramp onto new ground, opened the map, and it still showed them the stars. Written during the work, not before it.
+
+After tending: on the Moon and the three planets the map now shows the hills, the squares that can be claimed, whose land is whose, Cindra's burning cracks, and the way back to the ship. Boundary, stated plainly: it is a map and changes no ground. You can claim and build there, as before, and a shovel still does nothing.
