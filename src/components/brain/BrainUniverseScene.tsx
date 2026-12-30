@@ -254,7 +254,7 @@ import { commutatorNorm3D, entropyHessianNorm3D, FIELD3D_LAMBDA } from '@/lib/uq
 import { bindLifeUser, flushLife, isGhost, onLifeDeath, onLifeRebirth } from '@/lib/brain/life/lifeStore';
 import { isSeated, leaveSeat, teleportBody } from '@/lib/pub/seating';
 import { carryToPub } from '@/lib/raven/ship/tavernDoor';
-import { GHOST_WAY_BACK, type DeathCause } from '@/lib/brain/life/lifeMetrics';
+import { GHOST_WAY_BACK, leadsToPub, type DeathCause } from '@/lib/brain/life/lifeMetrics';
 import { fallIntoVolcano, stepInCindraLava } from '@/lib/brain/life/volcanoFall';
 import { LifeMetricsDriver } from '@/components/brain/life/LifeMetricsDriver';
 import { GhostTint } from '@/components/brain/life/GhostTint';
@@ -2150,7 +2150,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
   }, [guestCandidateId, physics, ready]);
 
   // ── Life triad (Health / Hunger / Stamina): death and rebirth ──────
-  // Health 0 rescues the body to the village circle (from Cindra's lava, to the pub) as a ghost; eating any
+  // Health 0 rescues the body to the village circle (from the planets' own dangers, to the pub) as a ghost; eating any
   // harvested food brings it back (`lib/brain/life/`). Device-local only.
   useEffect(() => {
     if (!selfId) return;
@@ -2159,8 +2159,8 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
       // Stand up first: a seat pin would pull the body back to its stool.
       if (isSeated()) leaveSeat();
       // Under way aboard The Raven a ghost stays with the crew, who can feed them.
-      const aboard = cause !== 'lava' && (getRaven()?.keepsGhost() ?? false);
-      const toBar = cause === 'lava';
+      const toBar = leadsToPub(cause);
+      const aboard = !toBar && (getRaven()?.keepsGhost() ?? false);
       if (toBar) carryToPub(selfId);
       else if (!aboard) teleportBody(selfId, spawnNearSharedVillage(selfId, getEarthPose()));
       const why = cause === 'starvation' ? 'You starved.'
@@ -2168,6 +2168,8 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
         : cause === 'shark' ? 'A shark took you.'
         : cause === 'volcano' ? 'You fell into the volcano.'
         : cause === 'lava' ? 'You stepped in the lava on Cindra.'
+        : cause === 'cold' ? 'You froze to death on Nivara.'
+        : cause === 'fall' ? 'You fell from too high on Verdane.'
         : cause === 'elsewhere' ? 'You died on your other device.'
         : cause === 'ship' ? 'The Raven could not keep you alive.'
         : 'A dragon struck you down.';

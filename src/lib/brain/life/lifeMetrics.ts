@@ -14,9 +14,10 @@
  *     (25 km to start, 0.04 points a metre) and only in deep water; out of
  *     the water it refills;
  *   - O_UQRC, coupling: an empty Hunger erodes Health (starvation), and an
- *     empty Stamina in deep water erodes Health (drowning);
- *   - L_damage: shark bites, dragon strikes, falling into the volcano, and The
- *     Raven run out of air, power or heat.
+ *     empty Stamina in deep water erodes Health (drowning), and so does the
+ *     cold of Nivara for as long as you are out in it;
+ *   - L_damage: shark bites, dragon strikes, falling into the volcano, falls
+ *     from Verdane's cliffs, and The Raven run out of air, power or heat.
  *
  * When Health reaches 0 the player becomes a ghost, u = (0, 0, 0): nothing
  * drifts, nothing hurts, tools and building are put away and only foraging
@@ -73,6 +74,16 @@ export const SHARK_BITE_DAMAGE = 200;
 /** Health a polar dragon's wing buffet or breath takes. */
 export const DRAGON_STRIKE_DAMAGE = 350;
 
+/** Seconds out in Nivara's cold that take all Health from full: 15 minutes. */
+export const COLD_SECONDS = 900;
+export const COLD_HEALTH_PER_S = LIFE_MAX / COLD_SECONDS;
+/** Coming down on Verdane no faster than this (m/s) does no harm: a jump, or a drop of 5 m. */
+export const SAFE_LANDING = 6;
+/** Health taken for each (m/s)² over that, so the harm grows with the height: about 200 for a cliff, everything from 23 m. */
+const FALL_DAMAGE = 9;
+export const fallDamage = (speed: number): number =>
+  (speed > SAFE_LANDING ? Math.round(FALL_DAMAGE * (speed * speed - SAFE_LANDING * SAFE_LANDING)) : 0);
+
 // ── Food ──────────────────────────────────────────────────────────────────
 /** Hunger a cooked meal restores (and as much Health). */
 export const MEAL_HUNGER = {
@@ -110,7 +121,10 @@ export interface LifeState {
   deaths: number;
 }
 
-export type DeathCause = 'starvation' | 'drowning' | 'shark' | 'dragon' | 'volcano' | 'lava' | 'ship' | 'elsewhere';
+export type DeathCause = 'starvation' | 'drowning' | 'shark' | 'dragon' | 'volcano' | 'lava' | 'cold' | 'fall' | 'ship' | 'elsewhere';
+
+/** Deaths on another world that end in the village pub, where a ghost eats free and The Raven's door is. */
+export const leadsToPub = (cause: DeathCause): boolean => cause === 'lava' || cause === 'cold' || cause === 'fall';
 
 export function freshLife(): LifeState {
   return { v: 1, health: LIFE_MAX, hunger: LIFE_MAX, stamina: LIFE_MAX, ghost: false, swumM: 0, deaths: 0 };
@@ -177,6 +191,8 @@ export interface LifeStepInput {
   swimming: boolean;
   /** Metres moved through deep water since the last step. */
   swimMetres: number;
+  /** True while the body is out in Nivara's cold. */
+  cold?: boolean;
 }
 
 export interface LifeChange {
@@ -215,11 +231,13 @@ export function stepLife(s: LifeState, input: LifeStepInput): LifeChange {
     stamina = Math.min(LIFE_MAX, stamina + (LIFE_MAX / STAMINA_RECOVER_S) * dt);
   }
 
-  // O_UQRC: empty Hunger and exhaustion in deep water couple into Health.
+  // O_UQRC: empty Hunger, exhaustion in deep water and the cold couple into Health.
   const starveLoss = STARVE_HEALTH_PER_S * starvingS;
   const drownLoss = DROWN_HEALTH_PER_S * drowningS;
-  const health = Math.max(0, s.health - starveLoss - drownLoss);
-  const died: DeathCause | null = health <= 0 && s.health > 0 ? (drownLoss >= starveLoss ? 'drowning' : 'starvation') : null;
+  const coldLoss = input.cold ? COLD_HEALTH_PER_S * dt : 0;
+  const health = Math.max(0, s.health - starveLoss - drownLoss - coldLoss);
+  const died: DeathCause | null = health > 0 || s.health <= 0 ? null
+    : coldLoss > Math.max(drownLoss, starveLoss) ? 'cold' : drownLoss >= starveLoss ? 'drowning' : 'starvation';
 
   const next: LifeState = { ...s, health, hunger, stamina, swumM: s.swumM + metres };
   return { state: died ? becomeGhost(next) : next, died };

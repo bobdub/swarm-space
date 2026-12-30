@@ -33,6 +33,7 @@ Lifetime metres swum (saved with the rest of the state) widen the range:
 
 - Hunger at 0 erodes Health at 0.5 /s (only for the seconds actually spent at 0).
 - Stamina at 0 in deep water erodes Health at 5 /s (minor drowning) until the swimmer reaches a hull, a jetty or the shallows.
+- The cold of Nivara erodes Health at 1.1 /s (`COLD_SECONDS`: 15 minutes from full) for as long as you are outside The Raven there. Her own floor, ramp included, is out of the cold; a building is not. You are told on stepping out how long you can last, and again when Health is low.
 
 ## Damage (L_damage)
 
@@ -40,6 +41,7 @@ Lifetime metres swum (saved with the rest of the state) widen the range:
 - Polar dragon: −350 Health for a wing buffet (within half the wingspan + 4 m of its body) or breath (standing within 18 m of the point under it). Each dragon then leaves you alone for 20 s. Dragon flight is already a pure function of the shared clock, so this check needs nothing from the network.
 - The volcano: falling down the vent into the magma, or through to the core, takes all Health at once (`volcanoFall.ts`). A ghost who falls in is only carried back to the village.
 - The lava on Cindra: standing in a glowing crack takes all Health at once, and you wake as a ghost in the village pub, by the tavern door. A ghost who steps in it is only carried back. A jump clears a crack, and a floor built over one is safe. `src/lib/brain/cindraLava.ts` works out where the lava is with the same noise the shader draws it with.
+- Falls on Verdane: coming down faster than 6 m/s costs 9 Health for each (m/s)² over that (`fallDamage`), about 200 for one of its cliffs and everything from 23 m. A plain jump is safe. Feet no longer follow ground steeper than `VERDANE_CLIFF` (about 35 degrees), so running over a cliff's edge is a fall; going down it slowly, or by a gentler slope, is not. Other worlds have no such falls.
 - Home-guarding villagers: **not built yet.** Players cannot attack villagers today, so there is nothing for them to defend against.
 
 ## Food
@@ -61,8 +63,8 @@ Eating with Hunger and Health both full is refused and spends nothing. Sushi is 
 
 ## Death, ghost and rebirth
 
-1. Health reaches 0 (starvation, drowning, shark, dragon, volcano, Cindra's lava, or The Raven run out of air, power or heat). Aboard The Raven under way the ghost stays on the ship instead of going to the village (`docs/features/the-raven.md`).
-2. The body is carried to the village circle (`spawnNearSharedVillage`), or into the pub from Cindra's lava (`carryToPub`), `u = (0, 0, 0)`, `ghost: true`.
+1. Health reaches 0 (starvation, drowning, shark, dragon, volcano, Cindra's lava, Nivara's cold, a fall on Verdane, or The Raven run out of air, power or heat). Aboard The Raven under way the ghost stays on the ship instead of going to the village (`docs/features/the-raven.md`).
+2. The body is carried to the village circle (`spawnNearSharedVillage`), or into the pub from the planets' own dangers (lava, cold and falls: `leadsToPub`, `carryToPub`), `u = (0, 0, 0)`, `ghost: true`.
 3. The avatar is drawn spectral: opacity 0.45, cyan-to-violet glow (`GhostTint`).
 4. Tool and weapon swings and building are refused (`applyToolToTarget`, build staging, `PendingBuildsLayer`). Gather tools on nature still work, so fruit and honey can be foraged with the Wooden Bucket (a free starter tool a ghost can still take in hand), and the pond's rod rack lends to ghosts too.
 5. Eating **any** harvested food (fruit, honey, fish, eggs or a meal) resets `u` to full and clears the ghost.

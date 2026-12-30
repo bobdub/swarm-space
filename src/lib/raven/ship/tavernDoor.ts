@@ -25,7 +25,7 @@ export function goToTavern(selfId: string): string | null {
 }
 
 /**
- * Carried off to the pub from wherever you were, as Cindra's lava does. Your place on this voyage is
+ * Carried off to the pub from wherever you were, as the planets' own dangers do. Your place on this voyage is
  * given up, or she would have you straight back aboard; the door beside you leads to her again.
  */
 export function carryToPub(selfId: string): void {
