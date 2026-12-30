@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Html } from '@react-three/drei';
-import { useFrame, useThree } from '@react-three/fiber';
+import { useFrame } from '@react-three/fiber';
+import { CSS_H, CSS_W, CUTOUT, CanvasAboveFilm, filmScale } from '@/components/brain/filmWindow';
 import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
 import { getLocalPeerId } from '@/lib/pub/gameTableStore';
 import {
@@ -41,27 +42,11 @@ import { YT, YouTubePlayer, youtubeErrorText, youtubePlayerSrc } from '@/lib/pub
 export const SCREEN_W = 5.6;
 export const SCREEN_H = (SCREEN_W * 9) / 16;
 
-/** The frame's own size in CSS pixels, laid onto the plane in the world. */
-const CSS_W = 1280;
-const CSS_H = 720;
-/** Drei's transformed Html draws 40 CSS px per world unit. */
-const HTML_SCALE = (SCREEN_W * 40) / CSS_W;
-
 const SYNC_TICK_MS = 250;
 /** Ask around this often, in case a change was missed. */
 const ASK_EVERY_MS = 15_000;
 /** A state change this soon after a click on the film was that click. */
 const CLICK_WINDOW_MS = 1500;
-
-/**
- * Clears a window in the canvas (colour and alpha zero) and keeps its depth.
- * A shader, because three writes alpha 1 for any opaque built-in material.
- */
-const CUTOUT = new THREE.ShaderMaterial({
-  vertexShader: 'void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: 'void main() { gl_FragColor = vec4(0.0); }',
-  blending: THREE.NoBlending,
-});
 
 /**
  * Whether you (your avatar, not the camera) are up in the lounge, where the
@@ -263,28 +248,6 @@ function Film({ videoId }: { videoId: string }) {
   );
 }
 
-/**
- * While a film is on, the canvas sits one layer above it and lets clicks
- * through. World clicks listen on the canvas's parent, so they still land.
- * Checked every frame because any other in-world label that mounts resets
- * these styles (drei's Html does so on every mount).
- */
-function CanvasAboveFilm() {
-  const canvas = useThree((s) => s.gl.domElement);
-  useFrame(() => {
-    const { style } = canvas;
-    if (style.zIndex !== '1') style.zIndex = '1';
-    if (style.position !== 'relative') style.position = 'relative';
-    if (style.pointerEvents !== 'none') style.pointerEvents = 'none';
-  });
-  useEffect(() => () => {
-    canvas.style.zIndex = '';
-    canvas.style.position = '';
-    canvas.style.pointerEvents = '';
-  }, [canvas]);
-  return null;
-}
-
 export function PubScreen() {
   const state = usePubScreen();
   const { inside, prefs, player } = usePubScreenLocal();
@@ -328,7 +291,7 @@ export function PubScreen() {
           <mesh material={CUTOUT}>
             <planeGeometry args={[SCREEN_W, SCREEN_H]} />
           </mesh>
-          <Html transform scale={HTML_SCALE} zIndexRange={[0, 0]}>
+          <Html transform scale={filmScale(SCREEN_W)} zIndexRange={[0, 0]}>
             <Film key={videoId} videoId={videoId} />
           </Html>
         </>

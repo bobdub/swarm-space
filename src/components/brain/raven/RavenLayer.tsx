@@ -21,11 +21,11 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { toast } from 'sonner';
+import type { ScreenState } from './ship/EpisodeFilm';
 import { RavenShip } from './ship/RavenShip';
 import { ShipLife } from './ship/ShipLife';
 import { RopePanel, Ropes } from './ship/Ropes';
 import { PilotControls } from './ship/PilotControls';
-import { EpisodeCinema } from './ship/EpisodeCinema';
 import { TavernDoorAshore } from './ship/TavernDoorAshore';
 import { CrewCard, PostPanel, ReturnCard, SleepPanel, StrandedCard, useCrewWatch } from './ship/CrewHud';
 import { ShipDayCard } from './ship/ShipDayCard';
@@ -70,10 +70,9 @@ export interface RavenHost {
   logOpen: boolean;
   openLog: () => void;
   closeLog: () => void;
-  /** Is DWMW playing over the view? */
-  screenOn: boolean;
-  openScreen: () => void;
-  closeScreen: () => void;
+  /** The bunk room's DWMW screen. */
+  screen: ScreenState;
+  setScreen: (screen: ScreenState) => void;
 }
 
 /** Mesh peers online anywhere in SWARM, not only in the Brain: linked to us, or known by their beacon. Read afresh every two seconds. */
@@ -109,9 +108,7 @@ export function useRavenHost(variant: BrainVariant, userId: string | null, guest
   const [logOpen, setLogOpen] = useState(false);
   const openLog = useCallback(() => setLogOpen(true), []);
   const closeLog = useCallback(() => setLogOpen(false), []);
-  const [screenOn, setScreenOn] = useState(false);
-  const openScreen = useCallback(() => setScreenOn(true), []);
-  const closeScreen = useCallback(() => setScreenOn(false), []);
+  const [screen, setScreen] = useState<ScreenState>('off');
 
   // A new day when the player comes back to the tab.
   const { refreshDay } = log;
@@ -173,7 +170,7 @@ export function useRavenHost(variant: BrainVariant, userId: string | null, guest
     };
   }, [enabled, mind]);
 
-  return { enabled, log, mind, chats, day, purse, logOpen, openLog, closeLog, screenOn, openScreen, closeScreen };
+  return { enabled, log, mind, chats, day, purse, logOpen, openLog, closeLog, screen, setScreen };
 }
 
 /** The Raven, once she is in the world. */
@@ -254,11 +251,11 @@ export function RavenWorld({ host, selfId, busy, toVillage }: { host: RavenHost;
       <TavernDoorAshore trail={scene?.pawTrail ?? false} />
       <group ref={earthRef}>
         <group ref={shipRef}>
-          <RavenShip landed={landed} scene={scene} motion={prefs.motion} showering={work === 'shower'} />
+          <RavenShip landed={landed} scene={scene} motion={prefs.motion} showering={work === 'shower'} screen={host.screen} onScreen={host.setScreen} />
           <ShipLife
             whereAmI={whereAmI} voyage={voyage} mind={host.mind} flight={raven} day={host.day} onWork={setWork} onHome={goHome}
-            logOpen={host.logOpen} onOpenLog={host.openLog} onCloseLog={host.closeLog} busy={busy || host.screenOn}
-            onTavern={tavern} onOpenScreen={host.openScreen}
+            logOpen={host.logOpen} onOpenLog={host.openLog} onCloseLog={host.closeLog} busy={busy || host.screen === 'max'}
+            onTavern={tavern} screen={host.screen} setScreen={host.setScreen}
           />
           <Ropes raven={raven} />
         </group>
@@ -284,7 +281,6 @@ function Hud({ raven, host, flying, mobile, toVillage }: { raven: RavenFlight; h
   const { post, bunk } = seen.crew.find((m) => m.self) ?? {};
   return (
     <>
-      {host.screenOn && <EpisodeCinema onClose={host.closeScreen} />}
       {!host.logOpen && (
         <div className="absolute left-3 z-[60] w-56 space-y-1.5 text-sm text-[#f6ecd9]" style={{ top: mobile ? '10.5rem' : '7rem' }}>
           <ShipDayCard raven={raven} day={host.day} guest={host.purse.guest} open={card === 'day'} onToggle={toggle('day')} />

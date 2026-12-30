@@ -13,6 +13,7 @@ import { groundUnderShip, type Berth } from '@/lib/raven/ship/berth';
 import { ANCHOR_BUTTON, BRIDGE_CLOCK, BULKHEADS, BULKHEAD_T, CEILING, CREW_SPOTS, DOOR_H, EPISODE_SCREEN, HOME_BUTTON, LOG_SCREEN, RAMP_HALF, SHIP_ROOMS, SHOWER, SIDE_CONSOLE, STERN_Z, TAVERN_DOOR, WALL_PANEL, WALL_T, hullHalfWidthAt } from '@/lib/raven/ship/shipLayout';
 import { CalendarBoard } from './CalendarBoard';
 import { WorldClockFace } from '@/components/brain/WorldClockFace';
+import { EpisodeFilm, type ScreenState } from './EpisodeFilm';
 import { bake, type Finish, type Part, type V3 } from './bake';
 import { crewParts } from './crewParts';
 import { DOOR_SIGN_AT, SHIP_TRAIL, doorLampParts, pawParts } from './tavernDoorParts';
@@ -92,8 +93,10 @@ const jobLamps = (lit: number): Part[] => [0, 1, 2].map((i) => ({
   shape: new THREE.SphereGeometry(0.06, 12, 8), colour: i < lit ? '#ffc24a' : '#4a3a20', at: [0.75 + i * 0.3, 1.22, -17.3] as V3, finish: i < lit ? 'glow' : 'metal',
 }));
 
-/** `landed` is where she stands on her legs, or null in the air. `showering` runs the water. */
-export function RavenShip({ landed, scene, motion, showering }: { landed: Berth | null; scene: CabinScene | null; motion: boolean; showering: boolean }) {
+/** `landed` is where she stands on her legs, or null in the air. `showering` runs the water; `screen` is what the DWMW screen is doing. */
+export function RavenShip({ landed, scene, motion, showering, screen, onScreen }: {
+  landed: Berth | null; scene: CabinScene | null; motion: boolean; showering: boolean; screen: ScreenState; onScreen: (screen: ScreenState) => void;
+}) {
   const drawing = useMemo(shipParts, []);
   const { glass } = shipMaterials();
   const chart = scene ? `${scene.chart.join()}|${scene.chartRanks.join()}` : '';
@@ -139,7 +142,7 @@ export function RavenShip({ landed, scene, motion, showering }: { landed: Berth 
       <Sign text={landed ? 'VILLAGE' : 'SPACEWALK'} at={[HOME_BUTTON.x, HOME_BUTTON.y + 0.32, STERN_Z - 0.075]} width={0.62} turnY={Math.PI} />
       <Sign text={anchored ? 'ANCHOR DOWN' : 'ANCHOR'} at={[ANCHOR_BUTTON.x + 0.075, ANCHOR_BUTTON.y + 0.32, ANCHOR_BUTTON.z]} width={0.62} turnY={Math.PI / 2} />
       <LogPage />
-      <EpisodeScreen />
+      <EpisodeScreen screen={screen} onScreen={onScreen} />
       {/* The ship's chronometer: on the bridge, beside the door to the galley, where the log screen does not hide it from the pilot. */}
       <group position={[BRIDGE_CLOCK.x, BRIDGE_CLOCK.y, BRIDGE_CLOCK.z]} rotation-y={Math.PI}>
         <WorldClockFace width={0.95} look="ship" />
@@ -280,8 +283,8 @@ function LogPage() {
   );
 }
 
-/** The DWMW screen in the bunk room: a still of the ship and a play button. Holding the prompt plays it (`EpisodeCinema`). */
-function EpisodeScreen() {
+/** The DWMW screen in the bunk room: a still of the ship and a play button until the prompt is held, then the film itself (`EpisodeFilm`). */
+function EpisodeScreen({ screen, onScreen }: { screen: ScreenState; onScreen: (screen: ScreenState) => void }) {
   const { x, y, z, width, height } = EPISODE_SCREEN;
   const still = useMemo(() => {
     const t = new THREE.TextureLoader().load('/raven/scenes/raven-hull.webp');
@@ -292,18 +295,22 @@ function EpisodeScreen() {
   const play = useMemo(() => new THREE.Shape([[-0.13, -0.17], [0.19, 0], [-0.13, 0.17]].map(([a, b]) => new THREE.Vector2(a, b))), []);
   return (
     <group position={[x, y, z + 0.07]} name="episode-screen">
-      <mesh>
-        <planeGeometry args={[width, height]} />
-        <meshBasicMaterial map={still} toneMapped={false} />
-      </mesh>
-      <mesh position={[0, 0, 0.01]}>
-        <circleGeometry args={[0.3, 32]} />
-        <meshBasicMaterial color="#140e08" transparent opacity={0.75} />
-      </mesh>
-      <mesh position={[0, 0, 0.02]}>
-        <shapeGeometry args={[play]} />
-        <meshBasicMaterial color="#ffc56a" toneMapped={false} />
-      </mesh>
+      {screen !== 'off' ? <EpisodeFilm width={width} height={height} max={screen === 'max'} onScreen={onScreen} /> : (
+        <>
+          <mesh>
+            <planeGeometry args={[width, height]} />
+            <meshBasicMaterial map={still} toneMapped={false} />
+          </mesh>
+          <mesh position={[0, 0, 0.01]}>
+            <circleGeometry args={[0.3, 32]} />
+            <meshBasicMaterial color="#140e08" transparent opacity={0.75} />
+          </mesh>
+          <mesh position={[0, 0, 0.02]}>
+            <shapeGeometry args={[play]} />
+            <meshBasicMaterial color="#ffc56a" toneMapped={false} />
+          </mesh>
+        </>
+      )}
       <Sign text="WATCH DWMW" at={[0, height / 2 + 0.24, 0]} width={1.5} />
     </group>
   );
