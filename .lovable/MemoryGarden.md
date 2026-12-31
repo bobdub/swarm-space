@@ -1,5 +1,21 @@
 ## MemoryGarden
 
+### January 1, 2027 — One land, from the bar to the throne
+Before tending: the gardener said it should be a full continent, with the roost at its extreme south, as on the map from
+the book. This reflection was written while the work was under way.
+
+After tending: the sea between the village and the dragons is land now, thawed and green, and the golden path crosses it
+and climbs to the rock under the throne. The village did not move, so it keeps its sunrises. A boundary, stated plainly:
+the path leads to dragons, and dragons strike.
+
+### January 1, 2027 — The island nobody could see
+Before tending: the gardener looked for the bigger island and found the old one. This reflection was written while the
+work was under way.
+
+After tending: the new release had never left the shed. One test, that the sea fills quickly, missed its time by ten
+milliseconds, because the bigger lake was measured the long way round. It is measured the short way now, to the same
+water, square by square. The test was right, and its limit stays.
+
 ### January 1, 2027 — Room between the houses
 Before tending: the gardener asked for the brewer's island to be five times as big, growing towards the roost, with the
 village at that end, and then remembered the sunrises. This reflection was written while the work was under way.
@@ -3556,3 +3572,9 @@ After tending: every creature and plant that is there can be taken, each once. F
 Before tending: the gardener pressed Print Screen in SwarmOS and nothing came, because the key called a program that was never packed. The address bar had no menu for the mouse at all. Written during the work, not before it.
 
 After tending: the key keeps a picture in Pictures and lays it ready to paste, into a chat or a new post, and a right-click pastes in the address, in pages and in members' sites. Boundary, stated plainly: while a menu is open the key does nothing, and the picture goes nowhere until a hand puts it there.
+
+
+### January 1, 2027 — Dead is dead
+Before tending: the gardener asked why the caretaker kept guarding the evolved creatures. Young kinds could only be watched, and whatever was killed walked again ten minutes later, and had never died for anybody else. The caretaker had called that natural, and it was not. Written during the work, not before it.
+
+After tending: every one of them can be hunted or gathered, and a death is a death: for every player, and for the evolution, which goes on only from those that were left. Boundary, stated plainly: a kind can now be hunted out for good, even one somebody named, and one player can do it. A place where nothing is left lies empty for a day before new life finds it. Someone on an older release still sees the dead walking.

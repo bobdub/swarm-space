@@ -598,7 +598,7 @@ function evolvedWorkOf(toolPrefabId: string): EvolvedWork | null {
 }
 
 /**
- * Work the evolved body in reach with this tool, if it is settled and the
+ * Work the evolved body in reach with this tool, if the
  * tool fits its closest kin (`evolvedHarvest.ts`). Every yield goes straight
  * to the bag: drops on the ground are for things all peers share. Returns
  * false, having done nothing, when there is nothing for the tool here.
@@ -664,7 +664,6 @@ const EVOLVED_TOOL: Record<string, string> = {
   fish: 'Cast a Fishing Rod at it.',
   shark: 'Cast a Fishing Rod at it.',
   dragon: 'It is not for hunting. Run: it hunts you.',
-  changing: 'Its kind is still changing. Leave it for now.',
 };
 
 /** Say why a bucket, axe or knife did nothing to the creature in reach. False when there is none. */

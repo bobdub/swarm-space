@@ -17,6 +17,7 @@
  * that consults the class.
  */
 import type { Vec3 } from './earth';
+import { isPolarIce } from './emberIsle/emberIsleSite';
 import { sampleLandMask, WATER_WADE_DEPTH, sampleSurfaceLift } from './surfaceProfile';
 import { sampleVolcanoElevation, type VolcanoOrgan } from './volcanoOrgan';
 
@@ -27,11 +28,10 @@ export type SurfaceClass =
   | 'volcLand' // volcanic uplift (may be over an ocean cell)
   | 'ice';     // polar cap
 
-const ICE_LATITUDE_ABS = 0.92; // |n.y| above this counts as polar cap
 const SHORE_BAND = 0.15;       // landMask band counted as shoreline
 
-function classify(landMask: number, volcLift: number, absLat: number): SurfaceClass {
-  if (absLat >= ICE_LATITUDE_ABS) return 'ice';
+function classify(landMask: number, volcLift: number, ice: boolean): SurfaceClass {
+  if (ice) return 'ice';
   if (volcLift >= WATER_WADE_DEPTH) return 'volcLand';
   if (landMask >= 0.5 + SHORE_BAND) return 'land';
   if (landMask >= 0.5 - SHORE_BAND) return 'shore';
@@ -53,8 +53,7 @@ export function sampleSurfaceClass(
   // Total dry uplift relative to wade depth — this is what the physics
   // dryness mask already consults, so the color follows the same source.
   const totalLift = surfaceLift + volcLift;
-  const absLat = Math.abs(localNormal[1]);
-  return classify(landMask, totalLift, absLat);
+  return classify(landMask, totalLift, isPolarIce(localNormal));
 }
 
 /** Numeric tag for shader/uniform consumption. Stable ordering. */
