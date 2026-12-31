@@ -21,7 +21,7 @@ import {
   EARTH_RADIUS, SOLAR_ORBIT_PERIOD, SUN_DISTANCE, getEarthPose, quatRotate, type EarthPose, type Vec3,
 } from './earth';
 import { registerFooting, type Frame } from './footing';
-import { digPools } from './verdanePools';
+import { digPools } from './planetPools';
 import { globeFooting, makeGlobe, seeded, type Globe } from './globe';
 
 export type PlanetId = 'cindra' | 'verdane' | 'nivara';
@@ -126,7 +126,7 @@ function spots(seed: number, count: number, radius: [number, number], height: [n
 const offSpot = (n: Vec3, s: Spot, world: number) =>
   (Math.acos(Math.min(1, n[0] * s.n[0] + n[1] * s.n[1] + n[2] * s.n[2])) * world) / s.radius;
 
-/** Cindra: dark plains between broken ridges, and burnt-out cones with a bowl at the top. */
+/** Cindra: dark plains between broken ridges, and burnt-out cones with a bowl at the top, a few of them full of warm water. */
 const CINDRA_R = 560;
 export const CINDRA_CONES: readonly Spot[] = spots(0xc1d7a, 14, [58, 105], [18, 38]);
 function cindraShape() {
@@ -139,13 +139,13 @@ function cindraShape() {
       const x = offSpot(n, c, CINDRA_R);
       if (x < 1) h += c.height * (1 - x) ** 1.5 - c.height * 0.75 * (1 - smooth(0, 0.24, x));
     }
-    return h;
+    return digPools('cindra', n, h, CINDRA_R);
   };
 }
 
 /** The steep sides of Verdane's tablelands, about 35 degrees and more. The gentler ones can be walked down. */
 export const VERDANE_CLIFF = 0.7;
-/** Verdane: copper-green tablelands in steps, with rippled flats between, and a few pools (`verdanePools.ts`). */
+/** Verdane: copper-green tablelands in steps, with rippled flats between, and a few pools (`planetPools.ts`). */
 const VERDANE_R = 640;
 function verdaneShape() {
   const a = noise(0x92);
@@ -154,11 +154,11 @@ function verdaneShape() {
     const rise = (0.7 * a(n, 3.1) + 0.3 * a(n, 8.7)) * 5;
     const floor = Math.floor(rise);
     const h = (floor + smooth(0.72, 0.98, rise - floor)) * STEP - 2 * STEP + 0.7 * a(n, 26) + 0.35 * Math.sin(n[0] * 60 + 9 * a(n, 6));
-    return digPools(n, h, VERDANE_R);
+    return digPools('verdane', n, h, VERDANE_R);
   };
 }
 
-/** Nivara: a smooth shell of ice, split by long sunken cracks and heaved up in low domes. */
+/** Nivara: a smooth shell of ice, split by long sunken cracks with a little meltwater in them, and heaved up in low domes. */
 const NIVARA_R = 700;
 const NIVARA_DOMES = spots(0x1ce, 26, [50, 110], [5, 13]);
 function nivaraShape() {
@@ -170,7 +170,7 @@ function nivaraShape() {
       const x = offSpot(n, d, NIVARA_R);
       if (x < 1) h += d.height * (1 - x * x) ** 2;
     }
-    return h;
+    return digPools('nivara', n, h, NIVARA_R);
   };
 }
 

@@ -3479,3 +3479,9 @@ After tending: the pilot names a place and may get up, and she flies there and s
 Before tending: a new SwarmOS asked for a time zone from six hundred names, and the gardener, in New Zealand, met a screen full of Etc/GMT with its signs the wrong way round. Written during the work, not before it.
 
 After tending: it asks "Where are you?", and a few letters of a country or a city are enough, or a scroll through a short window. Boundary, stated plainly: it knows countries and the large cities of the time zone data, so a small town finds nothing, and it says to try the country.
+
+
+## December 31, 2026 — An axe that is an axe
+Before tending: whatever a gardener picked up, the hand showed the same stick with a coloured block on its end. Written during the work, not before it.
+
+After tending: the knife, axe, shovel, picks, sickle, Boundary Marker and salt each have their own shape, in the hand, on the ground and with the villagers. A tool forged in the Lab takes the shape of its work and the colour of what it is made of. Boundary, stated plainly: only the look has changed, not what a tool does, and friends still can't see what is in each other's hands.
