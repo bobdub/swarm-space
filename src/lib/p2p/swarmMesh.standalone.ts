@@ -22,7 +22,7 @@ import { fitsRelay, isRelayableMessage, RelayPresenceThrottle, summarizeCandidat
 import { isPublicWalletAddress } from '@/lib/uqrc/namespaceIdentity';
 import { FUTURE_LIMIT_MS, getChainMark, planCatchup, saveChainMark, type ChainMark } from '@/lib/blockchain/chainCatchup';
 import { KeptApart, type DialIntent } from './keptApart';
-import { resolveSignalingEndpoints, signalingAnswers, SignalingEndpointRotation, type SignalingEndpoint } from './signalingEndpoints';
+import { localSignalingEndpoint, resolveSignalingEndpoints, signalingAnswers, SignalingEndpointRotation, type SignalingEndpoint } from './signalingEndpoints';
 import { networkNow, recordPeerClockSample } from '@/lib/time/networkClock';
 import { appReleasePacket, getAppVersionWatch } from './appVersion';
 import { sendReleaseWhenClear } from './releaseHandshake';
@@ -2813,6 +2813,7 @@ export class StandaloneSwarmMesh {
 
     try {
       const Peer = (await import('peerjs')).default;
+      this.signalingRotation.useLocal(await localSignalingEndpoint());
       if (stopped()) return;
       const endpoint = this.signalingRotation.current();
 
@@ -2837,10 +2838,11 @@ export class StandaloneSwarmMesh {
       if (!initResult.success) {
         console.warn(`[SwarmMesh] ❌ PeerJS init failed on ${endpoint.label}: ${initResult.error}`);
         // An ID still held by the same server is not the server's fault.
+        const wasLocal = this.signalingRotation.isLocal();
         if (!initResult.idTaken && this.signalingRotation.reportFailure()) {
           console.warn(`[SwarmMesh] 🔀 Signaling failover → ${this.signalingRotation.current().label}`);
           // The server on this device answers at once, so there is nothing to wait for.
-          if (this.signalingRotation.isNearby()) {
+          if (wasLocal || this.signalingRotation.isNearby()) {
             this.destroyPeerInstance(peer);
             this.initInProgress = false;
             this.reconnectAttempt = 0;

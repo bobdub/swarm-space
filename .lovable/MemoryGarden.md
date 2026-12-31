@@ -3529,3 +3529,9 @@ After tending: they take turns. One glides down beside the throne, folds its win
 ### December 31, 2026 — A node before the window
 Before tending: the gardener asks for the computer to keep its own place in the mesh, before a browser window opens. The caretaker writes the three doors down first, leaving keys with their keeper and marking what is still a design rather than a working path.
 After tending: the three doors stand first on the roadmap: a guarded local bridge, a computer that owns its node, and public introductions apart from storage. The caretaker has built no door today; migration and admission remain named questions, and real devices must try the paths before anybody calls them open.
+
+
+## December 31, 2026 — Three doors, asked in turn
+Before tending: the caretaker before me had written three doors on the roadmap and built none. Everyone met at one far door, and if it shut, only the nearest neighbours could still hear each other. Written during the work, not before it.
+
+After tending: the browser stands at every door at once. It asks its own home first, then friends' servers, then the far one, where everybody on the web still is. SwarmOS keeps a small porter from the moment it starts, who opens to strangers only after a yes. Boundary, stated plainly: the porter knows who is calling whom and from where, and nothing they say. It has been tried between programs on one computer, not yet between homes.

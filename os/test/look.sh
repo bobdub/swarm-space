@@ -247,6 +247,22 @@ exec bash <<'LOOK'
     rm "$HOME/snap-added"
   fi
   [ ! -e /etc/swarmos-test-update ] || [ ! -d /snap/swarmos-test-snap ] || date > "$HOME/snap-added"
+  # Signaling runs from the start, for this computer alone. Everybody is let in only after a yes, and off stays off.
+  introduces() { [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$@" http://127.0.0.1:7776/signaling/peerjs/id)" = "$code" ]; }
+  if [ ! -e "$HOME/kept" ]; then
+    code=200; check 'signaling starts with SwarmOS' within 60 introduces
+    check 'and the browser finds it' grep -qx 7776 "$XDG_RUNTIME_DIR/swarmos-signaling"
+    code=403; check 'but not for a web page' introduces -H 'Origin: https://example.org'
+    check 'nor for the network' sh -c '! curl -s --max-time 5 "http://$(hostname -I | cut -d" " -f1):7776/signaling/peerjs/id"'
+    check 'and there is nothing else in it' sh -c '[ "$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:7776/health)" = 404 ]'
+    /usr/lib/swarmos/signaling choose public
+    code=200; check 'after a yes everybody is let in' within 30 introduces -H 'Origin: https://example.org'
+    /usr/lib/swarmos/signaling choose off
+    silent() { ! curl -s --max-time 5 http://127.0.0.1:7776/ && [ ! -e "$XDG_RUNTIME_DIR/swarmos-signaling" ]; }
+    check 'it can be turned off' within 30 silent
+  else
+    check 'signaling that was turned off stays off' sh -c '[ "$(/usr/lib/swarmos/signaling choice)" = off ] && ! curl -s --max-time 5 http://127.0.0.1:7776/'
+  fi
   # A Personal Server is set up at the first start, and must be back by itself at every later one, with what it holds.
   server=/usr/lib/swarmos/personal-server
   piece=$(printf swarm | sha256sum | cut -d' ' -f1)

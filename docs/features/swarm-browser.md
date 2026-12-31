@@ -174,6 +174,29 @@ it does when a file can't be replaced. Members' data is in another folder and is
 Versions before 1.12 can't do this. Their members get one notice to install the newest by
 hand (`src/lib/app/oldApp.ts`): only newer apps name their own version in `version.json`.
 
+## Signaling: several doors at once
+
+bobdub asked for this on 31 December 2026. Before two peers can connect, a signaling server has to pass their first
+messages between them. Servers don't know each other's peers, so a page at one of them is out of reach for everybody at
+another. Swarm Browser therefore stands at all of them for the page (`src/nearby/doors.cjs`), as `swarm://local/signaling`
+(see [The swarm:// local services](#the-swarm-local-services)), and asks them one after the other when somebody is called:
+
+1. **This computer and its network**: its own pages, and the Swarm Browsers on the same network (`src/nearby/network.cjs`).
+2. **The signaling of this computer's own SwarmOS**, if it is one ([swarmos.md](swarmos.md)).
+3. **SWARM servers**, up to four, which a person adds by name under *More*, *SWARM servers* (`src/signalingWindow/`,
+   `src/signalingServers.cjs`): a friend's or a public one. Only `wss://` is taken, and `ws://` for one in the person's own home.
+4. **PeerJS Cloud**, where every website and phone is. It is always there, so nobody on the web is out of reach.
+
+- A call goes to one door at a time. It goes on to the next when a door says that it doesn't have that peer (`EXPIRE`), when
+  the door closes, or when nobody answers within 6 seconds, so no server can hide a peer by keeping quiet. An answer goes back the way
+  the offer came.
+- Only PeerJS Cloud can say that an id is taken. Each server gets a token of its own, so none can take this peer's place at another.
+- The page gets in only while a server on the internet does. Otherwise it is turned away and does what it always did: it tries PeerJS
+  Cloud itself, and then the local network alone (next section). Changing servers never closes a link that is open (`retirePeer`).
+- The local network is therefore in use whenever SWARM is on, and no longer only without the internet. Windows and a Mac may
+  ask once whether the app may use it.
+- A private tab gets no `swarm://local/signaling`. The Android app has none of this yet: it is at PeerJS Cloud, and at the local network without it.
+
 ## With no server at all
 
 Peers find each other through PeerJS Cloud, never through the site. When that doesn't
@@ -187,7 +210,7 @@ answer, two things keep the mesh going:
   network, phones included. The lobby beacon then introduces newcomers as usual. The page
   asks every 30 s whether the shared server is back, and returns to it.
 
-The local network is touched only while the page needs it: a multicast call to
+The local network is touched only while a page is connected: a multicast call to
 `239.255.83.87:48387` every 4 s, and one WebSocket between each two devices that carries
 peer ids and signaling messages. Windows may ask once whether the app may use the network.
 It can't reach beyond that network: people in different places need a server on the
@@ -202,7 +225,15 @@ brings the window back. The page is loaded afresh as it goes out of sight, which
 call, so a closed window never leaves a microphone or camera on (`src/keepSharing.cjs`,
 `src/tray.cjs`).
 
-## The swarm:// local bridge
+## The swarm:// local services
+
+`swarm://local/<service>` names what SWARM's page may reach on its own computer. The list is in `src/main.cjs`
+(`src/localServices.cjs`) and has two names: `mintme-bridge` and `signaling`. The page asks the app's own address,
+`/?local=<service>`, and is told a place on `127.0.0.1` under a word made anew at each start, open to the app's `Origin` alone.
+It names no host, port, pool or path, and is never told a password. Any other name is a 404, and an ordinary `ws://` or `wss://`
+call to `localhost` is refused as before. `/?mintme-bridge` is the older way to ask for the first, which installed releases of the site use.
+
+### The miner's bridge
 
 bobdub asked for this on 29 December 2026, as the one exception to "the browser is left as it
 is for SwarmOS". On SwarmOS a member's Personal Server runs on the same computer, at
@@ -235,8 +266,8 @@ always 404. The Android app has no such bridge. The runbook
 
 - The page has no line to the computer: sandbox on, no Node, no preload. Only the
   toolbar and the screen picker have small preloads of their own.
-- One thing on the computer is reached for the page, and only this: the MintMe miner's bridge of
-  the SwarmOS Personal Server (`src/mintmeBridge.cjs`, see "The swarm:// local bridge" below).
+- Two things on the computer are reached for the page, and only these: the MintMe miner's bridge of
+  the SwarmOS Personal Server, and signaling (see "The swarm:// local services" above).
   The page still gets no preload and no Node for it.
 - SWARM's own page never leaves SWARM. Links to websites open in tabs of their own; links for other
   programs go to the system, and only `https`, `http`, `mailto` and `tel` are passed on.

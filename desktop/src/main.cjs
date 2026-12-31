@@ -5,6 +5,8 @@ const { app, Menu, session, shell } = require('electron')
 const { APP_ORIGIN, isAppUrl, toAppUrl, isSystemLink, isAllowed, opensHere } = require('./address.cjs')
 const { Connection } = require('./connection.cjs')
 const { MintMeBridge } = require('./mintmeBridge.cjs')
+const { LocalServices } = require('./localServices.cjs')
+const { SignalingServers, findDoors } = require('./signalingServers.cjs')
 const swarmos = require('./swarmosLink.cjs')
 const { SwarmWindow, connectLibrary, everyWindow, showAnyWindow, windowOfPage } = require('./browserWindow.cjs')
 const { getLibrary } = require('./library.cjs')
@@ -111,11 +113,13 @@ function stayUpToDate(connection, { showMenu }) {
 /** Called by start.cjs once the app is ready and its address is settled. `links` holds what other programs asked for before that. */
 async function start({ links }) {
   const ses = session.defaultSession
+  const servers = new SignalingServers(path.join(app.getPath('userData'), 'signaling-servers.json'))
+  const nearby = SMOKE_TEST ? null : await startNearby(app, { isAppUrl, findDoors: () => findDoors(servers) })
   const connection = new Connection(ses, {
     bundledDir: app.isPackaged ? path.join(process.resourcesPath, 'web') : path.join(__dirname, '../../dist'),
     savedDir: path.join(app.getPath('userData'), 'offline-copy'),
     version: app.getVersion(),
-    bridge: new MintMeBridge({ origin: APP_ORIGIN }),
+    services: new LocalServices({ 'mintme-bridge': new MintMeBridge({ origin: APP_ORIGIN }), signaling: nearby }),
     swarmos
   })
   guardPermissions(ses)
@@ -133,7 +137,6 @@ async function start({ links }) {
   showMenu()
 
   if (SMOKE_TEST) return smokeTest(connection)
-  await startNearby(app, { isAppUrl })
 
   app.on('second-instance', (_event, argv) => {
     const window = showAnyWindow(pathIn(argv))
