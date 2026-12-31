@@ -330,3 +330,8 @@ installed apps get them by themselves. Nothing is code signed yet:
   Developer account. With one, turn `hardenedRuntime` on again and add the camera and microphone entitlements.
 - **The `.rpm`** is installed with `sudo dnf install ./Swarm-Browser.rpm`. From Fedora 45 on `rpm -i` refuses packages without
   a signature, while `dnf` still takes a file it is given. `desktop/scripts/try-rpm.sh` tries it in Fedora and AlmaLinux.
+## Publishing Desk
+
+**Publishing Desk** in the menu, or under Apps in SWARM, opens a window of the app's own that shares YouTube videos on other
+apps at set times ([publishing-desk.md](publishing-desk.md)). It also sends while its window is closed, if the app keeps running.
+
