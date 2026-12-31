@@ -12,7 +12,7 @@ import { getEarthPose, getEarthPoseTime } from '@/lib/brain/earth';
 import { CINDRA_VEIN_GLSL } from '@/lib/brain/cindraLava';
 import { globeGeometry } from '@/lib/brain/globeGeometry';
 import { PLANETS, PLANET_IDS, planetPose, type PlanetId } from '@/lib/brain/planets';
-import { VerdanePools } from './VerdanePools';
+import { PlanetPools } from './PlanetPools';
 import { SUN_SHADOW_GLSL, sunShadowUniforms } from './sunShadowBinding';
 
 /** The ground is drawn whole within this distance of its mean surface (m), and coarser past the second. */
@@ -140,7 +140,7 @@ function PlanetBody({ id }: { id: PlanetId }) {
     uniforms.uToSun.value.set(pose.sun[0] - at[0], pose.sun[1] - at[1], pose.sun[2] - at[2]).normalize();
     g.position.set(at[0] - pose.center[0], at[1] - pose.center[1], at[2] - pose.center[2]);
     g.quaternion.setFromRotationMatrix(tmp.m.makeBasis(tmp.a.set(...x), tmp.b.set(...y), tmp.c.set(...z)));
-    if (id === 'verdane') {
+    if (near) {
       pools.toSun.value.copy(uniforms.uToSun.value).applyQuaternion(tmp.q.copy(g.quaternion).invert());
       // Short enough for a shader's numbers; the jump comes once in a few hours.
       pools.time.value = getEarthPoseTime() % 10_000;
@@ -154,7 +154,7 @@ function PlanetBody({ id }: { id: PlanetId }) {
       <mesh geometry={geometry}>
         <shaderMaterial uniforms={uniforms} vertexShader={vertexShader} fragmentShader={shader} />
       </mesh>
-      {id === 'verdane' && near && <VerdanePools {...pools} />}
+      {near && <PlanetPools id={id} {...pools} />}
     </group>
   );
 }
