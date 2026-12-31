@@ -6,7 +6,7 @@
  * everyone; nothing is sent or stored.
  */
 import { hash01 } from '../npc/npcIdentity';
-import { EMBER_PROPS, EMBER_SCARECROW, EMBER_TRACES, METRES_PER_UNIT, planMetres, traceLine, type PlanPoint } from './emberIslePlan';
+import { EMBER_PROPS, EMBER_SCARECROW, EMBER_TRACES, planMetres, traceLine } from './emberIslePlan';
 
 export type CropKind = 'corn' | 'wheat' | 'pumpkin' | 'tobacco' | 'tuft' | 'brick';
 /** Metres right and north of the island's middle, how far it is turned (radians), and its size. */
@@ -14,9 +14,9 @@ export interface Crop { x: number; z: number; turn: number; size: number }
 
 const trace = (id: string) => EMBER_TRACES.find((t) => t.id === id)!;
 
-/** Rows across a rectangle of the plan, `row` metres apart with a plant each `step`, a little out of line. */
-function rows(name: string, [x0, y0]: PlanPoint, [x1, y1]: PlanPoint, row: number, step: number, stray: number): Crop[] {
-  const [[ax, bz], [bx, az]] = [planMetres([x0, y0]), planMetres([x1, y1])];
+type Corner = readonly [right: number, north: number];
+/** Rows across a rectangle between two corners (m), `row` metres apart with a plant each `step`, a little out of line. */
+function rows(name: string, [ax, bz]: Corner, [bx, az]: Corner, row: number, step: number, stray: number): Crop[] {
   const out: Crop[] = [];
   for (let x = ax, i = 0; x <= bx; x += row, i++) for (let z = az, j = 0; z <= bz; z += step, j++) {
     const h = (k: string) => hash01(`${name}:${i}:${j}:${k}`);
@@ -26,9 +26,9 @@ function rows(name: string, [x0, y0]: PlanPoint, [x1, y1]: PlanPoint, row: numbe
 }
 
 /** The corners of a field, drawn in by `m` metres. */
-function inner(id: string, m: number): [PlanPoint, PlanPoint] {
-  const p = trace(id).points, u = m / METRES_PER_UNIT;
-  return [[p[0][0] + u, p[0][1] + u], [p[2][0] - u, p[2][1] - u]];
+function inner(id: string, m: number): [Corner, Corner] {
+  const [a, , c] = trace(id).points.map(planMetres);
+  return [[a[0] + m, a[1] - m], [c[0] - m, c[1] + m]];
 }
 
 /** Clear of a trace's middle by `m` metres. */
@@ -55,7 +55,7 @@ export function emberCrops(): Readonly<Record<CropKind, readonly Crop[]>> {
   if (made) return made;
   const [c0, c1] = inner('corn-field', 0.8), [p0, p1] = inner('pumpkin-field', 1.6), [t0, t1] = inner('tobacco-field', 0.8);
   // The way to the cabin goes through the middle: corn on the left of it, wheat on the right.
-  const aisle = offTrace('cabin-path', 1.3), middle = 188;
+  const aisle = offTrace('cabin-path', 1.3), middle = planMetres([188, 825])[0];
   const trail = traceLine(trace('sons-trail'), 1.1);
   // Pumpkins leave room round whatever stands among them.
   const stands = [...EMBER_PROPS.map((p) => ({ at: planMetres(p.at), m: p.clearM + 0.4 })), { at: planMetres(EMBER_SCARECROW.at), m: 1.6 }];
