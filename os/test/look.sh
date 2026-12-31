@@ -255,6 +255,12 @@ exec bash <<'LOOK'
   in_files() { gio mount -l | grep -q '^Mount.*: Test one -> file:///run/media/.*/Test%20one$'; }
   how_to() { pgrep -f '^yad --title=Personal Server.*To use it in SWARM.*To unmount it' && shown 'Personal Server'; }
   holds() { [ "$(ask_server "http://localhost:7777/chunks/$piece")" = swarm ]; }
+  check 'the desktop is a package of its own, which an update can renew' sh -c 'dpkg-query -W -f "\${Version}" swarm-system | grep -Eq "^20[0-9.]+$"'
+  check 'and its files are as it brought them' sh -c '[ -z "$(dpkg --verify swarm-system | grep -v -e /usr/share/swarmos/signing-key.pem -e /usr/share/swarmos/system-from)" ]'
+  check 'what /etc needs is in place' sh -c 'cd /usr/share/swarmos/etc && find . ! -type d ! -path "./netplan/*" ! -path "./polkit-1/*" | while read -r file; do cmp "$file" "/etc/$file" || exit 1; done'
+  check 'no update of it is still on trial' within 60 sh -c '[ ! -e /var/lib/swarmos/parts/trying ]'
+  check 'the settings can be kept, and put back' sh -c 'echo 7 > "$HOME/.config/swarmos-test" && pkexec /usr/lib/swarmos/snapshot take && echo 8 > "$HOME/.config/swarmos-test" && pkexec /usr/lib/swarmos/snapshot back settings && grep -qx 7 "$HOME/.config/swarmos-test"'
+  check 'but nothing that somebody names' sh -c '! pkexec /usr/lib/swarmos/snapshot back /etc/passwd && ! pkexec /usr/lib/swarmos/install-updates /tmp/x.deb'
   check 'the Personal Server is an app of its own, which an upgrade can renew' sh -c 'dpkg-query -W -f "\${Version}" swarm-personal-server | grep -Eq "^[0-9]+\.[0-9]+\.[0-9]+$"'
   check 'the menu has the Personal Server' listed 'Personal Server,/usr/lib/swarmos/personal-server,'
   if [ ! -e "$HOME/kept" ]; then

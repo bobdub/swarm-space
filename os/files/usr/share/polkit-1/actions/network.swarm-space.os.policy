@@ -68,4 +68,26 @@
     </defaults>
     <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/swarmos/clock</annotate>
   </action>
+  <!-- Needs no password, because install-updates takes nothing from whoever starts it, and installs only what is newer and carries our signature. -->
+  <action id="network.swarm-space.os.install-updates">
+    <description>Install newer versions of SwarmOS's own software</description>
+    <message>SwarmOS wants to install its updates</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/swarmos/install-updates</annotate>
+  </action>
+  <!-- Needs no password, because all snapshot can be made to do is keep a copy of the person's own settings and account, and put it back. -->
+  <action id="network.swarm-space.os.snapshot">
+    <description>Go back to the settings from before an update</description>
+    <message>SwarmOS wants to put your settings back</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/swarmos/snapshot</annotate>
+  </action>
 </policyconfig>

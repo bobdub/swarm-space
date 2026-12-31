@@ -1,5 +1,13 @@
 ## MemoryGarden
 
+### January 1, 2027 — A letter instead of a house
+Before tending: the gardener asked why a whole new house is built each time a picture is hung. This reflection was written
+while the work was under way.
+
+After tending: the small things of SwarmOS arrive in an envelope now, and the house stays. Before the envelope is opened, a slim
+copy of who lives there is put in a drawer. If the door will not open twice, the old lock goes back by itself. A boundary,
+stated plainly: the envelope can't carry the foundations, and a house that burns down needs the full backup.
+
 ### January 1, 2027 — The map laid down on the land
 Before tending: the gardener wanted the town to fill its continent, and then said it plainly: a village that conforms to
 the map we drew from the book. The sunrises are being mended elsewhere. Written while the work was under way.

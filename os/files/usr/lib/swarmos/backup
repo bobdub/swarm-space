@@ -1,0 +1,220 @@
+#!/bin/bash
+# Settings, Backup: a full backup on another drive, putting one back, and going back to the settings and the SWARM account
+# from before the last update (snapshot).
+#
+# A full backup is the whole home folder: the SWARM account with everything the browser keeps, settings, files, added
+# programs and Personal Servers. It is made and put back with the person's own rights, never as root, so a backup from
+# anywhere can't change the system. It is closed with a password of its own (gpg, AES-256), because whoever has the
+# account's files has the account. The system itself is not in it, nor the start password and the Wi-Fi passwords.
+#
+#   backup                                  the windows
+#   backup --make <folder> <file>           makes one in a folder. The password is in the file
+#   backup --check <backup> <file>          reads one through. Ends with 2 when the password is wrong
+#   backup --put-back <backup> <file>       reads one through, then puts it in place
+set -uo pipefail
+# shellcheck disable=SC2034 # for dialogs.sh
+title="Backup"
+icon=drive-harddisk
+work=$(mktemp -d)
+trap 'rm -rf "${work:?}"' EXIT
+. /usr/lib/swarmos/dialogs.sh
+profile="$HOME/.config/Swarm Browser"
+copy=/var/lib/swarmos/snapshot/newest
+# Made anew by the programs themselves, or of no use elsewhere.
+left_out=(--exclude=./.cache --exclude='./.config/Swarm Browser/*Cache' --exclude='./.config/Swarm Browser/Singleton*' --exclude=./.Xauthority
+  --exclude=./.session.log --exclude='./.gnupg/S.*' --exclude='./.config/Swarm Browser/replaced' --exclude='./.config/Swarm Browser.before-backup')
+seal() { gpg --batch --quiet --yes --no-options --homedir "$work" --pinentry-mode loopback --no-symkey-cache --passphrase-file "$1" "${@:2}"; }
+
+browser_open() { pgrep -u "$(id -u)" -x swarm-browser > /dev/null; }
+# The browser puts everything away before it closes, as when a person closes it.
+close_browser() {
+  browser_open || return 0
+  pkill -u "$(id -u)" -x swarm-browser
+  for _ in $(seq 100); do browser_open || return 0; sleep 0.2; done
+  return 1
+}
+
+# FAT, which most sticks have, takes no file over 4 GB, so a backup is a folder of parts.
+make_one() { # <folder> <file with the password>
+  local name at files
+  name="SwarmOS backup $(date '+%Y-%m-%d %H.%M')"
+  at="$1/$name (not finished)"
+  [ ! -e "$at" ] && [ ! -e "$1/$name" ] || { echo "There is one of this minute already."; return 1; }
+  mkdir "$at" || return 1
+  echo "Copying your files"
+  mkdir "$work/about"
+  readlink /etc/localtime | sed 's#.*/zoneinfo/##' > "$work/about/time-zone"
+  # What a program changes meanwhile is no reason to have no backup. Tar says 1 for that.
+  { tar -C "$HOME" "${left_out[@]}" --one-file-system --warning=no-file-changed --warning=no-file-ignored -cf - . -C "$work" --transform='s#^about#./.swarmos-backup#' about || [ $? = 1 ]; } |
+    zstd -q -T0 | seal "$2" --symmetric --cipher-algo AES256 --compress-algo none -o - | split -d -b 3900M - "$at/backup." || { echo "It could not be written."; return 1; }
+  sync -f "$at"
+  echo "Reading it back"
+  read -r files _ < <(look_through "$at" "$2") && [ "${files:-0}" -gt 0 ] || { echo "What was written can't be read back."; return 1; }
+  cat > "$at/README.txt" <<'WORDS'
+This is a full backup of a SwarmOS account, closed with the password that was chosen for it.
+To put it back: start SwarmOS, plug this drive in, and choose Settings, Backup, "Put a full backup back".
+Keep all the files of this folder together. Without the password nobody can open it, us included.
+WORDS
+  mv "$at" "$1/$name" && sync -f "$1/$name" && echo "Done: $name"
+}
+
+opened() { cat "$1"/backup.* | seal "$2" --decrypt -o - | zstd -dqc; }
+# Prints how many files a backup has and their bytes, once all of it was read: gpg says at its end whether it is whole.
+look_through() {
+  local said
+  said=$(opened "$1" "$2" 2> "$work/gpg" | tar -tvf - 2> /dev/null | awk '{ n++; bytes += $3 } END { print n + 0, bytes + 0 }'; [ "${PIPESTATUS[*]}" = "0 0 0" ]) || {
+    ! grep -qi 'bad session key\|decryption failed: bad' "$work/gpg" || return 2
+    return 1
+  }
+  echo "$said"
+}
+
+put_back() { # <backup> <file with the password>
+  local files bytes free has code zone
+  echo "Reading it through"
+  read -r files bytes <<< "$(look_through "$1" "$2"; echo $? > "$work/code")"
+  code=$(cat "$work/code")
+  [ "$code" = 0 ] || return "$code"
+  [ "$files" -gt 0 ] || return 1
+  # Files that are there already make room for those that take their place, one by one.
+  free=$(df --output=avail -B1 "$HOME" | tail -n 1)
+  has=$(du -sxb "$HOME" 2> /dev/null | cut -f1)
+  [ $((free + has)) -gt $((bytes + 300000000)) ] && [ "$free" -gt 500000000 ] || return 3
+  close_browser || return 5
+  # Two databases must not mix, so the browser's folder comes whole. The one of now waits beside it until that is done.
+  rm -rf "${HOME:?}/.config/Swarm Browser.before-backup"
+  [ ! -e "$profile" ] || mv "$profile" "$profile.before-backup" || return 1
+  echo "Putting your files in place"
+  if ! opened "$1" "$2" 2> "$work/gpg" | tar -C "$HOME" -xf - --no-same-owner --exclude=./.Xauthority; then
+    rm -rf "${HOME:?}/.config/Swarm Browser"
+    [ ! -e "$profile.before-backup" ] || mv "$profile.before-backup" "$profile"
+    return 4
+  fi
+  rm -rf "${HOME:?}/.config/Swarm Browser.before-backup"
+  zone=$(head -n 1 "$HOME/.swarmos-backup/time-zone" 2> /dev/null)
+  rm -rf "${HOME:?}/.swarmos-backup"
+  [ -z "$zone" ] || /usr/bin/pkexec /usr/lib/swarmos/clock zone "$zone" > /dev/null 2>&1
+  sync
+  echo "Done"
+}
+
+case ${1:-} in
+  --make) make_one "$2" "$3"; exit ;;
+  --check) look_through "$2" "$3"; exit ;;
+  --put-back) put_back "$2" "$3"; exit ;;
+esac
+
+# The drives a person can write on, one a line: where, what it is called, and what is free. The Personal Server's is not one:
+# it lies in the account itself.
+drives() {
+  local at free
+  for at in "/media/$USER"/*/ "/run/media/$USER"/*/; do
+    at=${at%/}
+    mountpoint -q "$at" && [ -w "$at" ] && [ "$(findmnt -no FSTYPE "$at")" != fuse ] && ! findmnt -no SOURCE "$at" | grep -q '^personal-server' || continue
+    free=$(df --output=avail -BM "$at" | tail -n 1 | tr -dc 0-9)
+    printf '%s\n%s\n%s MB free\n' "$at" "$(basename "$at")" "$free"
+  done
+}
+no_drive() { tell dialog-information "There is no drive to use. Plug in a USB stick or disk, click it on the left in Files so that it opens, then come back here."; }
+
+password_for() { # <words> <again or nothing>
+  local fields=(--field="Password:H") said
+  [ -z "$2" ] || fields+=(--field="Once more:H")
+  while :; do
+    said=$(window --form --width=460 --separator='\n' --text="$(words "$1")" "${fields[@]}" --button="Cancel:1" --button="Go on:0") || return 1
+    { IFS= read -r first; IFS= read -r second; } <<< "$said"
+    if [ -n "$2" ] && [ ${#first} -lt 8 ]; then tell dialog-warning "The password needs at least 8 letters or digits."
+    elif [ -n "$2" ] && [ "$first" != "${second:-}" ]; then tell dialog-warning "The two are not the same."
+    elif [ -n "$first" ]; then (umask 077; printf '%s' "$first" > "$work/password"); return 0; fi
+  done
+}
+
+make_backup() {
+  local list at need free
+  list=$(drives)
+  [ -n "$list" ] || { no_drive; return; }
+  at=$(window --list --width=480 --height=280 --print-column=1 --separator= --hide-column=1 --column=at --column="Drive" --column=" " \
+    --text="Where should the backup go?" --button="Cancel:1" --button="This one:0" <<< "$list") || return
+  [ -n "$at" ] || return
+  need=$(($(du -smx --exclude=.cache "$HOME" 2> /dev/null | cut -f1) + 50))
+  free=$(df --output=avail -BM "$at" | tail -n 1 | tr -dc 0-9)
+  if [ "$free" -lt $need ]; then
+    ask "The backup can need up to $need MB, and $(basename "$at") has $free MB free. It is packed, so it may still fit." "Try it" || return
+  fi
+  password_for "Choose a password for this backup. Whoever has it can open your account from the backup. If it is lost, nobody can open the backup, us included." again || return
+  if browser_open; then ask "Swarm Browser is closed first, so that your account is copied whole. End your calls and save what you are writing." "Close it and go on" || return; fi
+  close_browser || { tell dialog-warning "Swarm Browser is still open, perhaps with a question for you. Close it, then try again."; return; }
+  if busy "Making a full backup on $(basename "$at"). This can take a while. Leave the drive in." "$0" --make "$at" "$work/password"; then
+    tell dialog-information "The backup is made, and was read back to be sure. Unmount the drive in Files before you take it out.
+
+It has your account, settings, files and added programs. Not in it: the start password and the Wi-Fi passwords."
+  else
+    rm -rf "${at:?}"/"SwarmOS backup "*" (not finished)"
+    failed "The backup could not be made.
+
+$(tail -n 2 "$work/said")"
+  fi
+}
+
+restore_backup() {
+  local at list='' from code
+  while IFS= read -r at; do
+    for from in "$at/SwarmOS backup "*/; do
+      [ -e "$from/backup.00" ] && [[ $from != *"(not finished)"* ]] || continue
+      from=${from%/}
+      list+="$from"$'\n'"${from##*/SwarmOS backup }"$'\n'"$(basename "$at")"$'\n'
+    done
+  done < <(drives | sed -n '1~3p')
+  if [ -z "$list" ]; then
+    if [ -z "$(drives)" ]; then no_drive; else tell dialog-information "There is no SwarmOS backup on the drives that are plugged in."; fi
+    return
+  fi
+  from=$(window --list --width=480 --height=280 --print-column=1 --separator= --hide-column=1 --column=at --column="Made on" --column="Drive" \
+    --text="Which backup should be put back?" --button="Cancel:1" --button="This one:0" <<< "${list%$'\n'}") || return
+  [ -n "$from" ] || return
+  password_for "The password of this backup:" "" || return
+  ask "Your SWARM account and everything the browser keeps become what they were in this backup, and files with the same names are replaced. Other files stay. Swarm Browser is closed for it, and SwarmOS has to restart afterwards." "Put it back" || return
+  busy "Putting the backup back. This can take a while. Leave the drive in." "$0" --put-back "$from" "$work/password"
+  code=$?
+  case $code in
+    0) window --fixed --image=dialog-question --button="Later:1" --button="Restart now:0" --text="$(words "The backup is back in place. Restart now, so that everything uses it.")" && exec systemctl reboot ;;
+    2) failed "That is not the password of this backup. Nothing has changed." ;;
+    3) failed "There is too little room for this backup in your account. Nothing has changed." ;;
+    4) failed "Not everything could be put in place. Your SWARM account is as it was before, but some files may be the ones of the backup." ;;
+    5) failed "Swarm Browser is still open, perhaps with a question for you. Nothing has changed." ;;
+    *) failed "This backup can't be read: a part of it is missing or damaged. Nothing has changed." ;;
+  esac
+}
+
+go_back() { # settings or account
+  local what="Your settings, such as the background, the bar, the keyboard, the time zone and the Wi-Fi passwords, become what they were on $when."
+  if [ "$1" = account ]; then
+    what="Your settings and your SWARM account become what they were on $when. What you did in SWARM since then may be missing on this computer. Swarm Browser is closed for it."
+  fi
+  ask "$what" "Go back" || return
+  [ "$1" != account ] || close_browser || { tell dialog-warning "Swarm Browser is still open, perhaps with a question for you. Close it, then try again."; return; }
+  if busy "Going back…" /usr/bin/pkexec /usr/lib/swarmos/snapshot back "$1"; then
+    window --fixed --image=dialog-question --button="Later:1" --button="Restart now:0" --text="$(words "It is as it was on $when. Restart now, so that everything uses it.")" && exec systemctl reboot
+  else
+    failed "It could not be put back. What you have stays."
+  fi
+}
+
+while :; do
+  rows=(make "Make a full backup on another drive" restore "Put a full backup back")
+  when=
+  if { read -r made; read -r _; read -r _; read -r with; } 2> /dev/null < "$copy/when"; then
+    when=$(date -d "@$made" '+%-d %B %Y, %H:%M')
+    rows+=(settings "Go back to my settings of $when")
+    [ "$with" != account ] || rows+=(account "Go back to my settings and SWARM account of $when")
+  fi
+  about="Before every update SwarmOS keeps a small copy of your settings and SWARM account. A full backup has your files and added programs too."
+  [ -s /run/swarmos-part ] || about="<b>SwarmOS saves nothing this time.</b> A full backup still keeps what is here now."
+  choice=$(window --list --no-headers --width=560 --height=300 --print-column=1 --separator= --hide-column=1 --column=id --column=name \
+    --text="$(words "$about")" --button="Close:1" --button="Choose:0" "${rows[@]}") || exit 0
+  case $choice in
+    make) make_backup ;;
+    restore) restore_backup ;;
+    settings | account) go_back "$choice" ;;
+  esac
+done

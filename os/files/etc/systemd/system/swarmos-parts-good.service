@@ -1,0 +1,11 @@
+[Unit]
+Description=See whether the desktop comes up after an update
+ConditionPathExists=/var/lib/swarmos/parts
+After=swarmos-parts.service
+
+[Service]
+Type=exec
+ExecStart=/usr/lib/swarmos/parts-guard good
+
+[Install]
+WantedBy=multi-user.target

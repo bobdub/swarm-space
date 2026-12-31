@@ -1,0 +1,17 @@
+#!/bin/sh
+# What SwarmOS's own files need besides being there. The package they come in runs this after every update and when the
+# image is built (os/apps/system). So a service that is to start with SwarmOS is turned on here, and not in os/build.sh,
+# where it would reach only people who fetch a whole new image. It can run any number of times.
+set -eu
+# Some of these belong to Ubuntu's packages, over which no other package may write.
+# One file at a time: the folders are the system's, with rights of their own.
+(cd /usr/share/swarmos/etc && find . ! -type d) | while IFS= read -r file; do
+  mkdir -p "/etc/$(dirname "$file")"
+  cp -a --remove-destination "/usr/share/swarmos/etc/$file" "/etc/$file"
+done
+systemctl -q enable swarmos-browser swarmos-apps swarmos-snaps swarmos-name swarmos-admin swarmos-uqrc swarmos-window \
+  swarmos-parts swarmos-parts-good
+# Not while the image is built. What runs goes on as it is until the next start.
+[ -d /run/systemd/system ] || exit 0
+systemctl daemon-reload || :
+udevadm control --reload || :

@@ -1,11 +1,20 @@
 name: SwarmOS
 
-# Builds the bootable image (os/), starts it as a USB stick with BIOS and with UEFI
-# and Secure Boot, has it update itself, installs it on a disk (os/test/boot.sh), and
-# keeps it with the run for two weeks. The other job does the same for SwarmOS.deb
-# (os/app/), the desktop for a computer that keeps its own system, on Intel and on ARM,
-# and for SwarmOS.rpm, which is built and opened in Fedora.
-# The browser in it is the published one, unchanged (desktop.yml).
+# What changes in SwarmOS reaches people as a small update through its Update Manager
+# (os/apps/system), and not as a whole new image: bobdub asked for that on 1 January 2027.
+# The job "update" gives the published SwarmOS that update and looks at all of it
+# (os/test/update.sh).
+#
+# The bootable image is built only when it has to be. On main: when the number in os/image
+# was raised. In a pull request: also when it changes something that only an image can carry
+# (the job "what"), to try it, which publishes nothing. By hand: always, so do that only
+# when bobdub said yes. It is started as a USB stick with BIOS and with UEFI and Secure
+# Boot, updates itself and is installed on a disk (os/test/boot.sh), and is kept with the
+# run for two weeks. The browser in it is the published one, unchanged (desktop.yml).
+#
+# The job "app" does the same for SwarmOS.deb (os/app/), the desktop for a computer that
+# keeps its own system, on Intel and on ARM, and for SwarmOS.rpm, which is built and opened
+# in Fedora.
 #
 # On main, what passed is published on the release "swarmos", where a SwarmOS that is
 # in use finds its newer version (os/files/usr/lib/swarmos/install-system), and swarm-get
@@ -43,20 +52,40 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  image:
-    name: Build and start the image
+  what:
+    name: See whether a new image is needed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      image: ${{ steps.what.outputs.image }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - id: what
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: bash os/needs-image.sh "$EVENT" "$BASE" | tee -a "$GITHUB_OUTPUT"
+
+  update:
+    name: Update the published SwarmOS
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
+      # The version of the small update is the time its files last changed, which only the whole history tells.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
 
-      - name: Install what the build needs
+      - name: Install what the test needs
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            mmdebstrap ubuntu-keyring squashfs-tools xorriso mtools dosfstools zstd jq initramfs-tools-core \
-            grub-common grub-pc-bin grub-efi-amd64-bin grub-efi-amd64-signed shim-signed \
-            qemu-system-x86 ovmf socat imagemagick cpio snapd
+          sudo apt-get install -y --no-install-recommends jq zstd dosfstools qemu-system-x86 ovmf socat imagemagick
 
       - name: Try the manifold
         run: |
@@ -65,6 +94,64 @@ jobs:
           python3 os/test/swarm_link_test.py
           python3 os/test/place_test.py
           wait $manifold
+
+      - name: Update it, and start it
+        run: |
+          sudo chmod 666 /dev/kvm
+          bash os/test/update.sh os/dist/test
+
+      - name: Turn the pictures into PNG
+        if: always()
+        run: |
+          shopt -s nullglob
+          for picture in os/dist/test/*.ppm; do convert "$picture" "${picture%.ppm}.png"; done
+
+      - name: Keep the pictures and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: swarmos-update-test
+          path: |
+            os/dist/test/*.png
+            os/dist/test/*.log
+          if-no-files-found: ignore
+
+      # Our apps that reach a SwarmOS in use with no new image: its own desktop, and the Personal Server.
+      - name: Build the apps
+        run: |
+          bash os/apps/system/build.sh os/dist/apps
+          bash os/apps/personal-server/build.sh os/dist/apps
+          [ "$(dpkg-deb -f os/dist/apps/Swarm-System.deb Package)" = swarm-system ]
+          [ "$(dpkg-deb -f os/dist/apps/Swarm-Personal-Server.deb Package)" = swarm-personal-server ]
+          ls -l os/dist/apps
+
+      - name: Keep the apps
+        uses: actions/upload-artifact@v4
+        with:
+          name: Swarm-Apps
+          path: os/dist/apps
+          retention-days: 14
+
+  image:
+    name: Build and start the image
+    needs: what
+    if: needs.what.outputs.image == 'yes'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      # The version of the desktop in it is the time its files last changed (os/apps/system).
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+
+      - name: Install what the build needs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            mmdebstrap ubuntu-keyring squashfs-tools xorriso mtools dosfstools zstd jq initramfs-tools-core \
+            grub-common grub-pc-bin grub-efi-amd64-bin grub-efi-amd64-signed shim-signed \
+            qemu-system-x86 ovmf socat imagemagick cpio snapd
 
       - name: Build
         run: sudo bash os/build.sh os/dist
@@ -199,26 +286,14 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      # Our apps that reach a SwarmOS in use through "sudo swarm-get upgrade", with no new image. The first is the
-      # Personal Server, which the image job tries: it installs a newer one this way (os/test/look.sh).
-      - name: Build the apps
-        if: matrix.suffix == ''
-        run: |
-          bash os/apps/personal-server/build.sh os/dist/apps
-          [ "$(dpkg-deb -f os/dist/apps/Swarm-Personal-Server.deb Package)" = swarm-personal-server ]
-
-      - name: Keep the apps
-        if: matrix.suffix == ''
-        uses: actions/upload-artifact@v4
-        with:
-          name: Swarm-Apps
-          path: os/dist/apps
-          retention-days: 14
-
   publish:
     name: Publish SwarmOS
-    needs: [image, app]
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [what, update, image, app]
+    # The image may have been left out, and everything else has to have passed.
+    if: >-
+      !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' &&
+      needs.what.result == 'success' && needs.update.result == 'success' && needs.app.result == 'success' &&
+      (needs.image.result == 'success' || (needs.image.result == 'skipped' && needs.what.outputs.image == 'no'))
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -229,6 +304,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
+      IMAGE: ${{ needs.what.outputs.image }}
     steps:
       # No packages are installed in this job, because the signing key is used in it.
       - uses: actions/checkout@v4
@@ -242,6 +318,7 @@ jobs:
           persist-credentials: false
 
       - uses: actions/download-artifact@v4
+        if: env.IMAGE == 'yes'
         with:
           name: SwarmOS
           path: built
@@ -264,19 +341,21 @@ jobs:
 
       # A release takes no file over 2 GB, so a larger image goes there in parts.
       - name: Cut the image into parts and list them
+        if: env.IMAGE == 'yes'
         run: |
           (cd built && sha256sum --check SwarmOS.iso.sha256)
           VERSION=$(cat built/SwarmOS.version)
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           bash os/release.sh built/SwarmOS.iso "$VERSION" files
           rm built/SwarmOS.iso
-          mv built/SwarmOS.deb built/SwarmOS.rpm built/SwarmOS-arm64.rpm files/
           cat files/swarmos.list
 
       # The list by which swarm-get finds a newer SwarmOS.deb or SwarmOS.rpm (os/files/usr/bin/swarm-get). Its version is
       # the one the packages say, which is the same in all three (os/app/test.sh looked).
       - name: List the packages
         run: |
+          mkdir -p files
+          mv built/SwarmOS.deb built/SwarmOS.rpm built/SwarmOS-arm64.rpm files/
           APP_VERSION=$(dpkg-deb -f files/SwarmOS.deb Version)
           [[ $APP_VERSION =~ ^[0-9]{4}\.[0-9]{2}\.[0-9]{2}\.[0-9]{4}$ ]] || { echo "::error::SwarmOS.deb says version '$APP_VERSION'."; exit 1; }
           node scripts/app-release.mjs describe swarmos-app "$APP_VERSION" files/swarmos-app.list \
@@ -287,9 +366,12 @@ jobs:
         env:
           KEY: ${{ secrets.ANDROID_SIGNING_KEY }}
         run: |
-          bash scripts/app-sign.sh files/swarmos.list files/swarmos.json
           bash scripts/app-sign.sh files/swarmos-app.list files/swarmos-app.json
-          rm files/swarmos.list files/swarmos-app.list
+          rm files/swarmos-app.list
+          if [ "$IMAGE" = yes ]; then
+            bash scripts/app-sign.sh files/swarmos.list files/swarmos.json
+            rm files/swarmos.list
+          fi
 
       - name: List the apps and sign the list
         env:
@@ -303,10 +385,18 @@ jobs:
       - name: Checksums
         working-directory: files
         run: |
-          sha256sum SwarmOS-*.iso* SwarmOS.deb SwarmOS.rpm SwarmOS-arm64.rpm > SHA256SUMS.txt
+          if [ "$IMAGE" = yes ]; then sha256sum SwarmOS-*.iso* > SHA256SUMS.txt
+          else # the image on the release stays, and so does its line
+            gh release download swarmos --pattern SHA256SUMS.txt --output before.txt
+            grep '\.iso' before.txt > SHA256SUMS.txt
+            rm before.txt
+          fi
+          sha256sum SwarmOS.deb SwarmOS.rpm SwarmOS-arm64.rpm >> SHA256SUMS.txt
           cat SHA256SUMS.txt
 
+      # They name the version of the image, and the commit it was built from (os/needs-image.sh reads that).
       - name: Write the release notes
+        if: env.IMAGE == 'yes'
         run: |
           cat > notes.md <<NOTES
           SwarmOS is a whole system that starts straight into SWARM, with a desktop and programs to create with. Pick one file:
@@ -335,7 +425,7 @@ jobs:
 
           **SwarmOS.dmg:** install Swarm Browser first, from the release "Swarm Browser". Open the file and drag SwarmOS into Applications. The app is not signed with a certificate from Apple, so macOS will not open it the first time. Close that message, open **System Settings**, then **Privacy & Security**, and choose **Open Anyway** next to SwarmOS.
 
-          A SwarmOS that is in use needs none of this again: its Update Manager fetches the newer version from here and puts it in place at the next start, and the account stays.
+          A SwarmOS that is in use needs none of this again: its Update Manager fetches what is newer, and the account stays. Most updates are small and need no new image.
 
           SHA256SUMS.txt lets you check that a download is complete and unchanged, and SHA256SUMS-arm64.txt does that for the image for ARM.
           NOTES
@@ -346,15 +436,16 @@ jobs:
 
       # The tag stays where it was first made; the notes name the exact commit.
       - name: Create or update the release
+        if: env.IMAGE == 'yes'
         run: |
           if gh release view swarmos > /dev/null 2>&1; then
             gh release edit swarmos --title "SwarmOS" --notes-file notes.md --latest=false
           else
             gh release create swarmos --title "SwarmOS" --notes-file notes.md --latest=false
           fi
-          gh release upload swarmos --clobber files/SwarmOS-*.iso* files/SwarmOS.deb files/SwarmOS.rpm files/SwarmOS-arm64.rpm files/SHA256SUMS.txt
-          # Last, so that no SwarmOS reads a list whose parts are not there yet, and no swarm-get one whose packages are not.
-          gh release upload swarmos --clobber files/swarmos.json files/swarmos-app.json
+          gh release upload swarmos --clobber files/SwarmOS-*.iso*
+          # Last, so that no SwarmOS reads a list whose parts are not there yet.
+          gh release upload swarmos --clobber files/swarmos.json
           # bobdub asked for this: only the newest image is on the release, as one file. Every older one goes, and so
           # do the parts of an image from when it was too large for one. A SwarmOS that was fetching one asks again
           # and gets this one. The image for ARM computers stays: it is swarmos-arm64.yml's to replace.
@@ -362,11 +453,17 @@ jobs:
             [ -e "files/$old" ] || gh release delete-asset swarmos "$old" --yes
           done
 
-      # The apps have a release of their own, where "sudo swarm-get upgrade" asks for them.
+      - name: Put the packages on the release
+        run: |
+          gh release upload swarmos --clobber files/SwarmOS.deb files/SwarmOS.rpm files/SwarmOS-arm64.rpm files/SHA256SUMS.txt
+          # Last, so that no swarm-get reads a list whose packages are not there yet.
+          gh release upload swarmos --clobber files/swarmos-app.json
+
+      # The apps have a release of their own, where the Update Manager and "sudo swarm-get upgrade" ask for them.
       - name: Create or update the release of the apps
         run: |
           cat > apps-notes.md <<NOTES
-          The apps of SwarmOS that arrive without a new image. Nothing here is for downloading by hand: a SwarmOS in use fetches them with \`sudo swarm-get update\` and \`sudo swarm-get upgrade\`, and takes only what the signed list swarm-apps.json names.
+          The apps of SwarmOS that arrive without a new image. Nothing here is for downloading by hand: a SwarmOS in use fetches them with its Update Manager, or with \`sudo swarm-get update\` and \`sudo swarm-get upgrade\`, and takes only what the signed list swarm-apps.json names.
 
           Built from commit $GITHUB_SHA.
           NOTES
