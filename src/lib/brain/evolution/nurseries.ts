@@ -37,6 +37,8 @@ export interface Nursery {
   env: NurseryEnv;
   /** The one a short sail from the village jetty. */
   nearVillage: boolean;
+  /** Metres from the middle of its world to its water, where that is not the Earth's. */
+  waterR?: number;
 }
 
 /** Water clear of the pond by at least this much (m). */

@@ -160,6 +160,9 @@ export function makeLifeDrawer({ portrait = false } = {}) {
       const nq = fr.q;
       const sign = fr.sign;
       const land = n.env.land === true;
+      const R = n.waterR ?? EARTH_RADIUS;
+      // Shallow water holds them all higher: none is in the bed.
+      const shallow = n.waterR === undefined ? 1 : Math.min(1, n.env.depthM / 1.9);
       const col = r.life.colony;
       const c = col.cells;
       for (let i = 0; i < col.count && k < cap; i++, k++) {
@@ -185,9 +188,9 @@ export function makeLifeDrawer({ portrait = false } = {}) {
         const z = c.z[i] - c.vz[i] * back + (lean?.z ?? 0) + (land ? 0 : 0.05 * Math.cos(wob * 0.9));
         const depth = 0.25 + Math.min(1.1, Math.max(0, (c.derived[o + D_DENSITY] - 0.85) * 4)) + 0.06 * Math.sin(wob * 0.5);
         tmp.p.set(
-          n.home[0] + (n.e1[0] * x + n.e2[0] * z) / EARTH_RADIUS,
-          n.home[1] + (n.e1[1] * x + n.e2[1] * z) / EARTH_RADIUS,
-          n.home[2] + (n.e1[2] * x + n.e2[2] * z) / EARTH_RADIUS,
+          n.home[0] + (n.e1[0] * x + n.e2[0] * z) / R,
+          n.home[1] + (n.e1[1] * x + n.e2[1] * z) / R,
+          n.home[2] + (n.e1[2] * x + n.e2[2] * z) / R,
         ).normalize();
         const tr = i * TRAITS;
         const look = c.traits;
@@ -214,7 +217,7 @@ export function makeLifeDrawer({ portrait = false } = {}) {
           const g = groundElevationAt([tmp.p.x, tmp.p.y, tmp.p.z]);
           tmp.p.multiplyScalar(EARTH_RADIUS + g + legLen + rd * 0.6);
         } else {
-          tmp.p.multiplyScalar(EARTH_RADIUS - depth);
+          tmp.p.multiplyScalar(R - depth * shallow);
         }
         // Head along the way it last moved.
         const heading = Math.atan2(-mvx, -mvz * sign) + (land ? 0.06 : 0.25) * Math.sin(wob);

@@ -7,6 +7,7 @@ import { getOwnLand, type MapLandmark } from '@/lib/brain/mapLandmarks';
 import { getNorthFrame, mapToCanvas, projectToMap, type NorthFrame } from '@/lib/brain/mapProjection';
 import { bearingTo, compassPoint, formatDistance, getViewHeading } from '@/lib/brain/navigation';
 import type { Body } from '@/lib/brain/uqrcPhysics';
+import { POOL_BED_M, VERDANE_POOLS } from '@/lib/brain/verdanePools';
 import { dirOverWorld, worldRadius } from '@/lib/brain/worldGround';
 import type { BlockStatus } from '@/lib/world/boundaryMarker';
 import { landClaimsVersion } from '@/lib/world/landClaimsStore';
@@ -77,6 +78,14 @@ export class GroundMapView {
       return Math.abs(e) > range * 1.05 || Math.abs(nn) > range * 1.05 ? null : mapToCanvas(e, nn, size, range);
     };
 
+    const pools = world === 'verdane' ? VERDANE_POOLS : [];
+    ctx.fillStyle = 'hsl(190, 70%, 45%)';
+    for (const p of pools) {
+      const at = toMap(p.n);
+      if (!at) continue;
+      ctx.beginPath(); ctx.arc(at[0], at[1], Math.max(3, ((POOL_BED_M + 5) * size) / (range * 2)), 0, Math.PI * 2); ctx.fill();
+    }
+
     // What is built and held changes slowly.
     if (!this.read || this.read.world !== world || now - this.read.at > 1000) {
       this.read = { at: now, world, land: getOwnLand(selfId).filter((m) => m.world === world), builds: buildsOn(world) };
@@ -126,6 +135,8 @@ export class GroundMapView {
     };
     const nearest = land.map((m) => ({ n: m.n, d: bearingTo(frame, m.n, radius).distanceM })).sort((a, b) => a.d - b.d)[0];
     if (nearest) pin(nearest.n, '🚩', 130);
+    const pool = pools.map((p) => ({ n: p.n, d: bearingTo(frame, p.n, radius).distanceM })).sort((a, b) => a.d - b.d)[0];
+    if (pool) pin(pool.n, '💧', 190);
     if (raven) pin(raven, '🐦‍⬛', 45);
 
     drawSelf(ctx, getViewHeading(), size);

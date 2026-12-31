@@ -1,5 +1,6 @@
 /**
- * CellLifeLayer — the living cell colonies of the ocean nurseries.
+ * CellLifeLayer — the living cell colonies of the ocean nurseries, and of
+ * the pools of Verdane while you are there (`evolution/planetSites.ts`).
  *
  * Which cells exist, and everything about them, comes from the pure
  * evolutionary kernel (`lib/brain/evolution`) on the shared Earth clock,
@@ -35,14 +36,18 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { getEarthPose, getEarthPoseTime, worldPosToLocalNormal, type Vec3 } from '@/lib/brain/earth';
+import { getEarthPose, getEarthPoseTime, type Vec3 } from '@/lib/brain/earth';
 import { renderGovernor } from '@/lib/brain/renderGovernor';
 import { VIEW_M } from '@/lib/brain/evolution/constants';
 import { lifeClockAt } from '@/lib/brain/evolution/lifecycle';
 import { getNurseries, type Nursery } from '@/lib/brain/evolution/nurseries';
-import { getMeadows, getShores, lifeSitesNear } from '@/lib/brain/evolution/shore';
+import { EARTH_LIFE } from '@/lib/brain/evolution/lifeWorld';
+import { lifeOn } from '@/lib/brain/evolution/planetSites';
+import { getMeadows, getShores } from '@/lib/brain/evolution/shore';
 import { LIFE_BUDGETS, LifeRuntime, StressGovernor, type LifeLevel } from '@/lib/brain/evolution/runtime';
 import { followLife, publishLife, stepHunt } from '@/lib/world/evolvedHarvest';
+import { isPlanet, planetPose } from '@/lib/brain/planets';
+import { landUnder, type LandWorldId } from '@/lib/brain/worldGround';
 import { readStressInputs } from '@/lib/brain/evolution/stressProbes';
 import { makeLifeDrawer } from './lifeDrawing';
 
@@ -51,11 +56,12 @@ const POLL_S = 0.5;
 
 export function CellLifeLayer() {
   const { camera } = useThree();
-  const earthRef = useRef<THREE.Group>(null);
+  const worldRef = useRef<THREE.Group>(null);
+  const axes = useMemo(() => ({ m: new THREE.Matrix4(), x: new THREE.Vector3(), y: new THREE.Vector3(), z: new THREE.Vector3() }), []);
   const drawer = useMemo(() => makeLifeDrawer(), []);
   const runtime = useMemo(() => new LifeRuntime(), []);
   const governor = useMemo(() => new StressGovernor(), []);
-  const state = useRef({ poll: Infinity, frame: 0, level: 0 as LifeLevel, near: [] as Nursery[], viewN: [0, 1, 0] as Vec3 });
+  const state = useRef({ poll: Infinity, frame: 0, level: 0 as LifeLevel, near: [] as Nursery[], world: 'earth' as LandWorldId, life: EARTH_LIFE });
 
   // Finding the nurseries reads a lot of terrain: do it when the browser is idle.
   const ready = useRef(false);
@@ -77,13 +83,8 @@ export function CellLifeLayer() {
 
   useFrame((_s, delta) => {
     const pose = getEarthPose();
-    const earth = earthRef.current;
-    if (earth) {
-      earth.position.set(pose.center[0], pose.center[1], pose.center[2]);
-      earth.quaternion.set(pose.spinQuat[0], pose.spinQuat[1], pose.spinQuat[2], pose.spinQuat[3]);
-    }
-    if (!ready.current) return;
     const st = state.current;
+    if (!ready.current) return;
     const g0 = performance.now();
 
     // Twice a second: read this device's health and which nurseries are near.
@@ -91,8 +92,21 @@ export function CellLifeLayer() {
     if (st.poll >= POLL_S) {
       st.poll = 0;
       st.level = governor.update(readStressInputs());
-      st.viewN = worldPosToLocalNormal([camera.position.x, camera.position.y, camera.position.z], pose);
-      st.near = lifeSitesNear(st.viewN, VIEW_M);
+      const { world, n } = landUnder([camera.position.x, camera.position.y, camera.position.z] as Vec3, pose);
+      st.world = world;
+      ({ near: st.near, life: st.life } = lifeOn(world, n, VIEW_M));
+    }
+    // The bodies are placed in the frame of the world they live on, which turns with its ground.
+    const frame = worldRef.current;
+    if (frame) {
+      if (isPlanet(st.world)) {
+        const { at, x, y, z } = planetPose(st.world, pose);
+        frame.position.set(...at);
+        frame.quaternion.setFromRotationMatrix(axes.m.makeBasis(axes.x.set(...x), axes.y.set(...y), axes.z.set(...z)));
+      } else {
+        frame.position.set(pose.center[0], pose.center[1], pose.center[2]);
+        frame.quaternion.set(pose.spinQuat[0], pose.spinQuat[1], pose.spinQuat[2], pose.spinQuat[3]);
+      }
     }
     const budget = LIFE_BUDGETS[st.level];
     if (st.level === 3 || st.near.length === 0) {
@@ -103,10 +117,14 @@ export function CellLifeLayer() {
     }
 
     const t = getEarthPoseTime();
-    const clock = lifeClockAt(t);
-    const realized = runtime.step(clock, st.near, st.level, followLife);
-    publishLife(realized, clock.epoch, clock.fraction, budget.instances);
-    stepHunt(delta, t);
+    const clock = lifeClockAt(t, st.life);
+    // Gathering, hunting and naming know only the Earth's life so far.
+    const home = st.world === 'earth';
+    const realized = runtime.step(clock, st.near, st.level, home ? followLife : undefined);
+    if (home) {
+      publishLife(realized, clock.epoch, clock.fraction, budget.instances);
+      stepHunt(delta, t);
+    } else publishLife([], 0, 0, 0);
 
     st.frame++;
     if (st.frame % budget.everyFrames === 0) drawer.draw(realized, clock.fraction, t, budget.instances);
@@ -114,7 +132,7 @@ export function CellLifeLayer() {
   });
 
   return (
-    <group ref={earthRef}>
+    <group ref={worldRef}>
       {drawer.objects.map((o) => <primitive key={o.uuid} object={o} />)}
     </group>
   );
