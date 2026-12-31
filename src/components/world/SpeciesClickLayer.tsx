@@ -9,7 +9,8 @@
 import { useEffect } from 'react';
 import { useThree } from '@react-three/fiber';
 import { Raycaster, Vector2 } from 'three';
-import { getEarthPose, quatRotate, type Vec3 } from '@/lib/brain/earth';
+import { getEarthPose, type Vec3 } from '@/lib/brain/earth';
+import { dirToWorld, landUnder } from '@/lib/brain/worldGround';
 import { evolvedOnRay } from '@/lib/world/evolvedHarvest';
 import { rayHitGround } from '@/lib/world/groundPick';
 import { getHeldTool } from '@/lib/world/heldToolStore';
@@ -35,14 +36,12 @@ export function SpeciesClickLayer() {
       ray.setFromCamera(new Vector2(((e.clientX - box.left) / box.width) * 2 - 1, 1 - ((e.clientY - box.top) / box.height) * 2), camera);
       const { origin: o, direction: d } = ray.ray;
       const pose = getEarthPose();
-      const hit = evolvedOnRay(
-        quatRotate(pose.invSpinQuat, [o.x - pose.center[0], o.y - pose.center[1], o.z - pose.center[2]]),
-        quatRotate(pose.invSpinQuat, [d.x, d.y, d.z]),
-      );
+      const { world, n, r } = landUnder([o.x, o.y, o.z], pose);
+      const hit = evolvedOnRay([n[0] * r, n[1] * r, n[2] * r], dirToWorld([d.x, d.y, d.z], world, pose), world);
       if (!hit) return;
       // Not through a hill. What lives in water is seen through its surface.
       const from: Vec3 = [o.x, o.y, o.z];
-      if (hit.land && rayHitGround(from, [d.x, d.y, d.z], hit.distance - 0.5, pose)) return;
+      if (hit.land && rayHitGround(from, [d.x, d.y, d.z], hit.distance - 0.5, pose, world)) return;
       clickEvolved(hit.body);
     };
     canvas.addEventListener('pointerdown', onDown);

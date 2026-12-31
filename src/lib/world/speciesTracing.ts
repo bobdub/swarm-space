@@ -17,12 +17,15 @@ import { Color } from 'three';
 import { getEarthLocalSiteFrame, getEarthPoseTime, SHARED_VILLAGE_ISLAND_ANCHOR } from '@/lib/brain/earth';
 import { getNorthFrame } from '@/lib/brain/mapProjection';
 import { bearingTo, compassPoint, formatDistance } from '@/lib/brain/navigation';
-import { FOUNDER_CELLS } from '@/lib/brain/evolution/constants';
+import { EPOCH_SECONDS, FOUNDER_CELLS } from '@/lib/brain/evolution/constants';
 import { ownColor, seaColor } from '@/lib/brain/evolution/display';
 import { lifeClockAt } from '@/lib/brain/evolution/lifecycle';
+import { EARTH_LIFE } from '@/lib/brain/evolution/lifeWorld';
 import { founderQuotas, genesisCheckpoint, stepCheckpoint, type Lineage } from '@/lib/brain/evolution/lineage';
 import { DERIVED, derive } from '@/lib/brain/evolution/model';
 import { getNurseries, type Nursery } from '@/lib/brain/evolution/nurseries';
+import { getPlanetLife } from '@/lib/brain/evolution/planetSites';
+import { PLANETS } from '@/lib/brain/planets';
 import { getMeadows, getPondBed, getShores } from '@/lib/brain/evolution/shore';
 import { poseTimeFromCreatedAt } from '@/lib/world/placementController';
 import { listDiscoveries, speciesNamesVersion, subscribeSpeciesNames, type Discovery } from '@/lib/world/speciesNamesStore';
@@ -61,23 +64,26 @@ function colourGap(l: Lineage, site: Nursery, swatch: string): number {
 }
 
 /**
- * Lives every place through up to `nowEpoch`, yielding between steps, and
+ * Lives every place through up to `earthEpoch` (the Earth's; other worlds began later), yielding between steps, and
  * returns what became of each of `wanted`.
  */
 export function* traceSpecies(
-  wanted: readonly Discovery[], sites: readonly Nursery[], nowEpoch: number,
+  wanted: readonly Discovery[], sites: readonly Nursery[], earthEpoch: number,
 ): Generator<void, Map<number, SpeciesTrace | null>> {
   const asked = new Map(wanted.map((d) => [d.speciesId, { d, epoch: lifeClockAt(poseTimeFromCreatedAt(d.discoveredAt)).epoch }]));
   const best = new Map<number, Omit<SpeciesTrace, 'livesAt'> & { off: number; gap: number }>();
   const alive = new Map<number, Nursery[]>();
   for (const site of sites) {
+    // Every world's life began on an epoch of the Earth's.
+    const later = Math.round(((site.env.world ?? EARTH_LIFE).genesisS - EARTH_LIFE.genesisS) / EPOCH_SECONDS);
+    const nowEpoch = earthEpoch - later;
     let cp = genesisCheckpoint(site.env);
     if (cp.epoch > nowEpoch) continue;
     for (;;) {
       for (const lineage of cp.lineages) {
         const a = asked.get(lineage.speciesId);
         if (!a || a.d.rooted !== (site.env.rooted === true)) continue;
-        const off = Math.abs(cp.epoch - a.epoch);
+        const off = Math.abs(cp.epoch + later - a.epoch);
         const held = best.get(lineage.speciesId);
         if (off > SLACK_EPOCHS || (held && off > held.off)) continue;
         // Of several lines of one species, the one coloured like the body that was met.
@@ -102,12 +108,13 @@ export function* traceSpecies(
 /** Every place with evolved life. */
 export function lifeSites(): Nursery[] {
   const pond = getPondBed();
-  return [...getNurseries(), ...getShores(), ...getMeadows(), ...(pond ? [pond] : [])];
+  return [...getNurseries(), ...getShores(), ...getMeadows(), ...(pond ? [pond] : []), ...getPlanetLife()];
 }
 
-/** "in a meadow, 690 m NE of the village". */
+/** "in a meadow, 690 m NE of the village", or "in a pool on Verdane". */
 export function placeOf(site: Nursery): string {
-  const { env } = site;
+  const { env, on } = site;
+  if (on) return `${env.rooted ? 'in a meadow' : env.land ? 'on a shore' : 'in a pool'} on ${PLANETS[on.id].name}`;
   if (env.wet) return 'in the village pond';
   const village = getNorthFrame(getEarthLocalSiteFrame(SHARED_VILLAGE_ISLAND_ANCHOR).normal);
   const { bearing, distanceM } = bearingTo(village, site.home);

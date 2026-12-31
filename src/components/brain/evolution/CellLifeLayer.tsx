@@ -118,13 +118,12 @@ export function CellLifeLayer() {
 
     const t = getEarthPoseTime();
     const clock = lifeClockAt(t, st.life);
-    // Gathering, hunting and naming know only the Earth's life so far.
+    // Any of it can be met and named. Gathering and hunting know only the Earth's so far.
     const home = st.world === 'earth';
     const realized = runtime.step(clock, st.near, st.level, home ? followLife : undefined);
-    if (home) {
-      publishLife(realized, clock.epoch, clock.fraction, budget.instances);
-      stepHunt(delta, t);
-    } else publishLife([], 0, 0, 0);
+    // What was taken is kept by the Earth's epochs, wherever you are.
+    publishLife(realized, lifeClockAt(t).epoch, clock.fraction, budget.instances);
+    if (home) stepHunt(delta, t);
 
     st.frame++;
     if (st.frame % budget.everyFrames === 0) drawer.draw(realized, clock.fraction, t, budget.instances);
