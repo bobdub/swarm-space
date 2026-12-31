@@ -7,7 +7,8 @@
  * LAND_SPECIES_MIN_EPOCHS on land). Only dragon-kin depend on that: they hunt
  * the player once they are settled. Any body is worked by the rules of the
  * known life it most resembles, however far away that is: a novel form counts
- * as its nearest kin.
+ * as its nearest kin. What is rooted is no animal, whatever its numbers
+ * resemble: it is a plant, or a mushroom if it absorbs more than it makes.
  *
  * Read-only: nothing here changes a lineage, a genome or a checkpoint.
  */
@@ -17,12 +18,14 @@ import { LANDMARKS, classify, landmarkDistance } from './landmarks';
 import type { Checkpoint, Lineage } from './lineage';
 import { DERIVED, D_PHENO, phenotypeOf } from './model';
 
-/** Keys of `LANDMARKS`. */
-export type KinKey = 'tree' | 'flower' | 'fruit' | 'fish' | 'shark' | 'bee' | 'chicken' | 'egg' | 'dragon';
+/** Keys of `LANDMARKS`, and the mushroom, which has none: it is told by how it feeds. */
+export type KinKey = 'mushroom' | 'tree' | 'flower' | 'fruit' | 'fish' | 'shark' | 'bee' | 'chicken' | 'egg' | 'dragon';
 
 export function isSettled(l: Pick<Lineage, 'viableEpochs'>, env: Pick<NurseryEnv, 'land'>): boolean {
   return l.viableEpochs >= (env.land ? LAND_SPECIES_MIN_EPOCHS : SPECIES_MIN_EPOCHS);
 }
+
+const PLANTS: ReadonlySet<string> = new Set<KinKey>(['tree', 'flower', 'fruit']);
 
 const known = new WeakMap<Checkpoint, Map<number, KinKey>>();
 
@@ -43,18 +46,25 @@ export function settledKin(cp: Checkpoint, env: NurseryEnv): ReadonlyMap<number,
  * What the body derived at row `i` is worked as: the known life it most
  * resembles itself, whatever its lineage does. Only a settled dragon-kin
  * lineage has dragons in it; any other body that looks like one counts as
- * the next nearest, so it can be caught and hunts nobody. In the pond, where
- * everything is rooted, what resembles a fish or a shark is a plant.
+ * the next nearest, so it can be caught and hunts nobody. Everything rooted
+ * is a plant or a mushroom; under water there are only plants.
  */
 export function bodyKin(cp: Checkpoint, env: NurseryEnv, lineageId: number, derived: ArrayLike<number>, i: number): KinKey {
   const off = i * DERIVED + D_PHENO;
-  let kin = classify(derived, off).nearest.key as KinKey;
-  if (kin === 'dragon' && settledKin(cp, env).get(lineageId) !== 'dragon') {
-    let best = Infinity;
-    for (const l of LANDMARKS) {
-      const d = landmarkDistance(derived, l.coord, off);
-      if (l.key !== 'dragon' && d < best) { best = d; kin = l.key as KinKey; }
-    }
+  if (env.rooted) {
+    if (!env.wet && derived[off + 1] < 0.5) return 'mushroom';
+    return nearestOf(derived, off, (key) => PLANTS.has(key));
   }
-  return env.wet && (kin === 'fish' || kin === 'shark') ? 'flower' : kin;
+  const kin = classify(derived, off).nearest.key as KinKey;
+  return kin === 'dragon' && settledKin(cp, env).get(lineageId) !== 'dragon' ? nearestOf(derived, off, (key) => key !== 'dragon') : kin;
+}
+
+function nearestOf(derived: ArrayLike<number>, off: number, may: (key: string) => boolean): KinKey {
+  let kin: KinKey = 'flower';
+  let best = Infinity;
+  for (const l of LANDMARKS) {
+    const d = landmarkDistance(derived, l.coord, off);
+    if (may(l.key) && d < best) { best = d; kin = l.key as KinKey; }
+  }
+  return kin;
 }

@@ -11,7 +11,7 @@ import { skyCadenceAt } from '../skyCadence';
 import { EMBER_ISLE_CENTRE, EMBER_ISLE_LANDS, isPolarIce } from '../emberIsle/emberIsleSite';
 import { emberBankAt } from '../emberIsle/emberWater';
 import {
-  PLACE_METRES_PER_UNIT, planPoint, SPREAD, bridgeAxis, bridgeRiseAt, EMBER_BRIDGES, EMBER_ISLE_NORTH, EMBER_PLACES, EMBER_PROPS, EMBER_TRACES, emberIsleNormal, onEmberTrace, planMetres, planNormal, traceLine,
+  PLACE_METRES_PER_UNIT, planPoint, SPREAD, bridgeAxis, bridgeRiseAt, EMBER_BRIDGES, EMBER_ISLE_NORTH, EMBER_PLACES, EMBER_MUSHROOMS, EMBER_PROPS, EMBER_TRACES, emberIsleNormal, onEmberTrace, planMetres, planNormal, traceLine,
 } from '../emberIsle/emberIslePlan';
 
 const arcM = (a: Vec3, b: Vec3) => Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))) * EARTH_RADIUS;
@@ -164,12 +164,12 @@ describe("Ember's Brew island", () => {
         expect(off, p.id).toBeLessThan(4.5);
         continue;
       }
-      if (p.kind === 'mushroom') {
-        const [x, z] = planMetres(p.at);
-        expect(Math.min(...ways.flat().map((w) => Math.hypot(w[0] - x, w[1] - z))), p.id).toBeLessThan(9); // each marks where a path goes off
-        continue;
-      }
       expect(Math.min(...EMBER_PLACES.map((s) => arcM(planNormal(s.at), n))), p.id).toBeLessThan(p.id === 'plug' ? 60 : p.kind === 'blueberry' ? 22 : 12); // the plug: in the middle of the lake; the bushes: all over their patch
+    }
+    for (const at of EMBER_MUSHROOMS) {
+      const [x, z] = planMetres(at);
+      expect(emberBankAt(planNormal(at))).toBeGreaterThan(0.8);
+      expect(Math.min(...ways.flat().map((w) => Math.hypot(w[0] - x, w[1] - z)))).toBeLessThan(9); // each marks where a path goes off
     }
   });
 

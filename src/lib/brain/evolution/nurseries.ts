@@ -136,10 +136,11 @@ function q16(v: number): number {
   return Math.round(clamp01(v) * 16) / 16;
 }
 
-function envFor(home: Vec3, volcano: Vec3 | null): NurseryEnv {
+/** What a place offers life, by where it lies; on dry ground as in the shallows. */
+export function envFor(home: Vec3, volcano: Vec3 | null): NurseryEnv {
   // The seed comes from the place itself, so it survives any change to the lattice.
   const seed = hash32(LIFE_WORLD_SEED, Math.round(home[0] * 4096), Math.round(home[1] * 4096), Math.round(home[2] * 4096));
-  const depthM = Math.min(30, Math.round(-groundElevationAt(home) * 2) / 2);
+  const depthM = Math.max(0, Math.min(30, Math.round(-groundElevationAt(home) * 2) / 2));
   const d = depthM / 30;
   const warm = 1 - Math.abs(home[1]);
   const vent = volcano ? clamp01(1 - arcM(home, volcano) / 900) : 0;

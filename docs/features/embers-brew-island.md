@@ -42,7 +42,11 @@ close to the dragons (31 December 2026), and on 1 January 2027 for a full contin
   the well's rope; the chess board, full beer, grilled cheese, stove, recipe, notes of the Song and Thanatos' hat in
   the bar; the cowhide, Jack's bow, the book of spells, the backpack and drying leaf in Sue's shed; the death note on
   Nate's counter; the flask and the cane on their graves; the chart and jars by the underworld; the egg in the chopped
-  tree; mushrooms on the paths; the frozen rose by the cabin.
+  tree; the frozen rose by the cabin.
+- **Mushrooms** grow in five beds by the paths (`EMBER_MUSHROOMS`), and are living, evolved ones: bobdub asked on
+  1 January 2027 why they could not be gathered, and that everything be governed by evolution. Their spores came from
+  the mushrooms that had arisen in the meadows, a species a bed (`evolution/spores.ts`, `getMushroomBeds`). They are gathered
+  with a Bucket, die, breed and change as any other life does.
 - **The stone tablet** by the gateway carries the whole song the traveler reads there in "A Myth, A Myth", in the book's
   words (`emberIsle/tabletWords.ts`), as bobdub asked. In the later books it cracks and shatters; here it is still whole.
 - **Houses you can walk into** (`emberIsle/emberHouses.ts`, drawn by `emberHouseParts.ts`): Potions of Ale with its
