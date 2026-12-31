@@ -49,8 +49,8 @@ export const MAX_CELLS = 48;
 export const FOUNDER_CELLS = 20;
 export const MAX_LINEAGES = 12;
 export const MAX_NURSERIES = 8;
-/** Nurseries, the shore, the meadow and the three newcomers' places beside each, and the village pond. */
-export const MAX_LIFE_SITES = 6 * MAX_NURSERIES + 1;
+/** Nurseries, the shore, the meadow and the three newcomers' places beside each, the village pond, and the mushroom beds of Ember's Brew. */
+export const MAX_LIFE_SITES = 6 * MAX_NURSERIES + 1 + 5;
 export const MAX_BIRTHS_PER_TICK = 3;
 
 // ── Nursery geometry ───────────────────────────────────────────────────
@@ -188,4 +188,6 @@ export const DISPLAY_MAX_M = 0.42;
 export const VIEW_M = 170;
 /** The pond's plants stand under water in a hollow: from further off they only take the place of life in sight. */
 export const POND_PLANTS_VIEW_M = 45;
+/** The mushroom beds of Ember's Brew are small as well. */
+export const MUSHROOM_BEDS_VIEW_M = 70;
 export const MAX_DRAWN = 96;

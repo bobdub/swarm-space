@@ -63,6 +63,7 @@ import { tryCatchNearbyHen, tryTakeNestEgg } from '@/lib/world/henHunting';
 import {
   cutEvolved, evolvedInReach, findEvolved, pickEvolved, scatterEvolved, takeEvolved, type EvolvedBody, type EvolvedWork,
 } from '@/lib/world/evolvedHarvest';
+import { CROP_YIELD, cropInReach, pickCrop } from '@/lib/brain/emberIsle/cropGrowth';
 import { discoverEvolved } from '@/lib/world/speciesDiscovery';
 import { speciesLabel } from '@/lib/world/speciesNamesStore';
 
@@ -582,6 +583,7 @@ async function knifeAtShark(toolPrefabId: string, selfId?: string): Promise<bool
  * good called after that kin is not named: the toast says the species only.
  */
 const EVOLVED_YIELD = {
+  mushroom: { kind: 'food', qty: 1, says: 'Food' },
   tree: { kind: 'food', qty: FRUIT_PER_TREE, says: 'Food' },
   flower: { kind: 'fibre', qty: 1, says: 'Fibre' },
   fruit: { kind: 'food', qty: 1, says: 'Food' },
@@ -654,8 +656,32 @@ function tryWorkEvolved(toolPrefabId: string, selfId?: string): boolean {
   return true;
 }
 
+/** A Bucket in the fields of Ember's Brew (`emberIsle/cropGrowth.ts`). False when nothing there is for it. */
+function tryPickCrop(toolPrefabId: string, selfId?: string): boolean {
+  const self = selfId ? getBrainPhysics().getBody(selfId) : undefined;
+  const prefab = getPrefab(toolPrefabId);
+  if (!self || !prefab) return false;
+  const pose = getEarthPose();
+  const height = Math.hypot(self.pos[0] - pose.center[0], self.pos[1] - pose.center[1], self.pos[2] - pose.center[2]) - EARTH_RADIUS;
+  const crop = cropInReach(worldPosToLocalNormal(self.pos, pose), height);
+  if (!crop || (!crop.ripe && resolveNearbyTarget(toolPrefabId, selfId))) return false;
+  const point: Vec3 = [self.pos[0], self.pos[1], self.pos[2]];
+  const up = unitFrom(point);
+  emitTargetImpact(point, up, prefab.color, resolveSwingProbe(point, up, prefab.color, prefab.mass).intensity, crop.ripe ? 'collect' : 'not ripe', crop.ripe, 'flora');
+  if (!crop.ripe) {
+    swingProgress(toolPrefabId, prefab.label, 'This is still growing. Come back when it is ripe.');
+    return true;
+  }
+  pickCrop(crop);
+  const got = CROP_YIELD[crop.kind];
+  recordPlayerHarvest(got.kind, 1);
+  swingSuccess(toolPrefabId, prefab.label, `Picked ${got.name} · +1 ${got.says}.`);
+  return true;
+}
+
 /** The tool for each kin, said when another one was swung at it. */
 const EVOLVED_TOOL: Record<string, string> = {
+  mushroom: 'Use a Bucket.',
   tree: 'Use a Bucket for its fruit or an Axe for its wood.',
   flower: 'Use a Bucket.',
   fruit: 'Use a Bucket.',
@@ -731,6 +757,7 @@ export async function applyToolToTarget(toolPrefabId: string, target: ToolTarget
   if (target?.kind !== 'placement' && verbFor(toolPrefabId) === 'gather' && tryTakeNestEgg(toolPrefabId, selfId)) return true;
   // Evolved life in reach is worked by the rules of what it most resembles.
   if (target?.kind !== 'placement' && tryWorkEvolved(toolPrefabId, selfId)) return true;
+  if ((!target || target.kind === 'surface' || target.kind === 'shell') && verbFor(toolPrefabId) === 'gather' && tryPickCrop(toolPrefabId, selfId)) return true;
   // A ground or water spot picked earlier only counts while the player is
   // still beside it; walking off leaves it behind (the swing then works on
   // what is in front of them).

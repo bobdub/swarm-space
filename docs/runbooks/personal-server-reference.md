@@ -233,6 +233,14 @@ It needs a Swarm Browser and a Personal Server that both know the bridge. An old
 one of either leaves the miner saying that the newest Swarm Browser on SwarmOS is
 needed, with the server mounted.
 
+### Signal-only servers
+
+`personal-server-run --signal-only <port> public` is a SWARM server that only introduces peers. It needs Python 3 and
+nothing else, so it runs on any Linux. It speaks PeerJS's protocol at `/signaling/`, asks for no password, and has no
+storage, file sync or account behind it. Put it behind `https`, then add `wss://<host>` in Swarm Browser under *More*,
+*SWARM servers*. A build of the site takes one with `VITE_PEERJS_HOST=<host>` and `VITE_PEERJS_PATH=/signaling/`. Sharing
+data stays a choice of its own: a server for storage is linked and shared as described above.
+
 ### Sharing the bridge with connected peers
 
 A connected peer without a server can mine through yours. Your app offers the

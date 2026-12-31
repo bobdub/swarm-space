@@ -135,15 +135,6 @@ function still(): Part[] {
   return parts;
 }
 
-function mushroom(): Part[] {
-  const parts: Part[] = [];
-  for (const [x, z, s] of [[0, 0, 1], [0.24, 0.1, 0.6], [-0.18, 0.16, 0.45]]) {
-    parts.push([tube(0.045 * s, 0.065 * s, 0.3 * s, x, -0.02, z, 9), CREAM], [new THREE.SphereGeometry(0.19 * s, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.75, 1).translate(x, 0.26 * s, z), RED], [tube(0.18 * s, 0.17 * s, 0.015, x, 0.25 * s, z, 14), CREAM]);
-    for (let i = 0; i < 6; i++) parts.push([ball(0.028 * s, x + Math.cos(i * 1.05) * 0.12 * s, 0.26 * s + 0.105 * s, z + Math.sin(i * 1.05) * 0.12 * s, 1, 0.6, 1), CREAM]);
-  }
-  return parts;
-}
-
 /** A sitting frog or toad, on what it sits on. */
 function hopper(skin: string, belly: string, spot: string, seat: Part[], y: number): Part[] {
   const parts: Part[] = [
@@ -187,21 +178,33 @@ function wolf(): Part[] {
   return parts;
 }
 
-/** Wide as it is tall, every kind of fruit on it, and half a worm. */
+const FRUIT = [RED, '#e88a2e', '#f0d24a', '#8a3fa0', '#6fae3e', '#e8a0a8', '#3a4f9e'];
+
+/** Wide as it is tall. */
 function fruitTree(): Part[] {
   const parts: Part[] = [[tube(0.65, 1, 3.4, 0, -0.3, 0, 11), WOOD]];
-  const FRUIT = [RED, '#e88a2e', '#f0d24a', '#8a3fa0', '#6fae3e', '#e8a0a8', '#3a4f9e'];
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2;
     parts.push([stick(0.24, 0.02, [Math.cos(a) * 0.7, 0.25, Math.sin(a) * 0.7], [Math.cos(a) * 2.6, -0.1, Math.sin(a) * 2.6], 6), WOOD], [stick(0.3, 0.1, [0, 2.7, 0], [Math.cos(a) * 2.7, 4, Math.sin(a) * 2.7], 7), WOOD], [ball(1.45, Math.cos(a) * 2.8, 4.4 + (i % 2) * 0.5, Math.sin(a) * 2.8, 1, 0.8, 1), i % 2 ? LEAF : LEAF_2]);
   }
   parts.push([ball(2.4, 0, 5.6, 0, 1.1, 0.75, 1.1), LEAF]);
+  return parts;
+}
+
+/** Every kind of fruit on it. */
+function manyFruit(): Part[] {
+  const parts: Part[] = [];
   for (let i = 0; i < 60; i++) {
     const a = i * 2.4, k = i % 8, c = (k / 8) * Math.PI * 2, d = 1.5, e = -0.75 + hash01(`fruit:h${i}`) * 0.9;
     parts.push([ball(0.13, Math.cos(c) * 2.8 + Math.cos(a) * d * Math.cos(e), 4.4 + (k % 2) * 0.5 + Math.sin(e) * 1.2, Math.sin(c) * 2.8 + Math.sin(a) * d * Math.cos(e)), FRUIT[i % FRUIT.length]]);
   }
+  return parts;
+}
+
+/** What lies under it: windfalls, one bitten in two, and the half of the worm that was left. */
+function windfall(): Part[] {
+  const parts: Part[] = [];
   for (let i = 0; i < 9; i++) parts.push([ball(0.12, Math.cos(i * 2.4) * (1.6 + i * 0.2), 0.1, Math.sin(i * 2.4) * (1.6 + i * 0.2)), FRUIT[(i * 3) % FRUIT.length]]);
-  // One bitten in two, and the half of the worm that was left.
   parts.push([ball(0.15, 0.4, 0.14, 1.5), RED], [ball(0.1, 0.44, 0.2, 1.59), CREAM]);
   for (let i = 0; i < 4; i++) parts.push([ball(0.028, 0.45 + i * 0.025, 0.25 + Math.sin(i * 1.4) * 0.03 + i * 0.02, 1.66 + i * 0.03), '#e59a8a']);
   return parts;
@@ -295,5 +298,12 @@ function shovel(): Part[] {
 }
 
 export const EMBER_THING_PARTS: Partial<Record<EmberPropKind, () => Part[]>> = {
-  hatchStump, stump: () => stump(), well, tradingStand, choppedTree, still, mushroom, frog, toad, cow, wolf, fruitTree, ropeTree, farmGate, jugs, blackFlower, iceRose, shards, sword, cane, flask, shovel,
+  hatchStump, stump: () => stump(), well, tradingStand, choppedTree, still, frog, toad, cow, wolf, fruitTree: windfall, farmGate, jugs, iceRose, shards, sword, cane, flask, shovel,
 };
+
+/** Red fruit under a crown: `n` of them round it, `r` out and `y` up. */
+const redFruit = (n: number, r: number, y: number) => (): Part[] => Array.from({ length: n }, (_, i): Part => [ball(0.13, Math.cos(i * 2.4) * r, y + (i % 3) * 0.18, Math.sin(i * 2.4) * r), RED]);
+
+/** The story's living plants (`emberPlants.ts`), and the fruit its trees bear while it is ripe. */
+export const EMBER_PLANT_PARTS: Partial<Record<EmberPropKind, () => Part[]>> = { fruitTree, ropeTree, blackFlower };
+export const EMBER_PLANT_FRUIT: Partial<Record<EmberPropKind, () => Part[]>> = { fruitTree: manyFruit, ropeTree: redFruit(9, 1.9, 3.35), bigTree: redFruit(16, 3.2, 5.25) };

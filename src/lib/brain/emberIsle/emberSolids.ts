@@ -7,6 +7,8 @@
 import type { Vec3 } from '../earth';
 import { groundElevationAt } from '../groundHeight';
 import type { DeckSurface } from '../sea/deckSupport';
+import { isWildTreeDown } from '../nature/wildLand';
+import { EMBER_PLANT_KINDS, emberPlantId } from './emberPlants';
 import { EMBER_FENCES, EMBER_PROPS, emberIsleNormal, emberMetres, planMetres, type EmberPropKind } from './emberIslePlan';
 
 /** From `x0` to `x1` along the thing's own width, `z` (to `z1`) out in front of it, `r` thick each way and `h` high. */
@@ -27,7 +29,7 @@ export const EMBER_SHAPES: Partial<Record<EmberPropKind, readonly Shape[]>> = {
   ], frog: post(0.45, 0.6), toad: post(0.45, 0.6),
 };
 
-export interface Solid { ax: number; az: number; bx: number; bz: number; r: number; h: number }
+export interface Solid { ax: number; az: number; bx: number; bz: number; r: number; h: number; /** A living tree: nothing stands here while it is felled. */ tree?: string }
 
 let solids: readonly Solid[] | null = null;
 export function emberSolids(): readonly Solid[] {
@@ -40,7 +42,7 @@ export function emberSolids(): readonly Solid[] {
     const at = (r: number, f: number): [number, number] => [x + r * c + f * s, z + r * s - f * c];
     for (const q of EMBER_SHAPES[p.kind] ?? []) {
       const [a, b] = [at(q.x0, q.z), at(q.x1, q.z1 ?? q.z)];
-      out.push({ ax: a[0], az: a[1], bx: b[0], bz: b[1], r: q.r, h: q.h });
+      out.push({ ax: a[0], az: a[1], bx: b[0], bz: b[1], r: q.r, h: q.h, ...(EMBER_PLANT_KINDS[p.kind] === 'tree' && { tree: emberPlantId(p.id) }) });
     }
   }
   for (const f of EMBER_FENCES) {
@@ -67,7 +69,7 @@ export function emberSolidDeck(): DeckSurface {
         const away = Math.hypot(ox, oz), reach = s.r + radius;
         if (away >= reach) continue;
         up ??= feet - groundElevationAt(n);
-        if (up > s.h - 0.05) continue;
+        if (up > s.h - 0.05 || (s.tree && isWildTreeDown(s.tree))) continue;
         if (away < 1e-6) { [ox, oz] = l2 > 0 ? [-dz / Math.sqrt(l2), dx / Math.sqrt(l2)] : [1, 0]; x += ox * reach; z += oz * reach; } else { x += ox * (reach / away - 1); z += oz * (reach / away - 1); }
         moved = true;
       }

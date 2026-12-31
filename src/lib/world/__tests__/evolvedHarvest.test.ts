@@ -141,6 +141,24 @@ describe('who may be touched', () => {
     expect(tryDragonKinStrike(0)).toBe(false);
   });
 
+  it('gathers whatever is rooted with a bucket, whichever animal its numbers resemble', async () => {
+    const meadow: NurseryEnv = { ...SHORE, rooted: true };
+    const fed: number[] = [];
+    for (const key of ['chicken', 'fish', 'egg', 'bee', 'shark'] as const) {
+      const { life } = place(key, { env: meadow, bodies: 1, id: `meadow-${key}` });
+      const c = life.colony.cells;
+      const makes = c.derived[D_PHENO + 1];
+      harvest.mockClear();
+      await swing(KNIFE);
+      expect(harvest).not.toHaveBeenCalled();
+      await swing(BUCKET);
+      expect(harvest, key).toHaveBeenCalledTimes(1);
+      expect(['food', 'fibre'], key).toContain(harvest.mock.calls[0][0]);
+      if (makes < 0.5) { fed.push(makes); expect(harvest).toHaveBeenCalledWith('food', 1); }
+    }
+    expect(fed.length).toBeGreaterThan(0);
+  });
+
   it('breaking a bees\' home leaves those of the lineage that are bees no more', async () => {
     const { life } = place('bee');
     const c = life.colony.cells;

@@ -175,7 +175,7 @@ export const EMBER_SHIP: PlanPoint = [1094, 690];
 export const EMBER_SHIP_DEPTH_M = 1.9;
 
 export type EmberPropKind = 'grave' | 'bigTree' | 'troll' | 'underworld' | 'fishingStand' | 'gateway' | 'tablet' | 'hive' | 'flower' | 'blueberry'
-  | 'hatchStump' | 'stump' | 'well' | 'tradingStand' | 'choppedTree' | 'still' | 'mushroom' | 'frog' | 'toad' | 'cow' | 'wolf' | 'fruitTree' | 'ropeTree'
+  | 'hatchStump' | 'stump' | 'well' | 'tradingStand' | 'choppedTree' | 'still' | 'frog' | 'toad' | 'cow' | 'wolf' | 'fruitTree' | 'ropeTree'
   | 'farmGate' | 'jugs' | 'blackFlower' | 'iceRose' | 'shards' | 'sword' | 'cane' | 'flask' | 'shovel' | 'ship' | 'ferry' | 'plug' | 'mailbox' | 'signpost';
 
 /** What stands on the island (`components/brain/emberIsleProps.ts`). `turn` is from facing down the plan, anticlockwise (radians). */
@@ -194,12 +194,14 @@ export const EMBER_BEE_FLOWERS: readonly PlanPoint[] = Array.from({ length: 14 }
   return [EMBER_HIVE[0] + Math.cos(a) * r, EMBER_HIVE[1] + Math.sin(a) * r];
 });
 
-/** The blueberry patch, between Nate's stand and Sue's: its corners, and where its bushes stand in two rows of six. */
+/** The blueberry patch, between Nate's stand and Sue's: its corners. Its bushes stand in rows (`emberCrops.ts`). */
 const BLUEBERRIES: readonly [PlanPoint, PlanPoint] = [[584, 590], [634, 612]];
-const blueberryAt = (column: number, row: number): PlanPoint => {
-  const [[x0, z1], [x1, z0]] = [planMetres(BLUEBERRIES[0]), planMetres(BLUEBERRIES[1])];
-  return planPoint([x0 + ((x1 - x0) * (column + 0.5)) / 6, z1 + ((z0 - z1) * (row + 0.5)) / 2]);
-};
+
+/**
+ * Where mushrooms grow: by the still, where the paths to the forest and the cabin start, and at the cabin's door.
+ * They are living, evolved ones (`evolution/spores.ts`), so nothing is put there. Moving one founds another history.
+ */
+export const EMBER_MUSHROOMS: readonly PlanPoint[] = [[126, 724], [184, 647], [232, 615], [176, 712], [181, 893]];
 
 export const EMBER_PROPS: readonly EmberProp[] = [
   // The bartender lies behind the bar, where the overgrown trail starts and the ship docks.
@@ -250,8 +252,6 @@ export const EMBER_PROPS: readonly EmberProp[] = [
   { id: 'death-cane', kind: 'cane', at: [92, 767], clearM: 0.5 },
   { id: 'flask', kind: 'flask', at: [1047, 716], clearM: 0.5 },
   ...([[953, 176, 0.3], [974, 158, -0.4], [943, 150, 0.8], [929, 132, 2]] as const).map(([x, y, turn], i): EmberProp => ({ id: `sword-${i}`, kind: 'sword', at: [x, y], turn, clearM: 0.5 })),
-  // By the still, where the paths to the forest and the cabin start, and at the cabin's door.
-  ...([[126, 724], [184, 647], [232, 615], [176, 712], [181, 893]] as const).map(([x, y], i): EmberProp => ({ id: `mushroom-${i}`, kind: 'mushroom', at: [x, y], turn: i * 1.3, clearM: 0.6 })),
   // One by the front door of each house, for whoever the story says lives there: nobody does in the shed and the barn.
   ...([
     ['bar', 981, 654, 'up', 'Potions of Ale'], ['jill', 936, 763, 'down', 'Jill'], ['farm', 438, 759, 'up', 'Farmer Bill'], ['sue', 703, 606, 'down', 'Sue'],
@@ -262,8 +262,6 @@ export const EMBER_PROPS: readonly EmberProp[] = [
     .map(([id, x, y]): EmberProp => ({ id: `signpost-${id}`, kind: 'signpost', at: [x, y], clearM: 1.4 })),
   // The last two bushes, beside the tobacco.
   ...([[456, 574], [469, 588]] as const).map(([x, y], i): EmberProp => ({ id: `last-bush-${i}`, kind: 'blueberry', at: [x, y], turn: i * 2, clearM: 0.9 })),
-  // Two rows of bushes in the blueberry patch.
-  ...Array.from({ length: 12 }, (_, i): EmberProp => ({ id: `blueberry-${i}`, kind: 'blueberry', at: blueberryAt(i % 6, Math.floor(i / 6)), turn: i * 1.9, clearM: 0.9 })),
 ];
 
 export interface EmberBridge {

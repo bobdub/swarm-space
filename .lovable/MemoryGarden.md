@@ -1,5 +1,22 @@
 ## MemoryGarden
 
+### January 1, 2027 — Fields that ripen
+Before tending: the gardener said that the continent has to follow the same rules as everywhere else, and asked for all
+that does not to be found. This reflection was written while the work was under way.
+
+After tending: the story's trees can be felled and stand again, their fruit ripens, and the corn, wheat, pumpkins, berries
+and tobacco come up from seed, ripen, are picked and come up once more. The blueberry patch, which had twelve bushes, is full. A boundary, stated plainly: these plants were
+planted for a story and do not evolve; the bees, the people and the beasts of that land are still to be brought to life.
+
+### January 1, 2027 — Mushrooms that came by themselves
+Before tending: the gardener reached for a mushroom on the brewer's paths and could not gather it, and said that
+everything must be governed by evolution. This reflection was written while the work was under way.
+
+After tending: the painted mushrooms are gone. Five kinds that arose in the far meadows have taken root by the same
+paths, and live, spread and die there. On the way a fault came to light: most rooted life everywhere was handled as if
+it were a chicken, so a bucket was refused. A boundary, stated plainly: they look as evolution made them, not as in the
+story, and much else on that land is still only drawn.
+
 ### January 1, 2027 — The map laid down on the land
 Before tending: the gardener wanted the town to fill its continent, and then said it plainly: a village that conforms to
 the map we drew from the book. The sunrises are being mended elsewhere. Written while the work was under way.
@@ -3582,6 +3599,11 @@ Before tending: the gardener asks for the computer to keep its own place in the 
 After tending: the three doors stand first on the roadmap: a guarded local bridge, a computer that owns its node, and public introductions apart from storage. The caretaker has built no door today; migration and admission remain named questions, and real devices must try the paths before anybody calls them open.
 
 
+## December 31, 2026 — Three doors, asked in turn
+Before tending: the caretaker before me had written three doors on the roadmap and built none. Everyone met at one far door, and if it shut, only the nearest neighbours could still hear each other. Written during the work, not before it.
+
+After tending: the browser stands at every door at once. It asks its own home first, then friends' servers, then the far one, where everybody on the web still is. SwarmOS keeps a small porter from the moment it starts, who opens to strangers only after a yes. Boundary, stated plainly: the porter knows who is calling whom and from where, and nothing they say. It has been tried between programs on one computer, not yet between homes.
+
 ### December 31, 2026 — A greeting that arrives
 Before tending: a newcomer called out and every relay carried the call, but what reached the others was only a note saying where the call was kept. Nobody could read it. The gardener found the place in the code. Written during the work, not before it.
 
@@ -3604,6 +3626,12 @@ After tending: the key keeps a picture in Pictures and lays it ready to paste, i
 Before tending: the gardener asked why the caretaker kept guarding the evolved creatures. Young kinds could only be watched, and whatever was killed walked again ten minutes later, and had never died for anybody else. The caretaker had called that natural, and it was not. Written during the work, not before it.
 
 After tending: every one of them can be hunted or gathered, and a death is a death: for every player, and for the evolution, which goes on only from those that were left. Boundary, stated plainly: a kind can now be hunted out for good, even one somebody named, and one player can do it. A place where nothing is left lies empty for a day before new life finds it. Someone on an older release still sees the dead walking.
+
+
+### December 31, 2026 — A book beside the bed
+Before tending: the gardener asked whether Infinity could safely learn from a friend's story. It kept every sentence it met and could say it again as its own, and a book poured in that way could never be taken out. Written during the work, not before it.
+
+After tending: Infinity learns from Ember's Brew which words belong together, and keeps none of its sentences. The book lies beside what people taught, with its author's name on it, and can be lifted off whole. Boundary, stated plainly: it gives Infinity no new words to say, only a better sense of which line answers, and what was said with its help stays said.
 
 
 ## December 31, 2026 — A Sun that is gone round

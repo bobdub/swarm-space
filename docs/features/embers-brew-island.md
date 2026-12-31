@@ -31,7 +31,16 @@ close to the dragons (31 December 2026), and on 1 January 2027 for a full contin
   lost shards. A place has a signpost only while the thing is missing (`signed` in `EMBER_PLACES`): today none has one.
   Names are cut into the six gravestones instead.
 - **Fields** (`emberCrops.ts`, drawn by `EmberCropLayer.tsx`): corn and wheat with the way to the cabin between them,
-  pumpkins, and tobacco with the last two blueberry bushes beside it. They are to look at and walk through.
+  pumpkins, and tobacco with the last two blueberry bushes beside it, and the
+  blueberry patch in close rows. They live (`cropGrowth.ts`):
+  each plant comes up from seed, ripens in the time the villagers' gardens take (about two hours), stands ripe for some
+  days, dies and seeds again, each in its own time by the shared clock. A Bucket picks a ripe one for 1 Food (corn, wheat,
+  pumpkin, blueberries) or 1 Fibre (tobacco, the grass along the trail), and it grows again from seed for that player.
+- **The story's trees and flowers** (`emberPlants.ts`, drawn by `StoryPlant.tsx`): the Tree of Fruit, the big tree by Cane's
+  grave, the rope tree, the black flower and the flowers by the hives are ordinary wild plants with the story's look, as
+  bobdub asked on 1 January 2027 ("we have to follow the same rules as everywhere else"). An axe fells a tree for everyone
+  and it stands again after an hour; a Bucket picks its fruit when ripe, or the flower. The frozen rose is a relic in ice,
+  not a living plant.
 - **Words out of doors:** the graves carry their names, and Jack's, Cane's and the bartender's what the traveler says over
   them in *Embers Brew* (`words` in the plan, `EmberGraveWords.tsx`). Each house has a mailbox with a name (`mailbox-…`).
   Seven signposts stand at the crossings (`emberSigns.ts`): the way each arm points is worked out from the plan's roads,
@@ -43,7 +52,11 @@ close to the dragons (31 December 2026), and on 1 January 2027 for a full contin
   the well's rope; the chess board, full beer, grilled cheese, stove, recipe, notes of the Song and Thanatos' hat in
   the bar; the cowhide, Jack's bow, the book of spells, the backpack and drying leaf in Sue's shed; the death note on
   Nate's counter; the flask and the cane on their graves; the chart and jars by the underworld; the egg in the chopped
-  tree; mushrooms on the paths; the frozen rose by the cabin.
+  tree; the frozen rose by the cabin.
+- **Mushrooms** grow in five beds by the paths (`EMBER_MUSHROOMS`), and are living, evolved ones: bobdub asked on
+  1 January 2027 why they could not be gathered, and that everything be governed by evolution. Their spores came from
+  the mushrooms that had arisen in the meadows, a species a bed (`evolution/spores.ts`, `getMushroomBeds`). They are gathered
+  with a Bucket, die, breed and change as any other life does.
 - **The stone tablet** by the gateway carries the whole song the traveler reads there in "A Myth, A Myth", in the book's
   words (`emberIsle/tabletWords.ts`), as bobdub asked. In the later books it cracks and shatters; here it is still whole.
 - **Houses you can walk into** (`emberIsle/emberHouses.ts`, drawn by `emberHouseParts.ts`): Potions of Ale with its
