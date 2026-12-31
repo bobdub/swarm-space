@@ -345,12 +345,12 @@ describe('cost and silence', () => {
 
   it('keeps the kernel pure: exact arithmetic only, no clock, no chance, no outside imports', () => {
     const dir = join(__dirname, '..');
-    const kernel = ['constants.ts', 'operators.ts', 'environment.ts', 'model.ts', 'landmarks.ts', 'lineage.ts', 'lifecycle.ts', 'traits.ts', 'seasons.ts'];
+    const kernel = ['constants.ts', 'operators.ts', 'environment.ts', 'model.ts', 'landmarks.ts', 'lineage.ts', 'lifecycle.ts', 'traits.ts', 'seasons.ts', 'lifeWorld.ts'];
     for (const f of kernel) {
       const src = readFileSync(join(dir, f), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
       expect(src, f).not.toMatch(/Math\.(random|sin|cos|tan|exp|pow|log|tanh|atan2?|hypot|cbrt)\b/);
       expect(src, f).not.toMatch(/Date\.now|performance\.now|new Date|networkNow|getEarthPoseTime/);
-      for (const m of src.matchAll(/from '([^']+)'/g)) expect(m[1], f).toMatch(/^\.\/(constants|operators|environment|model|landmarks|lineage|lifecycle|traits|seasons)$/);
+      for (const m of src.matchAll(/from '([^']+)'/g)) expect(m[1], f).toMatch(/^\.\/(constants|operators|environment|model|landmarks|lineage|lifecycle|traits|seasons|lifeWorld)$/);
     }
     // The whole module reaches the network layer only through two read-only probes.
     for (const f of readdirSync(dir).filter((n) => n.endsWith('.ts'))) {

@@ -14,10 +14,11 @@
 import {
   CHEM_COUNT, CHEM_GAIN, COMPETE, DORMANT_METABOLISM, DORMANT_PRESSURE, DRIFT_M, ENERGY_CAP, EPOCH_SECONDS,
   EPOCH_TICKS, FISSION_SEPARATION_M, FOUNDER_CELLS, GENOME_LENGTH, GRID, HAZARD, HET_GAIN, KAPPA, LAND_MOVE_M,
-  SPORE_M, SPROUT_TICKS, LIFE_GENESIS_S, LOCAL_CAP, MAX_BIRTHS_PER_TICK, MAX_CELLS, MIN_AGE_TICKS, MOVE_M, NURSERY_RADIUS_M, PREDATION,
+  SPORE_M, SPROUT_TICKS, LOCAL_CAP, MAX_BIRTHS_PER_TICK, MAX_CELLS, MIN_AGE_TICKS, MOVE_M, NURSERY_RADIUS_M, PREDATION,
   TICK_SECONDS, WAKE_TICKS,
 } from './constants';
 import { lightAt, remainsAt, type NurseryEnv } from './environment';
+import { EARTH_LIFE, type LifeWorld } from './lifeWorld';
 import { founderQuotas, genesisCheckpoint, stepCheckpoint, type Checkpoint } from './lineage';
 import {
   D_CHEM, D_CHEMFLUX, D_EFIS, D_EMIN, D_GAMMA, D_HET, D_INTAKE, D_LIFESPAN, D_LIGHT, D_MOTILITY,
@@ -308,7 +309,7 @@ export function stepTick(colony: Colony, env: NurseryEnv, trace?: LifeTrace): nu
   return n;
 }
 
-/** Where the shared clock is in the life of the world. */
+/** Where the shared clock is in the life of a world. */
 export interface LifeClock {
   /** False before life began. */
   alive: boolean;
@@ -318,8 +319,8 @@ export interface LifeClock {
   fraction: number;
 }
 
-export function lifeClockAt(poseSeconds: number): LifeClock {
-  const s = poseSeconds - LIFE_GENESIS_S;
+export function lifeClockAt(poseSeconds: number, world: LifeWorld = EARTH_LIFE): LifeClock {
+  const s = poseSeconds - world.genesisS;
   if (!(s >= 0) || !Number.isFinite(s)) return { alive: false, epoch: 0, tick: 0, fraction: 0 };
   const epoch = Math.floor(s / EPOCH_SECONDS);
   const within = s - epoch * EPOCH_SECONDS;
