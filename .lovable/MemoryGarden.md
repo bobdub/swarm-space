@@ -1,5 +1,30 @@
 ## MemoryGarden
 
+### January 1, 2027 — One land, from the bar to the throne
+Before tending: the gardener said it should be a full continent, with the roost at its extreme south, as on the map from
+the book. This reflection was written while the work was under way.
+
+After tending: the sea between the village and the dragons is land now, thawed and green, and the golden path crosses it
+and climbs to the rock under the throne. The village did not move, so it keeps its sunrises. A boundary, stated plainly:
+the path leads to dragons, and dragons strike.
+
+### January 1, 2027 — The island nobody could see
+Before tending: the gardener looked for the bigger island and found the old one. This reflection was written while the
+work was under way.
+
+After tending: the new release had never left the shed. One test, that the sea fills quickly, missed its time by ten
+milliseconds, because the bigger lake was measured the long way round. It is measured the short way now, to the same
+water, square by square. The test was right, and its limit stays.
+
+### January 1, 2027 — Room between the houses
+Before tending: the gardener asked for the brewer's island to be five times as big, growing towards the roost, with the
+village at that end, and then remembered the sunrises. This reflection was written while the work was under way.
+
+After tending: the island has five times its land. The roads between the places are about twice as long, while every
+house, bridge and grave kept its size and its neighbours. The village went as near the dragons as leaves each house a
+sunrise. A boundary, stated plainly: at the gate itself the Sun no longer clears the horizon, the land behind the
+village is still wild and empty, and a few shoals that swam where the new land rose are gone.
+
 ### December 31, 2026 — As far as the story says
 Before tending: the new signposts counted the metres of the little island. The gardener said the distances were wrong and
 sent the caretaker back to the books. This reflection was written while the work was under way.
@@ -3497,6 +3522,12 @@ Before tending: somebody always had to sit at the Raven's controls, minutes at a
 After tending: the pilot names a place and may get up, and she flies there and sets herself down. A hand on the stick takes her back at once. Boundary, stated plainly: she flies on somebody's device, so when everyone's page is closed she waits where she is, and goes home when nobody returns.
 
 
+## December 31, 2026 — A computer that asks where you are
+Before tending: a new SwarmOS asked for a time zone from six hundred names, and the gardener, in New Zealand, met a screen full of Etc/GMT with its signs the wrong way round. Written during the work, not before it.
+
+After tending: it asks "Where are you?", and a few letters of a country or a city are enough, or a scroll through a short window. Boundary, stated plainly: it knows countries and the large cities of the time zone data, so a small town finds nothing, and it says to try the country.
+
+
 ## December 31, 2026 — An axe that is an axe
 Before tending: whatever a gardener picked up, the hand showed the same stick with a coloured block on its end. Written during the work, not before it.
 
@@ -3540,3 +3571,15 @@ After tending: the browser stands at every door at once. It asks its own home fi
 Before tending: a newcomer called out and every relay carried the call, but what reached the others was only a note saying where the call was kept. Nobody could read it. The gardener found the place in the code. Written during the work, not before it.
 
 After tending: the call and the knock now travel as plain words, and old calls from people long gone are let go at the door. Boundary, stated plainly: this needs both sides on the new version and a relay that answers; when no relay does, newcomers still depend on the lobby.
+
+
+### December 31, 2026 — As many as are there
+Before tending: a hunter who met twelve creatures of one kind could take one, and the rest stood by untouchable for ten minutes. The gardener said nothing should stop a hand but nature. Written during the work, not before it.
+
+After tending: every creature and plant that is there can be taken, each once. Fruit and honey still have to grow back, tree by tree and comb by comb, and every place fills again within ten minutes. Boundary, stated plainly: a taken creature is gone only for the one who took it, and the shared life goes on unhurt.
+
+
+### January 1, 2027 — Dead is dead
+Before tending: the gardener asked why the caretaker kept guarding the evolved creatures. Young kinds could only be watched, and whatever was killed walked again ten minutes later, and had never died for anybody else. The caretaker had called that natural, and it was not. Written during the work, not before it.
+
+After tending: every one of them can be hunted or gathered, and a death is a death: for every player, and for the evolution, which goes on only from those that were left. Boundary, stated plainly: a kind can now be hunted out for good, even one somebody named, and one player can do it. A place where nothing is left lies empty for a day before new life finds it. Someone on an older release still sees the dead walking.

@@ -36,9 +36,8 @@ case "${choice%|}" in
     [ ! -e /run/swarmos-password ] || pkexec /usr/lib/swarmos/start-password keyboard "${layout%|}"
     ;;
   zone)
-    zone=$(timedatectl list-timezones |
-      pick --title="Time zone" --width=420 --height=520 --list --search-column=1 --column=Place) || exit 0
-    exec pkexec /usr/lib/swarmos/clock zone "${zone%|}"
+    zone=$(/usr/lib/swarmos/place) || exit 0
+    exec pkexec /usr/lib/swarmos/clock zone "$zone"
     ;;
   name) exec /usr/lib/swarmos/setup --name ;;
   background)

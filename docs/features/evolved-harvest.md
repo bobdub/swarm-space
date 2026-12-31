@@ -1,17 +1,17 @@
 # Gathering and hunting evolved life
 
 Life that evolved in the ocean nurseries, on the beaches, in the meadows and on the pond's bed can
-be gathered, fished and hunted once it has settled.
+be gathered, fished and hunted, all of it.
 
 ## Who may be touched
 
-A lineage is **settled** after 4 viable epochs in water or 2 on land (an epoch
-is 10 minutes; the same numbers a new species needs). Younger lineages, and
-bodies that have mutated until they resemble something other than their
-lineage, can only be watched.
-
-A settled lineage follows the rules of the known life it is closest to
-(`classify()`), even when it is a novel form outside every landmark's basin.
+Every creature and plant, however new its kind is. Each body follows the rules
+of the known life it is itself closest to (`bodyKin()`), even when it is a
+novel form outside every landmark's basin or has mutated away from its lineage.
+The exception is dragon-kin, once their lineage is **settled** (4 viable epochs
+in water or 2 on land; an epoch is 10 minutes): they hunt the player. A body
+that only looks like a dragon counts as its next closest kin. What resembles a
+fish or shark on the pond's bed is rooted, and is gathered as a flower.
 
 | Closest kin | Tool | Gives |
 |---|---|---|
@@ -30,6 +30,19 @@ A settled lineage follows the rules of the known life it is closest to
 Fish-kin and shark-kin that went ashore are caught by casting right at them.
 Eggs in the chickens' nests now need a Bucket too.
 
+## How much may be taken
+
+As much as is there. There is no quota on a kind, a place or a player: whoever
+finds twelve creatures can catch all twelve. What limits a catch is natural:
+
+- A dead body stays dead, for everyone, and so does all that would have come of
+  it. See below.
+- A picked tree bears again with the next epoch. The other trees beside it can
+  be picked meanwhile, and so can its seedlings once they are grown.
+- Bees of one lineage share a home at a place, so its honey is taken once and
+  the comb is full again with the next epoch.
+- Reach, the right tool, and a bite or a fight on the line.
+
 ## Dragon-kin
 
 They see a player 14 m off, run at them up to 12 m from their own spot, and
@@ -37,14 +50,40 @@ strike for the same Health as a polar dragon; then all of them rest for 20
 seconds. Those of the sea go for swimmers, those ashore for walkers. Ghosts are
 left alone.
 
-## What is shared
+## Dead is dead
 
-Nothing with other players. Yields go through `recordPlayerHarvest`, so offline gathers stay
-local. The colonies stay a pure function of the shared clock: a taken body goes
-on living there and is only no longer drawn or offered on that player's own
-devices until the next epoch. Each lineage gives once per place and epoch, which also
-survives a reload and holds for all devices of the account together. Another player therefore still sees what you took, and can
-take it too.
+A creature or plant that is killed (hunted, fished, felled, or gathered whole)
+is dead for every player (bobdub asked, 1 January 2027), and its death is part of evolution:
+
+- **For the rest of the epoch** nobody sees it again, nor anything that would
+  have divided from it.
+- **From the next epoch on** its lineage goes on only from what was left. Kill
+  half, and it holds about half as much of its place, so others spread. The
+  survivors breed as they always have, so a place that was only thinned out is
+  full again with their young.
+- **Kill the last of a lineage** and it is gone from that place for good, stable
+  species included. If its species lives nowhere else, it is extinct.
+- **Kill everything at a place** and it lies empty for one real day
+  (`RESETTLE_EPOCHS`). Then new first settlers find it, as the first ones did,
+  and evolve their own way.
+
+`src/lib/world/evolvedDeaths.ts` keeps one record per place, epoch and lineage:
+who died, and how many thousandths of the lineage were left. Copies join by the
+lower number and all the dead, so peers agree in whatever order they hear. Whoever
+lives an epoch through in which hunters were out of touch counts again who survived
+them all (`keptIn`, within the frame's tick budget), so two who between them killed
+the last have ended it. They
+go out live and are caught up on connecting and every two minutes (only when the
+two devices' digests differ). Late news makes a device work that place out
+again. Nothing before 31 December 2026, 19:00 UTC can be changed by a death.
+
+Limits: like felled trees and caught hens, a death is believed from any peer.
+Someone on an older release doesn't see these deaths. Players who are not
+connected each see their own until they meet.
+
+Fruit and honey kill nothing: those, and bees whose home was broken, are kept
+for the player's own devices only (`evolvedTakes.ts`). Yields go through
+`recordPlayerHarvest`, so offline gathers stay local.
 
 ## What it is called
 

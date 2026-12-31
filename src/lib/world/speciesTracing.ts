@@ -3,7 +3,7 @@
  * met, where it lived, and where it lives now.
  *
  * The wiki keeps a species' number, colour and day, not its looks. All evolved
- * life is a pure function of its place and the shared clock, so living every
+ * life is a pure function of its place, the shared clock and what players killed there (`evolvedDeaths.ts`), so living every
  * place through again from its beginning meets the same species, with the
  * looks they had that day. Nothing is stored or sent, and the colonies on
  * screen are not touched. It takes a second or two of work, done in short
@@ -27,6 +27,7 @@ import { getNurseries, type Nursery } from '@/lib/brain/evolution/nurseries';
 import { getAllPlanetLife } from '@/lib/brain/evolution/planetSites';
 import { PLANETS } from '@/lib/brain/planets';
 import { getMeadows, getNewcomerSites, getPondBed, getShores } from '@/lib/brain/evolution/shore';
+import { keptIn } from '@/lib/world/evolvedDeaths';
 import { poseTimeFromCreatedAt } from '@/lib/world/placementController';
 import { listDiscoveries, speciesNamesVersion, subscribeSpeciesNames, type Discovery } from '@/lib/world/speciesNamesStore';
 
@@ -43,6 +44,8 @@ export interface SpeciesTrace {
 const SLACK_EPOCHS = 1;
 /** Work done in one go (ms). */
 const SLICE_MS = 6;
+/** Colony ticks lived through between two looks at the clock. */
+const SLICE_TICKS = 10;
 /** How often an open tab looks whether a new epoch began, and with it who lives where. */
 const EPOCH_CHECK_MS = 15_000;
 
@@ -91,7 +94,12 @@ export function* traceSpecies(
         if (!held || off < held.off || gap < held.gap) best.set(lineage.speciesId, { site, epoch: cp.epoch, lineage, off, gap });
       }
       if (cp.epoch >= nowEpoch) break;
-      cp = stepCheckpoint(cp, site.env);
+      let kept = keptIn(site, cp, { ticks: SLICE_TICKS });
+      while (kept === null) {
+        yield;
+        kept = keptIn(site, cp, { ticks: SLICE_TICKS });
+      }
+      cp = stepCheckpoint(cp, site.env, kept);
       yield;
     }
     // Only a line that founds a body this epoch can be seen.

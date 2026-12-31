@@ -1,0 +1,174 @@
+#!/usr/bin/python3 -I
+"""Where this computer is, in one window: type a country or a city, or scroll the list. Says the time zone of the one chosen.
+
+    place           from Settings: Cancel and Choose
+    place --setup   as a page of the set-up: gives back 0 for Next, 1 for Skip, 2 for Back, and 252 when it was closed
+
+It changes nothing: clock sets the zone. The countries are the time zone data's own, without its Etc/GMT names, whose plus and
+minus are the wrong way round.
+"""
+import os
+import re
+import sys
+import unicodedata
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+DATA = "/usr/share/zoneinfo"
+CLOSED = 252  # what yad gives back for a closed window
+# What people call a country that the list names another way.
+ALSO = {"US": "usa america", "GB": "england scotland wales", "NL": "holland", "AE": "uae emirates", "NZ": "aotearoa", "CZ": "czechia"}
+
+
+def plain(text):
+    """The words of a text without capitals, accents and signs, so that "Reunion" finds "Réunion"."""
+    letters = unicodedata.normalize("NFD", text.casefold())
+    return re.findall(r"\w+", "".join(c for c in letters if not unicodedata.combining(c)))
+
+
+def lines(name):
+    with open(os.path.join(DATA, name), encoding="utf-8") as file:
+        return [line.rstrip("\n").split("\t") for line in file if line.strip() and not line.startswith("#")]
+
+
+def offset(zone):
+    signed = datetime.now(ZoneInfo(zone)).strftime("%z")
+    return f"UTC{signed[:3]}:{signed[3:5]}"
+
+
+class Place:
+    def __init__(self, code, country, zone, note=""):
+        city = zone.split("/")[-1].replace("_", " ")
+        self.country, self.zone, self.offset = country, zone, offset(zone)
+        self.city = f"{city}: {note}" if note and note != city else city
+        self.start = " ".join(plain(country))
+        self.words = plain(" ".join((code, country, ALSO.get(code, ""), zone.replace("_", " "), note)))
+
+
+def places():
+    names = {code: name for code, name in lines("iso3166.tab")}
+    found = [Place(code, names[code], zone, *note[:1]) for code, _, zone, *note in lines("zone.tab")]
+    # Those of one country stay in the order of the data.
+    found.sort(key=lambda place: place.start)
+    return found + [Place("", "No country", "Etc/UTC", "world time")]
+
+
+def search(found, typed):
+    """The places that have a word starting with each typed one. Countries that start with what was typed come first."""
+    wanted = plain(typed)
+    hits = [place for place in found if all(any(word.startswith(w) for word in place.words) for w in wanted)]
+    return sorted(hits, key=lambda place: not place.start.startswith(" ".join(wanted)))
+
+
+def ask(setup):
+    import gi
+    gi.require_version("Gdk", "3.0")
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import Gdk, Gtk, Pango
+
+    found = places()
+    now = os.path.realpath("/etc/localtime").split("/zoneinfo/")[-1]
+    said = {"code": CLOSED if setup else 1, "zone": None}
+
+    window = Gtk.Window(title="Welcome to SWARM" if setup else "Time zone", icon_name="swarm-browser" if setup else "preferences-system")
+    window.set_position(Gtk.WindowPosition.CENTER)
+    window.set_default_size(680 if setup else 560, 480)
+    window.set_keep_above(setup)
+    window.connect("destroy", Gtk.main_quit)
+    page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, border_width=20)
+    window.add(page)
+
+    heading = Gtk.Label(xalign=0)
+    heading.set_markup("<span size='x-large' weight='bold'>Where are you?</span>")
+    page.pack_start(heading, False, False, 0)
+    page.pack_start(Gtk.Label(label="Type your country or a large city near you, or scroll the list. It decides what the clock shows.",
+                              xalign=0, wrap=True), False, False, 0)
+    box = Gtk.SearchEntry(placeholder_text="Country or city")
+    page.pack_start(box, False, False, 0)
+
+    rows = Gtk.ListStore(str, str, str, str)
+    table = Gtk.TreeView(model=rows, enable_search=False)
+    for number, (title, wide) in enumerate((("Country", False), ("Place", True), ("Now", False))):
+        cell = Gtk.CellRendererText(ellipsize=Pango.EllipsizeMode.END if number < 2 else Pango.EllipsizeMode.NONE)
+        column = Gtk.TreeViewColumn(title, cell, text=number)
+        column.set_expand(wide)
+        if number == 0:
+            column.set_min_width(210)
+        table.append_column(column)
+    scroll = Gtk.ScrolledWindow(shadow_type=Gtk.ShadowType.IN, overlay_scrolling=False)
+    scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.ALWAYS)
+    scroll.add(table)
+    page.pack_start(scroll, True, True, 0)
+    hint = Gtk.Label(xalign=0)
+    page.pack_start(hint, False, False, 0)
+
+    chosen = table.get_selection()
+
+    def leave(code):
+        if code == 0:
+            model, row = chosen.get_selected()
+            if row is None:
+                return
+            said["zone"] = model[row][3]
+        said["code"] = code
+        window.destroy()
+
+    buttons = Gtk.ButtonBox(layout_style=Gtk.ButtonBoxStyle.END, spacing=6)
+    page.pack_start(buttons, False, False, 0)
+    for label, code in (("Back", 2), ("Skip", 1), ("Next", 0)) if setup else (("Cancel", 1), ("Choose", 0)):
+        button = Gtk.Button(label=label)
+        button.connect("clicked", lambda _button, code=code: leave(code))
+        buttons.add(button)
+    go = button
+
+    def select(number):
+        table.set_cursor(Gtk.TreePath(number))
+        table.scroll_to_cell(Gtk.TreePath(number), None, True, 0.3, 0)
+
+    def fill(*_):
+        typed = box.get_text().strip()
+        hits = search(found, typed)
+        rows.clear()
+        for place in hits:
+            rows.append([place.country, place.city, place.offset, place.zone])
+        hint.set_text("" if hits else "Nothing has that name. Try your country, or a larger city.")
+        here = next((i for i, place in enumerate(hits) if place.zone == now), None)
+        if typed and hits:
+            select(0)
+        elif here is not None and now != "Etc/UTC":
+            select(here)
+        else:
+            chosen.unselect_all()
+
+    def key(_widget, event):
+        # Escape empties the box first, and then closes the window.
+        if event.keyval == Gdk.KEY_Escape:
+            box.set_text("") if box.get_text() else window.destroy()
+            return True
+        # From the box the arrows go through the list, and the box keeps what is typed next.
+        step = {Gdk.KEY_Down: 1, Gdk.KEY_Up: -1}.get(event.keyval)
+        if step is None or not box.has_focus() or not len(rows):
+            return False
+        model, row = chosen.get_selected()
+        at = model.get_path(row).get_indices()[0] + step if row else 0
+        select(max(0, min(at, len(rows) - 1)))
+        return True
+
+    window.connect("key-press-event", key)
+    chosen.connect("changed", lambda _selection: go.set_sensitive(chosen.get_selected()[1] is not None))
+    box.connect("changed", fill)
+    box.connect("activate", lambda _box: leave(0))
+    table.connect("row-activated", lambda *_: leave(0))
+    go.set_sensitive(False)
+    window.show_all()
+    fill()
+    box.grab_focus()
+    Gtk.main()
+    return said["code"], said["zone"]
+
+
+if __name__ == "__main__":
+    result, zone = ask("--setup" in sys.argv[1:])
+    if zone:
+        print(zone)
+    sys.exit(result)

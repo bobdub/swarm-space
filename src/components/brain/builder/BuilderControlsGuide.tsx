@@ -109,7 +109,7 @@ export const CONTROL_GROUPS: ControlGroup[] = [
       ['Catch fish and sharks', 'Cast a Fishing Rod. Sharks come close to shore at night'],
       ['Break a hive', 'Any tool but a Bucket. No honey, and the bees move house'],
       ['Tell queen bees apart', 'The queen sits at her hive\'s entrance. She is longer than her workers, and her colours are the ones she inherited'],
-      ['Evolved creatures and plants', 'Work them by what they are most like. Kinds that are still changing can only be watched, and each kind gives once in about 10 minutes'],
+      ['Evolved creatures and plants', 'Work them by what they are most like. Take as many as you find. What you kill is dead for everyone, and its kind lives on only from those you leave. Kill them all and that kind is gone from there for good'],
       ['Discover a species', 'With any tool in hand, click or tap an evolved creature or plant. It goes in the Discovered tab here, where you can name it while connected if no one has'],
       ['Dragons', 'Not for hunting: they hunt you. Run'],
     ] as const).map(([does, says]) => ({ does, also: says, touch: says })),

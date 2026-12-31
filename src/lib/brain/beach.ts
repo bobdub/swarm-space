@@ -13,6 +13,7 @@
  * Volcanic slopes (basalt) and polar ice are never beach.
  */
 import type { Vec3 } from './earth';
+import { isPolarIce } from './emberIsle/emberIsleSite';
 import { groundElevationAt } from './groundHeight';
 import { WATER_WADE_DEPTH } from './surfaceProfile';
 import { sampleVolcanoElevation, type VolcanoOrgan } from './volcanoOrgan';
@@ -21,8 +22,6 @@ import { sampleVolcanoElevation, type VolcanoOrgan } from './volcanoOrgan';
 export const BEACH_TOP_M = 2.0;
 /** Wet sand runs this far below mean sea level (m) into the shallows. */
 export const BEACH_LOW_M = -0.6;
-/** |n.y| at and above which the ground is polar ice (matches surfaceClass). */
-const ICE_LATITUDE_ABS = 0.92;
 
 /** True for ground elevation `e` (m) inside the beach band. */
 export function isBeachElevation(e: number): boolean {
@@ -34,7 +33,7 @@ export function isBeachElevation(e: number): boolean {
  * the volcano organ to keep its basalt slopes out of the beach.
  */
 export function isBeachAt(localNormal: Vec3, volcano?: VolcanoOrgan): boolean {
-  if (Math.abs(localNormal[1]) >= ICE_LATITUDE_ABS) return false;
+  if (isPolarIce(localNormal)) return false;
   if (!isBeachElevation(groundElevationAt(localNormal))) return false;
   if (volcano && sampleVolcanoElevation(volcano, localNormal) >= WATER_WADE_DEPTH) return false;
   return true;

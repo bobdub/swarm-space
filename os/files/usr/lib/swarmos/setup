@@ -286,29 +286,33 @@ helping() {
   esac
 }
 
+# Where this computer is comes first, in a window that can be searched (place), then the clock itself.
 clock() {
-  local hint= zones zone network day time answer button shown_day shown_time
+  local hint= zone network day time answer button shown_day shown_time
   while :; do
-    zone=$(readlink /etc/localtime | sed 's|.*/zoneinfo/||')
-    zones=$(timedatectl list-timezones | sed "s|^$zone\$|^$zone|" | paste -sd '!')
+    if [ -z "$hint" ]; then
+      zone=$(/usr/lib/swarmos/place --setup)
+      button=$?
+      [ $button -le 1 ] || return $button
+      # Through clock, never timedatectl, which would also write the zone and the time to the computer's own clock.
+      [ $button -eq 1 ] || pkexec /usr/lib/swarmos/clock zone "$zone" || hint=$(warn "The time zone could not be set.")
+    fi
     [ "$(timedatectl show -p NTP --value)" = no ] && network=FALSE || network=TRUE
     shown_day=$(date +%Y-%m-%d)
     shown_time=$(date +%H:%M)
-    answer=$(show "Time and date" "Where you are decides what the clock shows. With <b>network time</b> the clock is set by itself whenever there is internet. Without it, set the date and the time here.$hint" --form --separator='\n' --date-format=%Y-%m-%d \
-      --field="Time zone:CBE" --field="Network time:CHK" --field="Date:DT" --field="Time (24 hours)" \
-      "$zones" "$network" "$shown_day" "$shown_time" --button="Back:2" --button="Skip:1" --button="Next:0")
+    zone=$(readlink /etc/localtime | sed 's|.*/zoneinfo/||; s|_| |g')
+    answer=$(show "Time and date" "The clock shows the time of <b>$zone</b>. <b>Back</b> chooses another place.
+
+With <b>network time</b> the clock is set by itself whenever there is internet. Without it, set the date and the time here.$hint" --form --separator='\n' --date-format=%Y-%m-%d \
+      --field="Network time:CHK" --field="Date:DT" --field="Time (24 hours)" \
+      "$network" "$shown_day" "$shown_time" --button="Back:2" --button="Skip:1" --button="Next:0")
     button=$?
+    hint=
+    [ $button -ne 2 ] || continue
     [ $button -eq 0 ] || return $button
-    zone=$(printf '%s\n' "$answer" | sed -n 1p)
-    network=$(printf '%s\n' "$answer" | sed -n 2p)
-    day=$(printf '%s\n' "$answer" | sed -n 3p)
-    time=$(printf '%s\n' "$answer" | sed -n 4p)
-    if ! timedatectl list-timezones | grep -qxF "$zone"; then
-      hint=$(warn "Choose a time zone from the list.")
-      continue
-    fi
-    # Through clock, never timedatectl, which would also write the zone and the time to the computer's own clock.
-    pkexec /usr/lib/swarmos/clock zone "$zone" || { hint=$(warn "The time zone could not be set."); continue; }
+    network=$(printf '%s\n' "$answer" | sed -n 1p)
+    day=$(printf '%s\n' "$answer" | sed -n 2p)
+    time=$(printf '%s\n' "$answer" | sed -n 3p)
     if [ "$network" = TRUE ]; then
       timedatectl set-ntp true
       return 0

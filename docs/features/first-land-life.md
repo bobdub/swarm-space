@@ -103,7 +103,8 @@ creature in the world; the species you have met are listed in the Builder
 panel's [Discovered tab](discovered-species.md).
 
 The oceans carry on from the same epoch. Every device computes the
-same walkers from the shared clock; nothing is sent or stored.
+same walkers from the shared clock; the only thing sent or stored is
+[what players killed](evolved-harvest.md).
 
 If the ocean rules change, `shore.test.ts` fails until `FIRST_WALKER` and
 `LANDING_EPOCH` are recorded again.

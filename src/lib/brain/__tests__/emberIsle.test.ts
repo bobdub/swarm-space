@@ -8,10 +8,10 @@ import { sampleSurfaceClass } from '../surfaceClass';
 import { sampleMapSurface } from '../mapSurface';
 import { getMapLandmarks } from '../mapLandmarks';
 import { skyCadenceAt } from '../skyCadence';
-import { EMBER_ISLE_CENTRE, EMBER_THAW_OUTER_M } from '../emberIsle/emberIsleSite';
+import { EMBER_ISLE_CENTRE, EMBER_ISLE_LANDS, isPolarIce } from '../emberIsle/emberIsleSite';
 import { emberBankAt } from '../emberIsle/emberWater';
 import {
-  bridgeAxis, bridgeRiseAt, EMBER_BRIDGES, EMBER_ISLE_NORTH, EMBER_PLACES, EMBER_PROPS, EMBER_TRACES, emberIsleNormal, onEmberTrace, planMetres, planNormal, traceLine,
+  PLACE_METRES_PER_UNIT, planPoint, SPREAD, bridgeAxis, bridgeRiseAt, EMBER_BRIDGES, EMBER_ISLE_NORTH, EMBER_PLACES, EMBER_PROPS, EMBER_TRACES, emberIsleNormal, onEmberTrace, planMetres, planNormal, traceLine,
 } from '../emberIsle/emberIslePlan';
 
 const arcM = (a: Vec3, b: Vec3) => Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))) * EARTH_RADIUS;
@@ -30,34 +30,88 @@ describe("Ember's Brew island", () => {
 
   it('has a day and a night, so the Sun rises on it', () => {
     const h = skies();
-    // Full daylight by noon, and a dark night to rise from.
-    expect(Math.max(...h.map((s) => s.daylight))).toBeGreaterThan(0.9);
+    // Low, golden daylight at noon, so near the pole, and a dark night to rise from.
+    expect(Math.max(...h.map((s) => s.daylight))).toBeGreaterThan(0.65);
     expect(Math.min(...h.map((s) => s.solarElevation))).toBeLessThan(-0.2);
-    expect(h.filter((s) => s.solarElevation > 0).length / h.length).toBeGreaterThan(0.18);
+    expect(h.filter((s) => s.solarElevation > 0).length / h.length).toBeGreaterThan(0.15);
   });
 
-  it("is well out of the dragons' reach", () => {
-    expect(arcM(EMBER_ISLE_CENTRE, dragonHabitat()) - EMBER_THAW_OUTER_M).toBeGreaterThan(400);
+  it("has every place well out of the dragons' reach, though the land runs on to their mountain", () => {
+    for (const p of EMBER_PLACES) expect(arcM(planNormal(p.at), dragonHabitat()), p.id).toBeGreaterThan(750);
   });
 
-  it("has the dragons' mountain as solid ground across the water", () => {
-    const [x, y, z] = EMBER_ISLE_CENTRE;
-    const l = Math.hypot(x, z);
-    const from = (m: number): Vec3 => [(x / l) * Math.sin(m / EARTH_RADIUS), y < 0 ? -Math.cos(m / EARTH_RADIUS) : 1, (z / l) * Math.sin(m / EARTH_RADIUS)];
-    expect(seaFloorAt(from(5))).toBeCloseTo(DRAGON_ROOST_TOP_M, 0);
-    expect(groundElevationAt(from(90))).toBeGreaterThan(50);
-    expect(groundElevationAt(from(90))).toBeLessThan(DRAGON_ROOST_TOP_M - 20);
-    expect(groundElevationAt(from(500))).toBeLessThan(-1);
+  it("has the dragons' mountain at its far south, with dry land all the way there", () => {
+    // Straight from the village to the pole, and nothing but sea beyond it.
+    const south = arcM(EMBER_ISLE_CENTRE, dragonHabitat());
+    for (let m = 0; m <= south; m += 10) expect(groundElevationAt(emberIsleNormal(0, m)), `${m} m`).toBeGreaterThan(3);
+    for (let m = south + 290; m <= south + 700; m += 10) expect(groundElevationAt(emberIsleNormal(0, m)), `${m} m`).toBeLessThan(0);
+    expect(seaFloorAt(emberIsleNormal(0, south - 5))).toBeCloseTo(DRAGON_ROOST_TOP_M, 0);
+    expect(groundElevationAt(emberIsleNormal(0, south - 90))).toBeGreaterThan(50);
+    expect(groundElevationAt(emberIsleNormal(0, south - 90))).toBeLessThan(DRAGON_ROOST_TOP_M - 20);
   });
 
-  it('is an island of its own: sea all round, no natural land near', () => {
-    for (const n of round(260)) expect(groundElevationAt(n)).toBeLessThan(-1);
-    for (let m = 0; m <= 400; m += 20) for (const n of round(m)) expect(sampleBaseContinents(n)).toBeLessThan(COAST_VALUE);
+  it('lays the golden path from the gate to the bare rock under the throne, no steeper than a walker can climb', () => {
+    const line = traceLine(EMBER_TRACES.find((t) => t.id === 'golden-path')!);
+    expect(Math.hypot(line[0][0] - planMetres([936, 78])[0], line[0][1] - planMetres([936, 78])[1])).toBeLessThan(1);
+    const end = arcM(emberIsleNormal(...line[line.length - 1]), dragonHabitat());
+    expect(end).toBeGreaterThan(104);
+    expect(end).toBeLessThan(135);
+    for (let i = 1; i < line.length; i++) {
+      const run = Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]);
+      expect(Math.abs(groundElevationAt(emberIsleNormal(...line[i])) - groundElevationAt(emberIsleNormal(...line[i - 1]))) / run).toBeLessThan(0.6);
+    }
+  });
+
+  it('is a continent of its own: sea between it and every other land but the mountain', () => {
+    // Everything that can be walked to from the bar, on squares of 10 m.
+    const S = 10, seen = new Set<string>(), queue: [number, number][] = [[0, 0]];
+    let village = 0;
+    while (queue.length) {
+      const [i, j] = queue.pop()!, key = `${i},${j}`;
+      if (seen.has(key) || groundElevationAt(emberIsleNormal(i * S, j * S)) <= 0) continue;
+      seen.add(key);
+      if (j * S < 800) village += S * S;
+      queue.push([i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]);
+    }
+    const all = [...seen].map((k) => k.split(',').map((v) => +v * S));
+    // Measured on the way to the mountain's foot: ten times the 87,900 m² it had at first.
+    expect(village / 87_900).toBeGreaterThan(8);
+    expect(village / 87_900).toBeLessThan(12);
+    // It ends on the far side of the mountain, and nowhere else reaches as far south.
+    expect(Math.min(...all.map((p) => p[1]))).toBeGreaterThan(-560);
+    expect(Math.max(...all.map((p) => p[1]))).toBeLessThan(1500);
+    for (const l of EMBER_ISLE_LANDS) expect(sampleBaseContinents(l.center)).toBeLessThan(COAST_VALUE);
+  });
+
+  it('keeps every place the size it was built to, and no two places run into each other', () => {
+    const m = (p: readonly [number, number]) => planMetres(p);
+    for (const [x, y, a, b] of SPREAD) {
+      const [l, r, u, d] = [m([x - a, y]), m([x + a, y]), m([x, y - b]), m([x, y + b])];
+      expect(r[0] - l[0], `${x},${y}`).toBeCloseTo(2 * a * PLACE_METRES_PER_UNIT, 3);
+      expect(u[1] - d[1], `${x},${y}`).toBeCloseTo(2 * b * PLACE_METRES_PER_UNIT, 3);
+    }
+    for (let x = 40; x <= 1140; x += 13) for (let y = 60; y <= 940; y += 13) {
+      expect(SPREAD.filter(([u, v, a, b]) => Math.hypot((x - u) / a, (y - v) / b) < 1).length).toBeLessThan(2);
+      const back = planPoint(planMetres([x, y]));
+      expect(Math.hypot(back[0] - x, back[1] - y), `${x},${y}`).toBeLessThan(1e-6);
+    }
+  });
+
+  it('has wild flocks of its own, clear of the houses, roads, crops and water', () => {
+    const wild = getHens().filter((h) => h.flock !== 'ember-farm' && EMBER_ISLE_LANDS.some((l) => arcM(l.center, h.nest) < l.radiusM));
+    expect(new Set(wild.map((h) => h.flock)).size).toBeGreaterThan(1);
+    for (const h of wild) expect(onEmberTrace(h.nest, 5), h.id).toBe(false);
   });
 
   it('is green ground, not polar ice', () => {
-    for (let m = 0; m <= 260; m += 20) for (const n of round(m)) expect(sampleSurfaceClass(n)).not.toBe('ice');
+    for (const l of EMBER_ISLE_LANDS) for (let m = 0; m <= 420; m += 20) for (const n of round(m)) {
+      if (arcM(l.center, n) < l.radiusM) expect(sampleSurfaceClass(n)).not.toBe('ice');
+    }
     expect(sampleMapSurface(EMBER_ISLE_CENTRE)).toBe('land');
+    // The mountain keeps its snow, and so does the pole's other side.
+    expect(isPolarIce(dragonHabitat())).toBe(true);
+    expect(isPolarIce(emberIsleNormal(0, 1400))).toBe(true);
+    expect(isPolarIce([0, 1, 0])).toBe(true);
   });
 
   it('lays the plan with its top towards the dragons and its right hand unmirrored', () => {
@@ -98,7 +152,12 @@ describe("Ember's Brew island", () => {
         expect(off, p.id).toBeLessThan(4.5);
         continue;
       }
-      expect(Math.min(...EMBER_PLACES.map((s) => arcM(planNormal(s.at), n))), p.id).toBeLessThan(12);
+      if (p.kind === 'mushroom') {
+        const [x, z] = planMetres(p.at);
+        expect(Math.min(...ways.flat().map((w) => Math.hypot(w[0] - x, w[1] - z))), p.id).toBeLessThan(9); // each marks where a path goes off
+        continue;
+      }
+      expect(Math.min(...EMBER_PLACES.map((s) => arcM(planNormal(s.at), n))), p.id).toBeLessThan(p.id === 'plug' ? 25 : 12); // the plug: in the middle of the lake
     }
   });
 
