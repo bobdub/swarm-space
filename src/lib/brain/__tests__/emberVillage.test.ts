@@ -44,6 +44,10 @@ describe("the finished village of Ember's Brew", () => {
     expect(EMBER_PLACES.filter((p) => p.signed).map((p) => p.id)).toEqual([]);
   });
 
+  it('has no more blueberry bushes than it was given: twelve in the patch and the last two by the tobacco', () => {
+    expect(EMBER_PROPS.filter((p) => p.kind === 'blueberry').length).toBe(14);
+  });
+
   it('names who lies in every grave', () => {
     for (const p of EMBER_PROPS) expect(!!p.name, p.id).toBe(p.kind === 'grave' || p.kind === 'mailbox');
     // A mailbox by every front door but the shed's and the barn's.
