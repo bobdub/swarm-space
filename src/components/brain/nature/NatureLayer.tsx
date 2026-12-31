@@ -47,6 +47,7 @@ import { buildBoulderGeometry } from '@/lib/brain/nature/boulderGeometry';
 import { VolcanoLavaPool } from '@/components/brain/VolcanoLavaPool';
 import { VolcanoAshPlume } from '@/components/brain/VolcanoAshPlume';
 import { volcanoLavaRadius } from '@/lib/brain/volcanoEffects';
+import { StoryPlant } from './StoryPlant';
 
 /**
  * Phase 2 — NatureLayer
@@ -163,8 +164,8 @@ function NaturePiece({ block }: { block: BuilderBlock }) {
     // blocks are only what a bucket scoops.
     case 'water': return null;
     case 'grass': return <Grass color={color} />;
-    case 'flower': return <Flower color={color} block={block} />;
-    case 'tree': return <Tree color={color} block={block} />;
+    case 'flower': return block.meta.look ? <StoryPlant block={block} /> : <Flower color={color} block={block} />;
+    case 'tree': return block.meta.look ? <StoryPlant block={block} /> : <Tree color={color} block={block} />;
     case 'fish': return <Fish block={block} color={color} sex={(block.meta?.sex as string) ?? 'female'} />;
     // Keyed by host tree so a hive that moved house starts fresh.
     case 'hive': return <Hive key={String(block.meta?.treeId ?? '')} color={color} block={block} />;
