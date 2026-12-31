@@ -36,8 +36,8 @@ bobdub asked for that on 1 January 2027: an image is 1.8 GB and takes an hour to
 - **It is in use after a restart.** What is open goes on with the older files until then.
 - **Before it** a slim copy is kept (`snapshot`, in `/var/lib/swarmos/snapshot`): the settings (`~/.config` without the browser and caches,
   Wi-Fi, time zone, the computer's name), the SWARM account (the browser's database and small files, and what lies beside the
-  database while that is under 100 MB), and SwarmOS's own files that the update replaces. It is a few megabytes, and the one before
-  it is kept too. The package makes it itself, so it is made whoever installs the update. If there is no room for it, or the browser writes
+  database while that is under 100 MB). It is a few megabytes, and the one before it is kept too. SwarmOS's own files that the update
+  replaces are kept beside it (`/var/lib/swarmos/parts/before`), and stay those of the last desktop that came up until the update has started. The package makes it itself, so it is made whoever installs the update. If there is no room for it, or the browser writes
   all the while, the copy is made without the account, and the update goes on. A newer image has one made as well, before it is fetched.
 - **If the desktop does not come up** in two starts after an update, the third start puts the older files back and says so
   (`parts-guard`). That update is not offered again, the next one is. This covers only SwarmOS's own files. It does not cover a

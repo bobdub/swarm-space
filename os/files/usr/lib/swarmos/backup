@@ -70,16 +70,18 @@ look_through() {
 }
 
 put_back() { # <backup> <file with the password>
-  local files bytes free has code zone
+  local files bytes free has browser code zone
   echo "Reading it through"
   read -r files bytes <<< "$(look_through "$1" "$2"; echo $? > "$work/code")"
   code=$(cat "$work/code")
   [ "$code" = 0 ] || return "$code"
   [ "$files" -gt 0 ] || return 1
-  # Files that are there already make room for those that take their place, one by one.
+  # Files that are there already make room for those that take their place, one by one. The browser's folder does not: the one
+  # of now stays until the other is whole.
   free=$(df --output=avail -B1 "$HOME" | tail -n 1)
   has=$(du -sxb "$HOME" 2> /dev/null | cut -f1)
-  [ $((free + has)) -gt $((bytes + 300000000)) ] && [ "$free" -gt 500000000 ] || return 3
+  browser=$(du -sxb "$profile" 2> /dev/null | cut -f1)
+  [ $((free + has - ${browser:-0})) -gt $((bytes + 300000000)) ] && [ "$free" -gt 300000000 ] || return 3
   close_browser || return 5
   # Two databases must not mix, so the browser's folder comes whole. The one of now waits beside it until that is done.
   rm -rf "${HOME:?}/.config/Swarm Browser.before-backup"

@@ -58,10 +58,34 @@ take_account() { # <the copy>
   return 1
 }
 
+# What is there now of the files that the update writes or takes away, for parts-guard. An update that has not started yet
+# proves nothing, so while one is on trial the files from before it stay, and only what this one touches besides is added.
+take_parts() { # <the version that is replaced>
+  local at=/var/lib/swarmos/parts name
+  if [ ! -e "$at/trying" ] || [ ! -e "$at/before.version" ]; then
+    rm -rf /var/lib/swarmos/parts/before /var/lib/swarmos/parts/before.new /var/lib/swarmos/parts/before.version
+    mkdir -p "$at/before" && chmod 755 "$at" && : > "$at/before.new" || return 1
+  fi
+  cd / || return 1
+  while IFS= read -r name; do
+    if [ -e "$at/before/$name" ] || [ -L "$at/before/$name" ] || grep -qxF -- "$name" "$at/before.new"; then continue; fi
+    if [ -L "$name" ] || [ -f "$name" ]; then cp -a --parents -- "$name" "$at/before" || return 1
+    elif [ ! -e "$name" ]; then echo "$name" >> "$at/before.new" || return 1; fi
+  done < <({
+    echo "$SWARM_SYSTEM_FILES"
+    dpkg -L swarm-system 2> /dev/null | sed 's#^/##'
+    find etc/systemd -type l -name 'swarmos-*'
+  } | sort -u)
+  # Last, once the rest is on the drive: without it nothing is put back.
+  sync -f "$at/before"
+  [ -e "$at/before.version" ] || echo "${1:--}" > "$at/before.version"
+}
+
 take() { # [the version that is replaced]
-  local new=$kept/new parts name with=settings
+  local new=$kept/new name with=settings
   # A start that saves nothing has nowhere to keep it, and is as it was after the next start anyway.
   [ -s /run/swarmos-part ] || return 0
+  [ -z "${SWARM_SYSTEM_FILES:-}" ] || (take_parts "$1") || :
   mkdir -p "$kept" && chmod 711 "$kept" || return 0
   [ "$(room)" -gt 64 ] || return 0
   rm -rf /var/lib/swarmos/snapshot/new
@@ -73,21 +97,6 @@ take() { # [the version that is replaced]
       [ ! -e "$name" ] && [ ! -L "$name" ] || printf '%s\0' "$name"
     done | tar --null -T - -cf - 2> /dev/null
   ) | zstd -q -o "$new/system.tar.zst"
-  # What is there now of the files that the update writes or takes away, and which of them are new with it.
-  if [ -n "${SWARM_SYSTEM_FILES:-}" ]; then
-    parts=$({
-      echo "$SWARM_SYSTEM_FILES"
-      dpkg -L swarm-system 2> /dev/null | sed 's#^/##'
-      cd / && find etc/systemd -type l -name 'swarmos-*'
-    } | sort -u)
-    (
-      cd / || exit
-      while IFS= read -r name; do
-        if [ -L "$name" ] || [ -f "$name" ]; then printf '%s\0' "$name"
-        elif [ ! -e "$name" ]; then echo "$name" >> "$new/parts.new"; fi
-      done <<< "$parts" | tar --null -T - -cf - 2> /dev/null
-    ) | zstd -q -o "$new/parts.tar.zst"
-  fi
   ! take_account "$new" || with=account
   # For the person, a word a line: when, of which image and desktop, and whether the account is in it.
   if [ -n "${SWARM_SYSTEM_FILES:-}" ]; then name=$1 # dpkg says it: what it installs counts as there already

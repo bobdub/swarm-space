@@ -1,7 +1,7 @@
 #!/bin/bash
 # Looks after an update of SwarmOS's own files (os/apps/system) that keeps the desktop from coming up: at the third start
-# after two without a desktop, the files from before that update are put back, from the slim copy that was kept of them
-# (snapshot). So nobody has to know what went wrong, and no second copy of the system is needed.
+# after two without a desktop, the files from before that update are put back, from the copy that snapshot kept of
+# them. So nobody has to know what went wrong, and no second copy of the system is needed.
 #
 #   parts-guard try     an update was installed: its first starts are watched (the package)
 #   parts-guard start   before the desktop, at every start (swarmos-parts.service)
@@ -12,22 +12,23 @@
 set -uo pipefail
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 state=/var/lib/swarmos/parts
-copy=/var/lib/swarmos/snapshot/newest
 image=$(. /etc/os-release && echo "${VERSION_ID:-}")
 [ -s /run/swarmos-part ] || exit 0
 
 put_back() {
   local name version
-  zstd -dqc "$copy/parts.tar.zst" | tar -t > /dev/null || return 1
   # What came new with the update goes, but not this: it still has a word to say.
   while IFS= read -r name; do
     case $name in *..* | *parts-guard | *swarmos-parts*) continue ;; usr/?* | etc/?*) unlink "/$name" 2> /dev/null ;; esac
-  done < <(cat "$copy/parts.new" 2> /dev/null)
-  zstd -dqc "$copy/parts.tar.zst" | tar -C / -xpf - --unlink-first || return 1
+  done < "$state/before.new"
+  (cd "$state/before" && find . ! -type d) | while IFS= read -r name; do
+    mkdir -p "/$(dirname "$name")"
+    cp -a --remove-destination "$state/before/$name" "/$name"
+  done
   version=$(dpkg-query -W -f '${Version}' swarm-system 2> /dev/null)
   # A newer image would bring it back (install-apps).
   rm -rf /var/lib/swarmos/apps/swarm-system
-  echo "$image $version $(sed -n 3p "$copy/when")" > "$state/put-back"
+  echo "$image $version $(cat "$state/before.version")" > "$state/put-back"
   : > "$state/say"
   sync -f "$state/put-back"
   systemctl daemon-reload
@@ -47,10 +48,11 @@ case ${1:-} in
     of_this_image "$state/put-back" || rm -f /var/lib/swarmos/parts/put-back /var/lib/swarmos/parts/say
     [ -e "$state/trying" ] || exit 0
     starts=$(cut -d' ' -f2 "$state/trying")
-    if [ "${starts:-0}" -ge 2 ] && [ -s "$copy/parts.tar.zst" ]; then
-      rm -f /var/lib/swarmos/parts/trying
+    if [ "${starts:-0}" -ge 2 ] && [ -e "$state/before.version" ]; then
+      # On trial until all of it is back, so that a start that is cut off here does it again.
       put_back
-      exit
+      rm -f /var/lib/swarmos/parts/trying
+      exit 0
     fi
     echo "$image $((${starts:-0} + 1))" > "$state/trying"
     sync -f "$state/trying"
