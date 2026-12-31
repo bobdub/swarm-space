@@ -3473,3 +3473,9 @@ After tending: a drag still lets the pilot look about, and steering brings the e
 Before tending: somebody always had to sit at the Raven's controls, minutes at a time, while the others cooked and slept. The gardener asked for an autopilot. Written during the work, not before it.
 
 After tending: the pilot names a place and may get up, and she flies there and sets herself down. A hand on the stick takes her back at once. Boundary, stated plainly: she flies on somebody's device, so when everyone's page is closed she waits where she is, and goes home when nobody returns.
+
+
+## December 31, 2026 — An axe that is an axe
+Before tending: whatever a gardener picked up, the hand showed the same stick with a coloured block on its end. Written during the work, not before it.
+
+After tending: the knife, axe, shovel, picks, sickle, Boundary Marker and salt each have their own shape, in the hand, on the ground and with the villagers. A tool forged in the Lab takes the shape of its work and the colour of what it is made of. Boundary, stated plainly: only the look has changed, not what a tool does, and friends still can't see what is in each other's hands.

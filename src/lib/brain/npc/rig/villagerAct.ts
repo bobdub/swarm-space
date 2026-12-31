@@ -4,6 +4,7 @@
  */
 import { getEarthPoseTime } from '@/lib/brain/earth';
 import { getBuilderRenderMode } from '@/lib/brain/builderRenderModeStore';
+import { getToolAny } from '@/lib/brain/toolCatalog';
 import { driveToResourceKind } from '@/lib/world/resourceTargeting';
 import { listWorkSites, type ResourceSite } from '@/lib/world/baseResources';
 import type { Npc, NpcDrive } from '../npcTypes';
@@ -36,7 +37,8 @@ export const DRIVE_TOOL: Partial<Record<NpcDrive, NpcToolKind>> = {
 /** Things that hang or stand upright from the hand, rather than turning with it. */
 export const hangsUpright = (prefabId: string): boolean => {
   const kind = toolKindOf(prefabId);
-  return kind === 'carry' || kind === 'fish';
+  // A forged sickle counts as carrying, but it is held by its handle.
+  return kind === 'fish' || (kind === 'carry' && !getToolAny(prefabId));
 };
 
 /** A site or bench this near is what it works at (m). */
