@@ -21,6 +21,9 @@
  *   against the stars, and the farther from every world the faster she may go.
  * - With nobody aboard she flies herself home to the berth after a while,
  *   unless her anchor is down (`anchor.ts`) and one of its crew is online.
+ * - The pilot can have her fly herself somewhere (`autopilot.ts`): `a` in her
+ *   state. The device that set it goes on simulating her with nobody at the
+ *   controls. If it falls silent, that of someone else aboard takes over.
  * - Whoever stands aboard moves with her as one rigid piece each physics tick,
  *   so walking about in flight is the same as on the ground. They send where
  *   on her deck they stand (`rd`), and others draw them there.
@@ -53,6 +56,7 @@ import { isGhost } from '@/lib/brain/life/lifeStore';
 import { BELLY_T, earthToShip, getRavenBerth, originOf, shipToEarth, standAt, type Berth, type ShipPose, type Stand } from './berth';
 import { COPILOT_BOOST, CREW_MAX, ENGINEER_BOOST, RavenCrew, type Course, type CrewWire } from './crew';
 import { INTO_THE_PUB, pubLandingPos } from './tavernDoorSite';
+import { Autopilot, decodeAutoTo, sameTo, type AutoTo, type PilotInput } from './autopilot';
 import { CREWLESS_S, STORE_KEY, ShipAnchor, decodeAnchor, lastOnline, type AnchorWire } from './anchor';
 import { BobCat, type CatWire } from './bobCat';
 import { CrewCalendar, type CalendarWire } from './crewCalendar';
@@ -62,7 +66,7 @@ import { SUPPLIES, Supplies, type SuppliesWire, type SupplyId } from './supplies
 import { BOW_Z, BUNK_SPOTS, CEILING, HELM, RAMP_HALF, STERN_Z, isInside, type BunkId } from './shipLayout';
 import { REBOARD_SPOT, inRopeReach, pushedOff, stepRope, type Rope } from './spacewalk';
 import {
-  SPACE_EDGE_M, WORLDS, frameOf, isWorld, nearestWorld, realmAt, turnInto, wayIn, type Realm, type World, type WorldId,
+  SPACE_EDGE_M, WORLDS, frameOf, isWorld, nearestWorld, realmAt, turnInto, wayIn, worldNamed, type Realm, type World, type WorldId,
 } from './worlds';
 
 // ── Wire format ─────────────────────────────────────────────────────
@@ -97,6 +101,8 @@ export interface RavenWire {
   i?: Vec3;
   /** In space: her own up, where she is really going (m/s), and how fast her nose comes up (rad/s). */
   f?: { u: Vec3; d: Vec3; q: number };
+  /** The autopilot is flying her there. */
+  a?: AutoTo;
 }
 
 /** As sent: older versions know `m`. */
@@ -118,6 +124,9 @@ const within = (x: unknown, low: number, high: number): x is number => isNum(x) 
 /** No world's ground lies further than this under its mean radius (m) where someone can stand or land. */
 const LOWEST_M = 30;
 
+/** Level she is never higher than this (m) over a world: on autopilot she stays level over the Earth's highest peak. */
+const LEVEL_TOP_M = 450;
+
 /** Room for the epoch and clock of a peer whose clock runs a little ahead (s). */
 const AHEAD_S = 10;
 
@@ -136,10 +145,11 @@ export function decodeRaven(raw: unknown, now: number): RavenWire | null {
     if (!free || !within(o.r, 0, SPACE_EDGE_M + 200)) return null;
   } else {
     const world = WORLDS[realm];
-    if (!within(o.r, world.radius - LOWEST_M, free ? world.far + 200 : world.radius + world.level + 100)) return null;
+    if (!within(o.r, world.radius - LOWEST_M, free ? world.far + 200 : world.radius + LEVEL_TOP_M)) return null;
   }
   const lean = o.i;
   if (lean !== undefined && !(Array.isArray(lean) && lean.length === 3 && lean.every((x) => within(x, -4, 4)))) return null;
+  const auto = decodeAutoTo(o.a);
   const most = free ? DEEP_MAX : SPEED_MAX;
   if (!within(o.v, -most, most) || !within(o.c, -LIFT_HARD, LIFT_HARD) || !within(o.w, -2, 2) || !within(o.l, 0, 25)) return null;
   return {
@@ -148,6 +158,7 @@ export function decodeRaven(raw: unknown, now: number): RavenWire | null {
     ...(realm === 'earth' ? {} : { k: realmKey(realm) }),
     ...(lean ? { i: lean as Vec3 } : {}),
     ...(free ? { f: free } : {}),
+    ...(auto && o.o !== 1 ? { a: auto } : {}),
   };
 }
 
@@ -233,6 +244,10 @@ const OBSTACLES_EVERY_S = 1;
 /** Viewers trust a silent pilot's last course this long (s); then the controls are free. */
 export const PILOT_SILENT_S = 3;
 const EASE_S = 0.5;
+/** On autopilot with nobody's device flying her for this long (s), the first aboard takes over; the next after twice as long, and so on. */
+const RELIEF_S = 8;
+/** The pilot's hand on the stick or the buttons: from here on they have her. */
+const HAND = 0.25;
 /** With nobody aboard, how long (s) before she goes home: from the air, space or another world, from the Earth's ground, and beside her berth. */
 export const HOME_FROM_AIR_S = CREWLESS_S;
 export const HOME_FROM_LAND_S = 20 * 60;
@@ -393,12 +408,7 @@ export function reckon(w: RavenWire, now: number): Motion {
 
 const poseOf = (m: Motion): ShipPose => ({ up: m.n, heading: m.h, starboard: starboardOf(m.n, m.h), deckRadius: m.r });
 
-export interface PilotInput {
-  /** Each −1..1: ahead, to starboard, up. */
-  ahead: number;
-  turn: number;
-  lift: number;
-}
+export type { PilotInput } from './autopilot';
 const AT_REST: PilotInput = { ahead: 0, turn: 0, lift: 0 };
 
 /** What stands on the ground: where, how tall (m) above it, and whether she could stand on it. */
@@ -505,6 +515,11 @@ export class RavenFlight {
   private climbHeld = false;
   /** Braked to a stop in space on a held key: it takes her astern only once it has been let go. */
   private brakeHeld = false;
+  private auto: Autopilot | null = null;
+  /** How long (s) nobody's device has flown her, though she is on autopilot. */
+  private unflown = 0;
+  /** Where the autopilot found no ground to land on. */
+  private lost: string | null = null;
   private noted: PilotNote = null;
   private floor = 0;
   private slow = SPEED_MAX;
@@ -757,6 +772,7 @@ export class RavenFlight {
 
   setInput(input: PilotInput): void {
     this.input = input;
+    if (this.auto && this.seated && Math.max(Math.abs(input.ahead), Math.abs(input.turn), Math.abs(input.lift)) > HAND) this.stopAutopilot();
     if (input.lift <= 0) this.climbHeld = false;
     if (input.ahead >= -0.1) this.brakeHeld = false;
   }
@@ -765,6 +781,79 @@ export class RavenFlight {
   steering(): boolean {
     const { ahead, turn, lift } = this.input;
     return this.seated && this.at.rampLength === 0 && !this.anchored() && Math.max(Math.abs(ahead), Math.abs(turn), Math.abs(lift)) > 0.1;
+  }
+
+  // ── The autopilot ─────────────────────────────────────────────────
+
+  /** Where the autopilot is taking her, or null when it is off. */
+  autopilot = (): AutoTo | null => (this.voyage() === null ? null : this.mine ? this.auto?.to : this.wire?.a) ?? null;
+
+  /** From the controls: have her fly herself to a world, or to a place on the Earth (`n`), and land. */
+  startAutopilot(name: string, n: Vec3, now = getEarthPoseTime()): boolean {
+    if (!this.seated) return false;
+    this.crew.setCourse(n, name, now, true);
+    this.lost = null;
+    this.auto = new Autopilot(this.bound(name, n));
+    this.climbHeld = this.brakeHeld = false;
+    this.emit();
+    return true;
+  }
+  /** Whoever has the controls takes her back. */
+  stopAutopilot(): void {
+    if (!this.seated || !this.auto) return;
+    this.auto = null;
+    this.emit();
+  }
+  /** Once: the place the autopilot found no ground to land near. */
+  nowhereToLand(): string | null {
+    const { lost } = this;
+    this.lost = null;
+    return lost;
+  }
+
+  /** A course as the autopilot flies it: "the Earth" is home. */
+  private bound(name: string, n: Vec3): AutoTo {
+    const k = worldNamed(name)?.id ?? 'earth';
+    return { k, name, ...(k === 'earth' ? { n: worldNamed(name) ? this.berth.pose.up : n } : {}) };
+  }
+
+  /** How the controls are held now: by the pilot, or by the autopilot. */
+  private hands(dt: number): PilotInput {
+    if (!this.auto) return this.input;
+    const course = this.crew.course();
+    // The navigator chose another place.
+    if (course) {
+      const to = this.bound(course.name, course.n);
+      if (!sameTo(to, this.auto.to)) this.auto = new Autopilot(to);
+    }
+    const { to } = this.auto;
+    const m = this.motion;
+    const landed = this.at.rampLength > 0;
+    const world = this.world();
+    // Just down out of space: what stands here has not been read yet.
+    if (!m.free && !landed && this.obstaclesIn <= 0) this.obstacles = this.readGround();
+    const go = landed && world.id === to.k && !to.n ? null : this.auto.steer({
+      n: m.n, h: m.h, r: m.r, v: m.v, world: world.id, space: !!m.free, landed, pose: this.at.pose, floor: this.floor,
+      refused: this.noted !== null && this.noted !== 'anchor',
+      // Up on a peak above where level flight ends, older versions would not believe her.
+      canLand: (n, h) => world.surface(n) < world.level && !landingAt(n, h, this.obstacles, world).why,
+    }, dt);
+    if (go) return go;
+    if (!landed) this.lost = to.name;
+    this.auto = null;
+    this.emit();
+    return AT_REST;
+  }
+
+  /** On autopilot, and whoever's device flew her is gone: someone else aboard carries on. */
+  private relieve(w: RavenWire, dt: number, now: number): void {
+    if (!w.a || w.o || !this.self || now - w.t < PILOT_SILENT_S) { this.unflown = 0; return; }
+    this.unflown += dt;
+    const rank = this.crew.aboard().findIndex((c) => c.self);
+    if (rank < 0 || this.unflown < RELIEF_S * (rank + 1)) return;
+    this.auto = new Autopilot(w.a);
+    this.own(now, w.s);
+    this.emit();
   }
 
   // ── Taking and leaving the controls ───────────────────────────────
@@ -777,6 +866,9 @@ export class RavenFlight {
     this.faceBow = true;
     this.input = { ahead: 0, turn: 0, lift: 0 };
     this.noted = null;
+    // On autopilot she flies on until they steer.
+    const to = this.autopilot();
+    if (!this.auto || !to || !sameTo(this.auto.to, to)) this.auto = to && new Autopilot(to);
     this.own(now, this.voyage() ?? now);
     this.emit();
     return true;
@@ -790,6 +882,7 @@ export class RavenFlight {
     this.ease = null;
     this.obstaclesIn = 0;
     this.lookIn = 0;
+    this.unflown = 0;
     this.wire = this.write(now, Math.max((this.wire?.e ?? 0) + 1, Math.floor(now * 10)), since, rampLength);
   }
 
@@ -802,6 +895,7 @@ export class RavenFlight {
       ...(world === 'earth' ? {} : { k: realmKey(world) }),
       ...(lean.some(Boolean) ? { i: near(lean, 1e5) } : {}),
       ...(free ? { f: { u: vec(free.u), d: near(free.d, 1e4), q: round(free.q, 1e5) } } : {}),
+      ...(this.auto ? { a: { ...this.auto.to, ...(this.auto.to.n && { n: vec(this.auto.to.n) }) } } : {}),
     };
   }
 
@@ -811,7 +905,7 @@ export class RavenFlight {
     this.input = { ahead: 0, turn: 0, lift: 0 };
     this.noted = null;
     // Never left the berth: nothing began.
-    if (this.at === this.berth) this.goHome(now);
+    if (this.at === this.berth && !this.auto) this.goHome(now);
     this.emit();
   }
 
@@ -819,6 +913,7 @@ export class RavenFlight {
     const { rampLength } = this.berth;
     this.motion = this.atBerth();
     this.seated = false;
+    this.auto = null;
     this.wire = { ...this.write(now, Math.max((this.wire?.e ?? 0) + 1, Math.floor(now * 10)), this.wire?.s ?? now, rampLength), o: 1 };
     this.mine = false;
     this.ease = null;
@@ -920,6 +1015,7 @@ export class RavenFlight {
     const lost = this.seated;
     this.seated = false;
     this.mine = false;
+    this.auto = null;
     this.wire = w;
     const m = reckon(w, now);
     const to = rigOf(m);
@@ -963,14 +1059,17 @@ export class RavenFlight {
       this.fly(dt);
       const stopped = still(this.motion);
       if (this.mine) this.wire = this.write(now, this.wire.e, this.wire.s, this.at.rampLength);
-      if (!this.seated && stopped) this.mine = false;
+      if (!this.seated && stopped && !this.auto) this.mine = false;
     } else if (this.wire?.o) {
       if (this.at !== this.berth) {
         this.motion = this.atBerth();
         this.place(this.berth);
       }
       if (now - this.wire.t > HOME_NEWS_S) this.wire = null;
-    } else if (this.wire) this.follow(this.wire, dt, now);
+    } else if (this.wire) {
+      this.follow(this.wire, dt, now);
+      this.relieve(this.wire, dt, now);
+    }
 
     // The Moon and the planets go on their way, and she with them.
     if (this.motion.world !== 'earth') this.at = { pose: this.earthPose(), rampLength: this.at.rampLength };
@@ -1035,15 +1134,16 @@ export class RavenFlight {
   private fly(dt: number): void {
     const m = this.motion;
     const held = this.anchored();
-    const { ahead, turn, lift } = held ? AT_REST : this.input;
+    const go = held ? AT_REST : this.hands(dt);
+    const { ahead, turn, lift } = go;
     if (this.at.rampLength > 0) {
       this.noted = held ? 'anchor' : null;
-      if (!(this.seated && lift > 0.3)) { m.v = m.c = m.w = 0; return; }
+      if (!((this.seated || this.auto) && lift > 0.3)) { m.v = m.c = m.w = 0; return; }
       // Up: the ramp comes in and she is off.
       this.place(null);
       this.lookIn = this.obstaclesIn = 0;
     }
-    if (m.free) { this.cruise(m, m.free, dt); return; }
+    if (m.free) { this.cruise(m, m.free, dt, go); return; }
     const world = this.world();
     this.obstaclesIn -= dt;
     if (this.obstaclesIn <= 0) {
@@ -1081,13 +1181,14 @@ export class RavenFlight {
         m.r = stand.pose.deckRadius;
         m.c = 0;
         this.noted = null;
+        this.auto = null;
         this.place({ pose: stand.pose, rampLength: stand.rampLength, world });
         return;
       }
     }
     this.noted = held ? 'anchor' : down && site?.why && gap < 3 ? site.why : null;
-    // Above the last of the air she is free to point where she likes.
-    if (m.r - world.radius > world.level && m.c > 0) {
+    // Above the last of the air she is free to point where she likes. The autopilot only goes there to leave.
+    if (this.auto?.to.k !== m.world && m.r - world.radius > world.level && m.c > 0) {
       const { up, heading } = rigOf(m);
       m.free = { u: up, d: plus(scale(m.n, m.c), scale(m.h, m.v)), q: 0 };
       m.h = heading;
@@ -1100,17 +1201,16 @@ export class RavenFlight {
   }
 
   /** Out in space: turn and tip her any way, and she keeps the speed she has until told otherwise. */
-  private cruise(m: Motion, free: NonNullable<Motion['free']>, dt: number): void {
+  private cruise(m: Motion, free: NonNullable<Motion['free']>, dt: number, { ahead, turn, lift }: PilotInput): void {
     const held = this.anchored();
-    const { ahead, turn, lift } = held ? AT_REST : this.input;
     const power = this.crew.manned('engineer') ? ENGINEER_BOOST : 1;
     const hands = this.crew.manned('copilot') ? COPILOT_BOOST : 1;
     m.w = approach(m.w, turn * TURN_MAX * hands, TWIST * hands * dt);
-    free.q = approach(free.q, (this.climbHeld ? 0 : lift) * PITCH_MAX * hands, TWIST * hands * dt);
-    if (!this.seated || held) m.v = approach(m.v, 0, SPACE_THRUST * dt);
+    free.q = approach(free.q, (this.climbHeld && !this.auto ? 0 : lift) * PITCH_MAX * hands, TWIST * hands * dt);
+    if ((!this.seated && !this.auto) || held) m.v = approach(m.v, 0, SPACE_THRUST * dt);
     else if (Math.abs(ahead) > 0.1) {
       const was = m.v;
-      if (!this.brakeHeld) m.v += ahead * SPACE_THRUST * power * dt;
+      if (!this.brakeHeld || this.auto) m.v += ahead * SPACE_THRUST * power * dt;
       if (was > 0 && m.v <= 0) { m.v = 0; this.brakeHeld = true; }
     }
     else if (Math.abs(m.v) < 1) m.v = 0;

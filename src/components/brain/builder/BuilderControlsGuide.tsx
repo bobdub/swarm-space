@@ -135,6 +135,7 @@ export const CONTROL_GROUPS: ControlGroup[] = [
       { does: 'Drop or raise the anchor, in space or landed', keys: ['E'], also: 'Hold it at the anchor button, across the back door from the way out. Down, she waits while any of her crew is online', touch: 'Press and hold the prompt at the anchor button, across the back door from the way out. Down, she waits while any of her crew is online' },
       { does: 'Outside: push off the way you look', keys: ['W', 'A', 'S', 'D'], also: 'or the joystick', touch: 'Joystick' },
       { does: 'Outside: come back aboard', keys: ['E'], also: 'Hold it, or hold the rope', touch: 'Press and hold the rope, or its button' },
+      { does: 'Autopilot: she flies to a place and lands by herself', also: 'Click "Autopilot" at the controls and choose. Steer, or click it again, to take her back', touch: 'Tap "Autopilot" at the controls and choose. Steer, or tap it again, to take her back' },
       { does: 'Let go of the controls', keys: ['E'], also: 'Hold it, or hold "Let go"', touch: 'Press and hold "Let go"' },
     ],
   },

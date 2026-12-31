@@ -66,6 +66,10 @@ export const WORLDS: Record<WorldId, World> = {
   nivara: planet('nivara'),
 };
 export const WORLD_IDS: readonly WorldId[] = ['earth', 'moon', ...PLANET_IDS];
+/** A world as the name of a course: "The Moon", "Cindra". */
+export const courseName = (w: World): string => w.called[0].toUpperCase() + w.called.slice(1);
+/** The world a course leads to, or null when it leads somewhere on the Earth. */
+export const worldNamed = (name: string | undefined): World | null => WORLD_IDS.map((id) => WORLDS[id]).find((w) => courseName(w) === name) ?? null;
 export const isWorld = (x: unknown): x is WorldId => WORLD_IDS.some((id) => id === x);
 
 /** Space goes on this far from the Sun (m), twenty times as far as the Earth, where places can still be told to the millimetre. */

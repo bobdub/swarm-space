@@ -4,14 +4,15 @@
  * either side to turn. Space or the up button climbs, C or the down button
  * comes down, and close to open ground she lands. Out in space the same two
  * tip her nose up and down, and she keeps the speed you leave her at. Holding
- * E, or the button, lets go; she stops and hovers where she is.
+ * E, or the button, lets go; she stops and hovers where she is. Autopilot has
+ * her fly to a place you choose, whether you stay or not, until you steer.
  */
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, ChevronRight, ChevronUp } from 'lucide-react';
+import { ChevronDown, ChevronRight, ChevronUp, Navigation } from 'lucide-react';
 import { GameAction } from '@/components/brain/hud/ActionDock';
 import { usePressAndHold } from '@/hooks/usePressAndHold';
 import { moveInput } from '@/lib/brain/moveInput';
-import { courseLine, groundCall, nextWorld, skyLine } from './CrewHud';
+import { PlacePicks, courseLine, groundCall, nextWorld, places, skyLine } from './CrewHud';
 import { PILOT_NOTES, type PilotNote, type RavenFlight } from '@/lib/raven/ship/flight';
 
 const KEYS: Record<string, 'ahead' | 'astern' | 'port' | 'starboard' | 'up' | 'down'> = {
@@ -32,7 +33,9 @@ type Held = Partial<Record<(typeof KEYS)[string], boolean>>;
 export function PilotControls({ raven, mobile }: { raven: RavenFlight; mobile: boolean }) {
   const held = useRef<Held>({});
   const button = useRef(0);
-  const [read, setRead] = useState({ speed: 0, climb: 0, height: 0, landed: true, space: false, sky: null as string | null, note: null as PilotNote, course: null as string | null, call: null as string | null });
+  const [read, setRead] = useState({ speed: 0, climb: 0, height: 0, landed: true, space: false, sky: null as string | null, note: null as PilotNote, course: null as string | null, call: null as string | null, auto: null as string | null });
+  /** The places to choose from, while the pilot chooses. */
+  const [picks, setPicks] = useState<ReturnType<typeof places> | null>(null);
   const leave = usePressAndHold(() => raven.leaveControls(), { durationMs: LEAVE_MS });
   const [keyHold, setKeyHold] = useState(0);
 
@@ -87,7 +90,7 @@ export function PilotControls({ raven, mobile }: { raven: RavenFlight; mobile: b
       if (frame++ % 8 === 0) {
         const now = raven.readout();
         const call = !now.landed && !now.space && raven.crew.manned('lookout') ? groundCall(raven.groundBelow()) : null;
-        setRead({ ...now, sky: skyLine(raven), note: raven.note(), course: courseLine(raven), call });
+        setRead({ ...now, sky: skyLine(raven), note: raven.note(), course: courseLine(raven), call, auto: raven.autopilot()?.name ?? null });
       }
       raf = requestAnimationFrame(loop);
     };
@@ -124,6 +127,7 @@ export function PilotControls({ raven, mobile }: { raven: RavenFlight; mobile: b
 
   // Why she won't do as asked, never how to fly her: the keys are in the builder's Options tab.
   const note = read.note && (!read.landed || read.note === 'anchor') && PILOT_NOTES[read.note];
+  const choosing = !!picks && !read.auto;
   return (
     <>
       <div
@@ -131,11 +135,19 @@ export function PilotControls({ raven, mobile }: { raven: RavenFlight; mobile: b
         className="pointer-events-none absolute left-1/2 z-[70] flex w-max max-w-[min(20rem,calc(100vw-8rem))] -translate-x-1/2 flex-col items-center gap-1 text-center text-[#f6ecd9]"
         style={{ bottom: `calc(env(safe-area-inset-bottom, 0px) + ${mobile ? '16.5rem' : '5.5rem'})` }}
       >
+        {choosing && (
+          <div role="group" aria-label="Autopilot: where to?" data-raven-picks="" className="flex flex-col items-center gap-1.5">
+            {/* A phone has no room for it under the day and crew cards. */}
+            {!mobile && <p className="rounded-lg bg-[#1a130d]/85 px-3 py-1.5 text-sm">Where to? She flies there and lands by herself.</p>}
+            <PlacePicks raven={raven} marks={picks!} onPick={(m) => { raven.startAutopilot(m.label, m.n); setPicks(null); }} />
+          </div>
+        )}
+        {read.auto && <p role="status" data-raven-auto="" className="rounded-lg bg-[#1a130d]/85 px-3 py-1.5 text-sm"><strong className="text-[#ffc56a]">Autopilot</strong> · {read.auto}</p>}
         {note && <p role="status" className="rounded-lg bg-[#1a130d]/85 px-3 py-1.5 text-sm">{note}</p>}
-        <p className="rounded-lg bg-[#1a130d]/75 px-3 py-1 text-sm tabular-nums">
+        {!choosing && <p className="rounded-lg bg-[#1a130d]/75 px-3 py-1 text-sm tabular-nums">
           {read.landed ? 'On the ground' : `${Math.round(read.speed * 3.6)} km/h · ${read.space && read.height >= 1000 ? `${(read.height / 1000).toFixed(1)} km` : `${Math.round(read.height)} m`} up`}
-        </p>
-        {read.sky && (
+        </p>}
+        {!choosing && read.sky && (
           <button
             type="button"
             data-raven-sky=""
@@ -147,11 +159,23 @@ export function PilotControls({ raven, mobile }: { raven: RavenFlight; mobile: b
             {read.sky}<ChevronRight aria-label="Next world" className="h-4 w-4 shrink-0" />
           </button>
         )}
-        {read.course && <p data-raven-course="" className="rounded-lg bg-[#1a130d]/75 px-3 py-1 text-sm tabular-nums text-[#ffc56a]">{read.course}</p>}
+        {!choosing && read.course && <p data-raven-course="" className="rounded-lg bg-[#1a130d]/75 px-3 py-1 text-sm tabular-nums text-[#ffc56a]">{read.course}</p>}
         {read.call && <p className="rounded-lg bg-[#1a130d]/75 px-3 py-1 text-xs">Lookout: {read.call}</p>}
       </div>
       {lift(1, read.space ? 'Nose up (Space)' : 'Climb (Space)', <ChevronUp className="h-4 w-4" />)}
       {lift(-1, read.space ? 'Nose down (C)' : 'Come down (C)', <ChevronDown className="h-4 w-4" />)}
+      <GameAction
+        testId="raven-autopilot"
+        label={read.auto ? 'Turn the autopilot off' : 'Autopilot'}
+        text="Autopilot"
+        title={read.auto ? 'Turn the autopilot off' : 'Choose a place, and she flies there by herself'}
+        icon={<Navigation className="h-4 w-4 shrink-0" />}
+        on={!!read.auto || !!picks}
+        onRelease={() => {
+          if (raven.autopilot()) { raven.stopAutopilot(); setPicks(null); }
+          else setPicks((p) => (p ? null : places(raven)));
+        }}
+      />
       <GameAction
         testId="raven-let-go"
         label="Let go of the controls"

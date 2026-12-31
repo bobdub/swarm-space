@@ -3421,3 +3421,9 @@ After tending: on the Moon and the three planets the map now shows the hills, th
 Before tending: the gardener fought the Raven's controls. She flew sideways, and drifted off into the dark. Written during the work, not before it.
 
 After tending: a drag still lets the pilot look about, and steering brings the eyes back to the bow. The key that carries her up no longer tumbles her over in space, and the brake stops her instead of sending her backwards. Boundary, stated plainly: the mouse only looks and does not steer, and out in space she still keeps the speed she is left with.
+
+
+## December 31, 2026 — A ship that knows the way
+Before tending: somebody always had to sit at the Raven's controls, minutes at a time, while the others cooked and slept. The gardener asked for an autopilot. Written during the work, not before it.
+
+After tending: the pilot names a place and may get up, and she flies there and sets herself down. A hand on the stick takes her back at once. Boundary, stated plainly: she flies on somebody's device, so when everyone's page is closed she waits where she is, and goes home when nobody returns.
