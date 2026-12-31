@@ -53,6 +53,11 @@ beside it, said to be only the desktop, since the app does not start the image o
 - **A lock** (`lock`): the screen asks for the password again after *Sleep*, once it went dark by itself, from *Lock* in the menu and with the Windows key and L. It is the one password of the set-up, checked by
   `xsecurelock` against the system's own list, which `start-password` fills. `xss-lock` (openbox `autostart`) starts it. Without a
   password nothing is locked, and *Lock* says to choose one.
+- **Screenshots** (`screenshot`): the Print Screen key takes a picture of the whole screen, with Alt only of the window in front. It is
+  kept in *Pictures*, *Screenshots*, and is on the clipboard at once, so it can be pasted into a chat, a new post or a drawing program.
+  It goes nowhere else. Openbox runs it (`build.sh` puts it in the place of `scrot`, which Ubuntu's settings name and the image doesn't have). While
+  a menu is open, or the screen is locked, the keyboard belongs to that, and the key does nothing. `SwarmOS.deb`, `SwarmOS.rpm` and
+  `SwarmOS-Overlay.exe` leave the key to the system they run on.
 - **The screen stays on** (`screen-off`): X would turn it dark after ten minutes without a key or the mouse, and lock it, also in a
   call or while a gamepad is used. Behind the lock Chromium counts the browser's page as hidden and slows it down. So the screen
   goes dark by itself only after a time chosen under *Settings*, *When the screen goes dark* (kept in
