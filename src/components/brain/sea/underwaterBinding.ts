@@ -1,15 +1,26 @@
 import * as THREE from 'three';
 import { EARTH_RADIUS, getEarthPose, quatRotate, worldPosToLocalNormal } from '@/lib/brain/earth';
 import { groundElevationAt } from '@/lib/brain/groundHeight';
+import { EMBER_ISLE_CENTRE, isByEmberIsle } from '@/lib/brain/emberIsle/emberIsleSite';
+import { EMBER_ISLE_NORTH, EMBER_ISLE_RIGHT } from '@/lib/brain/emberIsle/emberIslePlan';
+import { EMBER_DRY, EMBER_GRID, emberLevelMap, emberWaterLevelAt } from '@/lib/brain/emberIsle/emberWater';
 import { POND_RIM_M } from '@/lib/brain/nature/pond';
 import { getPondCarve } from '@/lib/brain/nature/pondCarve';
 import { seaLevelAt } from '@/lib/brain/sea/seaSurface';
 import { WATER_OPTICS_GLSL, MAX_DRY_PITS } from '@/lib/brain/sea/waterOptics';
 
+/** Ember's Brew's own water, dry until somebody comes near it. */
+function levelTexture(data: Float32Array, size: number): THREE.DataTexture {
+  const map = new THREE.DataTexture(data, size, size, THREE.RedFormat, THREE.FloatType);
+  map.needsUpdate = true;
+  return map;
+}
+let isleRead = false;
+
 /**
  * The three.js side of `lib/brain/sea/waterOptics.ts`. The ground shader
  * reads these uniforms itself. A body made of a stock material joins when
- * part of it is under the sea or the pond (`markSubmerged`): no body is listed.
+ * part of it is under water (`markSubmerged`): no body is listed.
  * Instanced meshes are not looked at; one that wants it calls `submerge` itself.
  */
 export const underwaterUniforms = {
@@ -17,6 +28,9 @@ export const underwaterUniforms = {
   uUwLevel: { value: EARTH_RADIUS },
   uUwPond: { value: new THREE.Vector3(0, 1, 0) },
   uUwPondSize: { value: new THREE.Vector2(0, 0) },
+  uUwIsle: { value: levelTexture(new Float32Array([EMBER_DRY]), 1) },
+  uUwIsleFrame: { value: new THREE.Matrix3() },
+  uUwRadius: { value: EARTH_RADIUS },
   uUwPits: { value: Array.from({ length: MAX_DRY_PITS }, () => new THREE.Vector4(0, 1, 0, 0)) },
   /** Light entering the water at the viewer, for bodies the scene lights. */
   uUwLight: { value: new THREE.Vector3() },
@@ -39,6 +53,12 @@ export function updateUnderwater(
   const pond = getPondCarve();
   underwaterUniforms.uUwPond.value.set(...quatRotate(pose.spinQuat, pond.center));
   underwaterUniforms.uUwPondSize.value.set(EARTH_RADIUS + pond.level, POND_RIM_M);
+  const [right, north, up] = [EMBER_ISLE_RIGHT, EMBER_ISLE_NORTH, EMBER_ISLE_CENTRE].map((v) => quatRotate(pose.spinQuat, v));
+  underwaterUniforms.uUwIsleFrame.value.set(right[0], north[0], up[0], right[1], north[1], up[1], right[2], north[2], up[2]);
+  if (!isleRead && isByEmberIsle(n)) {
+    isleRead = true;
+    underwaterUniforms.uUwIsle.value = levelTexture(emberLevelMap(), EMBER_GRID);
+  }
   const rx = camera.x - centre.x, ry = camera.y - centre.y, rz = camera.z - centre.z;
   const s = ray.toSource;
   const height = Math.max(0, (rx * s[0] + ry * s[1] + rz * s[2]) / (Math.hypot(rx, ry, rz) || 1));
@@ -94,7 +114,7 @@ const REACH_M = 150;
 const sphere = new THREE.Sphere();
 const pondCentre = new THREE.Vector3();
 
-/** Let every nearby body that reaches into the sea or the pond join. Returns how many materials did. */
+/** Let every nearby body that reaches into the sea, the pond or Ember's Brew's lake and rivers join. Returns how many materials did. */
 export function markSubmerged(root: THREE.Object3D, camera: THREE.Vector3): number {
   const centre = underwaterUniforms.uUwCenter.value;
   const level = underwaterUniforms.uUwLevel.value;
@@ -113,10 +133,11 @@ export function markSubmerged(root: THREE.Object3D, camera: THREE.Vector3): numb
     const p = sphere.center;
     const low = p.distanceTo(centre) - sphere.radius;
     const inPond = low < pondSize.x && p.distanceTo(pondCentre) < pondSize.y + sphere.radius;
-    if (!inPond) {
+    const here = worldPosToLocalNormal([p.x, p.y, p.z]);
+    if (!inPond && low >= EARTH_RADIUS + (emberWaterLevelAt(here) ?? EMBER_DRY)) {
       if (low > level) return;
       // Below sea level inland (a cellar, the crater) there is no water.
-      if (groundElevationAt(worldPosToLocalNormal([p.x, p.y, p.z])) >= 0) return;
+      if (groundElevationAt(here) >= 0) return;
     }
     fresh.forEach(submerge);
     count += fresh.length;

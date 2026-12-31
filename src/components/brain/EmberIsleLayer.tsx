@@ -35,6 +35,7 @@ import { EmberRelicLayer } from './EmberRelicLayer';
 import { EmberTabletWords } from './EmberTabletWords';
 import { Lamp } from './Lamp';
 import { useCanvasTexture } from './canvasTexture';
+import { submerge } from './sea/underwaterBinding';
 
 const COLOR: Record<TraceKind, string> = {
   road: '#c9a86a', path: '#b08a55', water: '#4f9fd0', building: '#f1ead6', field: '#6b4a2e', gold: '#c9962e',
@@ -298,6 +299,8 @@ function makeInks(onGround: boolean): THREE.MeshStandardMaterial {
       '#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance *= vColor.rgb;',
     );
   };
+  // One mesh for the whole island, so its middle says nothing of the plug and the ship's keel in the water.
+  submerge(m);
   return m;
 }
 
