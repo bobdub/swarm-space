@@ -3,7 +3,9 @@ import { EMBER_ISLE_CENTRE } from '../emberIsle/emberIsleSite';
 import { emberCrops } from '../emberIsle/emberCrops';
 import { emberHouseSites } from '../emberIsle/emberHouses';
 import { bridgeAxis, bridgeRiseAt, EMBER_BRIDGES, EMBER_FENCES, EMBER_PLACES, EMBER_PROPS, EMBER_TRACES, emberIsleNormal, emberMetres, fenceLine, onEmberTrace, planMetres, planNormal, traceLine } from '../emberIsle/emberIslePlan';
+import { EMBER_SIGNS, emberWalk, signArms } from '../emberIsle/emberSigns';
 import { emberSolidDeck, emberSolids } from '../emberIsle/emberSolids';
+import { EMBER_HOUSES } from '../emberIsle/emberHouses';
 import { EMBER_FOLK, folkSpot } from '../emberIsle/emberFolk';
 import { DRAGON_GENESIS_S } from '../dragons';
 import { groundElevationAt } from '../groundHeight';
@@ -43,7 +45,24 @@ describe("the finished village of Ember's Brew", () => {
   });
 
   it('names who lies in every grave', () => {
-    for (const p of EMBER_PROPS) expect(!!p.name, p.id).toBe(p.kind === 'grave');
+    for (const p of EMBER_PROPS) expect(!!p.name, p.id).toBe(p.kind === 'grave' || p.kind === 'mailbox');
+    // A mailbox by every front door but the shed's and the barn's.
+    expect(EMBER_PROPS.filter((p) => p.kind === 'mailbox').map((p) => p.name)).toHaveLength(EMBER_HOUSES.length - 2);
+  });
+
+  it('has a signpost at each crossing that tells the way and how far it is', () => {
+    expect(Object.keys(EMBER_SIGNS)).toEqual(EMBER_PROPS.filter((p) => p.kind === 'signpost').map((p) => p.id));
+    // Down the main road and up the throne road.
+    const walk = emberWalk([430, 641], [955, 640]).metres;
+    expect(walk).toBeGreaterThan(126);
+    expect(walk).toBeLessThan(132);
+    for (const id of Object.keys(EMBER_SIGNS)) for (const arm of signArms(id)) {
+      expect(arm.metres % 5, `${id} ${arm.name}`).toBe(0);
+      expect(arm.metres, `${id} ${arm.name}`).toBeLessThan(250);
+      expect(Math.hypot(...arm.dir)).toBeCloseTo(1);
+    }
+    const [toBar] = signArms('signpost-farm').filter((a) => a.name === 'Potions of Ale');
+    expect(toBar.dir[0]).toBeGreaterThan(0.9);
   });
 
   it('grows its crops inside their fields and off the way to the cabin', () => {

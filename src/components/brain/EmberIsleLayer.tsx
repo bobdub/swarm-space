@@ -29,8 +29,10 @@ import { emberHouseDecks, emberHouseSites, type HouseSite } from '@/lib/brain/em
 import { emberSolidDeck } from '@/lib/brain/emberIsle/emberSolids';
 import { buildEmberHouse } from './emberHouseParts';
 import { EmberCropLayer } from './EmberCropLayer';
-import { BRIDGE_COLORS, EMBER_PROP_PARTS, GRAVE_NAME, mergeParts, type Part } from './emberIsleProps';
+import { BOARD_NUDGE, GROUND_NUDGE, MAIL_BOARD, SIGN_ARM, signArm, BRIDGE_COLORS, EMBER_PROP_PARTS, mergeParts, type Part } from './emberIsleProps';
 import { EmberBees, EmberFolkLayer } from './EmberFolkLayer';
+import { EMBER_SIGNS, signArms } from '@/lib/brain/emberIsle/emberSigns';
+import { EmberGraveWords } from './EmberGraveWords';
 import { EmberRelicLayer } from './EmberRelicLayer';
 import { EmberTabletWords } from './EmberTabletWords';
 import { Lamp } from './Lamp';
@@ -112,6 +114,7 @@ function buildMarks(): THREE.BufferGeometry {
     const matrix = propMatrix(prop);
     for (const [g, color] of EMBER_PROP_PARTS[prop.kind]!()) add(g.applyMatrix4(matrix), color);
   }
+  for (const { matrix } of signArmsStanding()) add(signArm().applyMatrix4(matrix), '#8a5a30');
   for (const b of EMBER_BRIDGES) for (const [g, color] of bridgeParts(b)) add(g, color);
   for (const f of EMBER_FENCES) for (const [g, color] of fenceParts(f.points)) add(g, color);
   for (const place of EMBER_PLACES) {
@@ -154,6 +157,16 @@ function standMatrix(where: (typeof EMBER_PLACES)[number]['at']): THREE.Matrix4 
 
 /** Where a prop stands, turned as the plan says. */
 const propMatrix = (prop: EmberProp) => standMatrix(prop.at).multiply(new THREE.Matrix4().makeRotationY(prop.turn ?? 0));
+
+/** Every arm of the signposts at the crossings, in place: along its own +X is the way to go. */
+const signArmsStanding = () => Object.keys(EMBER_SIGNS).flatMap((id) => {
+  const post = propMatrix(EMBER_PROPS.find((p) => p.id === id)!);
+  // On the plan a post faces down it, so right is +X and north is −Z.
+  return signArms(id).map(({ name, metres, dir }, i) => ({
+    name, metres,
+    matrix: post.clone().multiply(new THREE.Matrix4().makeRotationY(Math.atan2(dir[1], dir[0])).setPosition(0, SIGN_ARM.top - i * SIGN_ARM.step, 0)),
+  }));
+});
 
 /** A rail fence: a post at each step, two rails between. */
 function fenceParts(points: (typeof EMBER_FENCES)[number]['points']): Part[] {
@@ -211,38 +224,45 @@ function slope(up: Vec3, p: THREE.Vector3, q: THREE.Vector3): [Vec3, Vec3] {
   return [u.toArray() as Vec3, f.toArray() as Vec3];
 }
 
-interface Lettering { text: string; look: 'sign' | 'stone'; faces: THREE.BufferGeometry[] }
+interface Lettering { text: string; faces: THREE.BufferGeometry[] }
 
-/** Every word written on the island but the tablet's: the bar's name, the two stalls', and who lies in each grave. */
+/** Every sign on the island: the bar's name, the two stalls', whose each mailbox is, and the signposts'. */
 function letterings(): Lettering[] {
   const board = (w: number, h: number, y: number, z: number, m: THREE.Matrix4) => new THREE.PlaneGeometry(w, h).translate(0, y, z).applyMatrix4(m);
   const bar = emberHouseSites().find((s) => s.house.id === 'bar-floor')!;
   const stall = (id: string) => propMatrix(EMBER_PROPS.find((p) => p.id === id)!);
   return [
-    { text: 'Potions of Ale', look: 'sign', faces: [board(BOARD_W, BOARD_H, 2.95, bar.house.halfD + 0.06, houseMatrix(bar))] },
-    { text: "Don't Spit", look: 'sign', faces: [board(2, 0.5, 0.5, 1.27, stall('nates-stand'))] },
-    { text: 'Rods and Reels', look: 'sign', faces: [board(2, 0.5, 0.5, 1.27, stall('fishing-stand'))] },
-    ...EMBER_PLACES.filter((p) => p.signed).map((p): Lettering => ({
-      text: p.label, look: 'sign',
-      faces: [0, Math.PI].map((turn) => new THREE.PlaneGeometry(BOARD_W, BOARD_H).translate(0, POST_M - BOARD_H / 2, 0.16).rotateY(turn).applyMatrix4(standMatrix(p.at))),
+    { text: 'Potions of Ale', faces: [board(BOARD_W, BOARD_H, 2.95, bar.house.halfD + 0.06, houseMatrix(bar))] },
+    { text: "Don't Spit", faces: [board(2, 0.5, 0.5, 1.27, stall('nates-stand'))] },
+    { text: 'Rods and Reels', faces: [board(2, 0.5, 0.5, 1.27, stall('fishing-stand'))] },
+    ...EMBER_PROPS.filter((p) => p.kind === 'mailbox').map((p): Lettering => ({
+      text: p.name!,
+      faces: [0, Math.PI].map((turn) => board(MAIL_BOARD.width, MAIL_BOARD.height, MAIL_BOARD.y, MAIL_BOARD.z, propMatrix(p).multiply(new THREE.Matrix4().makeRotationY(turn)))),
     })),
-    ...EMBER_PROPS.filter((p) => p.name).map((p): Lettering => ({
-      text: p.name!, look: 'stone', faces: [board(GRAVE_NAME.width, GRAVE_NAME.height, GRAVE_NAME.y, GRAVE_NAME.z, propMatrix(p))],
+    ...signArmsStanding().map(({ name, metres, matrix }): Lettering => ({
+      text: `${name}  ${metres} m`,
+      faces: [0, Math.PI].map((turn) => new THREE.PlaneGeometry(SIGN_ARM.face.width, SIGN_ARM.face.height).rotateY(turn)
+        .translate(SIGN_ARM.face.x, 0, turn ? 0.069 : 0.071 + SIGN_ARM.thick).applyMatrix4(matrix)),
+    })),
+    ...EMBER_PLACES.filter((p) => p.signed).map((p): Lettering => ({
+      text: p.label,
+      faces: [0, Math.PI].map((turn) => new THREE.PlaneGeometry(BOARD_W, BOARD_H).translate(0, POST_M - BOARD_H / 2, 0.16).rotateY(turn).applyMatrix4(standMatrix(p.at))),
     })),
   ];
 }
 
-/** Every lettered face, showing its own row of the shared sheet. */
+/** Every lettered face, showing its own place on the shared sheet, two in a row. */
 function buildBoards(rows: readonly Lettering[]): THREE.BufferGeometry {
   const pos: number[] = [], nor: number[] = [], uv: number[] = [], idx: number[] = [];
-  rows.forEach(({ faces }, row) => {
+  rows.forEach(({ faces }, i) => {
+    const [column, row] = [i % 2, Math.floor(i / 2)], down = Math.ceil(rows.length / 2);
     for (const g of faces) {
       const base = pos.length / 3;
       pos.push(...g.getAttribute('position').array);
       nor.push(...g.getAttribute('normal').array);
       const u = g.getAttribute('uv');
-      for (let i = 0; i < u.count; i++) uv.push(u.getX(i), 1 - (row + 1 - u.getY(i)) / rows.length);
-      for (const i of g.index!.array) idx.push(base + i);
+      for (let k = 0; k < u.count; k++) uv.push((column + u.getX(k)) / 2, 1 - (row + 1 - u.getY(k)) / down);
+      for (const k of g.index!.array) idx.push(base + k);
       g.dispose();
     }
   });
@@ -252,20 +272,6 @@ function buildBoards(rows: readonly Lettering[]): THREE.BufferGeometry {
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(idx);
   return g;
-}
-
-/** A name cut into a gravestone. */
-function paintName(ctx: CanvasRenderingContext2D, w: number, h: number, name: string) {
-  ctx.fillStyle = '#858b87';
-  ctx.fillRect(0, 0, w, h);
-  let px = h * 0.72;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  do ctx.font = `bold ${px}px Georgia, serif`; while (ctx.measureText(name).width > w * 0.94 && (px *= 0.94) > 10);
-  ctx.fillStyle = '#b4bab5';
-  ctx.fillText(name, w / 2 + 2, h / 2 + 3);
-  ctx.fillStyle = '#22282a';
-  ctx.fillText(name, w / 2, h / 2);
 }
 
 /** The days are short this far south, so these places have a lantern on a post. */
@@ -292,7 +298,7 @@ function Lantern({ id }: { id: string }) {
 function makeInks(onGround: boolean): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({
     vertexColors: true, roughness: 0.95, emissive: '#ffffff', emissiveIntensity: 0.14,
-    polygonOffset: onGround, polygonOffsetFactor: -4, polygonOffsetUnits: -8,
+    polygonOffset: onGround, polygonOffsetFactor: GROUND_NUDGE.factor, polygonOffsetUnits: GROUND_NUDGE.units,
   });
   m.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace(
@@ -339,11 +345,11 @@ export function EmberIsleLayer({ selfId }: { selfId?: string }) {
   }, []);
   // Trunks, stumps, stalls and fences.
   useEffect(() => registerDeckSurface(emberSolidDeck()), []);
-  const names = useCanvasTexture(SHEET_W, ROW_PX * rows.length, useCallback((ctx) => {
-    rows.forEach(({ text, look }, row) => {
+  const names = useCanvasTexture(SHEET_W * 2, ROW_PX * Math.ceil(rows.length / 2), useCallback((ctx) => {
+    rows.forEach(({ text }, i) => {
       ctx.save();
-      ctx.translate(0, row * ROW_PX);
-      (look === 'sign' ? paintSign : paintName)(ctx, SHEET_W, ROW_PX, text);
+      ctx.translate((i % 2) * SHEET_W, Math.floor(i / 2) * ROW_PX);
+      paintSign(ctx, SHEET_W, ROW_PX, text);
       ctx.restore();
     });
   }, [rows]));
@@ -359,6 +365,7 @@ export function EmberIsleLayer({ selfId }: { selfId?: string }) {
           <Lamp key={site.house.id} color={LANTERN} intensity={16} distance={16} decay={1.4}
             position={new THREE.Vector3(...site.house.lamp).applyMatrix4(houseMatrix(site)).toArray()} />
         ))}
+        <EmberGraveWords place={propMatrix} />
         <EmberTabletWords matrix={propMatrix(EMBER_PROPS.find((p) => p.kind === 'tablet')!)} />
         <EmberCropLayer middle={middle} material={paint} />
         <EmberRelicLayer middle={middle} selfId={selfId} grave={propMatrix(EMBER_PROPS.find((p) => p.id === 'bartender')!)} />
@@ -366,7 +373,8 @@ export function EmberIsleLayer({ selfId }: { selfId?: string }) {
         <EmberBees middle={middle} />
         {LANTERNS.map((id) => <Lantern key={id} id={id} />)}
         <mesh geometry={boards}>
-          <meshStandardMaterial map={names} emissiveMap={names} emissive="#ffffff" emissiveIntensity={0.35} roughness={0.8} />
+          <meshStandardMaterial map={names} emissiveMap={names} emissive="#ffffff" emissiveIntensity={0.35} roughness={0.8}
+            polygonOffset polygonOffsetFactor={BOARD_NUDGE.factor} polygonOffsetUnits={BOARD_NUDGE.units} />
         </mesh>
       </group>
     </EarthLocalGroup>
