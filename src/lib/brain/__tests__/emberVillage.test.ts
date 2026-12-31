@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { EMBER_ISLE_CENTRE } from '../emberIsle/emberIsleSite';
 import { emberCrops } from '../emberIsle/emberCrops';
 import { emberHouseSites } from '../emberIsle/emberHouses';
-import { bridgeAxis, bridgeRiseAt, EMBER_BRIDGES, EMBER_FENCES, EMBER_PLACES, EMBER_PROPS, EMBER_TRACES, emberIsleNormal, emberMetres, fenceLine, onEmberTrace, planMetres, planNormal, traceLine } from '../emberIsle/emberIslePlan';
+import { bridgeAxis, bridgeRiseAt, EMBER_BRIDGES, EMBER_FENCES, EMBER_PLACES, EMBER_PROPS, EMBER_SCARECROW, EMBER_TRACES, emberIsleNormal, emberMetres, fenceLine, onEmberTrace, planMetres, planNormal, traceLine } from '../emberIsle/emberIslePlan';
 import { EMBER_SIGNS, emberWalk, signArms } from '../emberIsle/emberSigns';
 import { emberSolidDeck, emberSolids } from '../emberIsle/emberSolids';
 import { EMBER_HOUSES } from '../emberIsle/emberHouses';
@@ -57,21 +57,44 @@ describe("the finished village of Ember's Brew", () => {
     expect(walk).toBeGreaterThan(126);
     expect(walk).toBeLessThan(132);
     for (const id of Object.keys(EMBER_SIGNS)) for (const arm of signArms(id)) {
-      expect(arm.metres % 5, `${id} ${arm.name}`).toBe(0);
-      expect(arm.metres, `${id} ${arm.name}`).toBeLessThan(250);
+      // The books' own miles, or nothing: never the island's metres.
+      if (arm.far !== undefined) expect(arm.far, `${id} ${arm.name}`).toMatch(/^(just over )?\d+½? miles$/);
       expect(Math.hypot(...arm.dir)).toBeCloseTo(1);
     }
     const [toBar] = signArms('signpost-farm').filter((a) => a.name === 'Potions of Ale');
     expect(toBar.dir[0]).toBeGreaterThan(0.9);
+    // The two halves of the main road add up as they do in the book.
+    const far = (id: string, name: string) => signArms(id).find((a) => a.name === name)?.far;
+    expect([far('signpost-farm', "Sue's Hut"), far('signpost-sue', 'Potions of Ale'), toBar.far]).toEqual(['2 miles', '3 miles', '5 miles']);
+    expect(far('signpost-bar', "Ember's Throne")).toBe('60 miles');
+    expect(far('signpost-forest', "Cane's Cottage")).toBeUndefined();
+  });
+
+  it('has everything where the books have it', () => {
+    const at = (id: string) => EMBER_PROPS.find((p) => p.id === id)!.at;
+    const box = (id: string) => { const p = trace(id).points; return { x0: p[0][0], y0: p[0][1], x1: p[2][0], y1: p[2][1] }; };
+    // From the scarecrow through the pumpkins to the stump, then past the toad's bridge to the lake (plan: x right, y down).
+    const patch = box('pumpkin-field'), bridge = EMBER_BRIDGES.find((b) => b.id === 'toad-bridge')!.at;
+    const [sx, sy] = EMBER_SCARECROW.at;
+    expect(sx > patch.x0 && sx < patch.x1 && sy > patch.y0 && sy < patch.y1).toBe(true);
+    expect([patch.x1, at('hatch-stump')[0], bridge[0], at('plug')[0]]).toEqual([patch.x1, at('hatch-stump')[0], bridge[0], at('plug')[0]].sort((a, b) => a - b));
+    // The bartender lies behind the bar, whose front looks up the plan.
+    expect(at('bartender')[1]).toBeGreaterThan(box('bar-floor').y1);
+    // The tablet is on the left as you come out of the gate, down the plan.
+    expect(at('tablet')[0]).toBeGreaterThan(at('gateway')[0]);
+    // Going down from the throne the pumpkins are on the right of the road.
+    expect(box('road-pumpkins').x1).toBeLessThan(950);
+    // Jack lies next to the shed, and Sue next to Jack.
+    expect(Math.hypot(at('jack')[0] - 745, at('jack')[1] - 590)).toBeLessThan(35);
   });
 
   it('grows its crops inside their fields and off the way to the cabin', () => {
     const crops = emberCrops();
-    for (const [kind, id] of [['corn', 'corn-field'], ['wheat', 'corn-field'], ['pumpkin', 'pumpkin-field'], ['tobacco', 'tobacco-field']] as const) {
-      const p = trace(id).points.map(planMetres);
+    for (const [kind, ...ids] of [['corn', 'corn-field'], ['wheat', 'corn-field'], ['pumpkin', 'pumpkin-field', 'road-pumpkins'], ['tobacco', 'tobacco-field']] as const) {
+      const fields = ids.map((id) => trace(id).points.map(planMetres));
       expect(crops[kind].length, kind).toBeGreaterThan(60);
       for (const c of crops[kind]) {
-        expect(c.x > p[0][0] && c.x < p[2][0] && c.z < p[0][1] && c.z > p[2][1], kind).toBe(true);
+        expect(fields.some((p) => c.x > p[0][0] && c.x < p[2][0] && c.z < p[0][1] && c.z > p[2][1]), kind).toBe(true);
         expect(groundElevationAt(emberIsleNormal(c.x, c.z))).toBeGreaterThan(1);
       }
     }

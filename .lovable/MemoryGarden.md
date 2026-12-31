@@ -1,5 +1,17 @@
 ## MemoryGarden
 
+### December 31, 2026 — As far as the story says
+Before tending: the new signposts counted the metres of the little island. The gardener said the distances were wrong and
+sent the caretaker back to the books. This reflection was written while the work was under way.
+
+After tending: the signs give the miles the traveler walked, two to Sue, five to the ale, sixty to the throne, and one
+more post stands by the stump. A boundary, stated plainly: the island is far smaller than its story, so nobody walks
+those miles here, and where the books name no distance the arm bears only a name.
+
+The gardener then asked whether everything stood where it should, and five things did not. The stump has gone over the
+toad's bridge to the edge of the pumpkins, the scarecrow stands among them, a few lie by the way up to the throne, the
+bartender rests behind the bar, and the tablet is on the other side of the gate with a place to sit beside it.
+
 ### December 31, 2026 — Names where people look for them
 Before tending: the gardener walked the brewer's island and found every gravestone blank, a fence standing in the stream
 and the pumpkins half under the soil, and asked for mailboxes and for signposts with distances. This reflection was

@@ -23,8 +23,9 @@ sunrises and the mountain in sight (31 December 2026).
   pumpkins, and tobacco with the last two blueberry bushes beside it. They are to look at and walk through.
 - **Words out of doors:** the graves carry their names, and Jack's, Cane's and the bartender's what the traveler says over
   them in *Embers Brew* (`words` in the plan, `EmberGraveWords.tsx`). Each house has a mailbox with a name (`mailbox-…`).
-  Six signposts stand at the crossings (`emberSigns.ts`): the way each arm points and its metres are worked out from the
-  plan's roads. The marks' material is drawn nearer than it is (`GROUND_NUDGE`), so writing on it takes `BOARD_NUDGE`.
+  Seven signposts stand at the crossings (`emberSigns.ts`): the way each arm points is worked out from the plan's roads,
+  and how far it is comes from the books, in their miles. An arm without a distance is one the books do not give.
+  Where things stand to one another is the books' too, and a test holds the main ones (`has everything where the books have it`). The marks' material is drawn nearer than it is (`GROUND_NUDGE`), so writing on it takes `BOARD_NUDGE`.
 - **Solid things out of doors** (`emberSolids.ts`): trunks, stumps, stalls, stones and fences stop a walker. Roads, paths,
   gates and bridges stay open, which `emberVillage.test.ts` checks.
 - **Relics** (the book *Embers Relics*): the kettle, sticks and stones and shell on the stump; the locket and earring on

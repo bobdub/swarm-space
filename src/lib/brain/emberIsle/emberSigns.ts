@@ -1,30 +1,43 @@
 /**
- * emberSigns — the signposts at the crossings of Ember's Brew: which places
- * each one points to, which way you set off, and how far it is to walk there.
- * All of it is worked out from the plan's own roads, so moving a road moves
- * the signs with it. Metres, rounded to five.
+ * emberSigns — the signposts at the crossings of Ember's Brew. Which way each
+ * arm points is worked out from the plan's own roads, so moving a road turns
+ * the arms with it. How far it is comes from the books, in their own miles,
+ * and never from the island, which is far smaller than the story. Where the
+ * books give no distance the arm has only the name: never make one up.
  */
 import { EMBER_PROPS, EMBER_TRACES, planMetres, traceLine, type PlanPoint } from './emberIslePlan';
 
 /** Where each sign's way ends: the door or the thing itself. */
 const ENDS = {
   'Potions of Ale': [990, 660], "Jill's House": [929, 752], 'Farmer Bill': [430, 762], "Sue's Hut": [695, 603], "Cane's Cottage": [95, 795], 'Poe & Rose': [197, 897],
-  "Nate's Stand": [488, 626], "Frog's Bridge": [300, 634], "Toad's Bridge": [724, 420], 'The Lake': [775, 440], 'Well of Souls': [478, 412], "Ember's Throne": [945, 112], "Scarecrow's": [425, 382],
+  "Nate's Stand": [488, 626], "Frog's Bridge": [300, 634], "Toad's Bridge": [724, 420], 'The Lake': [775, 440], 'Well of Souls': [478, 412], "Ember's Throne": [945, 112], "Scarecrow's": [425, 382], 'The Stump': [692, 411],
 } as const satisfies Record<string, PlanPoint>;
 export type SignName = keyof typeof ENDS;
 
-/** What each post says, by its id in `EMBER_PROPS`. */
-export const EMBER_SIGNS: Readonly<Record<string, readonly SignName[]>> = {
-  'signpost-forest': ["Cane's Cottage", 'Poe & Rose', "Frog's Bridge", 'Well of Souls'],
-  'signpost-farm': ['Farmer Bill', "Frog's Bridge", "Nate's Stand", 'Potions of Ale'],
-  'signpost-sue': ["Sue's Hut", "Nate's Stand", 'Potions of Ale'],
-  'signpost-bar': ['Potions of Ale', "Jill's House", "Sue's Hut", "Ember's Throne"],
-  'signpost-lake': ["Ember's Throne", 'Potions of Ale', "Toad's Bridge"],
-  'signpost-well': ['Well of Souls', "Scarecrow's", 'The Lake', "Frog's Bridge"],
+/**
+ * What each post says, by its id in `EMBER_PROPS`: the place, and how far the
+ * books say it is from there. *Embers Brew* unless it says otherwise.
+ */
+export const EMBER_SIGNS: Readonly<Record<string, readonly (readonly [name: SignName, far?: string])[]>> = {
+  // From the farmer's, "He walked three miles / To be exact" to the tree whose branch fell, before the trail to Cane.
+  'signpost-forest': [["Cane's Cottage"], ['Poe & Rose'], ['Farmer Bill', '3 miles'], ["Frog's Bridge"], ['Well of Souls']],
+  // Nate's stand is by this post: "Down the street, two miles exact" to Sue, "about five miles" to the bar. The
+  // children's own trail between their homes is "Just over three miles one way" (*Embers Adventures*).
+  'signpost-farm': [['Farmer Bill'], ["Jill's House", 'just over 3 miles'], ["Frog's Bridge"], ["Sue's Hut", '2 miles'], ['Potions of Ale', '5 miles']],
+  // "So onward, he went, / Three miles, to be exact" from Sue to the bar.
+  'signpost-sue': [["Sue's Hut"], ["Nate's Stand", '2 miles'], ['Potions of Ale', '3 miles']],
+  // "The trip back to town was lonely, / And quiet-60 miles, to be exact."
+  'signpost-bar': [['Potions of Ale'], ["Jill's House"], ["Sue's Hut", '3 miles'], ["Nate's Stand", '5 miles'], ["Ember's Throne", '60 miles']],
+  // "Passing pumpkins on your right at the field – / Three and half miles to reach 'Potions Of Ale'".
+  'signpost-lake': [["Ember's Throne"], ['Potions of Ale', '3½ miles'], ["Toad's Bridge"]],
+  // "A mile and half he ran through" the pumpkins to the scarecrow; past the lake and the toad "Ten miles, he walked /
+  // To be exact" to the farmer; to the bar "Five miles they walked", then "Two miles more" (*Embers Adventures*).
+  'signpost-stump': [['Well of Souls', '1½ miles'], ['Farmer Bill', '10 miles'], ['Potions of Ale', '7 miles']],
+  'signpost-well': [['Well of Souls'], ["Scarecrow's"], ['The Stump', '1½ miles'], ['The Lake'], ["Frog's Bridge"]],
 };
 
-/** `dir` is the way you set off, a unit step right and north. */
-export interface SignArm { name: SignName; metres: number; dir: [number, number] }
+/** `far` is what the books say, if they do; `dir` is the way you set off, a unit step right and north. */
+export interface SignArm { name: SignName; far?: string; dir: [number, number] }
 
 /** Ways that end this near another are walked across to it (m). */
 const JOIN_M = 25;
@@ -86,9 +99,9 @@ export function emberWalk(from: PlanPoint, to: PlanPoint): { metres: number; ahe
 /** The arms of one post, top to bottom. */
 export function signArms(id: string): SignArm[] {
   const from = EMBER_PROPS.find((p) => p.id === id)!.at, [x, z] = planMetres(from);
-  return EMBER_SIGNS[id].map((name) => {
-    const { metres, ahead } = emberWalk(from, ENDS[name]);
+  return EMBER_SIGNS[id].map(([name, far]) => {
+    const { ahead } = emberWalk(from, ENDS[name]);
     const l = Math.hypot(ahead[0] - x, ahead[1] - z);
-    return { name, metres: Math.max(5, Math.round(metres / 5) * 5), dir: [(ahead[0] - x) / l, (ahead[1] - z) / l] };
+    return { name, far, dir: [(ahead[0] - x) / l, (ahead[1] - z) / l] };
   });
 }
