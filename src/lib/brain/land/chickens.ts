@@ -45,8 +45,7 @@
  */
 
 import { GAME_HOUR_SECONDS, SHARED_VILLAGE_ISLAND_ANCHOR, getEarthLocalSiteFrame, type Vec3 } from '../earth';
-import { isByEmberIsle } from '../emberIsle/emberIsleSite';
-import { EMBER_FARM_NEST, planNormal } from '../emberIsle/emberIslePlan';
+import { EMBER_FARM_NEST, planNormal, onEmberTrace } from '../emberIsle/emberIslePlan';
 import { groundElevationAt } from '../groundHeight';
 import { getVolcanoOrgan, SHARED_VOLCANO_ANCHOR_ID } from '../volcanoOrgan';
 import { starboardOf, travel } from '../sea/dockSite';
@@ -303,8 +302,8 @@ export function getHens(): Hen[] {
   }
   for (let i = 0; i < FLOCK_LATTICE; i++) {
     const home = fibonacci(i + 0.61, FLOCK_LATTICE);
-    // Ember's Brew has only the story's own hens: its owner wants no new animals there.
-    if (!isByEmberIsle(home)) makeFlock(`f${i}`, home, 0xe99 + i * 2246822519, all);
+    // On Ember's Brew too (its owner, 1 January 2027), but clear of its houses, roads, crops and water.
+    if (!onEmberTrace(home, FLOCK_SPREAD_M + HEN_ROAM_M)) makeFlock(`f${i}`, home, 0xe99 + i * 2246822519, all);
   }
   // Farmer Bill's, on Ember's Brew. Last, so no other flock's id or place depends on it.
   makeFlock('ember-farm', planNormal(EMBER_FARM_NEST), 0xb111, all);

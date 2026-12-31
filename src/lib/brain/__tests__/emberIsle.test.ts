@@ -97,6 +97,12 @@ describe("Ember's Brew island", () => {
     }
   });
 
+  it('has wild flocks of its own, clear of the houses, roads, crops and water', () => {
+    const wild = getHens().filter((h) => h.flock !== 'ember-farm' && EMBER_ISLE_LANDS.some((l) => arcM(l.center, h.nest) < l.radiusM));
+    expect(new Set(wild.map((h) => h.flock)).size).toBeGreaterThan(1);
+    for (const h of wild) expect(onEmberTrace(h.nest, 5), h.id).toBe(false);
+  });
+
   it('is green ground, not polar ice', () => {
     for (const l of EMBER_ISLE_LANDS) for (let m = 0; m <= 420; m += 20) for (const n of round(m)) {
       if (arcM(l.center, n) < l.radiusM) expect(sampleSurfaceClass(n)).not.toBe('ice');

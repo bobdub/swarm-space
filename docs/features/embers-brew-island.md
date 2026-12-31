@@ -11,7 +11,7 @@ close to the dragons, with sunrises (31 December 2026), and on 1 January 2027 fo
   has a sunrise: the Sun is up for about a fifth of a game day at the bar and a ninth at the mansion, and never at the gate
   or south of it.
 - **Ice:** the pole's ice has thawed on this land, for the eye and for every rule (`isPolarIce`), so grass, flowers and
-  trees grow there by the ordinary wild rules. The top of the mountain and the pole's other side keep their ice.
+  trees grow there by the ordinary wild rules, and wild hens settle clear of the village (three flocks). The top of the mountain and the pole's other side keep their ice.
 - **The golden path** runs from the gate over the empty land and up the mountain, as far as the bare rock under the throne.
   Whoever takes it comes within the dragons' reach. Every place of the village is more than 750 m from the roost.
 - **Ground:** registered in `earth.ts` like the shared village's island, so the terrain, the map and walking all read
