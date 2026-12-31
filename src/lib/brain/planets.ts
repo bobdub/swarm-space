@@ -9,7 +9,8 @@
  *   makes at its ground: G·M/r², weaker as you rise. G is set by the Earth,
  *   whose size, density and pull here are known (`WORLD_G`). The Moon's own
  *   figure comes out of the same sum to within one part in fifty.
- * - Its year follows from its distance as Kepler's third law has it.
+ * - Gravity carries it round the Sun (`gravitySky.ts`); where it began is in
+ *   `skyBodies.ts`, with its size and density. Its year follows from that.
  * - It turns about its own axis, and its frame turns with it, so the ground
  *   carries you, the stars wheel over and the Sun rises and sets. The spin
  *   lightens you a little at the equator (`pullAt`).
@@ -18,24 +19,19 @@
  * a fixed seed, so every player stands on the same hills and nothing is sent.
  */
 import {
-  EARTH_RADIUS, SOLAR_ORBIT_PERIOD, SUN_DISTANCE, getEarthPose, quatRotate, type EarthPose, type Vec3,
+  EARTH_RADIUS, SOLAR_ORBIT_PERIOD, getEarthPose, quatRotate, type EarthPose, type Vec3,
 } from './earth';
 import { registerFooting, type Frame } from './footing';
 import { digPools } from './planetPools';
 import { globeFooting, makeGlobe, seeded, type Globe } from './globe';
 
-export type PlanetId = 'cindra' | 'verdane' | 'nivara';
+import { EARTH_DENSITY, PLANET_STARTS, type PlanetId, type PlanetStart } from './skyBodies';
+
+export type { PlanetId };
 
 interface Matter {
   id: PlanetId;
   name: string;
-  /** Mean radius (m) and density (kg/m³). */
-  radius: number;
-  density: number;
-  /** From the Sun (m), how far its orbit leans (rad), and where on it the planet was at the epoch (rad). */
-  orbit: number;
-  lean: number;
-  phase: number;
   /** One turn against the stars (s), and its north (world, unit). */
   day: number;
   north: Vec3;
@@ -45,12 +41,12 @@ interface Matter {
   shape(n: Vec3): number;
 }
 
-export interface Planet extends Matter {
+export interface Planet extends Matter, PlanetStart {
   /** kg. */
   mass: number;
   /** Pull at `radius` (m/s²), not counting the spin. */
   gravity: number;
-  /** One round of the Sun (s). */
+  /** One round of the Sun (s), as Kepler's third law has it. */
   year: number;
   /** The fastest you walk there (m/s). */
   pace: number;
@@ -59,9 +55,8 @@ export interface Planet extends Matter {
 
 // ── What a mass pulls ───────────────────────────────────────────────
 
-/** The Earth's pull at its ground (m/s²; `GRAVITY` in uqrcPhysics.ts) and mean density (kg/m³). */
+/** The Earth's pull at its ground (m/s²; `GRAVITY` in uqrcPhysics.ts). */
 const EARTH_PULL = 9.81;
-const EARTH_DENSITY = 5514;
 export const massOf = (radius: number, density: number): number => (4 / 3) * Math.PI * radius ** 3 * density;
 /** The constant of gravity that gives this small Earth its pull (m³/(kg·s²)). */
 export const WORLD_G = (EARTH_PULL * EARTH_RADIUS ** 2) / massOf(EARTH_RADIUS, EARTH_DENSITY);
@@ -127,7 +122,7 @@ const offSpot = (n: Vec3, s: Spot, world: number) =>
   (Math.acos(Math.min(1, n[0] * s.n[0] + n[1] * s.n[1] + n[2] * s.n[2])) * world) / s.radius;
 
 /** Cindra: dark plains between broken ridges, and burnt-out cones with a bowl at the top, a few of them full of warm water. */
-const CINDRA_R = 560;
+const [CINDRA_R, VERDANE_R, NIVARA_R] = PLANET_STARTS.map((p) => p.radius);
 export const CINDRA_CONES: readonly Spot[] = spots(0xc1d7a, 14, [58, 105], [18, 38]);
 function cindraShape() {
   const a = noise(0x51);
@@ -146,7 +141,6 @@ function cindraShape() {
 /** The steep sides of Verdane's tablelands, about 35 degrees and more. The gentler ones can be walked down. */
 export const VERDANE_CLIFF = 0.7;
 /** Verdane: copper-green tablelands in steps, with rippled flats between, and a few pools (`planetPools.ts`). */
-const VERDANE_R = 640;
 function verdaneShape() {
   const a = noise(0x92);
   const STEP = 9;
@@ -159,7 +153,6 @@ function verdaneShape() {
 }
 
 /** Nivara: a smooth shell of ice, split by long sunken cracks with a little meltwater in them, and heaved up in low domes. */
-const NIVARA_R = 700;
 const NIVARA_DOMES = spots(0x1ce, 26, [50, 110], [5, 13]);
 function nivaraShape() {
   const a = noise(0x2b);
@@ -181,24 +174,25 @@ const MINUTE = 60;
 
 const MATTER: readonly Matter[] = [
   // A small heart of iron: the heaviest going of the three.
-  { id: 'cindra', name: 'Cindra', radius: CINDRA_R, density: 7900, orbit: 27_000, lean: 0.07, phase: 5.2, day: 45 * MINUTE, north: tilted(0.1, 0.4), shape: cindraShape() },
+  { id: 'cindra', name: 'Cindra', day: 45 * MINUTE, north: tilted(0.1, 0.4), shape: cindraShape() },
   // Rock, and the shortest day.
-  { id: 'verdane', name: 'Verdane', radius: VERDANE_R, density: 4900, orbit: 35_000, lean: -0.11, phase: 1.3, day: 24 * MINUTE, north: tilted(0.42, 2.1), cliff: VERDANE_CLIFF, shape: verdaneShape() },
+  { id: 'verdane', name: 'Verdane', day: 24 * MINUTE, north: tilted(0.42, 2.1), cliff: VERDANE_CLIFF, shape: verdaneShape() },
   // Ice over a little stone, and the lightest.
-  { id: 'nivara', name: 'Nivara', radius: NIVARA_R, density: 2300, orbit: 44_000, lean: 0.16, phase: 3.4, day: 80 * MINUTE, north: tilted(0.65, 4.4), shape: nivaraShape() },
+  { id: 'nivara', name: 'Nivara', day: 80 * MINUTE, north: tilted(0.65, 4.4), shape: nivaraShape() },
 ];
 
 /** Cells round each: about 9 to 11 m. */
 const ROUND = 400;
 
 export const PLANETS: Readonly<Record<PlanetId, Planet>> = Object.fromEntries(MATTER.map((m) => {
-  const mass = massOf(m.radius, m.density);
-  const gravity = gravityOf(mass, m.radius);
+  const start = PLANET_STARTS.find((p) => p.id === m.id)!;
+  const mass = massOf(start.radius, start.density);
+  const gravity = gravityOf(mass, start.radius);
   return [m.id, {
-    ...m, mass, gravity,
-    year: SOLAR_ORBIT_PERIOD * (m.orbit / SUN_DISTANCE) ** 1.5,
+    ...m, ...start, mass, gravity,
+    year: SOLAR_ORBIT_PERIOD * start.out ** 1.5,
     pace: Math.min(PACE_MAX, LIGHT_PACE * Math.sqrt(gravity / LIGHT_PULL)),
-    globe: makeGlobe(m.radius, ROUND, m.shape),
+    globe: makeGlobe(start.radius, ROUND, m.shape),
   }];
 })) as Record<PlanetId, Planet>;
 export const PLANET_IDS = MATTER.map((m) => m.id);
@@ -208,16 +202,13 @@ export const isPlanet = (x: unknown): x is PlanetId => PLANET_IDS.some((id) => i
 
 /** A planet's middle and axes, along the world's own axes. */
 export interface PlanetPose { at: Vec3; x: Vec3; y: Vec3; z: Vec3 }
-type When = Pick<EarthPose, 'sun' | 'seconds'>;
+type When = Pick<EarthPose, 'planets' | 'seconds'>;
 
 const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
-function work(p: Planet, { sun, seconds }: When): PlanetPose {
-  // Round the Sun the way the Earth goes.
-  const a = p.phase + (seconds / p.year) * Math.PI * 2;
-  const [c, s] = [Math.cos(a) * p.orbit, -Math.sin(a) * p.orbit];
-  const at: Vec3 = [sun[0] + c, sun[1] - s * Math.sin(p.lean), sun[2] + s * Math.cos(p.lean)];
-  // And about its own north, the same way round.
+function work(p: Planet, { planets, seconds }: When): PlanetPose {
+  const at = planets[PLANET_STARTS.findIndex((q) => q.id === p.id)];
+  // It turns about its own north, the way it goes round the Sun.
   const turn = (seconds / p.day) * Math.PI * 2;
   const y = p.north;
   const l = Math.hypot(y[1], y[0]);

@@ -228,7 +228,7 @@ type SupportContribution = {
 
 function worldToLattice(p: number, N: number): number {
   // Centre world (0..WORLD_SIZE) in the torus middle; allow negative wrap.
-  return ((p / WORLD_SIZE + 0.5) * N + N) % N;
+  return ((((p / WORLD_SIZE + 0.5) * N) % N) + N) % N;
 }
 
 function latticeToWorld(p: number, N: number): number {

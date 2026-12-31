@@ -15,10 +15,10 @@
  * Positions use the village tangent plane (tx along the anchor's right,
  * tz along its forward), the same frame NPCs and resource sites use.
  */
+import { recordPoseAt } from '@/lib/brain/recordSky';
 import {
   EARTH_RADIUS,
   getEarthLocalSiteFrame,
-  getEarthPoseAt,
   worldPosToLocalNormal,
   type Vec3,
 } from '@/lib/brain/earth';
@@ -79,7 +79,7 @@ function dot(a: Vec3, b: Vec3): number {
 function localNormalOf(rec: PlacementRecord): Vec3 | null {
   if (rec.localNormal) return rec.localNormal;
   try {
-    return worldPosToLocalNormal(rec.hitPoint, getEarthPoseAt(rec.placedAtPoseTime ?? 0));
+    return worldPosToLocalNormal(rec.hitPoint, recordPoseAt(rec.placedAtPoseTime ?? 0));
   } catch {
     return null;
   }

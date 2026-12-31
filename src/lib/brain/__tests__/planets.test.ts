@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { EARTH_RADIUS, MOON_ORBIT_RADIUS, MOON_RADIUS, SOLAR_ORBIT_PERIOD, SUN_DISTANCE, getEarthPoseAt, setEarthPoseTime, type Vec3 } from '../earth';
+import { EARTH_RADIUS, MOON_ORBIT_RADIUS, MOON_RADIUS, SOLAR_ORBIT_PERIOD, getEarthPoseAt, getSky, setEarthPoseTime, type Vec3 } from '../earth';
 import { footingAt, fromFrame } from '../footing';
 import { globeGeometry } from '../globeGeometry';
 import { MOON_GRAVITY } from '../moon';
@@ -29,13 +29,13 @@ describe('the planets', () => {
   it('go round the Sun as Kepler has it, and stay clear of the Earth, the Moon and each other', () => {
     for (const id of PLANET_IDS) {
       const p = PLANETS[id];
-      expect((p.year / SOLAR_ORBIT_PERIOD) ** 2).toBeCloseTo((p.orbit / SUN_DISTANCE) ** 3, 6);
+      expect((p.year / SOLAR_ORBIT_PERIOD) ** 2).toBeCloseTo(p.out ** 3, 6);
     }
     for (let i = 0; i < 400; i++) {
       const pose = getEarthPoseAt((i * SOLAR_ORBIT_PERIOD) / 37);
       const at = PLANET_IDS.map((id) => planetPose(id, pose).at);
       at.forEach((a, k) => {
-        expect(far(a, pose.sun)).toBeCloseTo(PLANETS[PLANET_IDS[k]].orbit, 3);
+        expect(Math.abs(far(a, pose.sun) / (PLANETS[PLANET_IDS[k]].out * getSky().earthAway) - 1)).toBeLessThan(0.01);
         expect(far(a, pose.center)).toBeGreaterThan(MOON_ORBIT_RADIUS + 6000);
         for (const b of at.slice(k + 1)) expect(far(a, b)).toBeGreaterThan(5000);
       });
