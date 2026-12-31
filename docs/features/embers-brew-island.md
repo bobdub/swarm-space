@@ -81,6 +81,14 @@ close to the dragons (31 December 2026), and on 1 January 2027 for a full contin
   evening at the bar. It walks between them by door, stairs and road (`emberPaths.ts`), through no wall, stall, fence or
   water. Hope and Magic sleep in the barn, since nobody lives in the mansion, and Hope and Magic, and Poe and Rose, keep
   together. The troll keeps to its bridge, and sits down there to eat and sleep.
+- **How they speak** (`emberIsle/emberVoices.ts`): by name, from the book. MindsGaming gave bobdub the text of *Ember's Brew*
+  and said it could be used. The lines it gives Jill, Nate, the Traveler and The Boy are kept word for word in
+  `voices/embersBrew.json`, each with its chapter. When one of them has a line that shares a word with what you said, it
+  says that, once in a talk, with the book, chapter, author and link under it. Otherwise it answers as any villager does,
+  from what people taught the network, and leans towards its own words: the more the book lets it say, the smoother and
+  stronger that voice. The others lean on the words of the whole book, and a child on those of both parents. Left out are
+  the songs, one long set of directions, and lines about killing, dying and burying. The learner never sees these lines.
+  Switching the book off in Infinity's profile takes the voices away.
 - **Their children:** the people of the story do not age or die, like the founders of the home village. From 3 January
   2027 a child is born every four days. Poe and Rose are the first parents. Later Nate, Cliff, Courage and Dew may have
   children too, but only with somebody born there, so nobody the story keeps apart becomes a couple. A child takes after
