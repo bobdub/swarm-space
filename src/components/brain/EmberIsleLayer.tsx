@@ -164,8 +164,8 @@ const propMatrix = (prop: EmberProp) => standMatrix(prop.at).multiply(new THREE.
 const signArmsStanding = () => Object.keys(EMBER_SIGNS).flatMap((id) => {
   const post = propMatrix(EMBER_PROPS.find((p) => p.id === id)!);
   // On the plan a post faces down it, so right is +X and north is −Z.
-  return signArms(id).map(({ name, metres, dir }, i) => ({
-    name, metres,
+  return signArms(id).map(({ name, far, dir }, i) => ({
+    name, far,
     matrix: post.clone().multiply(new THREE.Matrix4().makeRotationY(Math.atan2(dir[1], dir[0])).setPosition(0, SIGN_ARM.top - i * SIGN_ARM.step, 0)),
   }));
 });
@@ -241,8 +241,8 @@ function letterings(): Lettering[] {
       text: p.name!,
       faces: [0, Math.PI].map((turn) => board(MAIL_BOARD.width, MAIL_BOARD.height, MAIL_BOARD.y, MAIL_BOARD.z, propMatrix(p).multiply(new THREE.Matrix4().makeRotationY(turn)))),
     })),
-    ...signArmsStanding().map(({ name, metres, matrix }): Lettering => ({
-      text: `${name}  ${metres} m`,
+    ...signArmsStanding().map(({ name, far, matrix }): Lettering => ({
+      text: far ? `${name}  ${far}` : name,
       faces: [0, Math.PI].map((turn) => new THREE.PlaneGeometry(SIGN_ARM.face.width, SIGN_ARM.face.height).rotateY(turn)
         .translate(SIGN_ARM.face.x, 0, turn ? 0.069 : 0.071 + SIGN_ARM.thick).applyMatrix4(matrix)),
     })),
