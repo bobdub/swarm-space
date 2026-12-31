@@ -45,7 +45,9 @@ beside it, said to be only the desktop, since the app does not start the image o
      not handed over**: the person types it in the sign-up. A link that could fill in a password would let whoever sent a link
      choose someone's password, and the page can't tell SwarmOS's link from another. Without internet the page says how to get
      it, and can be passed.
-  5. **Time and date**: the time zone, and whether the network sets the clock. Without that, the date and time by hand.
+  5. **Time and date**: first *Where are you?* (`place`), one window where a country or city is typed or picked from a list that
+     scrolls. bobdub asked for it on 31 December 2026, in place of a list of every time zone. *Settings*, *Time zone* opens the
+     same window. Then whether the network sets the clock. Without that, the date and time by hand.
   6. **About SWARM**, with *Learn more* for the pages below.
   Where a step takes a moment (keeping the password, looking for Wi-Fi or for SWARM), a small window says so (`busy` in `setup`).
 - **A lock** (`lock`): the screen asks for the password again after *Sleep*, once it went dark by itself, from *Lock* in the menu and with the Windows key and L. It is the one password of the set-up, checked by
