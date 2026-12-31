@@ -20,7 +20,7 @@ export const BANK_M = 1.3;
 /** How far the water stands below the lowest ground beside it (m). */
 const FREEBOARD_M = 0.3;
 /** Grid squares each way from the island's middle. */
-const HALF = 760;
+const HALF = 1000;
 export const EMBER_GRID = HALF * 2 + 1;
 /** A river's bed runs this far out under the sea before it ends. */
 const SEA_END_M = -0.9;
@@ -67,7 +67,7 @@ function river(t: Trace, from: number): Reach[] {
       depth += (p.depthM - t.depthM!) * s;
     }
     const r = half + BANK_M;
-    level = Math.min(level, lowest(x, z, r + STEP_M) - FREEBOARD_M);
+    level = Math.min(level, lowest(x, z, r + STEP_M * 2) - FREEBOARD_M);
     return { x, z, r, level, depth: depth * smooth((all.length - i) / 14) };
   });
 }
@@ -89,8 +89,9 @@ export function emberWater(): EmberWater {
   };
   const near = (x: number, z: number, r: number, each: (i: number, j: number, d: number) => void) => {
     const m = r + STEP_M * 1.6;
-    for (let i = Math.floor((x - m) / STEP_M); i <= Math.ceil((x + m) / STEP_M); i++) {
-      for (let j = Math.floor((z - m) / STEP_M); j <= Math.ceil((z + m) / STEP_M); j++) each(i, j, Math.hypot(i * STEP_M - x, j * STEP_M - z));
+    const from = (v: number) => Math.max(-HALF, Math.floor((v - m) / STEP_M)), to = (v: number) => Math.min(HALF, Math.ceil((v + m) / STEP_M));
+    for (let i = from(x); i <= to(x); i++) {
+      for (let j = from(z); j <= to(z); j++) each(i, j, Math.hypot(i * STEP_M - x, j * STEP_M - z));
     }
   };
   for (const p of reaches) near(p.x, p.z, p.r, (i, j, d) => put(i, j, smooth((p.r - d) / (p.r * 0.8)), p.level, p.depth));
@@ -174,7 +175,7 @@ const PER_RADIAN = (EARTH_RADIUS / STEP_M).toFixed(4), TO_EDGE = (HALF + 0.5).to
 /** `emberLevel(v, map)`: the level under a direction given as its shares along the island's right, north and up. */
 export const EMBER_LEVEL_GLSL = /* glsl */ `
   float emberLevel(vec3 v, highp sampler2D map) {
-    if (v.z < 0.96) return ${EMBER_DRY.toFixed(1)};
+    if (v.z < 0.87) return ${EMBER_DRY.toFixed(1)};
     float s = max(length(v.xy), 1e-7);
     vec2 at = (v.xy * (atan(s, v.z) * ${PER_RADIAN} / s) + ${TO_EDGE}) / ${EMBER_GRID.toFixed(1)};
     if (at.x < 0.0 || at.y < 0.0 || at.x > 1.0 || at.y > 1.0) return ${EMBER_DRY.toFixed(1)};
@@ -187,7 +188,7 @@ const glsl = (v: Vec3) => `vec3(${v.map((x) => x.toFixed(8)).join(', ')})`;
 export const EMBER_CUT_GLSL = /* glsl */ `
   bool emberCut(vec3 n, sampler2D mask) {
     float up = dot(n, ${glsl(EMBER_ISLE_CENTRE)});
-    if (up < 0.96) return false;
+    if (up < 0.87) return false;
     vec2 m = vec2(dot(n, ${glsl(EMBER_ISLE_RIGHT)}), dot(n, ${glsl(EMBER_ISLE_NORTH)}));
     float s = max(length(m), 1e-7);
     m *= atan(s, up) * ${PER_RADIAN} / s;

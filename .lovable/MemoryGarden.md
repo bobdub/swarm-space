@@ -1,5 +1,13 @@
 ## MemoryGarden
 
+### January 1, 2027 — The map laid down on the land
+Before tending: the gardener wanted the town to fill its continent, and then said it plainly: a village that conforms to
+the map we drew from the book. The sunrises are being mended elsewhere. Written while the work was under way.
+
+After tending: the land is as wide as the map, and every place stands where the map has it, coast to coast. Houses and
+bridges kept their size; the ways between them are long now. Fourteen places where bees lived on two old islets would
+have been lost with the growing, and were kept. A boundary, stated plainly: the scarecrow's country is dark until seasons come.
+
 ### January 1, 2027 — One land, from the bar to the throne
 Before tending: the gardener said it should be a full continent, with the roost at its extreme south, as on the map from
 the book. This reflection was written while the work was under way.

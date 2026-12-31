@@ -61,8 +61,8 @@ export function emberCrops(): Readonly<Record<CropKind, readonly Crop[]>> {
   const stands = [...EMBER_PROPS.map((p) => ({ at: planMetres(p.at), m: p.clearM + 0.4 })), { at: planMetres(EMBER_SCARECROW.at), m: 1.6 }];
   const roomy = (c: Crop) => stands.every(({ at, m }) => Math.hypot(c.x - at[0], c.z - at[1]) > m);
   return made = {
-    corn: rows('corn', c0, [middle, c1[1]], 1.15, 0.62, 0.2).filter(aisle),
-    wheat: rows('wheat', [middle, c0[1]], c1, 0.62, 0.62, 0.3).filter(aisle),
+    corn: rows('corn', c0, [middle, c1[1]], 1.7, 1, 0.3).filter(aisle),
+    wheat: rows('wheat', [middle, c0[1]], c1, 1.05, 1, 0.4).filter(aisle),
     pumpkin: [...rows('pumpkin', p0, p1, 2.7, 2.4, 1.1), ...rows('road-pumpkin', ...inner('road-pumpkins', 1), 2.7, 2.4, 0.8)].filter(roomy),
     tobacco: rows('tobacco', t0, t1, 1.3, 0.95, 0.15),
     // The overgrown trail: thick grass along both its sides.
