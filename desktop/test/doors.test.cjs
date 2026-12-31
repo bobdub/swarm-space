@@ -66,6 +66,12 @@ async function page(t, base, id, { token = 'one', origin = ORIGIN } = {}) {
   return { socket, got, next, say: (message) => socket.send(JSON.stringify(message)) }
 }
 
+const until = async (check) => {
+  for (const end = Date.now() + 8000; !check(); await new Promise((done) => setTimeout(done, 20))) {
+    assert.ok(Date.now() < end, `never true: ${check}`)
+  }
+}
+
 test('a page is at every server at once, and somebody is called at the next door when the first does not have them', async (t) => {
   const [home, friend] = [await cloud(t), await cloud(t)]
   const server = await device(t, doorsOf(home, friend))
@@ -102,7 +108,7 @@ test('a page is at every server at once, and somebody is called at the next door
   assert.equal(alice.got.filter(({ type }) => type === 'EXPIRE').length, 0, 'and it is said once')
 
   alice.socket.close()
-  while (home.peers.has('peer-alice') || friend.peers.has('peer-alice')) await new Promise((done) => setTimeout(done, 20))
+  await until(() => !home.peers.has('peer-alice') && !friend.peers.has('peer-alice'))
 })
 
 test('a server that keeps a call to itself does not hide anybody', async (t) => {
@@ -138,11 +144,11 @@ test('a newcomer at PeerJS Cloud alone meets a device whose first doors are its 
   assert.ok(!friend.heard.some(([, dst]) => dst === 'swarm-lobby-v1-1'))
   // A slot that is free at PeerJS Cloud is still found at the smaller one.
   other.socket.close()
-  while (home.peers.has('swarm-lobby-v1-1')) await new Promise((done) => setTimeout(done, 20))
+  await until(() => !home.peers.has('swarm-lobby-v1-1'))
   const again = await page(t, server.offer().url, 'probe-2')
   await again.next('OPEN')
   again.say({ type: 'OFFER', dst: 'swarm-lobby-v1-1', payload: {} })
-  while (!friend.heard.some(([, dst]) => dst === 'swarm-lobby-v1-1')) await new Promise((done) => setTimeout(done, 20))
+  await until(() => friend.heard.some(([, dst]) => dst === 'swarm-lobby-v1-1'))
 })
 
 test('devices on one network meet without a server, and are found there first', async (t) => {
@@ -153,7 +159,7 @@ test('devices on one network meet without a server, and are found there first', 
   const bob = await page(t, b.offer().url, 'peer-bob')
   await alice.next('OPEN')
   await bob.next('OPEN')
-  while (!a.network.has('peer-bob') || !b.network.has('peer-alice')) await new Promise((done) => setTimeout(done, 20))
+  await until(() => a.network.has('peer-bob') && b.network.has('peer-alice'))
   alice.say({ type: 'OFFER', dst: 'peer-bob', payload: {} })
   await bob.next('OFFER')
   bob.say({ type: 'ANSWER', dst: 'peer-alice', payload: {} })
