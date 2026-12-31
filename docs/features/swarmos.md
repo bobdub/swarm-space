@@ -52,6 +52,8 @@ bobdub asked for that on 1 January 2027: an image is 1.8 GB and takes an hour to
 
 - **Go back** to the settings, or the settings and the SWARM account, of the slim copy from before the last update. What the account was
   until then is set aside in the browser's folder (`replaced`) until the next time.
+  A choice that nobody had made by then (background, bar, keyboard, when the screen goes dark) is open again. Networks that were added since
+  stay, and so does the choice about signaling: only the person's own yes lets others in.
 - **Make a full backup** on a stick or disk that is open in Files: the whole home folder with the account, files, added programs and Personal
   Servers, closed with a password of its own (gpg, AES-256). It is read back before it counts as made. It comes in parts under 4 GB, because most sticks
   take no larger file. Not in it: the system, the start password, the administrator's name and the Wi-Fi passwords.

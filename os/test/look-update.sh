@@ -53,7 +53,9 @@ exec bash <<'LOOK'
       picture update-manager
       pkill -f '^yad --title=Update Manager'
       echo bottom > "$HOME/.config/swarmos-bar"
+      echo 5 > "$HOME/.config/swarmos-screen-off"
       check 'the settings of before can be put back' sh -c 'pkexec /usr/lib/swarmos/snapshot back settings && grep -qx top "$HOME/.config/swarmos-bar"'
+      check 'and what nobody had chosen then is open again' sh -c '[ ! -e "$HOME/.config/swarmos-screen-off" ]'
       check 'the account is not, while the browser is open' sh -c 'pkexec /usr/lib/swarmos/snapshot back account; [ $? = 5 ]'
       other=$(lsblk -nrpo NAME,LABEL | sed -n 's/ SWARMTEST$//p' | head -n 1)
       gio mount -d "$other"

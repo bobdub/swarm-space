@@ -110,7 +110,14 @@ take() { # [the version that is replaced]
 }
 
 back_settings() {
-  zstd -dqc "$kept/newest/settings.tar.zst" | as_person tar -C "$home" -xf - || return 1
+  local had name
+  # Who this computer introduces is not a matter of going back: only the person's own yes lets others in (signaling).
+  zstd -dqc "$kept/newest/settings.tar.zst" | as_person tar -C "$home" --exclude=.config/swarmos-signaling -xf - || return 1
+  # What nobody had chosen yet has no file. So a choice made since then goes, and it is as if nobody had chosen again.
+  had=$(zstd -dqc "$kept/newest/settings.tar.zst" | tar -tf -) || return 1
+  for name in background bar keyboard screen-off; do
+    grep -qxF ".config/swarmos-$name" <<< "$had" || as_person rm -f "$home/.config/swarmos-$name"
+  done
   zstd -dqc "$kept/newest/system.tar.zst" | tar -C / -xpf - || return 1
   nmcli connection reload 2> /dev/null || :
 }
