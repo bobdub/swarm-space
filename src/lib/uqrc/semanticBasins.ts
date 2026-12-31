@@ -25,6 +25,10 @@
  * clause assembly, not claims of grammatical understanding.
  *
  * Everything here is device-local: never part of the mesh digest.
+ *
+ * An approved book (`src/lib/brain/sources/`) is laid beside this geometry with
+ * `teach` and lifted off whole with `forget`. It moves no coordinate, counts as
+ * no evidence and is never serialized, so nothing of it stays behind.
  */
 
 import { NU_VISCOSITY, RICCI_DECAY } from './field';
@@ -151,9 +155,15 @@ function renormalize(pos: Float32Array): void {
   for (let i = 0; i < pos.length; i++) pos[i] /= n;
 }
 
+/** Most tension a book alone may give: what people here say leads. */
+export const LESSON_MAX_TENSION = 0.6;
+
+/** How strongly a taught book ties words together: word → other word → 0..LESSON_MAX_TENSION. */
+export type LessonTies = ReadonlyMap<string, ReadonlyMap<string, number>>;
+
 const pairKey = (a: string, b: string): string => (a < b ? `${a}|${b}` : `${b}|${a}`);
 
-function splitSentences(text: string): string[] {
+export function splitSentences(text: string): string[] {
   return text.split(/[\n.!?;]+/).map(s => s.trim()).filter(Boolean);
 }
 
@@ -202,6 +212,7 @@ export class SemanticLattice {
   private readonly words = new Map<string, WordNode>();
   private readonly pairs = new Map<string, PairStat>();
   private readonly triads = new Map<string, RelationalTriad>();
+  private readonly lessons = new Map<string, LessonTies>();
   private ingestCount = 0;
   private geometryRevision = 0;
 
@@ -334,6 +345,22 @@ export class SemanticLattice {
     }
   }
 
+  // ── Approved books ────────────────────────────────────────────────
+
+  /** Lay a book's word ties beside what was learned here. Teaching it again replaces it. */
+  teach(source: string, ties: LessonTies): void { this.lessons.set(source, ties); }
+
+  /** Lift a book off again, with everything it taught. */
+  forget(source: string): void { this.lessons.delete(source); }
+
+  get taught(): string[] { return [...this.lessons.keys()]; }
+
+  private lessonTension(a: string, b: string): number {
+    let best = 0;
+    for (const ties of this.lessons.values()) best = Math.max(best, ties.get(a)?.get(b) ?? 0);
+    return Math.min(LESSON_MAX_TENSION, best);
+  }
+
   // ── Reading the geometry ──────────────────────────────────────────
 
   /** Number of sentences in which both words appeared within the window. */
@@ -344,6 +371,10 @@ export class SemanticLattice {
   /** Positive field tension, or 0 when unsupported. Symmetric. */
   tension(a: string, b: string): number {
     if (a === b) return this.words.has(a) ? 1 : 0;
+    return Math.max(this.learnedTension(a, b), this.lessonTension(a, b));
+  }
+
+  private learnedTension(a: string, b: string): number {
     const na = this.words.get(a);
     const nb = this.words.get(b);
     if (!na || !nb) return 0;
@@ -357,8 +388,8 @@ export class SemanticLattice {
   /** Words that share positive tension with `word`, strongest first. */
   related(word: string, limit = 6, minTension = 0.3): RelatedWord[] {
     const w = word.toLowerCase();
-    if (!this.words.has(w)) return [];
     const candidates = new Set<string>();
+    for (const ties of this.lessons.values()) for (const other of ties.get(w)?.keys() ?? []) candidates.add(other);
     for (const key of this.pairs.keys()) {
       const [a, b] = key.split('|');
       if (a === w) candidates.add(b);

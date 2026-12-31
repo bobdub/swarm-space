@@ -142,6 +142,8 @@ echo '. /usr/lib/swarmos/data.sh' >> "$root/usr/share/initramfs-tools/scripts/ca
 # their case can't lie side by side where this is checked out on Windows or a Mac.
 ln -s swarm-UQRC "$root/usr/bin/swarm-uqrc"
 chroot "$root" systemctl enable swarmos-browser swarmos-apps swarmos-snaps swarmos-name swarmos-admin swarmos-uqrc swarmos-window NetworkManager systemd-resolved systemd-timesyncd apparmor
+# For the person, from the first start on. What they choose is kept in their folder (signaling).
+chroot "$root" systemctl --global enable swarmos-signaling
 chroot "$root" env CASPER_GENERATE_UUID=1 update-initramfs -u -k all
 rm -f "$root/etc/machine-id" "$root/var/lib/dbus/machine-id"
 : > "$root/etc/machine-id"

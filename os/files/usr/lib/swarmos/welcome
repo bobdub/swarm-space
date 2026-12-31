@@ -8,11 +8,13 @@ if [ "${1:-}" = --once ]; then
   : > "$seen"
 fi
 
+helping="Help others connect"
 titles=(
   "Welcome to SwarmOS"
   "How it differs from a regular system"
   "Finding your way"
   "Make it yours"
+  "$helping"
   "Get the App Center"
   "Before you go on"
 )
@@ -51,6 +53,12 @@ The bar shows what is open. Network, sound and battery are at its right end."
 
 <b>Your keyboard:</b> Settings, Keyboard."
 
+  "<b>Peers find each other through signaling.</b> It tells two devices where the other one is, so that they can connect directly. SwarmOS does this for your own Swarm Browser from the moment it starts.
+
+<b>You can help others too.</b> If you accept, this computer also introduces other people who can reach it. Nobody has to sign in for that. It passes on peer ids and the setting up of a connection, and they see this computer's address. It never passes on your files, posts, messages or password, and it opens nothing in your router. How much one visitor may use is limited.
+
+<b>Change your mind any time:</b> open Settings, Signaling. <b>Only this computer</b> takes your yes back. <b>Off</b> removes it: nothing of it runs any more, also not after the next start. In a terminal, <tt>/usr/lib/swarmos/signaling choose off</tt> does the same."
+
   "<b>Ubuntu's App Center</b> has thousands more programs, from the Snap Store. We recommend getting it now.
 
 It is not in SwarmOS itself, so that SwarmOS stays one small download: the App Center and what it runs on are about 1.2 GB. Getting it needs the network and takes a few minutes. It is kept with your account, and needs no password.
@@ -66,6 +74,12 @@ This step is optional. <b>Next</b> goes on without it."
 If SwarmOS says that <b>nothing is saved</b>, it was started from a disc or without its drive. Then everything is gone when the computer is switched off."
 )
 
+# The set-up shows that page too.
+if [ "${1:-}" = --words ]; then
+  for page in "${!titles[@]}"; do [ "${titles[$page]}" != "$helping" ] || echo "${pages[$page]}"; done
+  exit 0
+fi
+
 page=0
 last=$((${#pages[@]} - 1))
 while :; do
@@ -73,6 +87,7 @@ while :; do
   [ $page -eq 0 ] || buttons+=(--button="Back:2")
   # The page that recommends the App Center has a button to get it (app-center --get).
   [ "${titles[$page]}" != "Get the App Center" ] || buttons+=(--button="Get the App Center:3")
+  [ "${titles[$page]}" != "$helping" ] || if [ "$(/usr/lib/swarmos/signaling choice)" = public ]; then buttons+=(--button="Stop introducing others:5"); else buttons+=(--button="Accept:4"); fi
   if [ $page -lt $last ]; then buttons+=(--button="Next:0"); else buttons=(--button="Back:2" --button="Start:1"); fi
   # The lines are broken here: left to itself the window gets far too tall for its words.
   yad --title="Welcome to SWARM" --window-icon=swarm-browser --image=swarm-browser --center --on-top \
@@ -86,6 +101,8 @@ $(fold -s -w 80 <<< "${pages[$page]}")"
     2) page=$((page - 1)) ;;
     # It says itself how it went, and the same page comes back.
     3) /usr/lib/swarmos/app-center --get ;;
+    4) /usr/lib/swarmos/signaling choose public; page=$((page + 1)) ;;
+    5) /usr/lib/swarmos/signaling choose local ;;
     *) exit 0 ;;
   esac
 done

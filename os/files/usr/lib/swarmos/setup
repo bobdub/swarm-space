@@ -1,6 +1,6 @@
 #!/bin/bash
 # The set-up of the first start, in the order bobdub laid out: welcome, the computer's name with the administrator's user
-# name and password, the network, the SWARM account, time and date, and what SWARM is. It comes before the browser opens. Next goes on,
+# name and password, the network, the SWARM account, introducing others, time and date, and what SWARM is. It comes before the browser opens. Next goes on,
 # Skip leaves a page as it is, and closing the window leaves the set-up. The user name and password have no Skip. With --once it only shows at the first start, and with --name only the page for the name.
 # Says, on its last line, where the browser should open: nothing, or the page to sign up on.
 seen=$HOME/.config/swarmos-welcomed
@@ -273,6 +273,19 @@ Without it you can go on, and set up your SWARM account in the browser later." \
   done
 }
 
+# Whether this computer introduces other people's peers too. Nothing does so before the person said yes (signaling).
+helping() {
+  local words
+  words=$(/usr/lib/swarmos/welcome --words signaling)
+  show "Help others connect" "$words" --button="Back:2" --button="Not now:1" --button="Accept:0"
+  case $? in
+    0) /usr/lib/swarmos/signaling choose public; return 0 ;;
+    1) return 1 ;;
+    2) return 2 ;;
+    *) return 252 ;;
+  esac
+}
+
 # Where this computer is comes first, in a window that can be searched (place), then the clock itself.
 clock() {
   local hint= zone network day time answer button shown_day shown_time
@@ -331,7 +344,7 @@ if [ "${1:-}" = --name ]; then
   exit 0
 fi
 page=0
-pages=(hello computer network account clock about)
+pages=(hello computer network account helping clock about)
 while [ $page -lt ${#pages[@]} ]; do
   "${pages[$page]}"
   case $? in

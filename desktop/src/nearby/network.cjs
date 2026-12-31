@@ -135,6 +135,8 @@ class NearbyNetwork {
         socket.node = said.node
         this.links.set(said.node, socket)
         this.dialing.delete(said.node)
+        // Whoever was let in here since our greeting was told to nobody on this link.
+        socket.send(JSON.stringify({ ids: this.ids() }))
       }
       if (Array.isArray(said?.ids)) this.learn(socket, said.ids)
       const message = said?.message
