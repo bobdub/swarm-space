@@ -106,7 +106,13 @@ export function MoonBody() {
     // Lunar regolith compound colour: Si/O/Fe/Mg/Al/Ca blend.
     uRegolith: { value: new THREE.Vector3(...hexToRgb01(COSMO_COMPOUNDS.moon.color)) },
   }), []);
-  const material = useMemo(() => new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader }), [uniforms]);
+  const material = useMemo(() => {
+    const made = new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader });
+    // The shader's two shades of regolith, for a browser that can't run it (lib/brain/soft).
+    const grey = hexToRgb01(COSMO_COMPOUNDS.moon.color);
+    made.userData.softGlobe = { dark: grey.map((c) => c * 0.55), light: grey.map((c) => c * 1.1) };
+    return made;
+  }, [uniforms]);
   useEffect(() => () => material.dispose(), [material]);
   const tmp = useMemo(() => ({ m: new THREE.Matrix4(), a: new THREE.Vector3(), b: new THREE.Vector3(), c: new THREE.Vector3() }), []);
 
