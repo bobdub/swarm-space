@@ -190,6 +190,8 @@ another. Swarm Browser therefore stands at all of them for the page (`src/nearby
 - A call goes to one door at a time. It goes on to the next when a door says that it doesn't have that peer (`EXPIRE`), when
   the door closes, or when nobody answers within 6 seconds, so no server can hide a peer by keeping quiet. An answer goes back the way
   the offer came.
+- Names anybody may take, such as the lobby's slots for newcomers, are asked for at PeerJS Cloud first and held at every door. A new account on
+  the website therefore meets a Swarm Browser in the lobby as before, whatever else that one is connected to.
 - Only PeerJS Cloud can say that an id is taken. Each server gets a token of its own, so none can take this peer's place at another.
 - The page gets in only while a server on the internet does. Otherwise it is turned away and does what it always did: it tries PeerJS
   Cloud itself, and then the local network alone (next section). Changing servers never closes a link that is open (`retirePeer`).

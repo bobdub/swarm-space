@@ -23,6 +23,9 @@ const PASSED_ON = new Set(['OFFER', 'ANSWER', 'CANDIDATE', 'LEAVE', 'EXPIRE'])
 /** PeerJS's own server, where every website and phone is. The last to be asked, and never left out. */
 const CLOUD = { id: 'peerjs-cloud', url: 'wss://0.peerjs.com/', home: true }
 
+/** A peer's own id. There is one of each, wherever it is. */
+const OWN_ID = /^peer-/
+
 const remember = (map, key, value) => {
   map.delete(key)
   map.set(key, value)
@@ -36,6 +39,9 @@ const remember = (map, key, value) => {
  * Never to two at once, or somebody who is at both would answer twice.
  *
  * Before all of them comes the local network (`near`, which gives back whether it has that peer).
+ *
+ * Names that anybody may take, such as the lobby's (src/lib/p2p/lobbyBeacon.ts), are asked for at PeerJS Cloud first: a
+ * newcomer has to meet everybody there, and not whoever took the same name at a smaller server.
  *
  * A door is { id, url, home, local }. `home` is where everybody meets (CLOUD): only its word that an id is taken counts, so
  * no other server can keep this device off the network. A `local` one is on this computer, and is no way to the internet.
@@ -165,24 +171,31 @@ class Doors {
       this.say(call.door, message)
       return
     }
-    if (message.type === 'OFFER') return this.call(dst, [message], -1)
+    if (message.type === 'OFFER') return this.call(dst, [message], 0)
     // An answer goes back the way the offer came.
     this.say(this.ways.get(dst), message)
+  }
+
+  /** The doors in the order in which that peer is looked for. */
+  orderFor(dst) {
+    if (OWN_ID.test(dst)) return [this.nearDoor, ...this.doors]
+    return [...this.doors.filter((door) => door.home), this.nearDoor, ...this.doors.filter((door) => !door.home)]
   }
 
   /** Calls a peer at the first open door from `from` on, with everything said to it so far. */
   call(dst, said, from) {
     this.drop(dst)
+    const order = this.orderFor(dst)
     const [first, ...rest] = said
-    for (let at = from; at < this.doors.length; at++) {
-      const door = this.doors[at] ?? this.nearDoor
+    for (let at = from; at < order.length; at++) {
+      const door = order[at]
       if (door.state !== 'open' || !this.say(door, first)) continue
       for (const message of rest) this.say(door, message)
       const call = { door, at, said }
       remember(this.calls, dst, call)
       remember(this.ways, dst, door)
       // The last one is left to say so itself.
-      if (this.doors.some((other, i) => i > at && other.state === 'open')) {
+      if (order.some((other, i) => i > at && other.state === 'open')) {
         call.patience = setTimeout(() => this.call(dst, call.said, at + 1), this.times.answer)
         call.patience.unref()
       }

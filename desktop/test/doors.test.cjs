@@ -116,6 +116,35 @@ test('a server that keeps a call to itself does not hide anybody', async (t) => 
   await bob.next('OFFER')
 })
 
+test('a newcomer at PeerJS Cloud alone meets a device whose first doors are its own, in the lobby', async (t) => {
+  const [home, friend] = [await cloud(t), await cloud(t)]
+  const server = await device(t, [{ id: 'swarmos', url: friend.url, local: true }, ...doorsOf(home)])
+  // The older device holds the slot at every door, so also where the newcomer is.
+  const holder = await page(t, server.offer().url, 'swarm-lobby-v1-0')
+  await holder.next('OPEN')
+  const newcomer = await page(t, home.url, 'probe-1', { origin: '' })
+  await newcomer.next('OPEN')
+  newcomer.say({ type: 'OFFER', dst: 'swarm-lobby-v1-0', payload: {} })
+  assert.equal((await holder.next('OFFER')).src, 'probe-1')
+  holder.say({ type: 'ANSWER', dst: 'probe-1', payload: {} })
+  await newcomer.next('ANSWER')
+
+  // The other way round: somebody took a slot at the smaller server only, and hides nobody at PeerJS Cloud.
+  await (await page(t, friend.url, 'swarm-lobby-v1-1', { origin: '' })).next('OPEN')
+  const other = await page(t, home.url, 'swarm-lobby-v1-1', { origin: '' })
+  await other.next('OPEN')
+  holder.say({ type: 'OFFER', dst: 'swarm-lobby-v1-1', payload: {} })
+  await other.next('OFFER')
+  assert.ok(!friend.heard.some(([, dst]) => dst === 'swarm-lobby-v1-1'))
+  // A slot that is free at PeerJS Cloud is still found at the smaller one.
+  other.socket.close()
+  while (home.peers.has('swarm-lobby-v1-1')) await new Promise((done) => setTimeout(done, 20))
+  const again = await page(t, server.offer().url, 'probe-2')
+  await again.next('OPEN')
+  again.say({ type: 'OFFER', dst: 'swarm-lobby-v1-1', payload: {} })
+  while (!friend.heard.some(([, dst]) => dst === 'swarm-lobby-v1-1')) await new Promise((done) => setTimeout(done, 20))
+})
+
 test('devices on one network meet without a server, and are found there first', async (t) => {
   const home = await cloud(t)
   const net = nextPort++
