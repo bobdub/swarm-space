@@ -1586,8 +1586,16 @@ export async function swingToolBackIntoWorld(toolPrefabId: string, selfId?: stri
 export async function dropHeldToolOnGround(
   held: { prefabId: string; source: PlacementRecord },
   selfId?: string,
+  /** Metres to the player's right, for what would be hidden straight ahead. */
+  aside = 0,
 ): Promise<PlacementRecord> {
   const spot = pointInFrontOfSelf(selfId, 0.7);
+  const ahead = aside && selfId ? facingForward(getBrainPhysics().getIntent(selfId)) : null;
+  if (spot && ahead) {
+    const u = spot.up;
+    const right = [ahead[1] * u[2] - ahead[2] * u[1], ahead[2] * u[0] - ahead[0] * u[2], ahead[0] * u[1] - ahead[1] * u[0]];
+    for (let i = 0; i < 3; i++) spot.point[i] += right[i] * aside;
+  }
   if (spot) {
     const now = Date.now();
     const handle = placePrefabAtHit({

@@ -134,6 +134,8 @@ export interface RoomPresence {
   boat?: unknown;
   /** True while this peer is a ghost (Health 0); drawn spectral for everyone. */
   ghost?: boolean;
+  /** Rides a unicycle (`lib/brain/unicycle.ts`); older releases draw them on foot. */
+  riding?: boolean;
   /** Looks on at a game through its stream, without playing. */
   watching?: boolean;
   ts: number;
@@ -1429,6 +1431,7 @@ function handleIncoming(fromPeerId: string, raw: unknown): void {
         pv?: unknown;
         boat?: unknown;
         ghost?: unknown;
+        riding?: unknown;
         watching?: unknown;
       };
       const vec3 = (v: unknown): [number, number, number] | undefined =>
@@ -1451,6 +1454,7 @@ function handleIncoming(fromPeerId: string, raw: unknown): void {
         pv,
         boat: data.boat && typeof data.boat === 'object' ? data.boat : undefined,
         ghost: data.ghost === true ? true : undefined,
+        riding: data.riding === true ? true : undefined,
         watching: data.watching === true ? true : undefined,
         ts: envelope.ts,
       };
@@ -1506,6 +1510,7 @@ function handleIncoming(fromPeerId: string, raw: unknown): void {
               pv: mine.pv,
               boat: mine.boat,
               ghost: mine.ghost,
+              riding: mine.riding,
               watching: mine.watching,
             },
             ts: Date.now(),
@@ -1901,6 +1906,7 @@ export function startSignalingBridge(mesh: MeshLike): () => void {
               pv: mine.pv,
               boat: mine.boat,
               ghost: mine.ghost,
+              riding: mine.riding,
               watching: mine.watching,
             },
             ts: Date.now(),
@@ -2291,6 +2297,7 @@ export function sendRoomPresence(
     pv?: number;
     boat?: unknown;
     ghost?: boolean;
+    riding?: boolean;
     watching?: boolean;
   },
 ): void {
@@ -2310,6 +2317,7 @@ export function sendRoomPresence(
       pv: presence.pv,
       boat: presence.boat,
       ghost: presence.ghost,
+      riding: presence.riding,
       watching: presence.watching,
     },
     ts,
@@ -2332,6 +2340,7 @@ export function sendRoomPresence(
     pv: presence.pv,
     boat: presence.boat,
     ghost: presence.ghost,
+    riding: presence.riding,
     watching: presence.watching,
     ts,
   };

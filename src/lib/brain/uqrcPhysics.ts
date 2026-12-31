@@ -80,6 +80,7 @@ import { containInVent, inMagmaAt } from './craterCarve';
 import {
   dirFromFrame, dirToFrame, earthLocalPointToWorld, footingAt, footingById, fromFrame, toFrame, walkOn, worldToEarthLocal,
 } from './footing';
+import { HOLD_SPEED, ROLL_DRAG, alongGround, balanceLean, newWheel, slopePull, steerWheel, type Wheel } from './unicycle';
 import './moon'; // the Moon is ground too
 
 /** Why a body was rescued back to the village. */
@@ -280,6 +281,8 @@ export class UqrcPhysics {
   private field: Field3D;
   private bodies = new Map<string, Body>();
   private intent = new Map<string, Intent>();
+  /** Who has a wheel under them (`unicycle.ts`). */
+  private wheels = new Map<string, Wheel>();
   private timer: ReturnType<typeof setInterval> | null = null;
   /** rAF handle for the display-locked step pump. */
   private raf: number | null = null;
@@ -495,6 +498,7 @@ export class UqrcPhysics {
     this.airborne.delete(id);
     this.landings.delete(id);
     this.intent.delete(id);
+    this.wheels.delete(id);
     this.stableSurfaceLocal.delete(id);
     this.pitHeld.delete(id);
   }
@@ -511,6 +515,63 @@ export class UqrcPhysics {
 
   setIntent(id: string, i: Intent): void {
     this.intent.set(id, i);
+  }
+
+  /** Put a wheel under a body, or take it away. Safe to call every frame. */
+  setWheel(id: string, on: boolean): void {
+    if (!on) this.wheels.delete(id);
+    else if (!this.wheels.has(id)) this.wheels.set(id, newWheel());
+  }
+
+  getWheel(id: string): Wheel | undefined {
+    return this.wheels.get(id);
+  }
+
+  /**
+   * The wheel a body rolls on this tick, steered, with its push, the slope
+   * under it and whether it touches the ground. Null for someone on foot, and
+   * wherever a wheel is no use: afloat or down a dug hole.
+   */
+  private rollFor(b: Body, pose: EarthPose, intent: Intent | undefined): {
+    wheel: Wheel; ahead: [number, number, number]; pedal: number; turn: number; slope: number; grounded: boolean;
+  } | null {
+    const wheel = this.wheels.get(b.id);
+    if (!wheel) return null;
+    const rel: [number, number, number] = [b.pos[0] - pose.center[0], b.pos[1] - pose.center[1], b.pos[2] - pose.center[2]];
+    const r = Math.hypot(...rel) || 1;
+    const up: [number, number, number] = [rel[0] / r, rel[1] / r, rel[2] / r];
+    const n = worldPosToLocalNormal(b.pos, pose);
+    const feet = r - BODY_SHELL_RADIUS - FOOT_CUSHION;
+    if (!intent?.basis || this.pitHeld.has(b.id) || isSwimmingAt(n, feet)) {
+      Object.assign(wheel, newWheel());
+      return null;
+    }
+    const cy = Math.cos(intent.yaw), sy = Math.sin(intent.yaw);
+    const { forward: f, right: s } = intent.basis;
+    const looking = [0, 1, 2].map((i) => cy * f[i] - sy * s[i]) as [number, number, number];
+    const wish = [0, 1, 2].map((i) =>
+      looking[i] * intent.fwd + (cy * s[i] + sy * f[i]) * intent.right) as [number, number, number];
+    const ahead = (wheel.heading && alongGround(quatRotate(pose.spinQuat, wheel.heading), up)) ?? alongGround(looking, up);
+    if (!ahead) return null;
+    const grounded = !this.airborne.has(b.id) && feet - this.supportFor(b, n, feet) <= AIR_GAP_M;
+    const back = intent.fwd < 0 && Math.abs(intent.right) <= -intent.fwd;
+    // In the air the wheel turns freely: it neither steers nor drives.
+    const steer = grounded ? steerWheel(ahead, up, wish, back, wheel.speed, dt) : { heading: ahead, pedal: 0, turn: 0 };
+    const local = quatRotate(pose.invSpinQuat, steer.heading);
+    wheel.heading = local;
+    wheel.rolling = true;
+    let slope = 0;
+    // On the bare ground, not a floor, a deck or a road over it.
+    if (grounded && Math.abs(feet - groundElevationAt(n)) < AIR_GAP_M) {
+      const half = 0.5 / EARTH_RADIUS;
+      const at = (k: number) => {
+        const p: [number, number, number] = [n[0] + local[0] * k, n[1] + local[1] * k, n[2] + local[2] * k];
+        const l = Math.hypot(...p);
+        return groundElevationAt([p[0] / l, p[1] / l, p[2] / l]);
+      };
+      slope = slopePull(at(half) - at(-half));
+    }
+    return { wheel, ahead: steer.heading, pedal: steer.pedal, turn: steer.turn, slope, grounded };
   }
 
   /**
@@ -1198,7 +1259,12 @@ export class UqrcPhysics {
         const isSurfaceHumanoid =
           (b.kind === 'self' || b.kind === 'avatar') &&
           b.meta?.attachedTo === 'earth-surface';
-        if (isSurfaceHumanoid && this.stepOnFooting(b, prevPose, pose)) continue;
+        if (isSurfaceHumanoid && this.stepOnFooting(b, prevPose, pose)) {
+          // Off the Earth it is carried.
+          const carried = this.wheels.get(b.id);
+          if (carried) Object.assign(carried, newWheel());
+          continue;
+        }
         if (b.kinematic) {
           // Remote avatars are authoritative on their own device. Hold the
           // last received transform on the same patch of ground while
@@ -1241,6 +1307,7 @@ export class UqrcPhysics {
         const intentMag = intent
           ? Math.abs(intent.fwd) + Math.abs(intent.right)
           : 0;
+        const roll = isSurfaceHumanoid ? this.rollFor(b, pose, intent) : null;
         // Phase 4 fix: never suppress field drift. The lava-mantle pin
         // now places the global basin minimum exactly at r=EARTH_RADIUS,
         // so the gradient at a resting surface body is zero by
@@ -1330,7 +1397,13 @@ export class UqrcPhysics {
         // Player intent. If a surface basis is supplied (interior shell),
         // push along that local tangent plane using yaw to rotate fwd/right
         // within it. Otherwise fall back to world-XZ legacy behaviour.
-        if (intent) {
+        if (roll) {
+          // The same legs, but the push goes where the wheel points.
+          for (const [i, a] of roll.ahead.entries()) {
+            const f = INTENT_COUPLING * roll.pedal * a;
+            if (i === 0) fx += f; else if (i === 1) fy += f; else fz += f;
+          }
+        } else if (intent) {
           if (intent.basis) {
             const { forward: fwdAxis, right: rightAxis } = intent.basis;
             const cy = Math.cos(intent.yaw), sy = Math.sin(intent.yaw);
@@ -1369,7 +1442,7 @@ export class UqrcPhysics {
         // so residual tangential drift bleeds off without fighting active
         // joystick / WASD pushes. With intent present, use base damping so
         // the INTENT_COUPLING force actually accelerates the body.
-        const gamma = GAMMA_BASE * sqrtM * (isSurfaceHumanoid && intentMag < 0.05 ? 2.2 : 1);
+        const gamma = roll ? ROLL_DRAG * sqrtM : GAMMA_BASE * sqrtM * (isSurfaceHumanoid && intentMag < 0.05 ? 2.2 : 1);
 
         // ── Co-rotating frame inside Earth's atmosphere shell ──────────
         // The Earth pin is rewritten each tick at pose.center, but the
@@ -1432,7 +1505,7 @@ export class UqrcPhysics {
         // players pace back and forth and eventually leave pub interactions.
         // Keep the radial component so terrain support still works, but do
         // not let the field invent horizontal movement for a player.
-        if (isSurfaceHumanoid && insideShell && intentMag < 0.05 && rEarth > 1e-6) {
+        if (isSurfaceHumanoid && insideShell && intentMag < 0.05 && !roll && rEarth > 1e-6) {
           const ux = dxC / rEarth;
           const uy = dyC / rEarth;
           const uz = dzC / rEarth;
@@ -1461,6 +1534,27 @@ export class UqrcPhysics {
           fx += (aRad * mass - fRad) * ux;
           fy += (aRad * mass - fRad) * uy;
           fz += (aRad * mass - fRad) * uz;
+        }
+
+        // A wheel holds its line: across it the ground answers every push, so
+        // only the part along it is left, with gravity's pull down the slope.
+        // With the pedals still the field moves a rider no more than a walker.
+        if (roll?.grounded && rEarth > 1e-6) {
+          const u: [number, number, number] = [dxC / rEarth, dyC / rEarth, dzC / rEarth];
+          const a = roll.ahead;
+          const vRad = b.vel[0] * u[0] + b.vel[1] * u[1] + b.vel[2] * u[2];
+          let speed = b.vel[0] * a[0] + b.vel[1] * a[1] + b.vel[2] * a[2];
+          const fRad = fx * u[0] + fy * u[1] + fz * u[2];
+          const pedalling = Math.abs(roll.pedal) > 0.05;
+          let push = (pedalling ? fx * a[0] + fy * a[1] + fz * a[2] : 0) + roll.slope * mass;
+          // Standing still on one wheel is a skill the rider has.
+          if (!pedalling && Math.abs(speed) < HOLD_SPEED) { speed = 0; push = 0; }
+          fx = fRad * u[0] + push * a[0]; fy = fRad * u[1] + push * a[1]; fz = fRad * u[2] + push * a[2];
+          for (let i = 0; i < 3; i++) b.vel[i] = vRad * u[i] + speed * a[i];
+          const ease = 1 - Math.exp(-6 * dt);
+          roll.wheel.speed = speed;
+          roll.wheel.pitch += (balanceLean(push / mass - gamma * speed) - roll.wheel.pitch) * ease;
+          roll.wheel.roll += (balanceLean(speed * roll.turn) - roll.wheel.roll) * ease;
         }
 
         const ax = fx / mass;
@@ -1597,6 +1691,13 @@ export class UqrcPhysics {
                     b.prevLocal[0] *= s; b.prevLocal[1] *= s; b.prevLocal[2] *= s;
                   }
                 }
+              } else if (roll?.grounded && dr < AIR_GAP_M && !inAir) {
+                // A tyre stays on ground that falls away gently: left to float
+                // down as feet do, it would have nothing to roll on.
+                b.pos[0] = pose.center[0] + ux * targetShell;
+                b.pos[1] = pose.center[1] + uy * targetShell;
+                b.pos[2] = pose.center[2] + uz * targetShell;
+                b.vel[0] = tx; b.vel[1] = ty; b.vel[2] = tz;
               } else if (dr < AIR_GAP_M && !inAir) {
                 // Settle band: the last few cm above the ground. Higher up
                 // the body is airborne and falls under real gravity.
