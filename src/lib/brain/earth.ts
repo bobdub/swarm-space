@@ -19,7 +19,7 @@
  */
 
 import { writePinTemplate, idx3, FIELD3D_AXES, type Field3D } from '../uqrc/field3D';
-import { EMBER_ISLE_CENTRE, EMBER_ISLE_RADIUS_M } from './emberIsle/emberIsleSite';
+import { EMBER_ISLE_LANDS } from './emberIsle/emberIsleSite';
 import { setIslandProvider, snapToLand } from './surfaceProfile';
 import { networkNow } from '../time/networkClock';
 import type { LandWorldId } from './worldGround';
@@ -674,7 +674,7 @@ setIslandProvider(
   () => [
     { center: getEarthLocalSiteFrame(SHARED_VILLAGE_ISLAND_ANCHOR).normal, radiusM: VILLAGE_ISLAND_RADIUS_M },
     // Ember's Brew, by the dragons' roost (`emberIsle/`).
-    { center: EMBER_ISLE_CENTRE, radiusM: EMBER_ISLE_RADIUS_M },
+    ...EMBER_ISLE_LANDS,
   ],
   EARTH_RADIUS,
 );
