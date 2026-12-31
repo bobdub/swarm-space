@@ -95,6 +95,7 @@ import { CellLifeLayer } from '@/components/brain/evolution/CellLifeLayer';
 import { ChickenLayer } from '@/components/brain/land/ChickenLayer';
 import { DragonLayer } from '@/components/brain/DragonLayer';
 import { EmberIsleLayer } from '@/components/brain/EmberIsleLayer';
+import { EmberSeatPrompt } from '@/components/brain/EmberSeatPrompt';
 import { RelicPrompt, RelicScroll } from '@/components/brain/RelicScroll';
 import { BoatHoldButton, JumpButton } from '@/components/brain/sea/BoatControls';
 import { TradingStandPrompt } from '@/components/brain/TradingStandModal';
@@ -3305,6 +3306,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
           {raven.enabled && <RavenHud toVillage={toVillage} host={raven} mobile={isMobile} />}
           {!crewRole && !flying && <PondRodPrompt selfId={selfId} />}
           {!crewRole && !flying && <RelicPrompt selfId={selfId} />}
+          {!crewRole && !flying && <EmberSeatPrompt selfId={selfId} />}
           {!crewRole && !flying && <TradingStandPrompt selfId={selfId} />}
           <ShipControls mobile={isMobile} readoutTarget={boatReadoutTarget} />
         </>

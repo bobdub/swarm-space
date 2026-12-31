@@ -1,5 +1,14 @@
 ## MemoryGarden
 
+### December 31, 2026 — People with somewhere to go
+Before tending: the brewer's villagers stood where they had been put, and the chairs were only to look at. The gardener
+wanted the village complete. This reflection was written while the work was under way.
+
+After tending: Jill goes along her bar, Bell plays before her house, the Boy goes round the hens, Nate looks in on
+his tobacco, Cliff walks to the water's edge, and Hope and Magic stroll to the well and back. A visitor can sit down on
+any chair, stool or bed that nobody sits on. A boundary, stated plainly: they walk only on Game, they follow the clock
+and not their own wishes, and the honey and the pumpkins stay where they are.
+
 ### December 31, 2026 — Water where the blue paint was
 Before tending: the lake and rivers of the brewer's village were strips of blue on the grass. The gardener said the
 river goes underground behind the troll, and wondered aloud whether story animals belong in a garden where life evolves

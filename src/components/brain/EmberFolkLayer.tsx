@@ -81,7 +81,7 @@ function Folk({ folk, middle, animated }: { folk: EmberFolk; middle: THREE.Vecto
     const clock = seconds % DAY_S + hash01(`${folk.npc.name}:pose`) * 1000;
     poseBody(pose, plan, {
       speed, phase: speed > 0 ? sharedStride(speed, solveGait(plan, speed).stride, seconds).phase : 0, move: speed > 0 ? 1 : 0,
-      now: { act: folk.act, seconds: clock, holds: !!folk.drink, drink: !!folk.drink, seat: folk.seat / folk.size },
+      now: { act: spot.act ?? folk.act, seconds: clock, holds: !!folk.drink, drink: !!folk.drink, seat: folk.seat / folk.size },
       before: null, mix: 1, seconds: clock, lookYaw: 0.35 * Math.sin(clock / 6.1) * Math.sin(clock / 2.7), lookPitch: 0,
     });
     bones[HIPS].position.copy(pose.hips);
