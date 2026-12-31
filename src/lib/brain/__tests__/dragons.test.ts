@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { EARTH_RADIUS, getEarthLocalSiteFrame, SHARED_VILLAGE_ISLAND_ANCHOR } from '../earth';
-import { canLayDragonEgg, DRAGON_EGG_XZ, DRAGON_ROOST_VISIT_S, dragonFlightAt, dragonHabitat, dragonLivesAt, dragonRoostElevation, DRAGON_FERTILITY_S, DRAGON_GENESIS_S, DRAGON_INCUBATION_S, DRAGON_LAY_DELAY_S, DRAGON_LIFESPAN_S, DRAGON_PERIOD_S, DRAGON_REPLACEMENT_S, DRAGON_ROOST_TOP_M, DRAGON_YEAR_S, farthestPole } from '../dragons';
+import { canLayDragonEgg, DRAGON_CYCLE_S, DRAGON_EGG_XZ, DRAGON_ROOST_VISIT_S, dragonFlightAt, dragonHabitat, dragonLivesAt, dragonRoostElevation, DRAGON_FERTILITY_S, DRAGON_GENESIS_S, DRAGON_INCUBATION_S, DRAGON_LAY_DELAY_S, DRAGON_LIFESPAN_S, DRAGON_OUTING_S, DRAGON_PERIOD_S, DRAGON_REPLACEMENT_S, DRAGON_ROOST_TOP_M, DRAGON_YEAR_S, farthestPole } from '../dragons';
 import { DRAGON_NEST_XZ, DRAGON_ROOST_BLOCKS } from '../dragonRoost';
+import { buildDragonGeometry, DRAGON_HIP_Y, DRAGON_LEG_TUCK } from '@/components/brain/dragonGeometry';
+import { EMBER_ISLE_CENTRE } from '../emberIsle/emberIsleSite';
+import { groundElevationAt } from '../groundHeight';
 
 describe('polar dragons', () => {
   it('selects the pole farthest from the actual village, South on this Earth', () => {
@@ -66,10 +69,9 @@ describe('polar dragons', () => {
 
   describe('roosting', () => {
     const start = DRAGON_GENESIS_S + 11 * 86400;
-    const CYCLE_S = 6 * Math.PI * 42;
     const STEP = 0.25;
     const lives = dragonLivesAt(start);
-    const times = Array.from({ length: Math.ceil(CYCLE_S / STEP) }, (_, i) => start + i * STEP);
+    const times = Array.from({ length: Math.ceil(DRAGON_CYCLE_S / STEP) }, (_, i) => start + i * STEP);
 
     it('brings each dragon down to the nest once a cycle, one at a time', () => {
       const rests = [0, 0];
@@ -82,7 +84,7 @@ describe('polar dragons', () => {
         before = now;
       }
       expect(landings).toEqual([1, 1]);
-      for (const r of rests) { expect(r).toBeGreaterThan(240); expect(r).toBeLessThan(DRAGON_ROOST_VISIT_S); }
+      for (const r of rests) { expect(r).toBeGreaterThan(480); expect(r).toBeLessThan(DRAGON_ROOST_VISIT_S); }
     });
 
     it('lies in the nest on the rock with its wings folded, and an egg fits before it', () => {
@@ -102,15 +104,49 @@ describe('polar dragons', () => {
       expect(Math.hypot(DRAGON_EGG_XZ[0] - DRAGON_NEST_XZ[0], DRAGON_EGG_XZ[1] - DRAGON_NEST_XZ[1])).toBeLessThan(5.5 - 1.15);
     });
 
+    it('keeps its claws on the rock, never in it, while it lies down and gets up', () => {
+      const { legs } = buildDragonGeometry();
+      legs.computeBoundingBox();
+      const reach = -legs.boundingBox!.min.y;
+      for (const life of lives) for (const t of times) {
+        const f = dragonFlightAt(life, t);
+        if (!f.resting) continue;
+        const claws = f.y + DRAGON_HIP_Y - reach * (1 - DRAGON_LEG_TUCK * f.fold) - DRAGON_ROOST_TOP_M;
+        expect(claws).toBeGreaterThan(-0.12); // a breath's worth
+        expect(claws).toBeLessThan(0.3);
+      }
+    });
+
+    it("flies each dragon round Ember's Brew once a cycle, in sight of the village and well over it", () => {
+      const pole = dragonHabitat();
+      const eye = EMBER_ISLE_CENTRE.map(v => v * (EARTH_RADIUS + groundElevationAt(EMBER_ISLE_CENTRE) + 2));
+      const inSight = times.map(t => lives.map(l => {
+        const f = dragonFlightAt(l, t);
+        const p = [f.x * pole[1], (EARTH_RADIUS + f.y) * pole[1], f.z];
+        const r = Math.hypot(...p);
+        const cos = (p[0] * eye[0] + p[1] * eye[1] + p[2] * eye[2]) / r / Math.hypot(...eye);
+        const seen = Math.acos(cos) < Math.acos(EARTH_RADIUS / r) + Math.acos(EARTH_RADIUS / Math.hypot(...eye));
+        if (Math.acos(cos) * EARTH_RADIUS < 190) expect(r - EARTH_RADIUS).toBeGreaterThan(60);
+        return seen;
+      }));
+      for (const slot of [0, 1]) {
+        const seconds = inSight.filter(s => s[slot]).length * STEP;
+        expect(seconds).toBeGreaterThan(180);
+        expect(seconds).toBeLessThan(DRAGON_OUTING_S);
+      }
+      expect(inSight.some(s => s[0] && s[1])).toBe(false); // they take turns at it
+    });
+
     it('never jumps or spins, and keeps clear of the stones and the rock', () => {
       for (const life of lives) {
         let last = dragonFlightAt(life, start - STEP);
         for (const t of times) {
           const f = dragonFlightAt(life, t);
-          expect(Math.hypot(f.x - last.x, f.y - last.y, f.z - last.z) / STEP).toBeLessThan(12);
+          expect(Math.hypot(f.x - last.x, f.y - last.y, f.z - last.z) / STEP).toBeLessThan(16);
           const turn = Math.atan2(Math.sin(f.heading - last.heading), Math.cos(f.heading - last.heading));
           expect(Math.abs(turn) / STEP).toBeLessThan(0.6);
           expect(Math.abs(f.wing - last.wing)).toBeLessThan(0.35);
+          if (Math.hypot(f.x, f.z) > 250) { last = f; continue; } // out over the sea
           expect(f.y - DRAGON_ROOST_TOP_M).toBeGreaterThan(2.2);
           for (const b of DRAGON_ROOST_BLOCKS) {
             const gap = Math.hypot(Math.max(0, Math.abs(f.x - b.x) - b.halfX), Math.max(0, Math.abs(f.z - b.z) - b.halfZ), Math.max(0, f.y - DRAGON_ROOST_TOP_M - b.top));

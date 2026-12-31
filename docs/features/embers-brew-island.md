@@ -96,7 +96,7 @@ The throne is the dragons' roost itself, the white throne under the Magical Eye 
 the South Pole
 (`dragons.ts`, [polar-dragons.md](polar-dragons.md)). The mountain is 90 m high, as high as the volcano: bobdub asked for it
 on 31 December 2026, because at its first 440 m it stood out as a spike from space. The planet is so small that anything
-lower than about 380 m is under the horizon from the middle of the island, so the mountain can't be seen from there. The gateway and the tablet stand on the
+lower than about 380 m is under the horizon from the middle of the island, so the mountain can't be seen from there; its dragons come to the island instead, and fly round above the village every 11 minutes or so. The gateway and the tablet stand on the
 island's shore instead, about 1 km from the pole, because the dragons strike whoever comes near.
 
 The island is worked out alike on every device; nothing is sent or stored. Wild bees do not settle on it, because their

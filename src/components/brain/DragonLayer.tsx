@@ -8,7 +8,7 @@ import { seaLevelAt } from '@/lib/brain/sea/seaSurface';
 import { SWIM_FEET_DEPTH } from '@/lib/brain/groundHeight';
 import { registerDeckSurface } from '@/lib/brain/sea/deckSupport';
 import { useGovernedFrame } from './useGovernedFrame';
-import { buildDragonGeometry } from './dragonGeometry';
+import { buildDragonGeometry, DRAGON_HIP_Y, DRAGON_LEG_TUCK } from './dragonGeometry';
 import { buildDragonRoostGeometry, buildRoostStoneMaterial } from './dragonRoostGeometry';
 
 /** The roost and its dragons are drawn this near (m): in sight from the air and from low orbit. */
@@ -17,11 +17,15 @@ const VIEW_M = 1700;
  *  Only transparent materials keep this order. */
 const OVER_SKY = 1;
 
+const UP = new THREE.Vector3(0, 1, 0);
+const LEVEL = new THREE.Quaternion();
+
 /** Two fixed slots; no React updates, peer messages, wildlife changes or new lights. */
 export function DragonLayer() {
   const root = useRef<THREE.Group>(null);
   const dragons = useRef<(THREE.Group | null)[]>([]);
   const wings = useRef<(THREE.Group | null)[]>([]);
+  const legs = useRef<(THREE.Mesh | null)[]>([]);
   const egg = useRef<THREE.Mesh>(null);
   const habitat = useMemo(dragonHabitat, []);
   const rotation = useMemo(() => new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(...habitat)), [habitat]);
@@ -33,6 +37,7 @@ export function DragonLayer() {
   const material = useMemo(() => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.83, transparent: true, side: THREE.DoubleSide }), []);
   const position = useMemo(() => new THREE.Vector3(), []);
   const poseQ = useMemo(() => new THREE.Quaternion(), []);
+  const lean = useMemo(() => new THREE.Quaternion(), []);
   useEffect(() => {
     const clean = [
       registerDeckSurface({
@@ -52,7 +57,7 @@ export function DragonLayer() {
     ];
     return () => clean.forEach(unregister => unregister());
   }, [habitat]);
-  useEffect(() => () => { geometry.body.dispose(); geometry.wing.dispose(); material.dispose(); roost.rock.dispose(); roost.light.dispose(); roost.halo.dispose(); roost.throne.dispose(); stone.dispose(); gleam.dispose(); aura.dispose(); }, [geometry, material, roost, stone, gleam, aura]);
+  useEffect(() => () => { geometry.body.dispose(); geometry.legs.dispose(); geometry.wing.dispose(); material.dispose(); roost.rock.dispose(); roost.light.dispose(); roost.halo.dispose(); roost.throne.dispose(); stone.dispose(); gleam.dispose(); aura.dispose(); }, [geometry, material, roost, stone, gleam, aura]);
 
   // Every frame, like the Earth's own mesh: the rock stands in it, and a late pose would show.
   useFrame(({ camera }) => {
@@ -80,7 +85,10 @@ export function DragonLayer() {
       const flight = dragonFlightAt(life, t);
       group.position.set(flight.x, flight.y, flight.z);
       group.rotation.set(0, flight.heading, flight.bank);
+      // Far from the pole, level with the sea under it.
+      if (flight.tilt > 0) group.quaternion.premultiply(lean.setFromUnitVectors(UP, position.set(flight.x, flight.y + EARTH_RADIUS, flight.z).normalize()).slerp(LEVEL, 1 - flight.tilt));
       group.scale.setScalar(flight.scale);
+      legs.current[slot]?.scale.setY(1 - DRAGON_LEG_TUCK * flight.fold);
       for (let side = 0; side < 2; side++) {
         const wing = wings.current[slot * 2 + side];
         if (!wing) continue;
@@ -108,6 +116,7 @@ export function DragonLayer() {
     </mesh>
     {[0, 1].map(slot => <group key={slot} ref={g => { dragons.current[slot] = g; }}>
       <mesh geometry={geometry.body} material={material} renderOrder={OVER_SKY} dispose={null} />
+      <mesh ref={m => { legs.current[slot] = m; }} geometry={geometry.legs} material={material} position={[0, DRAGON_HIP_Y, 0]} renderOrder={OVER_SKY} dispose={null} />
       {[-1, 1].map((side, i) => <group key={side} position={[side * 2, 0.5, -1.5]} ref={g => { wings.current[slot * 2 + i] = g; }}>
         <mesh geometry={geometry.wing} material={material} renderOrder={OVER_SKY} scale={[side, 1, 1]} dispose={null} />
       </group>)}

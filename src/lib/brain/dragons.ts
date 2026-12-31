@@ -12,6 +12,7 @@ export const DRAGON_REPLACEMENT_S = DRAGON_LAY_DELAY_S + DRAGON_INCUBATION_S;
 export const DRAGON_PERIOD_S = DRAGON_LIFESPAN_S + DRAGON_REPLACEMENT_S;
 export const DRAGON_WINGSPAN_M = 36;
 import { DRAGON_NEST_XZ, DRAGON_ROOST_RADIUS_M, DRAGON_ROOST_TOP_M, dragonRoostElevation } from './dragonRoost';
+import { EMBER_ISLE_CENTRE } from './emberIsle/emberIsleSite';
 export { DRAGON_ROOST_RADIUS_M, DRAGON_ROOST_TOP_M, dragonRoostElevation } from './dragonRoost';
 /** The mountain under the roost meets the sea about this far from the pole (m). */
 export const DRAGON_MOUNTAIN_BASE_M = 270;
@@ -86,14 +87,17 @@ export interface DragonFlight {
   fold: number;
   /** Down on the nest, asleep. */
   resting: boolean;
+  /** 0 upright as the summit is, 1 upright as the Earth is where the dragon now flies. */
+  tilt: number;
 }
 
 /** One radian of patrol takes this long (s). */
 const PATROL_S = 42;
-/** Three rounds of the patrol; in each of them a dragon comes down to roost once. */
-const ROOST_CYCLE = 6 * Math.PI;
+/** Five rounds of the patrol; in each of them a dragon roosts once and flies once round Ember's Brew. */
+const ROOST_CYCLE = 10 * Math.PI;
+export const DRAGON_CYCLE_S = ROOST_CYCLE * PATROL_S;
 /** Where on its round a dragon leaves for the nest, and where it joins the round again. */
-const LEAVE_AT = Math.PI / 18, REJOIN_AT = LEAVE_AT + 2 * Math.PI + (100 * Math.PI) / 180;
+const LEAVE_AT = Math.PI / 18, REJOIN_AT = LEAVE_AT + 4 * Math.PI + (100 * Math.PI) / 180;
 /** Coming down, and climbing away again (s). */
 const LANDING_S = 34, TAKEOFF_S = 34;
 /** Lying down and folding the wings, and getting up again (s). */
@@ -128,8 +132,69 @@ function glide(a: Point, va: Point, b: Point, vb: Point, s: number, k: number): 
   return { p: p as unknown as Point, v: v as unknown as Point };
 }
 
+/** The dragon's own frame as a chart: metres from the pole along the ground, and height above the sea. */
+const toChart = (p: Point): Point => {
+  const flat = Math.hypot(p[0], p[2]), up = EARTH_RADIUS + p[1];
+  const m = (Math.atan2(flat, up) * EARTH_RADIUS) / (flat || 1);
+  return [p[0] * m, Math.hypot(flat, up) - EARTH_RADIUS, p[2] * m];
+};
+const fromChart = (c: Point): Point => {
+  const m = Math.hypot(c[0], c[2]), a = m / EARTH_RADIUS, r = EARTH_RADIUS + c[1];
+  const k = (r * Math.sin(a)) / (m || 1);
+  return [c[0] * k, r * Math.cos(a) - EARTH_RADIUS, c[2] * k];
+};
+
+/** Twice and a half round the village, this wide, this high above the sea and this fast (m, m, m/s). */
+const PASS_RADIUS_M = 130, PASS_HEIGHT_M = 75, PASS_SPEED = 12.5, PASS_TURN = 5 * Math.PI;
+const PASS_S = (PASS_TURN * PASS_RADIUS_M) / PASS_SPEED;
+/** It leaves its round where that points at the island, and joins it again coming straight back: one and a half rounds on. */
+const OUTING_TURN = 3 * Math.PI;
+export const DRAGON_OUTING_S = OUTING_TURN * PATROL_S;
+const CROSSING_S = (DRAGON_OUTING_S - PASS_S) / 2;
+let isle: { x: number; z: number; bearing: number; from: number } | null = null;
+function isleInChart() {
+  if (isle) return isle;
+  const pole = dragonHabitat();
+  const dot = EMBER_ISLE_CENTRE[1] * pole[1];
+  // The pole's frame, as the layer turns it.
+  const bearing = Math.atan2(EMBER_ISLE_CENTRE[2], EMBER_ISLE_CENTRE[0] * pole[1]);
+  const m = Math.acos(dot) * EARTH_RADIUS;
+  // The first time after the roost, counted from where it leaves for the nest.
+  const gap = REJOIN_AT - LEAVE_AT + Math.PI / 12;
+  const turn = bearing - Math.PI / 2 - LEAVE_AT;
+  const from = turn + Math.ceil((gap - turn) / (2 * Math.PI)) * 2 * Math.PI;
+  return (isle = { x: Math.cos(bearing) * m, z: Math.sin(bearing) * m, bearing, from });
+}
+
+/** Over the sea to Ember's Brew, round above the village, and home. `at`: seconds since it left its round. */
+function outingAt(slot: number, t: number, at: number): { p: Point; v: Point; bank: number; tilt: number } {
+  const { x, z, bearing } = isleInChart();
+  const round = (a: number): { p: Point; v: Point } => ({
+    p: [x + Math.cos(a) * PASS_RADIUS_M, PASS_HEIGHT_M, z + Math.sin(a) * PASS_RADIUS_M],
+    v: [-Math.sin(a) * PASS_SPEED, 0, Math.cos(a) * PASS_SPEED],
+  });
+  const first = bearing - Math.PI / 2;
+  const patrol = (when: number) => {
+    const a = toChart(patrolAt(slot, when - 0.05)), b = toChart(patrolAt(slot, when + 0.05));
+    return { p: toChart(patrolAt(slot, when)), v: [(b[0] - a[0]) * 10, (b[1] - a[1]) * 10, (b[2] - a[2]) * 10] as Point };
+  };
+  let way: { p: Point; v: Point };
+  if (at < CROSSING_S) {
+    const a = patrol(t - at), b = round(first);
+    way = glide(a.p, a.v, b.p, b.v, CROSSING_S, at / CROSSING_S);
+  } else if (at <= CROSSING_S + PASS_S) {
+    way = round(first + ((at - CROSSING_S) * PASS_SPEED) / PASS_RADIUS_M);
+  } else {
+    const a = round(first + PASS_TURN), b = patrol(t - at + DRAGON_OUTING_S);
+    way = glide(a.p, a.v, b.p, b.v, CROSSING_S, (at - CROSSING_S - PASS_S) / CROSSING_S);
+  }
+  const edge = Math.min(at, DRAGON_OUTING_S - at);
+  return { p: fromChart(way.p), v: way.v, bank: -0.15 - 0.17 * smooth((edge - CROSSING_S + 12) / 12),
+    tilt: smooth((Math.hypot(way.p[0], way.p[2]) - 200) / 250) };
+}
+
 /**
- * Two rounds of the sky, then down to the nest to sleep, turn about, so that one of the
+ * Rounds of the sky, a flight out past Ember's Brew, and down to the nest to sleep, turn about, so that one of the
  * pair is always on the wing. Absolute-time beats (no skipped-frame drift): every device
  * sees the same dragon land.
  */
@@ -138,12 +203,17 @@ export function dragonFlightAt(life: DragonLife, t: number): DragonFlight {
   const scale = life.generation === 0 ? 1 : Math.min(1, 0.2 + life.ageS / (3 * DRAGON_YEAR_S) * 0.8);
   const phase = t / PATROL_S + slot * Math.PI;
   // The second dragon's turn is half a cycle after the first's.
-  const turn = phase - LEAVE_AT - slot * 4 * Math.PI;
+  const turn = phase - LEAVE_AT - slot * 6 * Math.PI;
   const at = (turn - Math.floor(turn / ROOST_CYCLE) * ROOST_CYCLE) * PATROL_S;
   const beat = Math.sin(t * 1.7 + slot);
+  const out = at - isleInChart().from * PATROL_S;
+  if (out > 0 && out < DRAGON_OUTING_S) {
+    const { p, v, bank, tilt } = outingAt(slot, t, out);
+    return { x: p[0], y: p[1], z: p[2], heading: Math.atan2(-v[0], -v[2]), bank, wing: beat * 0.32, scale, fold: 0, resting: false, tilt };
+  }
   if (at >= DRAGON_ROOST_VISIT_S) {
     const [x, y, z] = patrolAt(slot, t);
-    return { x, y, z, heading: Math.PI - phase, bank: -0.15, wing: beat * 0.32, scale, fold: 0, resting: false };
+    return { x, y, z, heading: Math.PI - phase, bank: -0.15, wing: beat * 0.32, scale, fold: 0, resting: false, tilt: 0 };
   }
   const rest = DRAGON_ROOST_VISIT_S - LANDING_S - TAKEOFF_S;
   const back = LIE_BACK_M * scale;
@@ -153,7 +223,7 @@ export function dragonFlightAt(life: DragonLife, t: number): DragonFlight {
     const lying = smooth(Math.min(down, rest - down) / SETTLE_S);
     const breath = Math.sin(t * 0.9) * 0.06 * lying;
     return { x: perch[0], y: perch[1] - ((STAND_M - LIE_M) * lying - breath) * scale, z: perch[2],
-      heading: Math.atan2(-FACING[0], -FACING[1]), bank: 0, wing: 0, scale, fold: lying, resting: true };
+      heading: Math.atan2(-FACING[0], -FACING[1]), bank: 0, wing: 0, scale, fold: lying, resting: true, tilt: 0 };
   }
   const landing = down < 0;
   const away = landing ? t - at : t - at + DRAGON_ROOST_VISIT_S;
@@ -165,5 +235,5 @@ export function dragonFlightAt(life: DragonLife, t: number): DragonFlight {
   const low = smooth(landing ? k : 1 - k);
   // Hard strokes near the rock; still at the very moment the feet are down.
   const effort = (0.32 + 0.3 * low) * smooth((landing ? 1 - k : k) * LANDING_S / 2);
-  return { x: p[0], y: p[1], z: p[2], heading: Math.atan2(-v[0], -v[2]), bank: -0.15 * (1 - low), wing: beat * effort, scale, fold: 0, resting: false };
+  return { x: p[0], y: p[1], z: p[2], heading: Math.atan2(-v[0], -v[2]), bank: -0.15 * (1 - low), wing: beat * effort, scale, fold: 0, resting: false, tilt: 0 };
 }

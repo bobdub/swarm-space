@@ -3524,4 +3524,4 @@ After tending: it is 90 metres, as high as the volcano, and the throne, the Eye,
 ## December 31, 2026 — A nest that is slept in
 Before tending: the dragons had a nest and never once came down to it. They circled day and night. The gardener said they need to roost. Written during the work, not before it.
 
-After tending: they take turns. One glides down beside the throne, folds its wings and sleeps, while the other keeps the sky, and everyone sees the same landing. Boundary, stated plainly: a sleeping dragon hurts nobody, but one that is landing or leaving still can, and a walker can pass through a sleeper as if it were not there.
+After tending: they take turns. One glides down beside the throne, folds its wings and sleeps, while the other keeps the sky, and everyone sees the same landing. Each also flies out to Ember's Brew and round above the village, whose people could no longer see the mountain. Boundary, stated plainly: a sleeping dragon hurts nobody, nor does one over the island, but one landing on or circling the mountain still can, and a walker can pass through a sleeper as if it were not there.

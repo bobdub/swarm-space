@@ -31,12 +31,17 @@ rock therefore carries its own light, worked out once with its shape
 turned to it.
 
 Two distinct circular patrols keep the pair
-near this one habitat. They roost in turn: about every 13 minutes each
-dragon leaves its round, glides down to the nest, lies down with its wings folded
-for about four and a half minutes, and climbs back to the place its round has reached
+near this one habitat. They roost in turn: about every 22 minutes each
+dragon leaves its round, glides down to the nest, lies down with its wings folded and
+legs drawn up for about nine minutes, and climbs back to the place its round has reached
 (`dragonFlightAt`). Their turns are half a cycle apart, so one is always on the wing.
 A sleeping dragon strikes nobody; one landing or taking off still does. An egg lies
 before the middle of the nest, between the sleeper's feet and chin.
+
+Once in the same 22 minutes each flies out over the sea to Ember's Brew, two and a half
+times round above the village at about 75 m, and home again. The mountain lies under
+the island's horizon, so this is when its people see the dragons: one or the other
+comes about every 11 minutes. Out there they strike nobody.
  The procedural models have elongated bodies,
 horns, claws, tapered tails and ribbed, scalloped wings, with a 36 m span.
 These are detailed procedural stand-ins, not photorealistic imported models.
@@ -70,8 +75,8 @@ Device health never changes births or ancestry.
 The layer is inside the memoized world layers and uses the existing
 ambiance frame governor. It draws nothing beyond 1,700 m of the roost
 or
-in a hidden tab. One merged body and two merged wings per dragon keep
-the pair to six animal draw calls; shared resources are disposed on unmount.
+in a hidden tab. One merged body, its legs and two merged wings per dragon keep
+the pair to eight animal draw calls; shared resources are disposed on unmount.
 Flight is an absolute-time visual patrol, not a new aerodynamic simulation.
 No existing animal behavior, sailing physics or lighting is changed. One flock
 of wild hens lived where the mountain now stands, and is gone. The rock and Eye
