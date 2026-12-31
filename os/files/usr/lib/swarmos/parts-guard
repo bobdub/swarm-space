@@ -67,7 +67,8 @@ case ${1:-} in
       sleep 2
       if pgrep -u swarm -x tint2 > /dev/null && pgrep -u swarm -x openbox > /dev/null; then seen=$((seen + 1)); else seen=0; fi
     done
-    rm -f /var/lib/swarmos/parts/trying
+    # An update that was installed since this start (0) has not been tried by it, and stays on trial.
+    [ "$(cut -d' ' -f2 "$state/trying" 2> /dev/null)" = 0 ] || rm -f /var/lib/swarmos/parts/trying
     [ -e "$state/say" ] || exit 0
     rm -f /var/lib/swarmos/parts/say
     setpriv --reuid=swarm --regid=swarm --init-groups env -i HOME=/home/swarm PATH="$PATH" LANG=C.UTF-8 DISPLAY=:0 XAUTHORITY=/home/swarm/.Xauthority \

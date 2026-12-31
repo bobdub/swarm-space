@@ -89,6 +89,9 @@ exec bash <<'LOOK'
       check 'the last update was good' within 60 sh -c '[ ! -e /var/lib/swarmos/parts/trying ]'
       check 'the Update Manager installs the next one' pkexec /usr/lib/swarmos/install-updates
       check 'which is there' has 2099.01.01.0000
+      # Longer than this start's own look at the desktop takes: it must not call good what it never started.
+      sleep $((15 * slow))
+      check 'and is on trial still' sh -c 'grep -q " 0$" /var/lib/swarmos/parts/trying'
       check 'and does not start' sh -c '! /usr/lib/swarmos/session'
       within 240 page
       ;;
