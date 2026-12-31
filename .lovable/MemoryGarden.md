@@ -1,5 +1,12 @@
 ## MemoryGarden
 
+### December 31, 2026 — A switch that was called on
+Before tending: SwarmOS crept along in its window on the gardener's own computer. It said that the part of Windows it needs
+was on, and sent the gardener to look in the wrong place. Written during the work, not before it.
+
+After tending: it asks Windows itself, offers to turn the part on when it is off, and names the one thing that is in the way.
+A boundary, stated plainly: the window still has no graphics card, so the 3D Brain stays with Swarm Browser on Windows.
+
 ### December 31, 2026 — People with somewhere to go
 Before tending: the brewer's villagers stood where they had been put, and the chairs were only to look at. The gardener
 wanted the village complete. This reflection was written while the work was under way.

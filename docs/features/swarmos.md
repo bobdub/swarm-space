@@ -535,6 +535,7 @@ folder it keeps things in still has that name, so that an account made with that
 - **Fast needs a part of Windows**: the Windows Hypervisor Platform, which is off until somebody turns it on. The app offers to do
   that (`Hypervisor.cs`): Windows asks for an administrator and restarts once. That is the only time it needs one. Without it, or where
   virtualization is switched off in the computer's own settings, SwarmOS can be started all the same, and is then many times slower.
+  Whether it is on is asked of Windows (`Win32_OptionalFeature`), never told from its file: `WinHvPlatform.dll` can be there while it is off.
 - **The window** (`Frame.cs`) is an ordinary one: it can have any size, fills the screen with F11, and closing it shuts SwarmOS down
   properly, as the power button of a computer would. *Turn off* in SwarmOS's menu closes the window, *Restart* starts SwarmOS again in
   it, and *Sleep* puts the window away, with SwarmOS standing still, until the person brings it back.
@@ -552,8 +553,9 @@ folder it keeps things in still has that name, so that an account made with that
   itself: the app then starts it anew when the window comes back, which loses nothing, because a system puts everything on the disk
   before it sleeps.
 - **What it can't do**: there is no camera in it, so calls are with the microphone only. USB sticks and the files of Windows are not
-  visible in it, what is downloaded in SwarmOS stays in SwarmOS, and what is copied on one side can't be pasted on the other. 3D is drawn by the processor, so worlds and Blender are slower than
-  on the computer itself. It takes half of the computer's memory while it is open (at most 8 GB), and SwarmOS is on its own small network
+  visible in it, what is downloaded in SwarmOS stays in SwarmOS, and what is copied on one side can't be pasted on the other. It has no
+  graphics card: Swarm Browser shows no 3D worlds in it (Chromium turns WebGL off without one), and other 3D is drawn by the
+  processor, slowly. For the Brain, use Swarm Browser on Windows itself. It takes half of the computer's memory while it is open (at most 8 GB), and SwarmOS is on its own small network
   behind Windows, so peers on the local network do not find it by themselves.
 - The virtual machine is spoken to over its own input and output (`Machine.cs`), and shows its screen on a socket that is a file in
   the app's folder (`Link.cs`). So there is no port on the network, and nothing that another person on the computer could reach. It
