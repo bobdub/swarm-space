@@ -3541,3 +3541,9 @@ After tending: the call and the knock now travel as plain words, and old calls f
 Before tending: a hunter who met twelve creatures of one kind could take one, and the rest stood by untouchable for ten minutes. The gardener said nothing should stop a hand but nature. Written during the work, not before it.
 
 After tending: every creature and plant that is there can be taken, each once. Fruit and honey still have to grow back, tree by tree and comb by comb, and every place fills again within ten minutes. Boundary, stated plainly: a taken creature is gone only for the one who took it, and the shared life goes on unhurt.
+
+
+### December 31, 2026 — A picture of the moment
+Before tending: the gardener pressed Print Screen in SwarmOS and nothing came, because the key called a program that was never packed. The address bar had no menu for the mouse at all. Written during the work, not before it.
+
+After tending: the key keeps a picture in Pictures and lays it ready to paste, into a chat or a new post, and a right-click pastes in the address, in pages and in members' sites. Boundary, stated plainly: while a menu is open the key does nothing, and the picture goes nowhere until a hand puts it there.
