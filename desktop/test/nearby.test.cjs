@@ -5,7 +5,7 @@ const assert = require('node:assert/strict')
 const { once } = require('node:events')
 const { WebSocket } = require('ws')
 const { NearbyServer } = require('../src/nearby/server.cjs')
-const { isOnOwnNetwork } = require('../src/nearby/network.cjs')
+const { NearbyNetwork, isOnOwnNetwork } = require('../src/nearby/network.cjs')
 
 const ORIGIN = 'https://app.test'
 let nextPort = 49_000 + Math.floor(Math.random() * 2000)
@@ -54,6 +54,28 @@ test('pages on two devices find each other and swap messages', async (t) => {
 
   alice.say({ type: 'OFFER', dst: 'peer-nobody', payload: {} })
   assert.deepEqual(await alice.next('EXPIRE'), { type: 'EXPIRE', src: 'peer-nobody', dst: 'peer-alice' })
+})
+
+test('a page that is let in while two devices greet each other is known to both', async (t) => {
+  const port = nextPort++
+  const ids = []
+  const [a, b] = [ids, ['peer-bob']].map((own) => new NearbyNetwork({ ids: () => [...own], onMessage() {}, onTaken() {}, port, callMs: 200 }))
+  t.after(() => { a.stop(); b.stop() })
+  const join = a.join.bind(a)
+  a.join = (socket) => {
+    const send = socket.send.bind(socket)
+    socket.send = (text) => {
+      send(text)
+      // Alice comes right after the greeting, before the other's has arrived.
+      if (ids.length) return
+      ids.push('peer-alice')
+      a.tellIds()
+    }
+    join(socket)
+  }
+  a.start()
+  b.start()
+  await until(() => a.has('peer-bob') && b.has('peer-alice'))
 })
 
 test('an id belongs to one page on the whole network', async (t) => {

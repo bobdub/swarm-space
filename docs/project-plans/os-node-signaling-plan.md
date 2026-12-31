@@ -2,7 +2,9 @@
 
 Requested by Mike on December 31, 2026.
 
-Status: next roadmap milestone. This document describes proposed work, not a deployed network or a fix already verified on real devices.
+Status: steps 1 and 3 are built (31 December 2026, [Swarm Browser](../features/swarm-browser.md#signaling-several-doors-at-once), [SwarmOS](../features/swarmos.md)) and not yet tried between real devices. Step 2 is next. This document describes the plan, not a deployed network.
+
+Settled by bobdub on 31 December 2026: public signaling is anonymous with basic rate limits, which replaces the line below against rate limiting. It starts only once the person accepts it in the welcome. Existing SwarmOS users keep the `swarm-account` link prompt as their way.
 
 ## Goal
 

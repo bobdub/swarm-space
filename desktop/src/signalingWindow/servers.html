@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <title>SWARM servers</title>
+    <link rel="stylesheet" href="servers.css" />
+    <script src="servers.js" defer></script>
+  </head>
+  <body>
+    <h1>SWARM servers</h1>
+    <p>
+      A SWARM server introduces you to people, so that your devices can connect directly. It learns your peer id and
+      your internet address. It never gets your posts, files, messages or password.
+    </p>
+    <p>
+      Swarm Browser asks this computer and your own network first, then the servers here from top to bottom, then
+      PeerJS Cloud, where everyone on the website is. On the internet the way to a server is always encrypted.
+    </p>
+    <ul id="list"></ul>
+    <form id="form">
+      <label>Name <input id="name" maxlength="40" placeholder="A friend's server" /></label>
+      <label>Address <input id="address" required maxlength="300" placeholder="swarm://signal.example.org" /></label>
+      <button type="submit">Add</button>
+    </form>
+    <p id="said" role="status"></p>
+  </body>
+</html>

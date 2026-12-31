@@ -12,6 +12,7 @@ const { app, BrowserWindow, session } = require('electron')
 const { WebSocketServer } = require('ws')
 const { APP_ORIGIN } = require('../../src/address.cjs')
 const { Connection } = require('../../src/connection.cjs')
+const { LocalServices } = require('../../src/localServices.cjs')
 const { MintMeBridge } = require('../../src/mintmeBridge.cjs')
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-mintme-bridge-test-'))
@@ -50,7 +51,7 @@ async function main() {
   write(bundledDir)
   let mounted = null
   const bridge = new MintMeBridge({ origin: APP_ORIGIN, find: () => mounted })
-  const connection = new Connection(ses, { bundledDir, savedDir: path.join(root, 'saved'), version: '1.12.98', bridge })
+  const connection = new Connection(ses, { bundledDir, savedDir: path.join(root, 'saved'), version: '1.12.98', services: new LocalServices({ 'mintme-bridge': bridge }) })
   connection.save = async () => {}
 
   const { webContents: page } = new BrowserWindow({ show: false, webPreferences: { sandbox: true } })
@@ -77,6 +78,8 @@ async function main() {
   const [status, url] = await run(page, ask)
   seen.offered = [status, /^ws:\/\/127\.0\.0\.1:\d+\/[0-9a-f]{64}$/.test(url)]
   seen.sameAgain = (await run(page, ask))[1] === url
+  seen.byName = await run(page, 'return (await (await fetch("/?local=mintme-bridge")).json()).url') === url
+  seen.unknown = await run(page, 'return Promise.all(["storage", "constructor", "", "mintme-bridge/../x"].map(async (name) => (await fetch(`/?local=${encodeURIComponent(name)}`)).status))')
   seen.posted = await run(page, 'return (await fetch("/?mintme-bridge", { method: "POST" })).status')
 
   seen.mined = await run(page, mine(url, 'one'))
