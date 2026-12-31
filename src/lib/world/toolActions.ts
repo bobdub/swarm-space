@@ -63,6 +63,7 @@ import { tryCatchNearbyHen, tryTakeNestEgg } from '@/lib/world/henHunting';
 import {
   cutEvolved, evolvedInReach, findEvolved, pickEvolved, scatterEvolved, takeEvolved, type EvolvedBody, type EvolvedWork,
 } from '@/lib/world/evolvedHarvest';
+import { isByEmberIsle } from '@/lib/brain/emberIsle/emberIsleSite';
 import { CROP_YIELD, cropInReach, pickCrop } from '@/lib/brain/emberIsle/cropGrowth';
 import { discoverEvolved } from '@/lib/world/speciesDiscovery';
 import { speciesLabel } from '@/lib/world/speciesNamesStore';
@@ -562,6 +563,15 @@ export function resolveNearbyTarget(toolPrefabId: string, selfId?: string): Tool
   };
 }
 
+/** A knife swung near a beast of Ember's Brew catches it (`emberHunting.ts`). True when it did. */
+async function knifeAtEmberAnimal(toolPrefabId: string, selfId?: string): Promise<boolean> {
+  if (!toolPrefabId.startsWith('tool_knife') || !selfId) return false;
+  const body = getBrainPhysics().getBody(selfId);
+  if (!body || !isByEmberIsle(worldPosToLocalNormal(body.pos, getEarthPose()))) return false;
+  // Loaded only there: they know their whole island.
+  return (await import('@/lib/world/emberHunting')).tryCatchEmberAnimal(toolPrefabId, selfId);
+}
+
 /**
  * A knife swung with a shark in reach drives it off (it dives away for a
  * minute; see `sea/sharks.ts`). True when it did.
@@ -753,6 +763,7 @@ export async function applyToolToTarget(toolPrefabId: string, target: ToolTarget
   // A knife swung within reach of a free-range hen catches her, unless it
   // is aimed at something the player built.
   if (target?.kind !== 'placement' && tryCatchNearbyHen(toolPrefabId, selfId)) return true;
+  if (target?.kind !== 'placement' && await knifeAtEmberAnimal(toolPrefabId, selfId)) return true;
   // Standing at a flock's nest with an egg in it: a bucket collects the egg.
   if (target?.kind !== 'placement' && verbFor(toolPrefabId) === 'gather' && tryTakeNestEgg(toolPrefabId, selfId)) return true;
   // Evolved life in reach is worked by the rules of what it most resembles.

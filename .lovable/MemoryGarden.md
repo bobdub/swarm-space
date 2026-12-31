@@ -1,5 +1,13 @@
 ## MemoryGarden
 
+### January 1, 2027 — Beasts that get up in the morning
+Before tending: the gardener said that everything on the brewer's island must conform to the rules, and that nothing may
+contradict the story. This reflection was written while the work was under way.
+
+After tending: Jill's cows graze, walk and lie down, Dot's wolf prowls with two of its pack, and the frog and the toad
+hop at night and sit where the book has them by day. They have young, grow old and can be hunted. A boundary, stated
+plainly: like the hens, they are always replaced, so they can never die out, and they do not evolve.
+
 ### January 1, 2027 — The brewer's people go home at night
 Before tending: the gardener chose that the people of the book live like the founders of the home village, and said that
 nothing should contradict the story. This reflection was written while the work was under way.
