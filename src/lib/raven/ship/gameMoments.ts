@@ -15,6 +15,7 @@ const HARVEST: Record<string, GameTopic> = {
   wood: 'wood', stone: 'stone', water: 'water',
   food: 'forage', honey: 'forage', fibre: 'forage',
   dirt: 'dig', clay: 'dig', gem: 'dig', gold: 'dig', salt: 'dig',
+  obsidian: 'dig', firegem: 'dig', copper: 'dig', jade: 'dig', icecrystal: 'dig', silver: 'dig',
   fish: 'fish', shark: 'fish', egg: 'hens', chicken: 'hens',
 };
 

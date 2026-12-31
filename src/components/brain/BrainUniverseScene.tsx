@@ -128,6 +128,7 @@ import { CarvedCellsLayer } from '@/components/world/CarvedCellsLayer';
 import { ClimbOutButton } from '@/components/brain/ClimbOutButton';
 import { sweepUnownedPits } from '@/lib/world/digPit';
 import { HeldToolMesh } from '@/components/world/HeldToolMesh';
+import { GroundWorkLayer } from '@/components/world/GroundWorkLayer';
 import { BoundaryMarkerLayer } from '@/components/world/BoundaryMarkerLayer';
 import { DEEDS_EVENT, installLandClaimRules, migrateLegacyPlots, reconcileDeeds } from '@/lib/world/boundaryMarker';
 import { subscribeLandClaims } from '@/lib/world/landClaimsStore';
@@ -1011,6 +1012,7 @@ const WorldBackdrop = memo(function WorldBackdrop({ selfId, projectId, onBuilt }
   <WeatherLayer />
   <HeldToolMesh selfId={selfId || undefined} />
   <BoundaryMarkerLayer selfId={selfId || undefined} />
+  <GroundWorkLayer selfId={selfId || undefined} />
     </>
   );
 });

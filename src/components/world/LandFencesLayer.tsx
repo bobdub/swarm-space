@@ -1,15 +1,16 @@
 /**
  * LandFencesLayer — a low picket fence round every private holding, with a
  * way in on every side and a small sign at one of them saying whose land it is.
+ * Off the Earth, where there is no wood, it is a row of that world's own boulders.
  *
  * Always on (the coloured "Land" markers in `LandPlotsOverlay` stay a
  * toggle), so anyone can see where their own land is. Where the panels go
  * is `lib/world/landFences.ts`; this layer only draws those near the
- * viewer as three instanced meshes held in one group fixed to
+ * viewer as instanced meshes held in one group fixed to
  * the world the viewer is at. The
  * fence marks a border, it does not block walking.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -26,6 +27,7 @@ import {
   type FenceEdge,
   type LandHolding,
 } from '@/lib/world/landFences';
+import { groundVersion, onGroundReshaped } from '@/lib/brain/globe';
 import { useLandOwnerName } from '@/lib/world/landOwnerName';
 import { NPC_VILLAGE_NAME, NPC_VILLAGE_OWNER } from '@/lib/world/villageLand';
 import { placeOnLandWorld } from '@/components/world/placeOnLandWorld';
@@ -103,6 +105,46 @@ function signGeometry(): THREE.BufferGeometry {
   return merged;
 }
 
+/** Off the Earth: the rock lying about on each world, and the slab the owner's name is cut in. */
+const ROCK: Record<Exclude<LandWorldId, 'earth'>, string> = { moon: '#8f8d88', cindra: '#54423f', verdane: '#6f6a52', nivara: '#a9c4d6' };
+const SLAB = '#34343a';
+/** Boulders along a side, as [along it (m), radius (m)]. The way in is left clear, as in a fence. */
+const BOULDERS = {
+  panelA: [[0.1, 0.27], [0.62, 0.2], [1.12, 0.33], [1.68, 0.18], [2.12, 0.26]],
+  panelB: [[0.05, 0.2], [0.5, 0.31], [1.08, 0.19], [1.55, 0.29], [2.18, 0.22]],
+  opening: [[0.08, 0.24], [0.6, 0.34], [2.42, 0.3]],
+} as const;
+
+/** One rough boulder, a third of it in the ground so that a slope never shows under it. */
+function boulder(x: number, r: number, seed: number): THREE.BufferGeometry {
+  const g = new THREE.IcosahedronGeometry(r, 1);
+  const p = g.getAttribute('position') as THREE.BufferAttribute;
+  const v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i);
+    // By place, not by number: corners that touch must move together.
+    const bump = 1 + 0.16 * Math.sin(v.x * 17 + seed * 2.3) * Math.cos(v.z * 13 - seed) + 0.1 * Math.sin(v.y * 19 + seed * 5);
+    p.setXYZ(i, v.x * bump * 1.1, v.y * bump * 0.85, v.z * bump);
+  }
+  g.rotateY(seed * 1.7);
+  g.translate(x, r * 0.3, 0.06 * Math.sin(seed * 3.1));
+  g.computeVertexNormals();
+  return g.index ? g.toNonIndexed() : g;
+}
+
+function boulderGeometry(row: ReadonlyArray<readonly [number, number]>, seed: number): THREE.BufferGeometry {
+  const parts = row.map(([x, r], i) => boulder(x, r, seed + i));
+  const merged = mergeGeometries(parts)!;
+  for (const p of parts) p.dispose();
+  return merged;
+}
+
+/** The owner's sign off the Earth: a slab of rock stood on end. Its face is where the board's is. */
+function slabGeometry(): THREE.BufferGeometry {
+  const top = SIGN.y + SIGN.h / 2 + 0.05;
+  return box(SIGN.w + 0.1, top + 0.3, 0.03, SIGN.x, (top - 0.3) / 2, 0.045);
+}
+
 function instanced(g: THREE.BufferGeometry, color: string, count: number): THREE.InstancedMesh {
   const m = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ color, roughness: 0.9 }), count);
   m.frustumCulled = false;
@@ -120,6 +162,10 @@ export function LandFencesLayer() {
     panel: instanced(fenceGeometry(false), WOOD, MAX_PANELS),
     opening: instanced(fenceGeometry(true), WOOD, MAX_OPENINGS),
     board: instanced(signGeometry(), BOARD, MAX_BOARDS),
+    rocksA: instanced(boulderGeometry(BOULDERS.panelA, 1), ROCK.moon, MAX_PANELS),
+    rocksB: instanced(boulderGeometry(BOULDERS.panelB, 7), ROCK.moon, MAX_PANELS),
+    rocksOpen: instanced(boulderGeometry(BOULDERS.opening, 13), ROCK.moon, MAX_OPENINGS),
+    slab: instanced(slabGeometry(), SLAB, MAX_BOARDS),
   }), []);
   useEffect(() => () => {
     for (const m of Object.values(meshes)) {
@@ -151,6 +197,11 @@ export function LandFencesLayer() {
     pickedAt.current = -Infinity;
   }), []);
 
+  useEffect(() => onGroundReshaped(() => {
+    matrices.current.clear();
+    pickedAt.current = -Infinity;
+  }), []);
+
   useFrame(({ camera }) => {
     const pose = getEarthPose();
     const { world: on, n: eye } = landUnder([camera.position.x, camera.position.y, camera.position.z], pose);
@@ -172,24 +223,25 @@ export function LandFencesLayer() {
     }
     near.sort((a, b) => a.d - b.d);
 
+    const rocky = on !== 'earth';
+    if (on !== 'earth') for (const m of [meshes.rocksA, meshes.rocksB, meshes.rocksOpen]) (m.material as THREE.MeshStandardMaterial).color.set(ROCK[on]);
+    for (const m of Object.values(meshes)) m.count = 0;
     let panels = 0;
     let openings = 0;
     let boards = 0;
+    const put = (mesh: THREE.InstancedMesh, m: THREE.Matrix4) => mesh.setMatrixAt(mesh.count++, m);
     const named: FenceEdge[] = [];
     for (const { e, d } of near) {
       // The gate always stands: its sign is what says whose land this is.
       if (!e.gate && edgeBlocked(e, builds)) continue;
       const m = panelMatrix(e, matrices.current);
-      if (e.open && openings < MAX_OPENINGS) meshes.opening.setMatrixAt(openings++, m);
-      if (!e.open && panels < MAX_PANELS) meshes.panel.setMatrixAt(panels++, m);
-      if (e.gate && boards < MAX_BOARDS) {
-        meshes.board.setMatrixAt(boards++, m);
+      if (e.open && openings++ < MAX_OPENINGS) put(rocky ? meshes.rocksOpen : meshes.opening, m);
+      if (!e.open && panels++ < MAX_PANELS) put(!rocky ? meshes.panel : (e.cx + e.cz) % 2 ? meshes.rocksA : meshes.rocksB, m);
+      if (e.gate && boards++ < MAX_BOARDS) {
+        put(rocky ? meshes.slab : meshes.board, m);
         if (d <= SIGN_VIEW_M && named.length < MAX_SIGNS) named.push(e);
       }
     }
-    meshes.panel.count = panels;
-    meshes.opening.count = openings;
-    meshes.board.count = boards;
     for (const m of Object.values(meshes)) m.instanceMatrix.needsUpdate = true;
     named.sort((a, b) => (a.key < b.key ? -1 : 1));
     setSigns((prev) => (
@@ -200,15 +252,13 @@ export function LandFencesLayer() {
 
   return (
     <group ref={groundRef}>
-      <primitive object={meshes.panel} />
-      <primitive object={meshes.opening} />
-      <primitive object={meshes.board} />
+      {Object.entries(meshes).map(([name, m]) => <primitive key={name} object={m} />)}
       {signs.map((e) => <OwnerSign key={`${e.key}:${e.ownerId}`} edge={e} />)}
     </group>
   );
 }
 
-/** Ground under a panel never changes, so its transform is worked out once. */
+/** Ground under a panel seldom changes, so its transform is worked out once and again when ground was reshaped. */
 function panelMatrix(e: FenceEdge, cache: Map<string, THREE.Matrix4>): THREE.Matrix4 {
   let m = cache.get(e.key);
   if (!m) {
@@ -221,7 +271,9 @@ function panelMatrix(e: FenceEdge, cache: Map<string, THREE.Matrix4>): THREE.Mat
 /** The owner's name painted on both faces of the board. */
 function OwnerSign({ edge }: { edge: FenceEdge }) {
   const name = useLandOwnerName(edge.ownerId);
-  const matrix = useMemo(() => new THREE.Matrix4().fromArray(fencePanelMatrix(edge)), [edge]);
+  const ground = useSyncExternalStore(onGroundReshaped, groundVersion);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the panel stands on the ground
+  const matrix = useMemo(() => new THREE.Matrix4().fromArray(fencePanelMatrix(edge)), [edge, ground]);
   const text = edge.ownerId === NPC_VILLAGE_OWNER ? NPC_VILLAGE_NAME : name ? `${name}'s land` : `Private land\n${edge.ownerId.replace(/^peer-/, '').slice(0, 8)}`;
   // Long names shrink to stay on the board.
   const longest = Math.max(...text.split('\n').map((l) => l.length));

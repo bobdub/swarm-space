@@ -27,7 +27,7 @@ import { landWorldOfBlock } from '@/lib/world/landGrid';
 import {
   landRecordsReadable, signWithIdentity, signedByOwner, subscribeLandClaims,
 } from '@/lib/world/landClaimsStore';
-import { holdingAt, salesOf } from '@/lib/world/landSales';
+import { heldWhen, holdingAt } from '@/lib/world/landSales';
 
 const TYPE = 'land_pit';
 const STORAGE_KEY = 'brain-shared-pits-v1';
@@ -97,9 +97,7 @@ function isPitShape(v: unknown): v is SharedPit {
 /** Was the block theirs when they dug: whoever signed this hole holds it now, or sold it afterwards? */
 function onOwnLand(p: UnsignedPit): boolean {
   if (landWorldOfBlock(p.cx) !== 'earth') return false; // holes are kept by their place on the Earth
-  const held = holdingAt(p.cx, p.cz);
-  if (!held || held.kind === 'road') return false;
-  return held.ownerId === p.ownerId || salesOf(p.cx, p.cz).some((s) => s.from === p.ownerId && p.updatedAt <= s.paidAt);
+  return heldWhen(p.cx, p.cz, p.ownerId, p.updatedAt);
 }
 
 function newer(a: SharedPit, b: SharedPit | undefined): boolean {

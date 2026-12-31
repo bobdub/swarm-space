@@ -22,6 +22,7 @@ import {
 import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
 import { groundElevationAt } from '@/lib/brain/groundHeight';
 import { craterArcAt } from '@/lib/brain/craterCarve';
+import { groundVersion } from '@/lib/brain/globe';
 import { drawnGroundRadius, pointToScene, type LandWorldId } from '@/lib/brain/worldGround';
 
 /**
@@ -111,7 +112,7 @@ export function blockAway(spec: Placed): { world: LandWorldId; at: Vec3 } | null
   const lf = getEarthLocalSiteFrame(spec.anchorPeerId);
   const { world, normal: n, forward: f, right: x } = lf;
   if (!world) return null;
-  const key = `${spec.rightOffset}|${spec.forwardOffset}|${spec.upOffset}`;
+  const key = `${spec.rightOffset}|${spec.forwardOffset}|${spec.upOffset}|${groundVersion()}`;
   const hit = awayCache.get(spec);
   if (hit && hit.lf === lf && hit.key === key) return { world, at: hit.at };
   const base = drawnGroundRadius(n, world);

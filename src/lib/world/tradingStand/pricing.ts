@@ -33,12 +33,14 @@ import {
   spotCreditsPerSwarm,
   type MarketVaultState,
 } from '@/lib/blockchain/marketVaultPricing';
+import type { PlanetMineralId } from '@/lib/world/materials';
 
 export { MARKET_VAULT_FLOOR_SHARE as STAND_FLOOR_SHARE, MARKET_VAULT_MAX_TRADE_SHARE as STAND_MAX_TRADE_SHARE };
 
 export type TradingGood =
   | 'wood' | 'water' | 'stone' | 'gem' | 'food' | 'egg' | 'chicken' | 'fish' | 'shark' | 'honey' | 'fibre'
-  | 'dirt' | 'clay' | 'gold' | 'salt';
+  | 'dirt' | 'clay' | 'gold' | 'salt'
+  | PlanetMineralId;
 export type StandCurrency = 'SWARM' | 'CREDITS';
 
 export interface TradingGoodSpec {
@@ -70,6 +72,13 @@ export const TRADING_GOODS: readonly TradingGoodSpec[] = [
   { id: 'gold',  label: 'Gold',  icon: '🪙', baseSwarm: 0.6,   virtualReserve: 10 },
   // Shovelled from beach sand on the shore.
   { id: 'salt',  label: 'Salt',  icon: '🧂', baseSwarm: 0.015, virtualReserve: 200 },
+  // Mined on the planets and carried home (`planetMinerals.ts`).
+  { id: 'obsidian', label: 'Obsidian', icon: '🌑', baseSwarm: 0.08, virtualReserve: 60 },
+  { id: 'firegem', label: 'Fire gems', icon: '🔥', baseSwarm: 0.8, virtualReserve: 8 },
+  { id: 'copper', label: 'Copper', icon: '🟠', baseSwarm: 0.08, virtualReserve: 60 },
+  { id: 'jade', label: 'Jade', icon: '🟢', baseSwarm: 0.7, virtualReserve: 10 },
+  { id: 'icecrystal', label: 'Ice crystals', icon: '❄️', baseSwarm: 0.07, virtualReserve: 60 },
+  { id: 'silver', label: 'Silver', icon: '🥈', baseSwarm: 0.65, virtualReserve: 10 },
 ];
 
 const GOOD_BY_ID = new Map(TRADING_GOODS.map((g) => [g.id, g]));

@@ -9,7 +9,7 @@
  * from glowing fixtures only: a point light in every house would re-light
  * the whole world for everyone.
  */
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
@@ -25,6 +25,7 @@ import { NameSign } from '@/components/world/NameSign';
 import { WallPostBillboard } from '@/components/world/WallPostBillboard';
 import { isPostUnsupported } from '@/lib/content/unsupportedPostsStore';
 import { buildingWallPostId, hungPicture } from '@/lib/world/wallDecorations';
+import { groundVersion, onGroundReshaped } from '@/lib/brain/globe';
 import { groundOver } from '@/lib/brain/worldGround';
 import { placementLocalDir } from '@/lib/world/placementController';
 import type { PlacementRecord } from '@/lib/world/worldPlacementsStore';
@@ -63,6 +64,7 @@ export function useStructureSite(record: PlacementRecord) {
   const shape = buildingShape(record.prefabId);
   const n = placementLocalDir(record);
   const key = `${n.join()}|${record.yaw}|${record.prefabId}|${record.world ?? ''}`;
+  const ground = useSyncExternalStore(onGroundReshaped, groundVersion);
   return useMemo(() => {
     if (!shape) return null;
     const frame = structureFrame(n, record.yaw ?? 0, record.world);
@@ -70,7 +72,7 @@ export function useStructureSite(record: PlacementRecord) {
     return { shape, frame, fit, floorY: fit.floor - fit.centre };
     // `key` names everything the site depends on; `n` is a new array each render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+  }, [key, record.world ? ground : 0]);
 }
 
 export function StructureView({ record, selfId, selectedSlot, onPickPanel, hanging, children }: StructureViewProps) {

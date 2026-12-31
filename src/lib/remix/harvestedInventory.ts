@@ -342,6 +342,12 @@ const KIND_MAP: Record<string, { symbol: string; count: number }[]> = {
   clay:   [{ symbol: 'good:clay', count: 1 }],
   gold:   [{ symbol: 'good:gold', count: 1 }],
   salt:   [{ symbol: 'good:salt', count: 1 }],
+  obsidian: [{ symbol: 'good:obsidian', count: 1 }],
+  firegem: [{ symbol: 'good:firegem', count: 1 }],
+  copper: [{ symbol: 'good:copper', count: 1 }],
+  jade: [{ symbol: 'good:jade', count: 1 }],
+  icecrystal: [{ symbol: 'good:icecrystal', count: 1 }],
+  silver: [{ symbol: 'good:silver', count: 1 }],
 };
 
 /** Bag keys for goods that are not elements (honey, gems). */
