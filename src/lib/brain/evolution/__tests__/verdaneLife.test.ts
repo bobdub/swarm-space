@@ -116,7 +116,7 @@ describe('life on the land of Verdane', () => {
     const d = new Float64Array(DERIVED);
     derive(Float64Array.from(VERDANE_FIRST_ROOTED.genome), 0, getVerdaneLandLife()[1].env, d, 0);
     expect(isMushroom(d)).toBe(true);
-  }, 30_000);
+  });
 
   it('stands on dry, level ground by its pool, no two places in one', () => {
     const land = getVerdaneLandLife();
