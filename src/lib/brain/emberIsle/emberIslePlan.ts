@@ -14,7 +14,7 @@ import { starboardOf, travel } from '../sea/dockSite';
 import { EMBER_ISLE_CENTRE } from './emberIsleSite';
 
 export type PlanPoint = readonly [x: number, y: number];
-export type TraceKind = 'road' | 'path' | 'water' | 'building' | 'field';
+export type TraceKind = 'road' | 'path' | 'water' | 'building' | 'field' | 'gold';
 
 export interface Trace {
   id: string;
@@ -26,7 +26,8 @@ export interface Trace {
   straight?: boolean;
 }
 
-export interface EmberPlace { id: string; label: string; at: PlanPoint }
+/** `signed` while only a signpost can show where it is: each comes down once the place itself stands there. */
+export interface EmberPlace { id: string; label: string; at: PlanPoint; signed?: true }
 
 const MIDDLE: PlanPoint = [560, 480];
 export const METRES_PER_UNIT = 0.24;
@@ -53,14 +54,14 @@ export const planMetres = ([x, y]: PlanPoint): [number, number] =>
 
 export const planNormal = (p: PlanPoint): Vec3 => emberIsleNormal(...planMetres(p));
 
-/** Where each signpost stands: beside its place, clear of the road. */
+/** The village's named places: a spot beside each, clear of the road. */
 export const EMBER_PLACES: readonly EmberPlace[] = [
   { id: 'throne-road', label: "To Ember's Throne", at: [975, 135] },
   { id: 'tablet', label: 'Stone tablet', at: [905, 142] },
   { id: 'jill', label: "Jill's house", at: [889, 748] },
   { id: 'bar', label: 'Potions of Ale', at: [955, 662] },
   { id: 'bartender', label: "Bartender's grave", at: [1048, 668] },
-  { id: 'lake', label: 'The lake', at: [868, 530] },
+  { id: 'lake', label: 'The lake', at: [868, 530], signed: true },
   { id: 'fishing-stand', label: 'Fishing stand', at: [752, 535] },
   { id: 'toad-bridge', label: "Toad's bridge", at: [735, 395] },
   { id: 'stump', label: 'The stump', at: [752, 445] },
@@ -73,8 +74,8 @@ export const EMBER_PLACES: readonly EmberPlace[] = [
   { id: 'sue', label: "Sue's hut", at: [668, 588] },
   { id: 'graves', label: 'Jack and Sue', at: [806, 588] },
   { id: 'blueberries', label: 'Blueberry patch', at: [595, 572] },
-  { id: 'stand', label: 'Trading stand', at: [466, 600] },
-  { id: 'farm', label: "Farmer Bill's farm", at: [464, 758] },
+  { id: 'stand', label: "Nate's stand", at: [466, 612] },
+  { id: 'farm', label: "Farmer Bill's farm", at: [438, 738] },
   { id: 'frog-bridge', label: "Frog's bridge", at: [325, 610] },
   { id: 'underworld', label: 'The underworld', at: [238, 690] },
   { id: 'forest-path', label: 'Forest path', at: [248, 590] },
@@ -83,16 +84,26 @@ export const EMBER_PLACES: readonly EmberPlace[] = [
   { id: 'cane', label: "Cane's cottage", at: [122, 818] },
   { id: 'cane-grave', label: "Cane's grave", at: [103, 757] },
   { id: 'corn', label: 'Corn and wheat', at: [205, 775] },
+  { id: 'cabin', label: "Poe and Rose's cabin", at: [214, 890] },
+  { id: 'fruit-tree', label: 'The Tree of Fruit', at: [206, 548] },
+  { id: 'pasture', label: "Jill's cows", at: [908, 788] },
+  { id: 'rope-tree', label: 'The rope', at: [905, 521] },
   { id: 'bees', label: 'Honey bees', at: [766, 800] },
 ];
 
 /** The scarecrow's own spot, and what it looks towards (`nature/scarecrowSite.ts`). */
 export const EMBER_SCARECROW: { at: PlanPoint; watches: PlanPoint } = { at: [480, 386], watches: [605, 392] };
 
-export type EmberPropKind = 'grave' | 'bigTree' | 'troll' | 'underworld' | 'fishingStand' | 'gateway' | 'tablet' | 'hive' | 'flower' | 'blueberry';
+export type EmberPropKind = 'grave' | 'bigTree' | 'troll' | 'underworld' | 'fishingStand' | 'gateway' | 'tablet' | 'hive' | 'flower' | 'blueberry'
+  | 'hatchStump' | 'stump' | 'well' | 'tradingStand' | 'choppedTree' | 'still' | 'mushroom' | 'frog' | 'toad' | 'cow' | 'wolf' | 'fruitTree' | 'ropeTree'
+  | 'farmGate' | 'jugs' | 'blackFlower' | 'iceRose' | 'shards' | 'sword' | 'cane' | 'flask' | 'shovel';
 
 /** What stands on the island (`components/brain/emberIsleProps.ts`). `turn` is from facing down the plan, anticlockwise (radians). */
-export interface EmberProp { id: string; kind: EmberPropKind; at: PlanPoint; turn?: number; clearM: number }
+export interface EmberProp {
+  id: string; kind: EmberPropKind; at: PlanPoint; turn?: number; clearM: number;
+  /** What a grave's stone says. */
+  name?: string;
+}
 
 /** The honey bees, up the trail from Farmer Bill's to the bar, and the flowers they fly to. */
 export const EMBER_HIVE: PlanPoint = [742, 800];
@@ -103,11 +114,12 @@ export const EMBER_BEE_FLOWERS: readonly PlanPoint[] = Array.from({ length: 14 }
 });
 
 export const EMBER_PROPS: readonly EmberProp[] = [
-  { id: 'jack', kind: 'grave', at: [775, 584], clearM: 1.5 },
-  { id: 'sue', kind: 'grave', at: [785, 584], clearM: 1.5 },
-  { id: 'bartender', kind: 'grave', at: [1062, 668], clearM: 1.5 },
-  { id: 'cane', kind: 'grave', at: [88, 768], clearM: 1.5 },
-  { id: 'little-ember', kind: 'grave', at: [527, 335], clearM: 1.5 },
+  { id: 'jack', kind: 'grave', at: [775, 584], clearM: 1.5, name: 'Jack' },
+  { id: 'sue', kind: 'grave', at: [785, 584], clearM: 1.5, name: 'Sue' },
+  { id: 'bartender', kind: 'grave', at: [1062, 668], clearM: 1.5, name: 'The Bartender' },
+  { id: 'cane', kind: 'grave', at: [88, 768], clearM: 1.5, name: 'Cane' },
+  { id: 'little-ember', kind: 'grave', at: [527, 335], clearM: 1.5, name: 'Little Ember' },
+  { id: 'roses-father', kind: 'grave', at: [246, 918], turn: Math.PI, clearM: 1.5, name: "Rose's Father" },
   { id: 'cane-tree', kind: 'bigTree', at: [66, 760], clearM: 5 },
   { id: 'troll', kind: 'troll', at: [285, 636], clearM: 1.5 },
   { id: 'underworld', kind: 'underworld', at: [246, 668], turn: Math.PI * 0.72, clearM: 5 },
@@ -117,6 +129,32 @@ export const EMBER_PROPS: readonly EmberProp[] = [
   { id: 'tablet', kind: 'tablet', at: [922, 130], clearM: 2 },
   { id: 'hive', kind: 'hive', at: EMBER_HIVE, clearM: 2.5 },
   ...EMBER_BEE_FLOWERS.map((at, i): EmberProp => ({ id: `bee-flower-${i}`, kind: 'flower', at, turn: i * 2.4, clearM: 0.5 })),
+  // Where Ember hatched in the kettle, and the stump beside it.
+  { id: 'hatch-stump', kind: 'hatchStump', at: [764, 451], clearM: 2 },
+  { id: 'second-stump', kind: 'stump', at: [776, 445], clearM: 1.5 },
+  { id: 'well', kind: 'well', at: [483, 405], turn: 0.5, clearM: 2.5 },
+  { id: 'black-flower', kind: 'blackFlower', at: [473, 379], clearM: 0.8 },
+  { id: 'wolf', kind: 'wolf', at: [489, 379], turn: 0.9, clearM: 1 },
+  { id: 'nates-stand', kind: 'tradingStand', at: [488, 614], clearM: 3 },
+  { id: 'chopped-tree', kind: 'choppedTree', at: [196, 600], turn: 2.8, clearM: 4 },
+  { id: 'still', kind: 'still', at: [116, 716], turn: 0.6, clearM: 3 },
+  { id: 'fruit-tree', kind: 'fruitTree', at: [186, 536], clearM: 6 },
+  { id: 'rope-tree', kind: 'ropeTree', at: [903, 512], turn: -Math.PI * 0.62, clearM: 3 },
+  { id: 'frog', kind: 'frog', at: [306, 617], turn: 0.7, clearM: 1 },
+  { id: 'toad', kind: 'toad', at: [742, 401], turn: -0.6, clearM: 1 },
+  ...([[886, 822, 0.4], [921, 812, 2.2], [945, 815, -1.1], [905, 834, 1.5]] as const).map(([x, y, turn], i): EmberProp => ({ id: `cow-${i}`, kind: 'cow', at: [x, y], turn, clearM: 1.6 })),
+  { id: 'farm-gate', kind: 'farmGate', at: [411, 722], clearM: 2.5 },
+  { id: 'jugs', kind: 'jugs', at: [447, 770], clearM: 0.8 },
+  { id: 'ice-rose', kind: 'iceRose', at: [228, 893], turn: Math.PI, clearM: 1.2 },
+  { id: 'shovel', kind: 'shovel', at: [221, 905], clearM: 0.6 },
+  { id: 'shards', kind: 'shards', at: [913, 124], clearM: 1.2 },
+  { id: 'death-cane', kind: 'cane', at: [92, 767], clearM: 0.5 },
+  { id: 'flask', kind: 'flask', at: [1065, 670], clearM: 0.5 },
+  ...([[953, 176, 0.3], [968, 158, -0.4], [943, 150, 0.8], [962, 132, 2]] as const).map(([x, y, turn], i): EmberProp => ({ id: `sword-${i}`, kind: 'sword', at: [x, y], turn, clearM: 0.5 })),
+  // By the still, where the paths to the forest and the cabin start, and at the cabin's door.
+  ...([[126, 724], [181, 613], [232, 622], [176, 712], [181, 893]] as const).map(([x, y], i): EmberProp => ({ id: `mushroom-${i}`, kind: 'mushroom', at: [x, y], turn: i * 1.3, clearM: 0.6 })),
+  // The last two bushes, beside the tobacco.
+  ...([[456, 574], [469, 588]] as const).map(([x, y], i): EmberProp => ({ id: `last-bush-${i}`, kind: 'blueberry', at: [x, y], turn: i * 2, clearM: 0.9 })),
   // Two rows of bushes in the blueberry patch.
   ...Array.from({ length: 12 }, (_, i): EmberProp => ({ id: `blueberry-${i}`, kind: 'blueberry', at: [563 + (i % 6) * 14, 595 + Math.floor(i / 6) * 13], turn: i * 1.9, clearM: 0.9 })),
 ];
@@ -141,6 +179,16 @@ export const EMBER_BRIDGES: readonly EmberBridge[] = [
 /** Height of a bridge's deck over the ground, `along` metres from its middle. */
 export const bridgeRise = (b: EmberBridge, along: number): number => b.crownM * (0.5 + 0.5 * Math.cos((Math.PI * along) / b.halfM));
 
+/** Rail fences: posts and two rails along each line, open where the line is. */
+export const EMBER_FENCES: readonly { id: string; points: readonly PlanPoint[] }[] = [
+  { id: 'pasture', points: [[899, 797], [850, 806], [858, 846], [972, 830], [962, 784], [918, 793]] },
+  { id: 'pumpkins', points: [[511, 432], [511, 351], [699, 351], [699, 410]] },
+  { id: 'farm-west', points: [[402, 722], [338, 722], [338, 838], [396, 838]] },
+  { id: 'farm-east', points: [[420, 722], [520, 722], [520, 800]] },
+  { id: 'jack-and-sue', points: [[767, 594], [767, 575], [793, 575], [793, 594]] },
+  { id: 'little-ember', points: [[518, 342], [518, 327], [536, 327], [536, 342]] },
+];
+
 /** Where Farmer Bill's hens live (`land/chickens.ts`). */
 export const EMBER_FARM_NEST: PlanPoint = [365, 800];
 
@@ -162,12 +210,15 @@ export const EMBER_TRACES: readonly Trace[] = [
   field('corn-field', 185, 825, 110, 76),
   field('pumpkin-field', 605, 392, 180, 74),
   field('blueberry-field', 598, 602, 92, 34),
+  field('tobacco-field', 505, 556, 84, 50),
   { id: 'main-road', kind: 'road', widthM: 4, points: [[60, 640], [180, 630], [285, 633], [430, 641], [560, 640], [760, 641], [955, 640]] },
   { id: 'throne-road', kind: 'road', widthM: 3, points: [[955, 640], [980, 530], [960, 440], [950, 392], [985, 350], [1022, 310], [985, 270], [945, 235], [965, 180], [945, 112]] },
   { id: 'farm-lane', kind: 'path', widthM: 2.4, points: [[400, 638], [400, 690], [430, 762]] },
   { id: 'mushroom-path', kind: 'path', widthM: 2, points: [[165, 632], [170, 700], [150, 745], [100, 795]] },
   { id: 'forest-path', kind: 'path', widthM: 2, points: [[225, 632], [224, 545], [290, 480], [360, 445], [445, 420]] },
   { id: 'lake-path', kind: 'path', widthM: 2, points: [[958, 430], [880, 408], [800, 408], [722, 420], [640, 446], [560, 446], [445, 420]] },
+  { id: 'cabin-path', kind: 'path', widthM: 1.8, points: [[168, 706], [176, 765], [188, 800], [189, 850], [197, 894]] },
+  { id: 'yellow-bricks', kind: 'gold', widthM: 2.2, points: [[966, 184], [958, 150], [945, 112], [936, 78]] },
   { id: 'sue-path', kind: 'path', widthM: 2, points: [[694, 638], [695, 603]] },
   { id: 'sons-trail', kind: 'path', widthM: 1.2, points: [[460, 800], [560, 850], [690, 838], [800, 800], [920, 775], [1012, 745], [1022, 714]] },
   building('bar-floor', 990, 683, 62, 40),
@@ -178,6 +229,7 @@ export const EMBER_TRACES: readonly Trace[] = [
   building('jill-house', 925, 732, 44, 32),
   building('well-barn', 356, 334, 30, 24),
   building('cane-cottage', 88, 815, 36, 28),
+  building('poe-cabin', 200, 919, 40, 30),
 ];
 
 /** A trace as ground points about `stepM` apart, in metres right and north of the middle. */
@@ -209,7 +261,19 @@ export function traceRuns(t: Trace): [number, number][][] {
   return t.points.map((p, i) => traceLine({ ...t, closed: false, points: [p, t.points[(i + 1) % t.points.length]] }));
 }
 
-/** Room (m) kept clear round a signpost. */
+/** A fence's posts, at most 2 m apart, in metres right and north of the middle. */
+export function fenceLine(points: readonly PlanPoint[]): [number, number][] {
+  const p = points.map(planMetres);
+  const out: [number, number][] = [p[0]];
+  for (let i = 1; i < p.length; i++) {
+    const [a, b] = [p[i - 1], p[i]];
+    const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 2);
+    for (let k = 1; k <= n; k++) out.push([a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n]);
+  }
+  return out;
+}
+
+/** Room (m) kept clear round a place's spot. */
 const POST_CLEAR_M = 2.5;
 const CELL_M = 4;
 let clear: Map<string, [number, number, number][]> | null = null;
@@ -230,6 +294,13 @@ function clearDiscs() {
     const [[x0, z1], , [x1, z0]] = t.points.map(planMetres);
     for (let x = x0; x <= x1; x += 1.5) for (let z = z0 - 3; z <= z1 + 3; z += 1.5) add(x, z, 1.2);
   }
+  for (const t of EMBER_TRACES) {
+    // Nothing wild among the crops.
+    if (t.kind !== 'field') continue;
+    const [[x0, z1], , [x1, z0]] = t.points.map(planMetres);
+    for (let x = x0; x <= x1; x += 2.5) for (let z = z0; z <= z1; z += 2.5) add(x, z, 1.9);
+  }
+  for (const f of EMBER_FENCES) for (const [x, z] of fenceLine(f.points)) add(x, z, 0.6);
   for (const p of EMBER_PROPS) add(...planMetres(p.at), p.clearM);
   for (const p of [...EMBER_PLACES.map((s) => s.at), EMBER_SCARECROW.at]) add(...planMetres(p), POST_CLEAR_M);
   return clear;

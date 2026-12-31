@@ -1,0 +1,73 @@
+/**
+ * emberCrops — what grows in the fields of Ember's Brew, and the yellow
+ * bricks of the way to the throne: rows of the same few shapes, so each kind
+ * is drawn as one instanced mesh (`components/brain/EmberCropLayer.tsx`).
+ * The spots are worked out from the plan's own fields and are the same for
+ * everyone; nothing is sent or stored.
+ */
+import { hash01 } from '../npc/npcIdentity';
+import { EMBER_TRACES, METRES_PER_UNIT, planMetres, traceLine, type PlanPoint } from './emberIslePlan';
+
+export type CropKind = 'corn' | 'wheat' | 'pumpkin' | 'tobacco' | 'tuft' | 'brick';
+/** Metres right and north of the island's middle, how far it is turned (radians), and its size. */
+export interface Crop { x: number; z: number; turn: number; size: number }
+
+const trace = (id: string) => EMBER_TRACES.find((t) => t.id === id)!;
+
+/** Rows across a rectangle of the plan, `row` metres apart with a plant each `step`, a little out of line. */
+function rows(name: string, [x0, y0]: PlanPoint, [x1, y1]: PlanPoint, row: number, step: number, stray: number): Crop[] {
+  const [[ax, bz], [bx, az]] = [planMetres([x0, y0]), planMetres([x1, y1])];
+  const out: Crop[] = [];
+  for (let x = ax, i = 0; x <= bx; x += row, i++) for (let z = az, j = 0; z <= bz; z += step, j++) {
+    const h = (k: string) => hash01(`${name}:${i}:${j}:${k}`);
+    out.push({ x: x + (h('x') - 0.5) * stray, z: z + (h('z') - 0.5) * stray, turn: h('t') * Math.PI * 2, size: 0.85 + h('s') * 0.3 });
+  }
+  return out;
+}
+
+/** The corners of a field, drawn in by `m` metres. */
+function inner(id: string, m: number): [PlanPoint, PlanPoint] {
+  const p = trace(id).points, u = m / METRES_PER_UNIT;
+  return [[p[0][0] + u, p[0][1] + u], [p[2][0] - u, p[2][1] - u]];
+}
+
+/** Clear of a trace's middle by `m` metres. */
+function offTrace(id: string, m: number): (c: Crop) => boolean {
+  const line = traceLine(trace(id), 1);
+  return (c) => line.every(([x, z]) => Math.hypot(c.x - x, c.z - z) > m);
+}
+
+function bricks(): Crop[] {
+  const line = traceLine(trace('yellow-bricks'), 0.3);
+  return line.slice(0, -1).flatMap(([x, z], i) => {
+    const [dx, dz] = [line[i + 1][0] - x, line[i + 1][1] - z];
+    const l = Math.hypot(dx, dz) || 1;
+    // Every other course is shifted by half a brick.
+    return [-1.5, -0.5, 0.5, 1.5].map((k): Crop => {
+      const side = (k + (i % 2 ? 0.25 : -0.25)) * 0.54;
+      return { x: x + (dz / l) * side, z: z - (dx / l) * side, turn: Math.atan2(dx, dz), size: 1 };
+    });
+  });
+}
+
+let made: Readonly<Record<CropKind, readonly Crop[]>> | null = null;
+export function emberCrops(): Readonly<Record<CropKind, readonly Crop[]>> {
+  if (made) return made;
+  const [c0, c1] = inner('corn-field', 0.8), [p0, p1] = inner('pumpkin-field', 1.6), [t0, t1] = inner('tobacco-field', 0.8);
+  // The way to the cabin goes through the middle: corn on the left of it, wheat on the right.
+  const aisle = offTrace('cabin-path', 1.3), middle = 188;
+  const trail = traceLine(trace('sons-trail'), 1.1);
+  return made = {
+    corn: rows('corn', c0, [middle, c1[1]], 1.15, 0.62, 0.2).filter(aisle),
+    wheat: rows('wheat', [middle, c0[1]], c1, 0.62, 0.62, 0.3).filter(aisle),
+    pumpkin: rows('pumpkin', p0, p1, 2.7, 2.4, 1.1),
+    tobacco: rows('tobacco', t0, t1, 1.3, 0.95, 0.15),
+    // The overgrown trail: thick grass along both its sides.
+    tuft: trail.flatMap(([x, z], i) => [-1, 1].map((s): Crop => {
+      const [bx, bz] = trail[Math.min(trail.length - 1, i + 1)], [ax, az] = trail[Math.max(0, i - 1)];
+      const l = Math.hypot(bx - ax, bz - az) || 1, off = s * (0.95 + hash01(`tuft:${i}:${s}`) * 0.7);
+      return { x: x + ((bz - az) / l) * off, z: z - ((bx - ax) / l) * off, turn: i * 2.4 + s, size: 0.7 + hash01(`tuft:s${i}:${s}`) * 0.6 };
+    })),
+    brick: bricks(),
+  };
+}

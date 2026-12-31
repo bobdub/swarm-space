@@ -92,7 +92,7 @@ describe("Ember's Brew island", () => {
     }
   });
 
-  it('stands everything on dry land, each with a signpost by it', () => {
+  it('stands everything on dry land, each by one of the named places', () => {
     for (const p of EMBER_PROPS) {
       const n = planNormal(p.at);
       expect(groundElevationAt(n), p.id).toBeGreaterThan(0.8);

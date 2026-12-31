@@ -64,8 +64,73 @@ function furniture(f: Furniture): { parts: Part[]; glow: Part[] } {
       parts.push([tube(0.3, 0.22, 0.28, 0, 0, 0, 12), PALE]);
       for (let i = 0; i < 12; i++) parts.push([new THREE.SphereGeometry(0.07, 6, 5).translate(Math.cos(i * 2.4) * 0.05 * Math.sqrt(i + 1), 0.3, Math.sin(i * 2.4) * 0.05 * Math.sqrt(i + 1)), '#3a4f9e']);
       break;
-    // The traveller's kettle, on a stool.
-    case 'kettle': parts.push([new THREE.SphereGeometry(0.15, 10, 8).scale(1, 0.85, 1).translate(0, 0.81, 0), IRON], [new THREE.TorusGeometry(0.12, 0.015, 5, 12, Math.PI).translate(0, 0.9, 0), DARK], [tube(0.02, 0.035, 0.18, 0, 0, 0, 6).rotateZ(-0.9).translate(0.12, 0.8, 0), IRON]); break;
+    case 'stove':
+      parts.push([box(0.95, 0.8, 0.7, 0, 0.1), IRON], [box(1.05, 0.06, 0.8, 0, 0.9), '#3a3f44'], [box(0.5, 0.36, 0.03, 0, 0.3, 0.36), '#23272a'], [tube(0.09, 0.09, 1.9, 0.25, 0.95, -0.22), '#3a3f44'], [tube(0.17, 0.15, 0.05, -0.2, 0.97, 0.05, 14), '#23272a'], [box(0.24, 0.02, 0.03, -0.42, 0.99, 0.05), DARK]);
+      for (const x of [-0.4, 0.4]) for (const z of [-0.28, 0.28]) parts.push([box(0.07, 0.1, 0.07, x, 0, z), '#23272a']);
+      glow.push([box(0.4, 0.16, 0.02, 0, 0.36, 0.375), FLAME]);
+      break;
+    // On the counter: a beer that is always full, and the grilled cheese.
+    case 'beer': parts.push([tube(0.075, 0.065, 0.2, 0, 1.1, 0, 14), '#e0a030'], [new THREE.SphereGeometry(0.082, 12, 6).scale(1, 0.55, 1).translate(0, 1.31, 0), '#fff6e0'], [new THREE.TorusGeometry(0.055, 0.014, 5, 12).translate(0.1, 1.2, 0), '#d8e4ea']); break;
+    case 'sandwich': {
+      const half = () => new THREE.CylinderGeometry(0.13, 0.13, 1, 3);
+      parts.push([tube(0.2, 0.15, 0.025, 0, 1.1, 0, 18), '#f4f0e6']);
+      for (const s of [-1, 1]) for (const [y, h, c] of [[1.135, 0.03, '#c98a3a'], [1.16, 0.018, '#ffc53a'], [1.185, 0.03, '#b8772c']] as const) parts.push([half().scale(1, h, 1).rotateY(s > 0 ? 0 : Math.PI).translate(0, y, s * 0.075), c]);
+      break;
+    }
+    // On its table: the board, a game half played.
+    case 'chess':
+      parts.push([box(0.6, 0.035, 0.6, 0, 0.75), DARK]);
+      for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) {
+        const [x, z] = [(i - 3.5) * 0.066, (j - 3.5) * 0.066];
+        if ((i + j) % 2) parts.push([box(0.066, 0.004, 0.066, x, 0.785, z), '#efe3c4']);
+        const k = hash01(`chess:${i}:${j}`), home = i < 2 || i > 5;
+        if (home ? k > 0.35 : k > 0.92) {
+          const c = i < 4 ? '#f6ecd2' : '#2a1c1a', h = i === 0 || i === 7 ? 0.085 : 0.055;
+          parts.push([tube(0.011, 0.022, h, x, 0.787, z, 7), c], [new THREE.SphereGeometry(0.016, 7, 5).translate(x, 0.792 + h, z), c]);
+        }
+      }
+      break;
+    // On the wall, facing the room: the potion's recipe, the notes of the Song, and Thanatos' hat.
+    case 'recipe': case 'notes':
+      parts.push([box(0.72, 0.92, 0.03, 0, 1.15), DARK], [box(0.62, 0.82, 0.02, 0, 1.2, 0.02), '#e8d8ac']);
+      if (f.kind === 'recipe') {
+        parts.push([box(0.4, 0.045, 0.01, 0, 1.9, 0.035), '#4a2c1a']);
+        // Corn, honey, wheat and a splash of blueberry.
+        ['#e8c24a', '#d98a1e', '#c9a548', '#3a4f9e'].forEach((c, i) => parts.push([new THREE.SphereGeometry(0.035, 8, 6).scale(1, 1, 0.4).translate(-0.22, 1.78 - i * 0.12, 0.035), c], [box(0.3, 0.02, 0.01, 0.05, 1.77 - i * 0.12, 0.035), '#6a4a30']));
+      } else for (let row = 0; row < 3; row++) {
+        for (let i = 0; i < 5; i++) parts.push([box(0.54, 0.005, 0.01, 0, 1.33 + row * 0.23 + i * 0.026, 0.035), '#6a4a30']);
+        for (let i = 0; i < 5; i++) {
+          const x = -0.22 + i * 0.11, y = 1.335 + row * 0.23 + 0.026 * Math.floor(hash01(`note:${row}:${i}`) * 5);
+          parts.push([new THREE.SphereGeometry(0.017, 7, 5).scale(1.2, 0.9, 0.5).translate(x, y, 0.04), '#1c1210'], [box(0.006, 0.09, 0.008, x + 0.018, y, 0.04), '#1c1210']);
+        }
+      }
+      break;
+    case 'hat':
+      parts.push([box(0.5, 0.12, 0.03, 0, 1.72), DARK], [new THREE.CylinderGeometry(0.02, 0.02, 0.16, 7).rotateX(Math.PI / 2).translate(0, 1.78, 0.08), PALE]);
+      parts.push([tube(0.27, 0.27, 0.025, 0, 1.72, 0.2, 20), '#15121a'], [tube(0.16, 0.15, 0.27, 0, 1.74, 0.2, 18), '#15121a'], [tube(0.163, 0.158, 0.05, 0, 1.755, 0.2, 18), '#6a3fa0'], [new THREE.ConeGeometry(0.035, 0.32, 5).rotateZ(-0.35).translate(0.2, 1.93, 0.2), '#e8e2f2']);
+      break;
+    // Sue's shed. The bow hangs on the wall with its string and an arrow.
+    case 'bow':
+      parts.push([new THREE.TorusGeometry(0.75, 0.024, 7, 24, 2.3).rotateZ(-1.15).translate(-0.42, 1.3, 0.05), '#3f5a9a'], [new THREE.TorusGeometry(0.75, 0.032, 7, 6, 0.3).rotateZ(-0.15).translate(-0.42, 1.3, 0.05), '#8a5a3a'], [box(0.008, 1.37, 0.008, -0.114, 0.615, 0.05), '#efe6d6']);
+      parts.push([new THREE.CylinderGeometry(0.009, 0.009, 0.9, 6).rotateZ(Math.PI / 2).translate(0.05, 0.42, 0.04), PALE], [new THREE.ConeGeometry(0.025, 0.08, 6).rotateZ(-Math.PI / 2).translate(0.54, 0.42, 0.04), IRON], [box(0.12, 0.05, 0.012, -0.36, 0.395, 0.04), '#c8d0e8']);
+      break;
+    // The book lies open on its stand.
+    case 'spellbook':
+      parts.push([tube(0.05, 0.05, 0.85, 0, 0, 0, 8), DARK], [tube(0.16, 0.2, 0.06, 0, 0, 0, 12), DARK], [new THREE.BoxGeometry(0.62, 0.03, 0.46).rotateX(0.35).translate(0, 0.9, 0), WOOD], [new THREE.BoxGeometry(0.58, 0.035, 0.42).rotateX(0.35).translate(0, 0.93, 0.01), '#4a2f7a']);
+      for (const s of [-1, 1]) {
+        parts.push([new THREE.BoxGeometry(0.26, 0.04, 0.37).rotateZ(s * -0.09).translate(s * 0.135, 0.02, 0).rotateX(0.35).translate(0, 0.94, 0.02), '#f0e4c0']);
+        for (let i = 0; i < 6; i++) parts.push([new THREE.BoxGeometry(0.17 + hash01(`spell:${s}:${i}`) * 0.05, 0.004, 0.012).rotateZ(s * -0.09).translate(s * 0.135, 0.044, -0.13 + i * 0.05).rotateX(0.35).translate(0, 0.94, 0.02), i ? '#4a3426' : '#8a2f6a']);
+      }
+      glow.push([new THREE.OctahedronGeometry(0.035).translate(-0.14, 1.12, 0.05), '#c9a4ff'], [new THREE.OctahedronGeometry(0.025).translate(0.08, 1.2, 0), '#9fe8e0'], [new THREE.OctahedronGeometry(0.02).translate(0.17, 1.09, 0.08), '#ffd58a']);
+      break;
+    case 'backpack':
+      parts.push([box(0.42, 0.52, 0.24), '#8a5a3a'], [new THREE.CylinderGeometry(0.12, 0.12, 0.42, 12).rotateZ(Math.PI / 2).scale(1, 0.8, 1).translate(0, 0.52, 0), '#7a4a2e'], [box(0.32, 0.22, 0.08, 0, 0.06, 0.15), '#9a6a46'], [box(0.05, 0.24, 0.02, -0.11, 0.3, 0.13), '#3a4f9e'], [box(0.05, 0.24, 0.02, 0.11, 0.3, 0.13), '#3a4f9e'], [box(0.3, 0.16, 0.01, 0.02, 0.33, 0.122), '#efe6d6']);
+      for (let i = 0; i < 4; i++) parts.push([box(0.014, 0.4, 0.014, -0.12 + i * 0.08, 0.5, -0.05), PALE], [box(0.045, 0.11, 0.012, -0.12 + i * 0.08, 0.82, -0.05), i % 2 ? '#c8d0e8' : '#3a4f9e']);
+      break;
+    case 'leaves':
+      parts.push([box(4.2, 0.04, 0.04, 0, 2.12), DARK]);
+      for (let i = 0; i < 9; i++) for (let k = -1; k <= 1; k++) parts.push([new THREE.ConeGeometry(0.1, 0.42, 5).scale(1, 1, 0.35).rotateX(Math.PI).rotateZ(k * 0.2).translate(-1.8 + i * 0.45 + k * 0.07, 1.93, 0), k ? '#8a6a2e' : '#a8843c']);
+      break;
   }
   return { parts, glow };
 }
@@ -168,7 +233,7 @@ export function buildEmberHouse({ house: h, floor, low, steps }: HouseSite): { p
       if (h.id === 'jill-house') made.parts.push(...painting());
     }
     for (const [g, color] of made.parts) parts.push([g.applyMatrix4(place), color]);
-    for (const [g, color] of made.glow) if (lit) glow.push([g.applyMatrix4(place), color]); else g.dispose();
+    for (const [g, color] of made.glow) if (lit || f.kind === 'spellbook') glow.push([g.applyMatrix4(place), color]); else g.dispose();
   }
   if (h.lamp) glow.push([new THREE.SphereGeometry(0.13, 12, 8).translate(...h.lamp), LAMP]);
   if (h.lamp) parts.push([tube(0.012, 0.012, H - h.lamp[1], h.lamp[0], h.lamp[1], h.lamp[2], 5), DARK], [slab(h.lamp[0] - 0.05, h.lamp[0] + 0.05, H - 0.12, H, -d + h.wallT, d - h.wallT), c.trim]);

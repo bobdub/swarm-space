@@ -22,7 +22,9 @@ export type Side = 'front' | 'back' | 'left' | 'right';
 export interface Opening { side: Side; at: number; half: number; sill: number; top: number; level: number }
 /** Straight stairs along the back wall, from the floor `level` to the next: they start at x and climb towards +x. */
 export interface Stair { x: number; z: number; run: number; width: number; level: number }
-export type FurnitureKind = 'counter' | 'stool' | 'table' | 'chair' | 'bed' | 'fireplace' | 'shelf' | 'barrel' | 'jars' | 'hide' | 'bales' | 'flowers' | 'basket' | 'kettle';
+export type FurnitureKind = 'counter' | 'stool' | 'table' | 'chair' | 'bed' | 'fireplace' | 'shelf' | 'barrel' | 'jars' | 'hide' | 'bales' | 'flowers' | 'basket' | 'stove'
+  // The relics kept indoors (Embers Relics).
+  | 'bow' | 'spellbook' | 'backpack' | 'leaves' | 'chess' | 'beer' | 'sandwich' | 'recipe' | 'notes' | 'hat';
 /** `turn` is anticlockwise from facing the front (quarter turns); `length` stretches a counter or a shelf. */
 export interface Furniture { kind: FurnitureKind; x: number; z: number; turn?: 0 | 1 | 2 | 3; length?: number; level?: number }
 
@@ -79,7 +81,9 @@ export const EMBER_HOUSES: readonly EmberHouse[] = [
     partitions: [{ x0: -3.2, x1: 5.4, z0: -2.8, z1: -2.65 }, { x0: -3.35, x1: -3.2, z0: -4.55, z1: -2.65 }],
     furniture: [
       { kind: 'counter', x: 1, z: -0.9, length: 6.4 }, { kind: 'shelf', x: 1, z: -2.45, length: 6.4 },
-      ...[-1.4, 0.2, 1.8, 3.4].map((x): Furniture => ({ kind: 'stool', x, z: 0 })), { kind: 'kettle', x: -1.4, z: 0 },
+      ...[-1.4, 0.2, 1.8, 3.4].map((x): Furniture => ({ kind: 'stool', x, z: 0 })),
+      { kind: 'beer', x: 2.6, z: -0.78 }, { kind: 'sandwich', x: 0.3, z: -0.78 }, { kind: 'chess', x: -4.8, z: 0.6 }, { kind: 'stove', x: 6.85, z: -1.4, turn: 3 },
+      { kind: 'recipe', x: -7.17, z: 3.5, turn: 1 }, { kind: 'notes', x: 7.17, z: 3.6, turn: 3 }, { kind: 'hat', x: 1.7, z: 4.53, turn: 2 },
       ...chairs(-4.6, 3), ...chairs(4.4, 2.9), ...chairs(-4.8, 0.6),
       { kind: 'fireplace', x: -6.85, z: -1.2, turn: 1 },
       { kind: 'barrel', x: -2.4, z: -4 }, { kind: 'barrel', x: -1.5, z: -4 }, { kind: 'barrel', x: 0.6, z: -4 }, { kind: 'barrel', x: 6.4, z: -4 },
@@ -124,12 +128,16 @@ export const EMBER_HOUSES: readonly EmberHouse[] = [
     ],
     lamp: [0, 1.95, 0.2],
   }),
-  // Her shed, with the cowhide.
+  // Her shed: the cowhide, the bow Jack was buried without, her book of spells, the perfect backpack and leaf drying.
   house({
     id: 'sue-shed', faces: 'down', storeyM: 2.3, roofM: 1.1, wallT: 0.15,
     colors: { wall: '#7a5a3a', trim: '#4a3420', roof: '#5b5148', floor: '#5b4028' },
     openings: [door('front', 0, 0.55, 2), pane('right', 0, 0, 0.35)],
-    furniture: [{ kind: 'hide', x: -1.2, z: -1.3 }, { kind: 'shelf', x: 1, z: -1.5, length: 1.8 }],
+    furniture: [
+      { kind: 'hide', x: -1.2, z: -1.3 }, { kind: 'shelf', x: 1, z: -1.5, length: 1.8 },
+      { kind: 'bow', x: -2.22, z: 0.5, turn: 1 }, { kind: 'spellbook', x: 1.75, z: 1.1, turn: 3 }, { kind: 'backpack', x: -1.75, z: 1.35, turn: 2 }, { kind: 'leaves', x: 0, z: -0.3 },
+    ],
+    lamp: [0, 1.85, 0.6],
   }),
   // The scarecrow's: three floors, and not a soul lives there, not even a mouse.
   house({
@@ -166,11 +174,21 @@ export const EMBER_HOUSES: readonly EmberHouse[] = [
     ],
     lamp: [0, 1.95, 0],
   }),
+  // Poe and Rose's, past the corn and the wheat: solid as a storm at sea, tidy and clean.
+  house({
+    id: 'poe-cabin', faces: 'up', storeyM: 2.6, roofM: 2,
+    colors: { wall: '#8a6238', trim: '#4a3420', roof: '#5a4a34', floor: '#a87443' },
+    openings: [door('front', 0.8), pane('front', -2.4), pane('front', 3.4, 0, 0.45), pane('left', 0.6), pane('right', 1.4)],
+    furniture: [
+      { kind: 'fireplace', x: 4.25, z: -1.2, turn: 3 }, { kind: 'bed', x: -3.6, z: -2.2 }, ...chairs(-0.4, -1.6), { kind: 'flowers', x: -0.4, z: -1.6 }, { kind: 'basket', x: -4, z: 2.6 },
+    ],
+    lamp: [0, 2.05, 0.4],
+  }),
 ];
 
 /** Width, depth and height of what stops a walker; the rest is stepped round. */
 const SOLID: Partial<Record<FurnitureKind, Vec3>> = {
-  counter: [1, 0.7, 1.1], shelf: [1, 0.35, 1.9], table: [1.1, 1, 0.75], bed: [1.4, 2.1, 0.55], fireplace: [1.8, 0.7, 2.2], barrel: [0.75, 0.75, 1], bales: [1.5, 1.2, 1.3], hide: [1.2, 0.5, 1.6],
+  counter: [1, 0.7, 1.1], shelf: [1, 0.35, 1.9], table: [1.1, 1, 0.75], bed: [1.4, 2.1, 0.55], fireplace: [1.8, 0.7, 2.2], barrel: [0.75, 0.75, 1], bales: [1.5, 1.2, 1.3], hide: [1.2, 0.5, 1.6], stove: [1, 0.8, 1], spellbook: [0.5, 0.4, 1],
 };
 
 /** A wall's drawn parts between and round its openings: spans along it and up, on one floor. */

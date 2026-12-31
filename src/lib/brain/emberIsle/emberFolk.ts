@@ -71,7 +71,7 @@ export const EMBER_FOLK: readonly EmberFolk[] = [
   folk('Bell', 'female', { house: 'jill-house', x: 3.2, z: 5.6, turn: 0.4 }, 'talk', 'looking for somebody to play with', 'play dragon dragons egg birthday friends trail', { size: CHILD, looks: { hair: 'long', hairColor: '#d9b04a' } }),
   folk('The Traveler', 'male', { house: 'farm-house', x: 2.1, z: 4.32 + 0.8, turn: 0 }, 'sit', 'sitting on the porch, looking at the mountain', 'mountain travel road farm pipe son egg story', { seat: CHAIR_M, age: 27, looks: { beard: true }, drive: 'rest' }),
   folk('The Boy', 'male', { plan: [385, 806], turn: -LEFT }, 'pick', 'feeding the hens', 'hens chickens farm dragon dragons egg corn', { size: CHILD, drive: 'grow' }),
-  folk('Nate', 'male', { plan: [598, 612], turn: BACK }, 'pick', 'picking blueberries', 'blueberry blueberries field stand trade bag food', { age: 26, drive: 'gather' }),
+  folk('Nate', 'male', { plan: [488, 615], turn: 0 }, 'talk', "minding the stand, where nobody may spit", 'stand trade tobacco blueberry pipe egg bow jack sue', { age: 26, looks: { beard: true }, drive: 'socialise' }),
   folk('Cliff', 'male', { plan: [775, 528], turn: Math.PI * 0.8 }, 'stand', 'minding the fishing stand', 'fish fishing rod rods boat sea lake sail', { size: 1.95, looks: { hair: 'bald' }, drive: 'fish' }),
   folk('Hope', 'female', { house: 'mansion-floor', x: -1.9, z: 6.4, turn: LEFT }, 'talk', 'talking with Magic', 'hope flowers black mansion scarecrow friend', { looks: { hairColor: '#a8341c', tunic: '#d9772c' } }),
   folk('Magic', 'female', { house: 'mansion-floor', x: -0.7, z: 6.4, turn: -LEFT }, 'talk', 'talking with Hope', 'magic stone tablet words read friend spell'),

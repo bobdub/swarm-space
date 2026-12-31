@@ -6,8 +6,10 @@
  * its front along +Z); `EmberIsleLayer` places them and merges them.
  */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { hash01 } from '@/lib/brain/npc/npcIdentity';
 import type { EmberPropKind } from '@/lib/brain/emberIsle/emberIslePlan';
+import { EMBER_THING_PARTS } from './emberIsleThings';
 
 export type Part = [geometry: THREE.BufferGeometry, color: string];
 
@@ -18,13 +20,17 @@ const box = (w: number, h: number, d: number, x = 0, y = 0, z = 0) => new THREE.
 const tube = (top: number, bottom: number, h: number, x = 0, y = 0, z = 0, sides = 10) => new THREE.CylinderGeometry(top, bottom, h, sides).translate(x, y + h / 2, z);
 const ball = (r: number, x: number, y: number, z: number) => new THREE.SphereGeometry(r, 12, 9).translate(x, y, z);
 
+/** Where a gravestone's name is cut (m): a plate just proud of the stone. */
+export const GRAVE_NAME = { width: 0.94, height: 0.235, y: 0.42, z: 0.095 } as const;
+
 function grave(): Part[] {
   return [
-    [box(0.8, 0.75, 0.16, 0, -0.1, 0), STONE],
-    [new THREE.CylinderGeometry(0.4, 0.4, 0.16, 16, 1, false, 0, Math.PI).rotateX(Math.PI / 2).rotateZ(Math.PI / 2).translate(0, 0.65, 0), STONE],
-    [box(0.08, 0.42, 0.03, 0, 0.36, 0.09), DARK_STONE],
-    [box(0.28, 0.08, 0.03, 0, 0.58, 0.09), DARK_STONE],
-    [box(0.9, 0.12, 1.7, 0, -0.02, 0.95), '#5b4028'],
+    [box(1.04, 0.75, 0.18, 0, -0.1, 0), STONE],
+    [new THREE.CylinderGeometry(0.52, 0.52, 0.18, 18, 1, false, 0, Math.PI).rotateX(Math.PI / 2).rotateZ(Math.PI / 2).translate(0, 0.65, 0), STONE],
+    [box(0.07, 0.4, 0.03, 0, 0.66, 0.09), DARK_STONE],
+    [box(0.26, 0.07, 0.03, 0, 0.88, 0.09), DARK_STONE],
+    [box(1.2, 0.12, 0.4, 0, -0.06, 0), DARK_STONE],
+    [box(0.95, 0.14, 1.7, 0, -0.04, 1.1), '#5b4028'],
   ];
 }
 
@@ -65,6 +71,12 @@ function underworld(): Part[] {
     [new THREE.TorusGeometry(1.16, 0.05, 5, 20, Math.PI).translate(0, 2.2, 1.14), GLOW],
     [box(2.3, 0.05, 0.9, 0, 0.02, 1.5), GLOW],
   ];
+  // Souls in mason jars, stacked one on another, and the troll's piece of chart.
+  for (let row = 0; row < 4; row++) for (let i = 0; i < 5 - row; i++) {
+    const x = 1.95 + i * 0.3 + row * 0.15, y = 0.02 + row * 0.31;
+    parts.push([tube(0.12, 0.12, 0.25, x, y, 2.1), ['#9fe8e0', '#c9b4ff', '#b6d8a8', '#e8c48a'][(i + row) % 4]], [tube(0.1, 0.1, 0.045, x, y + 0.25, 2.1), IRON]);
+  }
+  parts.push([box(0.5, 1.1, 0.06, -2.2, 0, 2.1), DARK_WOOD], [box(0.42, 0.52, 0.02, -2.2, 0.5, 2.14), '#d8c48f'], [box(0.2, 0.02, 0.01, -2.24, 0.78, 2.155), '#8a2f2a'], [box(0.02, 0.24, 0.01, -2.14, 0.62, 2.155), '#8a2f2a']);
   for (const s of [-1, 1]) {
     parts.push([box(0.5, 2.3, 0.5, s * 1.45, -0.1, 1.05), STONE], [box(0.06, 2.1, 0.06, s * 1.14, 0, 1.13), GLOW]);
     for (let i = 0; i < 4; i++) {
@@ -147,9 +159,28 @@ function blueberry(): Part[] {
   return parts;
 }
 
-export const EMBER_PROP_PARTS: Record<EmberPropKind, () => Part[]> = {
-  grave, bigTree, troll, underworld, fishingStand, gateway, tablet, hive, flower, blueberry,
+export const EMBER_PROP_PARTS: Partial<Record<EmberPropKind, () => Part[]>> = {
+  ...EMBER_THING_PARTS, grave, bigTree, troll, underworld, fishingStand, gateway, tablet, hive, flower, blueberry,
 };
 
 /** Colours of the two kinds of bridge: deck and sides. */
 export const BRIDGE_COLORS = { stone: [STONE, DARK_STONE], wood: [WOOD, DARK_WOOD] } as const;
+
+/** Coloured parts as one mesh. */
+export function mergeParts(parts: Part[]): THREE.BufferGeometry {
+  const c = new THREE.Color();
+  const flat = parts.map(([part, color]) => {
+    const g = part.index ? part.toNonIndexed() : part;
+    if (g !== part) part.dispose();
+    g.deleteAttribute('uv');
+    c.set(color);
+    const count = g.getAttribute('position').count;
+    const col = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) col.set([c.r, c.g, c.b], i * 3);
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    return g;
+  });
+  const merged = mergeGeometries(flat)!;
+  for (const g of flat) g.dispose();
+  return merged;
+}

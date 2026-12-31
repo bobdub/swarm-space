@@ -11,32 +11,44 @@ sunrises and the mountain in sight (31 December 2026).
   it. The Earth shader fades to polar ice from about here, and thaws a circle round the island (`EMBER_THAW_GLSL`).
   Trees, flowers and grass grow by the ordinary wild rules, off the roads.
 - **Plan:** `emberIsle/emberIslePlan.ts` holds each place, road, stream, bridge and thing in the units of the story's
-  map, its top towards the mountain. Change one there and its mark, signpost and clear ground move with it.
-- **What stands there** (`emberIsleProps.ts`): the scarecrow by the Well of Souls (moved from the home pond), five
-  graves, Cane's big tree, Frog's Bridge with the one-eyed troll under it and the way into the underworld beside it,
-  Toad's Bridge, the fishing stand by the lake, and the gateway to Ember's Throne with its stone tablet. The bridges
-  carry walkers. The underworld's door is only to look at.
+  map, its top towards the mountain. Change one there and its mark, what stands there and its clear ground move with it.
+- **What stands there** (`emberIsleProps.ts`, `emberIsleThings.ts`): the thing itself at every place, asked for by bobdub
+  on 31 December 2026 ("I need the village to be complete"): the stump where Ember hatched, the second stump, the
+  scarecrow and his Well of Souls, Nate's stand, the chopped tree, the burnt still, the Tree of Fruit, the rope round
+  its tree by the lake, the frog and the toad at their bridges, the troll and the way into the underworld, the fishing
+  stand, Jill's cows, Dot's wolf, the farm gate, rail fences, and the gateway with the yellow bricks and the tablet's
+  lost shards. A place has a signpost only while the thing is missing (`signed` in `EMBER_PLACES`): today only the lake.
+  Names are cut into the six gravestones instead.
+- **Fields** (`emberCrops.ts`, drawn by `EmberCropLayer.tsx`): corn and wheat with the way to the cabin between them,
+  pumpkins, and tobacco with the last two blueberry bushes beside it. They are to look at and walk through.
+- **Solid things out of doors** (`emberSolids.ts`): trunks, stumps, stalls, stones and fences stop a walker. Roads, paths,
+  gates and bridges stay open, which `emberVillage.test.ts` checks.
+- **Relics** (the book *Embers Relics*): the kettle, sticks and stones and shell on the stump; the locket and earring on
+  the well's rope; the chess board, full beer, grilled cheese, stove, recipe, notes of the Song and Thanatos' hat in
+  the bar; the cowhide, Jack's bow, the book of spells, the backpack and drying leaf in Sue's shed; the death note on
+  Nate's counter; the flask and the cane on their graves; the chart and jars by the underworld; the egg in the chopped
+  tree; mushrooms on the paths; the frozen rose by the cabin.
 - **The stone tablet** by the gateway carries the whole song the traveler reads there in "A Myth, A Myth", in the book's
   words (`emberIsle/tabletWords.ts`), as bobdub asked. In the later books it cracks and shatters; here it is still whole.
 - **Houses you can walk into** (`emberIsle/emberHouses.ts`, drawn by `emberHouseParts.ts`): Potions of Ale with its
   counter, stools and back door; Jill's house with an upper floor; Farmer Bill's farmhouse with a porch; Sue's hut and
-  her shed; the scarecrow's mansion of three floors; the barn; and Cane's cottage with its door broken in. Each stands
+  her shed; the scarecrow's mansion of three floors; the barn; Cane's cottage with its door broken in; and Poe and Rose's cabin past the corn. Each stands
   where its outline is on the plan. The walls and floors underfoot come from the same numbers as the drawing. Doors
   stand open, and indoors you see through your own eyes.
 - **Who lives there** (`emberIsle/emberFolk.ts`, drawn by `EmberFolkLayer.tsx`), asked for by bobdub: Jill keeps the bar,
   with Courage and Dew as guests. Dot looks out of Jill's window and Bell is by her door. The Traveler sits on the farm
-  porch, and The Boy feeds the hens. Nate picks blueberries and Cliff minds the fishing stand. Hope and Magic talk
+  porch, and The Boy feeds the hens. Nate minds his stand and Cliff minds the fishing stand. Hope and Magic talk
   before the mansion, and Poe and Rose walk up and down the road. Those who are dead in the story have their graves
   instead. You talk to them, and to the troll, as to any villager ([villager-talk.md](villager-talk.md)).
   They are in no roster: they do not eat, sleep, age or own anything, and only Poe and Rose walk about (on Game; on
   Light and Base everyone stands still).
 - **Honey bees:** three skeps by the trail from the farm to the bar. Their bees keep the hours of the island. They are no
   colony of the bees' shared history, and give no honey.
-- **What is only drawn:** the corn and pumpkin fields are outlines. The lake and the rivers, which run into the sea, are
+- **What is only drawn:** the lake and the rivers, which run into the sea, are
   drawn on the ground and hold no real water. Beds, fires and jars are furniture and cannot be used.
 - **Farmer Bill's chickens** are an ordinary flock (`ember-farm`), added last in `land/chickens.ts` so no other flock's
   name or place depends on it.
-- **Light:** the nights are long this far south, so ten signposts carry a lantern, a lamp hangs in each lived-in house, and
+- **Light:** the nights are long this far south, so twelve posts carry a lantern, a lamp hangs in each lived-in house, and
   the marks show faintly.
 
 ## Ember's Throne
