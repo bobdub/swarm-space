@@ -41,6 +41,7 @@ import {
 } from '@/lib/world/evolvedHarvest';
 
 import { _resetSpeciesNamesForTest, listDiscoveries, mergeSpeciesName } from '@/lib/world/speciesNamesStore';
+import { evolvedTakes } from '@/lib/world/evolvedTakes';
 import { clickEvolved } from '@/lib/world/speciesDiscovery';
 
 const AXE = 'tool_axe_stone', KNIFE = 'tool_knife_stone', BUCKET = 'tool_bucket_wood', SHOVEL = 'tool_shovel_stone';
@@ -142,12 +143,12 @@ describe('closest-kin rules', () => {
     expect(await swing(tool)).toBe(true);
     expect(harvest).toHaveBeenCalledWith(kind, qty);
     expect(isTaken('shore-test', life.colony.cells.id[0])).toBe(true);
-    // The lineage gives once an epoch, and all of it is back with the next.
-    await swing(tool);
-    expect(harvest).toHaveBeenCalledTimes(1);
+    // Every one of them can be taken, each once, and all are back with the next epoch.
+    for (let i = 0; i < 5; i++) await swing(tool);
+    expect(harvest).toHaveBeenCalledTimes(3);
     place(kin, { epoch: EPOCH + 1 });
     await swing(tool);
-    expect(harvest).toHaveBeenCalledTimes(2);
+    expect(harvest).toHaveBeenCalledTimes(4);
   });
 
   it('tree: a bucket picks ripe fruit and leaves it standing, an axe brings it down for wood', async () => {
@@ -169,8 +170,26 @@ describe('closest-kin rules', () => {
     expect(isTaken('shore-test', life.colony.cells.id[0])).toBe(true);
   });
 
+  it('trees: each bears its own fruit once and can be felled, and a picked one\'s seedling bears its own', async () => {
+    const { life } = place('tree', { bodies: 2 });
+    const [first, second] = life.colony.cells.id;
+    for (let i = 0; i < 4; i++) await swing(BUCKET);
+    expect(harvest.mock.calls).toEqual([['food', 3], ['food', 3]]);
+    expect(String(toastFns.message.mock.calls.at(-1)?.[1]?.description)).toMatch(/bear again/);
+    // It divides: the one that stays is the picked tree, the other a new one.
+    followLife('shore-test', { type: 'fission', parentId: first, parentEnergy: 1, parentAge: 50, daughters: [11, 12], energies: [0.5, 0.5] });
+    life.colony.cells.id.set([11, 12]);
+    for (let i = 0; i < 3; i++) await swing(BUCKET);
+    expect(harvest).toHaveBeenCalledTimes(3);
+    life.colony.cells.id.set([first, second]);
+    for (let i = 0; i < 2 * HITS_TO_FELL; i++) await swing(AXE);
+    expect(harvest.mock.calls.slice(3)).toEqual([['wood', WOOD_PER_TREE], ['wood', WOOD_PER_TREE]]);
+  });
+
   it('bee: a bucket takes honey and leaves them, any other tool breaks their home for no honey', async () => {
     const { life } = place('bee');
+    await swing(BUCKET);
+    // One home, however many bees are out: its comb is emptied once.
     await swing(BUCKET);
     expect(harvest.mock.calls).toEqual([['honey', 3]]);
     const ids = [...life.colony.cells.id.subarray(0, 3)];
@@ -187,14 +206,17 @@ describe('closest-kin rules', () => {
     expect(harvest).not.toHaveBeenCalled();
     expect(evolvedFishNear(HOME)).toBe(true);
     expect(hookableEvolvedShark(HOME)).toBeNull();
-    landEvolvedFish(HOME);
-    expect(isTaken('nursery-test', fish.life.colony.cells.id[0])).toBe(true);
+    for (let i = 0; i < 3; i++) {
+      expect(evolvedFishNear(HOME)).toBe(true);
+      landEvolvedFish(HOME);
+      expect(isTaken('nursery-test', fish.life.colony.cells.id[i])).toBe(true);
+    }
     expect(evolvedFishNear(HOME)).toBe(false);
 
     place('shark', { ...sea, epoch: EPOCH + 1 });
     const ref = hookableEvolvedShark(HOME)!;
     expect(evolvedStillThere(ref, HOME)).toBe(true);
-    landEvolvedShark(ref, HOME);
+    for (let i = 0; i < 3; i++) expect(landEvolvedShark(ref, HOME)).not.toBeNull();
     expect(evolvedStillThere(ref, HOME)).toBe(false);
 
     place('fish', { epoch: EPOCH + 2 });
@@ -339,15 +361,28 @@ describe('only this player remembers', () => {
   it('survives a reload within the epoch, and follows a body through its divisions', async () => {
     clockAt(EPOCH);
     standAt(HOME);
-    const { life } = place('chicken');
+    const { life } = place('chicken', { bodies: 1 });
     await swing(KNIFE);
     const id = life.colony.cells.id[0];
     _resetEvolvedHarvestForTest(false);
     followLife('shore-test', { type: 'fission', parentId: id, parentEnergy: 1, parentAge: 9, daughters: [11, 12], energies: [0.5, 0.5] });
     expect([id, 11, 12].every((x) => isTaken('shore-test', x))).toBe(true);
-    place('chicken');
+    place('chicken', { bodies: 1 });
     await swing(KNIFE);
     expect(harvest).toHaveBeenCalledTimes(1);
+  });
+
+  it('a catch told by another device also takes what this one already saw born of it', () => {
+    clockAt(EPOCH);
+    const { life } = place('chicken', { bodies: 1 });
+    const id = life.colony.cells.id[0];
+    const born = (parentId: number, daughters: [number, number]) =>
+      followLife('shore-test', { type: 'fission', parentId, parentEnergy: 1, parentAge: 9, daughters, energies: [0.5, 0.5] });
+    born(id, [11, 12]);
+    born(12, [13, 14]);
+    expect(isTaken('shore-test', 14)).toBe(false);
+    evolvedTakes.add({ [EPOCH]: { gone: [`shore-test:${id}`], rest: [] } });
+    expect([11, 12, 13, 14].every((x) => isTaken('shore-test', x))).toBe(true);
   });
 
   it('watching a colony changes nothing in it', () => {
