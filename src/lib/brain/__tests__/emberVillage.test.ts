@@ -6,7 +6,7 @@ import { bridgeAxis, bridgeRiseAt, EMBER_BRIDGES, EMBER_FENCES, EMBER_PLACES, EM
 import { EMBER_SIGNS, emberWalk, signArms } from '../emberIsle/emberSigns';
 import { emberSolidDeck, emberSolids } from '../emberIsle/emberSolids';
 import { EMBER_HOUSES } from '../emberIsle/emberHouses';
-import { EMBER_FOLK, folkSpot } from '../emberIsle/emberFolk';
+import { EMBER_FOLK, placeSpot } from '../emberIsle/emberFolk';
 import { DRAGON_GENESIS_S } from '../dragons';
 import { groundElevationAt } from '../groundHeight';
 import { isGroundCleared, registerClearedGround } from '../nature/clearedGround';
@@ -143,7 +143,7 @@ describe("the finished village of Ember's Brew", () => {
 
   it('keeps everyone clear of the fences and stalls', () => {
     for (const f of EMBER_FOLK) {
-      const n = folkSpot(f, DRAGON_GENESIS_S + 5000).normal;
+      const n = placeSpot(f, DRAGON_GENESIS_S + 5000).normal;
       if (f.drawn) expect(emberSolidDeck().confine!(n, groundElevationAt(n), 0.1), f.npc.name).toBeNull();
     }
   });

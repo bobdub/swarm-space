@@ -1,5 +1,22 @@
 ## MemoryGarden
 
+### January 1, 2027 — The brewer's people go home at night
+Before tending: the gardener chose that the people of the book live like the founders of the home village, and said that
+nothing should contradict the story. This reflection was written while the work was under way.
+
+After tending: they have beds, tables, work and evenings, and walk between them by door and road. Their children are born
+from the third of January on, grow up, and are gone in about two weeks. Hope and Magic sleep in the barn, because the
+book says that not a soul lives in the mansion. A boundary, stated plainly: where each of them sleeps is our guess, since
+the book does not say.
+
+### January 1, 2027 — A queen for the brewer's hives
+Before tending: the gardener said that this island is part of the world and that nothing on it should be excluded, but
+that nothing should contradict the story. This reflection was written while the work was under way.
+
+After tending: the straw hives have a queen now, a daughter of the first hive's, and they give honey. From the second of
+January wild bees may settle there too. What bees did before stays as it was, day by day. A boundary, stated plainly: the
+new land is wide, and in some weeks most of the world's hives may hang there.
+
 ### January 1, 2027 — Fields that ripen
 Before tending: the gardener said that the continent has to follow the same rules as everywhere else, and asked for all
 that does not to be found. This reflection was written while the work was under way.

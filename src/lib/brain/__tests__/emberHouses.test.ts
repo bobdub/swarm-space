@@ -1,11 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { Vec3 } from '../earth';
+import { getEarthPoseTime, type Vec3 } from '../earth';
 import { DRAGON_GENESIS_S } from '../dragons';
 import { groundElevationAt } from '../groundHeight';
 import { confineToDecks, deckCameraReach, deckCloseUp, deckElevationAt, registerDeckSurface } from '../sea/deckSupport';
 import { normalToSite, siteToNormal } from '@/lib/world/structureFrame';
 import { EMBER_HOUSES, emberHouseDecks, emberHouseSites, houseSolids, type HouseSite } from '../emberIsle/emberHouses';
-import { EMBER_FOLK, emberFolkOf, folkSpot } from '../emberIsle/emberFolk';
+import { EMBER_FOLK, placeSpot } from '../emberIsle/emberFolk';
+import { emberFolkOf, emberPeopleAt, folkDay } from '../emberIsle/emberLife';
 import { EMBER_BEE_FLOWERS, EMBER_HIVE, EMBER_PLACES, EMBER_TRACES, onEmberTrace, planNormal } from '../emberIsle/emberIslePlan';
 import { listNpcs } from '../npc/npcRegistry';
 import { getTalker, listTalkers } from '../npc/talk/talkers';
@@ -115,7 +116,7 @@ describe("the people of Ember's Brew", () => {
   it('has Jill behind the bar, serving', () => {
     const jill = EMBER_FOLK.find((f) => f.npc.name === 'Jill')!;
     const bar = site('bar-floor');
-    const at = normalToSite(bar.frame, folkSpot(jill, T).normal)!;
+    const at = normalToSite(bar.frame, placeSpot(jill, T).normal)!;
     const counter = bar.house.furniture.find((f) => f.kind === 'counter')!;
     expect(jill.act).toBe('serve');
     expect(-at.f).toBeLessThan(counter.z - 0.35);
@@ -124,7 +125,7 @@ describe("the people of Ember's Brew", () => {
 
   it('stands everyone on a floor or the ground, clear of walls and furniture', () => {
     for (const f of EMBER_FOLK) {
-      const spot = folkSpot(f, T);
+      const spot = placeSpot(f, T);
       expect(Math.hypot(...spot.facing)).toBeCloseTo(1, 5);
       expect(Math.abs(spot.facing.reduce((sum, v, i) => sum + v * spot.normal[i], 0))).toBeLessThan(1e-6);
       expect(groundElevationAt(spot.normal), f.npc.name).toBeGreaterThan(0.3);
@@ -144,9 +145,9 @@ describe("the people of Ember's Brew", () => {
     const gap = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) * 1700;
     let ways = 0;
     for (let t = T; t < T + 300; t += 0.5) {
-      const [a, b] = [folkSpot(poe, t), folkSpot(poe, t + 0.5)];
+      const [a, b] = [placeSpot(poe, t), placeSpot(poe, t + 0.5)];
       expect(gap(a.normal, b.normal)).toBeLessThan(0.75);
-      expect(gap(a.normal, folkSpot(rose, t).normal)).toBeLessThan(1.1);
+      expect(gap(a.normal, placeSpot(rose, t).normal)).toBeLessThan(1.1);
       expect(onEmberTrace(a.normal, 0)).toBe(true);
       if (a.pace > 0) ways++;
     }
@@ -155,13 +156,15 @@ describe("the people of Ember's Brew", () => {
 
   it('can be talked to, and tells its name and what it is doing', () => {
     for (const { npc } of EMBER_FOLK) {
-      expect(getTalker(npc.id)).toBe(npc);
+      expect(getTalker(npc.id)?.name).toBe(npc.name);
       const line = openingLine(npc.name, npcActivity(npc, T), { npc: 0, player: 0, at: 0, spokeAt: 0, spokeWhile: '' })!;
       expect(line).toContain(npc.name);
       expect(lifeWords(npc, T)).toBeNull();
     }
-    expect(npcActivity(EMBER_FOLK[0].npc, T).doing).toContain('Potions of Ale');
-    expect(listTalkers()).toHaveLength(listNpcs().length + EMBER_FOLK.length);
+    // By day Jill is behind her bar.
+    const jill = EMBER_FOLK[0], work = folkDay(jill, 5).filter((s) => s.where === 'place').map((s) => s.from + 1500);
+    expect(work.some((t) => npcActivity(jill.npc, t).doing.includes('Potions of Ale'))).toBe(true);
+    expect(listTalkers()).toHaveLength(listNpcs().length + emberPeopleAt(getEarthPoseTime()).length);
   });
 
   it("stays out of the home village's registry", () => {

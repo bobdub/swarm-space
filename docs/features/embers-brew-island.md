@@ -74,11 +74,21 @@ close to the dragons (31 December 2026), and on 1 January 2027 for a full contin
   porch, and The Boy feeds the hens. Nate minds his stand and Cliff minds the fishing stand. Hope and Magic talk
   before the mansion, and Poe and Rose walk up and down the road. Those who are dead in the story have their graves
   instead. You talk to them, and to the troll, as to any villager ([villager-talk.md](villager-talk.md)).
-  They are in no roster: they do not eat, sleep, age or own anything. Jill, Bell, The Boy, Nate, Cliff, Hope and Magic go
-  their rounds (`round`: stops, and straight lines between them that a test keeps out of walls, stalls and water), and
-  Poe and Rose walk the road, all on the shared clock (on Game; on Light and Base everyone stands still).
-- **Honey bees:** three skeps by the trail from the farm to the bar. Their bees keep the hours of the island. They are no
-  colony of the bees' shared history, and give no honey.
+  They live by the rules of the home village (`emberIsle/emberLife.ts`; "make everything conform to the rules … but nothing
+  should contradict the story", bobdub, 1 January 2027). The village's own needs give each a day by the island's sun: it
+  sleeps in its bed, eats and drinks at its table, and spends the day at the place the story gives it, some with an
+  evening at the bar. It walks between them by door, stairs and road (`emberPaths.ts`), through no wall, stall, fence or
+  water. Hope and Magic sleep in the barn, since nobody lives in the mansion, and Hope and Magic, and Poe and Rose, keep
+  together. The troll keeps to its bridge, and sits down there to eat and sleep.
+- **Their children:** the people of the story do not age or die, like the founders of the home village. From 3 January
+  2027 a child is born every four days. Poe and Rose are the first parents. Later Nate, Cliff, Courage and Dew may have
+  children too, but only with somebody born there, so nobody the story keeps apart becomes a couple. A child takes after
+  both parents, sleeps on a mat in the cabin, plays, grows up in some days, helps in the fields, has children of its own,
+  and lives 14 to 17 days. All of it follows from names and the shared clock: nothing is sent or stored, and none of it
+  enters the home village's roster. A seat is taken only while somebody sits there.
+- **Honey bees:** three skeps by the trail from the farm to the bar. They hold a real colony, settled with a daughter of the
+  village's queen, and give 3 Honey a day to a Bucket. Broken, they are mended and the bees are back after an hour. The
+  people keep them, so the colony is never lost, as in the village. bobdub asked for this on 1 January 2027.
 - **Seats** (`emberIsle/emberSeats.ts`, `EmberSeatPrompt.tsx`): beside a chair, stool or bed in a house that nobody of the
   story sits on, a Sit down button puts you on it (`takePlainSeat` in `lib/pub/seating.ts`). Stand up, or walk off.
 - **What is only drawn:** fires and jars are furniture and cannot be used.
@@ -121,7 +131,8 @@ on 31 December 2026, because at its first 440 m it stood out as a spike from spa
 lower than about 380 m is under the horizon from the middle of the island, so the mountain can't be seen from there; its dragons come to the island instead, and fly round above the village every 11 minutes or so. The gateway and the tablet stand well
 before it instead, about 590 m from the pole, because the dragons strike whoever comes near.
 
-The island is worked out alike on every device; nothing is sent or stored. Wild bees do not settle on it, because their
-shared history began before it was there; those of the two old islets keep their places (`OLD_ISLET_FLOWERS` in `wildHives.ts`). The land may be claimed like any other.
+The island is worked out alike on every device; nothing is sent or stored. Wild bees settle on it
+like anywhere else from 2 January 2027, 05:11 UTC (`EMBER_BEE_DAY` in `wildHives.ts`); until then only those of the two old islets have places there,
+because their shared history began before the land did. The land may be claimed like any other.
 
 Distances in the story are miles (60 from the mountain to town); the plan keeps the layout, not the scale.

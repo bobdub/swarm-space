@@ -68,3 +68,8 @@ The mini map shows every hive with 🐝.
 Only fellings and broken hives, as nature events that last an hour. Queens,
 swarms and hives follow from the shared clock and the ground
 (`src/lib/brain/evolution/beeLife.ts`, `src/lib/brain/nature/wildHives.ts`).
+
+## Ember's Brew
+
+The skeps there hold a colony of their own, a daughter hive of the village's, kept by people and so never lost. Wild bees
+settle on that land from 2 January 2027, 05:11 UTC. Nothing about either changes what other bees did before that day.
