@@ -19,6 +19,7 @@ import { INTO_THE_PUB } from './tavernDoorSite';
 import { ravenDeck, ropeFooting, shipFooting } from './shipDeck';
 import { HELM, STERN_Z, TAVERN_LANDING } from './shipLayout';
 import { isCindraLava } from '@/lib/brain/cindraLava';
+import { recordPoseAt } from '@/lib/brain/recordSky';
 import { PLANETS, PLANET_IDS, planetFrame, pullAt } from '@/lib/brain/planets';
 import { SPACE_EDGE_M, WORLDS, frameOf, nearestWorld, wayIn, type WorldId } from './worlds';
 
@@ -803,6 +804,20 @@ describe('word of her in space', () => {
     ]) expect(decodeRaven({ ...good, ...bad }, 20), JSON.stringify(bad)).toBeNull();
   });
 
+  it('keeps her place from the Earth when an older version saved or sent it from the Sun', () => {
+    const t = 31_500_000;
+    const { center, sun } = recordPoseAt(t);
+    const place: Vec3 = [9000, -12_000, 4000];
+    const fromSun = place.map((v, i) => v - (sun[i] - center[i])) as Vec3;
+    const old = { e: 5, b: 'ann', m: 0, n: unit(fromSun), h: [1, 0, 0], r: Math.hypot(...fromSun), v: 0, c: 0, w: 0, l: 0, t, s: 1, k: 's', f: { u: [0, 1, 0], d: [0, 0, 0], q: 0 } };
+    const now = decodeRaven(old, t + 1)!;
+    expect(now.k).toBe('x');
+    now.n.forEach((v, i) => expect(v * now.r).toBeCloseTo(place[i], 4));
+    // Passed on, it is not moved again.
+    expect(decodeRaven(JSON.parse(JSON.stringify(now)), t + 1)!.r).toBeCloseTo(now.r, 6);
+    expect(decodeRaven({ ...old, r: 9e5 }, t + 1)).toBeNull();
+  });
+
   it('is never far from a day: the trip there takes a few minutes', () => {
     const w = inSpace();
     const from = w.now;
@@ -963,7 +978,7 @@ describe('the planets', () => {
       if (had && a.now > START + 60) worst = Math.max(worst, Math.hypot(p[0] - had[0], p[1] - had[1], p[2] - had[2]) - clear(a) * 0.01);
       had = q;
     });
-    expect([...seen]).toEqual(['earth', 's', 'cindra']);
+    expect([...seen]).toEqual(['earth', 'x', 'cindra']);
     expect(b.raven.world().id).toBe('cindra');
     expect(worst).toBeLessThan(15);
     expect(b.where('bob').x).toBeCloseTo(1, 2);
@@ -985,7 +1000,7 @@ describe('the planets', () => {
     expect(w.raven.inSpace()).toBe(true);
     expect(w.raven.note()).toBe('edge');
     expect(away()).toBeCloseTo(SPACE_EDGE_M, 0);
-    expect(decodeRaven(JSON.parse(JSON.stringify(w.raven.presence()!.rv)), w.now)?.k).toBe('s');
+    expect(decodeRaven(JSON.parse(JSON.stringify(w.raven.presence()!.rv)), w.now)?.k).toBe('x');
   }, 30000);
 
   it('tells the way through one frame from the way through another', () => {
@@ -1006,6 +1021,6 @@ describe('the planets', () => {
     const w = inSpace();
     const wire = w.raven.presence()!.rv!;
     expect(decodeRaven({ ...wire, k: 'pluto' }, w.now)).toBeNull();
-    expect(decodeRaven({ ...wire, k: 's', r: SPACE_EDGE_M * 2 }, w.now)).toBeNull();
+    expect(decodeRaven({ ...wire, k: 'x', r: SPACE_EDGE_M * 2 }, w.now)).toBeNull();
   });
 });

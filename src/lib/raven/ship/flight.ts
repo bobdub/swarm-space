@@ -38,6 +38,7 @@
  * - Under way the tavern door is the only way off. Whatever else takes you away
  *   (a reload, another page, a lost connection), you are put back where you stood.
  */
+import { recordPoseAt } from '@/lib/brain/recordSky';
 import {
   BODY_SHELL_RADIUS, EARTH_RADIUS, FOOT_CUSHION, earthLocalToWorld, getEarthPose, getEarthPoseTime,
   quatRotate, worldPosToLocalNormal, type Vec3,
@@ -105,11 +106,11 @@ export interface RavenWire {
   a?: AutoTo;
 }
 
-/** As sent: older versions know `m`. */
-type RealmKey = 'm' | 's' | Exclude<WorldId, 'earth' | 'moon'>;
-const realmKey = (r: Realm): RealmKey | undefined => (r === 'earth' ? undefined : r === 'moon' ? 'm' : r === 'space' ? 's' : r);
+/** As sent: older versions know `m`. Deep space was `s` while it was reckoned from the Sun, so they do not take `x` for that. */
+type RealmKey = 'm' | 'x' | Exclude<WorldId, 'earth' | 'moon'>;
+const realmKey = (r: Realm): RealmKey | undefined => (r === 'earth' ? undefined : r === 'moon' ? 'm' : r === 'space' ? 'x' : r);
 const realmOf = (k: unknown): Realm | null =>
-  k === undefined ? 'earth' : k === 'm' ? 'moon' : k === 's' ? 'space' : isWorld(k) && k !== 'earth' && k !== 'moon' ? k : null;
+  k === undefined ? 'earth' : k === 'm' ? 'moon' : k === 'x' ? 'space' : isWorld(k) && k !== 'earth' && k !== 'moon' ? k : null;
 
 /** Where a player stands aboard, in the ship frame. */
 export interface AboardWire { x: number; y: number; z: number; /** Outside, on a rope. */ t?: 1 }
@@ -130,10 +131,22 @@ const LEVEL_TOP_M = 450;
 /** Room for the epoch and clock of a peer whose clock runs a little ahead (s). */
 const AHEAD_S = 10;
 
+/** Deep space as versions before gravity moved the sky saved and sent it: from the Sun as it stood then. She keeps her place from the Earth. */
+function fromOldSpace(o: Record<string, unknown>): Record<string, unknown> | null {
+  if (!isUnit(o.n) || !within(o.r, 0, OLD_EDGE_M) || !isNum(o.t)) return null;
+  const { center, sun } = recordPoseAt(o.t);
+  const at = plus(scale(o.n, o.r), [sun[0] - center[0], sun[1] - center[1], sun[2] - center[2]], 1);
+  return { ...o, k: 'x', n: norm(at), r: Math.hypot(...at) };
+}
+/** How far from the Sun (m) space went then. */
+const OLD_EDGE_M = 200_200;
+
 /** Validate her state from the network. */
 export function decodeRaven(raw: unknown, now: number): RavenWire | null {
   if (!raw || typeof raw !== 'object') return null;
-  const o = raw as Record<string, unknown>;
+  const sent = raw as Record<string, unknown>;
+  const o = sent.k === 's' ? fromOldSpace(sent) : sent;
+  if (!o) return null;
   if (typeof o.b !== 'string' || !o.b || o.b.length >= 128) return null;
   if (!within(o.e, 1, (now + AHEAD_S) * 10) || !within(o.t, 0, now + AHEAD_S) || !within(o.s, 0, now + AHEAD_S)) return null;
   if (!isUnit(o.n) || !isUnit(o.h) || (o.f === undefined && Math.abs(dot(o.n, o.h)) > 1e-3)) return null;
