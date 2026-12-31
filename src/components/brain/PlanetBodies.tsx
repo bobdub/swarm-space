@@ -8,10 +8,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { getEarthPose } from '@/lib/brain/earth';
+import { getEarthPose, getEarthPoseTime } from '@/lib/brain/earth';
 import { CINDRA_VEIN_GLSL } from '@/lib/brain/cindraLava';
 import { globeGeometry } from '@/lib/brain/globeGeometry';
 import { PLANETS, PLANET_IDS, planetPose, type PlanetId } from '@/lib/brain/planets';
+import { VerdanePools } from './VerdanePools';
 import { SUN_SHADOW_GLSL, sunShadowUniforms } from './sunShadowBinding';
 
 /** The ground is drawn whole within this distance of its mean surface (m), and coarser past the second. */
@@ -127,8 +128,9 @@ function PlanetBody({ id }: { id: PlanetId }) {
   const geometry = useMemo(() => globeGeometry(planet.globe, near ? 1 : COARSE), [planet, near]);
   useEffect(() => () => geometry.dispose(), [geometry]);
   const uniforms = useMemo(() => ({ ...sunShadowUniforms, uToSun: { value: new THREE.Vector3() }, uRadius: { value: planet.radius } }), [planet]);
+  const pools = useMemo(() => ({ toSun: { value: new THREE.Vector3() }, time: { value: 0 } }), []);
   const shader = useMemo(() => fragmentShader(id), [id]);
-  const tmp = useMemo(() => ({ m: new THREE.Matrix4(), a: new THREE.Vector3(), b: new THREE.Vector3(), c: new THREE.Vector3() }), []);
+  const tmp = useMemo(() => ({ m: new THREE.Matrix4(), q: new THREE.Quaternion(), a: new THREE.Vector3(), b: new THREE.Vector3(), c: new THREE.Vector3() }), []);
 
   useFrame(({ camera }) => {
     const g = group.current;
@@ -138,6 +140,11 @@ function PlanetBody({ id }: { id: PlanetId }) {
     uniforms.uToSun.value.set(pose.sun[0] - at[0], pose.sun[1] - at[1], pose.sun[2] - at[2]).normalize();
     g.position.set(at[0] - pose.center[0], at[1] - pose.center[1], at[2] - pose.center[2]);
     g.quaternion.setFromRotationMatrix(tmp.m.makeBasis(tmp.a.set(...x), tmp.b.set(...y), tmp.c.set(...z)));
+    if (id === 'verdane') {
+      pools.toSun.value.copy(uniforms.uToSun.value).applyQuaternion(tmp.q.copy(g.quaternion).invert());
+      // Short enough for a shader's numbers; the jump comes once in a few hours.
+      pools.time.value = getEarthPoseTime() % 10_000;
+    }
     const far = Math.hypot(camera.position.x - at[0], camera.position.y - at[1], camera.position.z - at[2]) - planet.radius;
     if (near ? far > FAR_M : far < NEAR_M) setNear(!near);
   });
@@ -147,6 +154,7 @@ function PlanetBody({ id }: { id: PlanetId }) {
       <mesh geometry={geometry}>
         <shaderMaterial uniforms={uniforms} vertexShader={vertexShader} fragmentShader={shader} />
       </mesh>
+      {id === 'verdane' && near && <VerdanePools {...pools} />}
     </group>
   );
 }

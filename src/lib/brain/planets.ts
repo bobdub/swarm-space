@@ -21,6 +21,7 @@ import {
   EARTH_RADIUS, SOLAR_ORBIT_PERIOD, SUN_DISTANCE, getEarthPose, quatRotate, type EarthPose, type Vec3,
 } from './earth';
 import { registerFooting, type Frame } from './footing';
+import { digPools } from './verdanePools';
 import { globeFooting, makeGlobe, seeded, type Globe } from './globe';
 
 export type PlanetId = 'cindra' | 'verdane' | 'nivara';
@@ -144,14 +145,16 @@ function cindraShape() {
 
 /** The steep sides of Verdane's tablelands, about 35 degrees and more. The gentler ones can be walked down. */
 export const VERDANE_CLIFF = 0.7;
-/** Verdane: copper-green tablelands in steps, with rippled flats between. */
+/** Verdane: copper-green tablelands in steps, with rippled flats between, and a few pools (`verdanePools.ts`). */
+const VERDANE_R = 640;
 function verdaneShape() {
   const a = noise(0x92);
   const STEP = 9;
   return (n: Vec3): number => {
     const rise = (0.7 * a(n, 3.1) + 0.3 * a(n, 8.7)) * 5;
     const floor = Math.floor(rise);
-    return (floor + smooth(0.72, 0.98, rise - floor)) * STEP - 2 * STEP + 0.7 * a(n, 26) + 0.35 * Math.sin(n[0] * 60 + 9 * a(n, 6));
+    const h = (floor + smooth(0.72, 0.98, rise - floor)) * STEP - 2 * STEP + 0.7 * a(n, 26) + 0.35 * Math.sin(n[0] * 60 + 9 * a(n, 6));
+    return digPools(n, h, VERDANE_R);
   };
 }
 
@@ -180,7 +183,7 @@ const MATTER: readonly Matter[] = [
   // A small heart of iron: the heaviest going of the three.
   { id: 'cindra', name: 'Cindra', radius: CINDRA_R, density: 7900, orbit: 27_000, lean: 0.07, phase: 5.2, day: 45 * MINUTE, north: tilted(0.1, 0.4), shape: cindraShape() },
   // Rock, and the shortest day.
-  { id: 'verdane', name: 'Verdane', radius: 640, density: 4900, orbit: 35_000, lean: -0.11, phase: 1.3, day: 24 * MINUTE, north: tilted(0.42, 2.1), cliff: VERDANE_CLIFF, shape: verdaneShape() },
+  { id: 'verdane', name: 'Verdane', radius: VERDANE_R, density: 4900, orbit: 35_000, lean: -0.11, phase: 1.3, day: 24 * MINUTE, north: tilted(0.42, 2.1), cliff: VERDANE_CLIFF, shape: verdaneShape() },
   // Ice over a little stone, and the lightest.
   { id: 'nivara', name: 'Nivara', radius: NIVARA_R, density: 2300, orbit: 44_000, lean: 0.16, phase: 3.4, day: 80 * MINUTE, north: tilted(0.65, 4.4), shape: nivaraShape() },
 ];
