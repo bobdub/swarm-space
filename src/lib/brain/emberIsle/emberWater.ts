@@ -158,6 +158,27 @@ export function emberWaterDepthAt(n: Vec3): number {
   return ground === null ? 0 : Math.max(0, emberWaterLevelAt(n)! - ground);
 }
 
+/** Where the level map says there is no water. */
+export const EMBER_DRY = -1000;
+/** The water's level (m above mean sea level) at every grid square, `EMBER_DRY` away from it. */
+export function emberLevelMap(): Float32Array {
+  const { index, level, weight } = emberWater();
+  return Float32Array.from(index, (node) => (node >= 0 && weight[node] > 0 ? level[node] : EMBER_DRY));
+}
+
+/** Grid squares to a radian, and from the island's middle to the grid's edge. */
+const PER_RADIAN = (EARTH_RADIUS / STEP_M).toFixed(4), TO_EDGE = (HALF + 0.5).toFixed(1);
+/** `emberLevel(v, map)`: the level under a direction given as its shares along the island's right, north and up. */
+export const EMBER_LEVEL_GLSL = /* glsl */ `
+  float emberLevel(vec3 v, highp sampler2D map) {
+    if (v.z < 0.985) return ${EMBER_DRY.toFixed(1)};
+    float s = max(length(v.xy), 1e-7);
+    vec2 at = (v.xy * (atan(s, v.z) * ${PER_RADIAN} / s) + ${TO_EDGE}) / ${EMBER_GRID.toFixed(1)};
+    if (at.x < 0.0 || at.y < 0.0 || at.x > 1.0 || at.y > 1.0) return ${EMBER_DRY.toFixed(1)};
+    return texture2D(map, at).r;
+  }
+`;
+
 const glsl = (v: Vec3) => `vec3(${v.map((x) => x.toFixed(8)).join(', ')})`;
 /** `emberCut(n, mask)`: is the ground in this Earth-local direction cut open for the water's own bed? As `emberMetres`. */
 export const EMBER_CUT_GLSL = /* glsl */ `
@@ -166,8 +187,8 @@ export const EMBER_CUT_GLSL = /* glsl */ `
     if (up < 0.985) return false;
     vec2 m = vec2(dot(n, ${glsl(EMBER_ISLE_RIGHT)}), dot(n, ${glsl(EMBER_ISLE_NORTH)}));
     float s = max(length(m), 1e-7);
-    m *= atan(s, up) * ${(EARTH_RADIUS / STEP_M).toFixed(4)} / s;
-    vec2 at = (m + ${(HALF + 0.5).toFixed(1)}) / ${EMBER_GRID.toFixed(1)};
+    m *= atan(s, up) * ${PER_RADIAN} / s;
+    vec2 at = (m + ${TO_EDGE}) / ${EMBER_GRID.toFixed(1)};
     if (at.x < 0.0 || at.y < 0.0 || at.x > 1.0 || at.y > 1.0) return false;
     return texture2D(mask, at).r > 0.5;
   }

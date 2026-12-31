@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { EMBER_BRIDGES, EMBER_PROPS, EMBER_SHIP, EMBER_TRACES, bridgeAxis, bridgeRiseAt, emberIsleNormal, planMetres, planNormal, traceLine } from '../emberIsle/emberIslePlan';
-import { emberBankAt, emberWater, emberWaterDepthAt, emberWaterGroundAt, emberWaterLevelAt } from '../emberIsle/emberWater';
+import { EMBER_DRY, EMBER_GRID, STEP_M, emberBankAt, emberLevelMap, emberWater, emberWaterDepthAt, emberWaterGroundAt, emberWaterLevelAt } from '../emberIsle/emberWater';
 import { SHIP, emberBoatDecks, shipHalfBeam } from '../emberIsle/emberBoats';
 import { emberSolidDeck } from '../emberIsle/emberSolids';
 import { emberHouseSites } from '../emberIsle/emberHouses';
@@ -83,5 +83,18 @@ describe("the water of Ember's Brew", () => {
     expect(feet).toBeGreaterThan(waterLevelAt(at(0, 0)) + 0.8);
     // She floats clear of both banks, with water under all of her.
     for (let z = SHIP.stern; z <= SHIP.bow; z += 0.5) for (const k of [-1, 1]) expect(emberWaterDepthAt(at(k * shipHalfBeam(z), z)), String(z)).toBeGreaterThan(0.4);
+  });
+
+  it('gives the shaders the level the swimmer reads', () => {
+    const map = emberLevelMap(), { x, z, weight, level } = emberWater();
+    let wet = 0;
+    for (let i = 0; i < x.length; i += 97) {
+      const at = (Math.round(z[i] / STEP_M) + (EMBER_GRID - 1) / 2) * EMBER_GRID + Math.round(x[i] / STEP_M) + (EMBER_GRID - 1) / 2;
+      expect(map[at]).toBe(weight[i] > 0 ? level[i] : EMBER_DRY);
+      const n = emberIsleNormal(x[i], z[i]);
+      if (emberWaterDepthAt(n) > 0.3) { wet++; expect(map[at]).toBeCloseTo(emberWaterLevelAt(n)!, 0); }
+    }
+    expect(wet).toBeGreaterThan(20);
+    expect(map[0]).toBe(EMBER_DRY);
   });
 });
