@@ -51,6 +51,17 @@ sunrises and the mountain in sight (31 December 2026).
 - **Light:** the nights are long this far south, so twelve posts carry a lantern, a lamp hangs in each lived-in house, and
   the marks show faintly.
 
+## Reading a relic
+
+A gleam floats over each relic. A click or tap on it, or the button that shows within 3 m, unrolls its poem on a scroll
+(`components/brain/RelicScroll.tsx`) with its author, its book and a link to that poem on Wattpad.
+
+- Which relic shows which poem, and where it is: `EMBER_RELICS` in `lib/brain/emberIsle/emberRelics.ts`.
+- The poems are the author's words, verbatim (spelling included), in `relicPoems.ts`, loaded when a scroll first opens.
+- **Songs**: add `'<poem title>': '<YouTube link>'` to `SONGS` in `emberRelics.ts`. No link, no button.
+- **The barkeeper's sword** is hidden until its grave is dug (press and hold). This is kept on the member's own device
+  (`relicStore.ts`) and never sent, so each visitor finds it buried.
+
 ## Ember's Throne
 
 The throne is the dragons' roost itself, the white throne under the Magical Eye on the flat top of their mountain at

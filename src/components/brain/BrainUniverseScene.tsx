@@ -95,6 +95,7 @@ import { CellLifeLayer } from '@/components/brain/evolution/CellLifeLayer';
 import { ChickenLayer } from '@/components/brain/land/ChickenLayer';
 import { DragonLayer } from '@/components/brain/DragonLayer';
 import { EmberIsleLayer } from '@/components/brain/EmberIsleLayer';
+import { RelicPrompt, RelicScroll } from '@/components/brain/RelicScroll';
 import { BoatHoldButton, JumpButton } from '@/components/brain/sea/BoatControls';
 import { TradingStandPrompt } from '@/components/brain/TradingStandModal';
 import { ShipControls, useCrewRole } from '@/components/brain/sea/ShipWheel';
@@ -1028,7 +1029,7 @@ const VillageProps = memo(function VillageProps({ selfId }: { selfId: string | n
   <ChickenLayer />
   <DragonLayer />
   {/* The village of Ember's Brew, traced on its own island by the dragons' roost. */}
-  <EmberIsleLayer />
+  <EmberIsleLayer selfId={selfId || undefined} />
   <Scarecrow />
   <PubDrinkProps />
     </>
@@ -3041,6 +3042,8 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
 
       {/* The ring over a villager being held, and the conversation it opens. */}
       <NpcTalkPanel playerId={user?.id || selfId} />
+      {/* A relic of Ember's Brew: its poem on a scroll. */}
+      <RelicScroll />
 
       {/* 3-D scene. Without WebGL (or if the world throws) only this view is
           replaced, so chat, voice and an incoming invite keep running. */}
@@ -3301,6 +3304,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
           <BoatHoldButton selfId={selfId} mobile={isMobile} />
           {raven.enabled && <RavenHud toVillage={toVillage} host={raven} mobile={isMobile} />}
           {!crewRole && !flying && <PondRodPrompt selfId={selfId} />}
+          {!crewRole && !flying && <RelicPrompt selfId={selfId} />}
           {!crewRole && !flying && <TradingStandPrompt selfId={selfId} />}
           <ShipControls mobile={isMobile} readoutTarget={boatReadoutTarget} />
         </>

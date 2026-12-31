@@ -1,5 +1,15 @@
 ## MemoryGarden
 
+### December 31, 2026 — Poems by the things they are about
+Before tending: the relics stood in their places and said nothing. The gardener asked that each one
+open its own poem, and that the sword come up from the barkeeper's grave. This reflection was written while the work
+was under way.
+
+After tending: a small light hangs over each relic, and a touch unrolls the poem as it was written, spelling and all,
+with the way to its book. The sword can be dug up and laid back. A boundary, stated plainly: the songs have a place
+kept for them and nothing in it, because nobody has yet said which they are. And each visitor digs up the
+sword only for themselves.
+
 ### December 31, 2026 — The village behind the signposts
 Before tending: the gardener walked the brewer's island and found signs standing where the things they named should
 have been, and asked for the whole village. This reflection was written while the work was under way.
