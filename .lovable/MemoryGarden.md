@@ -3525,3 +3525,7 @@ After tending: it is 90 metres, as high as the volcano, and the throne, the Eye,
 Before tending: the dragons had a nest and never once came down to it. They circled day and night. The gardener said they need to roost. Written during the work, not before it.
 
 After tending: they take turns. One glides down beside the throne, folds its wings and sleeps, while the other keeps the sky, and everyone sees the same landing. Each also flies out to Ember's Brew and round above the village, whose people could no longer see the mountain. Boundary, stated plainly: a sleeping dragon hurts nobody, nor does one over the island, but one landing on or circling the mountain still can, and a walker can pass through a sleeper as if it were not there.
+
+### December 31, 2026 — A node before the window
+Before tending: the gardener asks for the computer to keep its own place in the mesh, before a browser window opens. The caretaker writes the three doors down first, leaving keys with their keeper and marking what is still a design rather than a working path.
+After tending: the three doors stand first on the roadmap: a guarded local bridge, a computer that owns its node, and public introductions apart from storage. The caretaker has built no door today; migration and admission remain named questions, and real devices must try the paths before anybody calls them open.
