@@ -14,21 +14,26 @@
  * village island's meadow it also took hold on the bed of the village pond
  * (`getPondBed`), where the same rules run under water (`env.wet`).
  *
+ * Spores of the meadows' mushrooms grew by the paths of Ember's Brew
+ * (`getMushroomBeds`, `spores.ts`), the only places chosen by hand: they are where the story has them.
+ *
  * The newcomers (`newcomers.ts`) get places of their own, chosen after all of these.
  */
 import { BEACH_TOP_M } from '../beach';
+import { EMBER_MUSHROOMS, planNormal } from '../emberIsle/emberIslePlan';
 import { SHARED_VILLAGE_ISLAND_ANCHOR, getEarthLocalSiteFrame, type Vec3 } from '../earth';
 import { groundElevationAt } from '../groundHeight';
 import { getPondCarve } from '../nature/pondCarve';
 import { getVillageDockSite, travel } from '../sea/dockSite';
-import { LANDING_EPOCH, NURSERY_RADIUS_M, POND_PLANTS_VIEW_M, SPREAD_M_PER_EPOCH, SPROUT_EPOCH } from './constants';
+import { LANDING_EPOCH, MUSHROOM_BEDS_VIEW_M, NURSERY_RADIUS_M, POND_PLANTS_VIEW_M, SPREAD_M_PER_EPOCH, SPROUT_EPOCH } from './constants';
 import { meadowEnvOf, pondBedEnvOf, shoreEnvOf, type Founder, type NurseryEnv } from './environment';
 import { FIRST_PLANT } from './firstPlant';
 import { FIRST_WALKER } from './firstWalker';
 import { EARTH_LIFE } from './lifeWorld';
 import { NEWCOMERS, NEWCOMER_FAST_EPOCHS } from './newcomers';
-import { POND_CLEAR_M, arcM, bearing, getNurseries, nurseriesNear, tangents, type Nursery } from './nurseries';
+import { POND_CLEAR_M, arcM, bearing, envFor, getNurseries, nurseriesNear, tangents, type Nursery } from './nurseries';
 import { POND_ENV } from './pondFishLife';
+import { SPORES, SPORE_EPOCH } from './spores';
 
 /** The whole disc stands at least this far above mean sea level (m): clear of tide and swell. */
 export const SHORE_MIN_HEIGHT_M = 0.7;
@@ -40,6 +45,9 @@ export const FIRST_MEADOW_ID = 'meadow-first';
 export const POND_BED_ID = 'pond-bed';
 /** Radius (m) of the pond's bed that plants stand on: always under water. */
 export const POND_BED_R = 5.1;
+/** A mushroom bed's radius (m), and how the beds' ids start. */
+export const MUSHROOM_BED_R = 4;
+export const MUSHROOM_BED_PREFIX = 'ember-mushrooms-';
 /** Meadows keep clear of The Raven and the jetty, and of the village's own ground (m). */
 export const MEADOW_JETTY_CLEAR_M = 90;
 export const MEADOW_VILLAGE_CLEAR_M = 85;
@@ -106,6 +114,7 @@ const apart = (n: Vec3, taken: readonly Nursery[]) => taken.every((s) => arcM(s.
 let cached: Nursery[] | null = null;
 let meadows: Nursery[] | null = null;
 let pondBed: Nursery | null = null;
+let mushroomBeds: Nursery[] | null = null;
 let newcomers: Nursery[] | null = null;
 
 /** Every settled shore, the first walkers' own first. Deterministic and cached. */
@@ -163,6 +172,30 @@ export function getPondBed(): Nursery | null {
   return pondBed;
 }
 
+/** What a mushroom bed of Ember's Brew offers whoever settles there. */
+export const mushroomGround = (n: Vec3): NurseryEnv => meadowEnvOf(envFor(n, null));
+
+/** The mushrooms by the paths of Ember's Brew, each bed from its own spores. Its tangents are shortened, like the pond's. */
+export function getMushroomBeds(): Nursery[] {
+  if (mushroomBeds) return mushroomBeds;
+  const from = getMeadows();
+  const k = MUSHROOM_BED_R / NURSERY_RADIUS_M;
+  const short = (v: Vec3): Vec3 => [v[0] * k, v[1] * k, v[2] * k];
+  mushroomBeds = EMBER_MUSHROOMS.flatMap((at, i) => {
+    const { nurseryId, ...spore } = SPORES[i];
+    const meadow = from.find((m) => m.id === nurseryId);
+    if (!meadow) return [];
+    const home = planNormal(at);
+    const [e1, e2] = tangents(home);
+    const epoch = SPORE_EPOCH + Math.ceil(arcM(meadow.home, home) / SPREAD_M_PER_EPOCH);
+    return [{
+      id: `${MUSHROOM_BED_PREFIX}${i}`, home, e1: short(e1), e2: short(e2),
+      env: { ...mushroomGround(home), founder: { ...spore, epoch } }, nearVillage: false,
+    }];
+  });
+  return mushroomBeds;
+}
+
 /** Every place of the newcomers, each clear of all others. Deterministic and cached; empty of life until its landing. */
 export function getNewcomerSites(): Nursery[] {
   if (newcomers) return newcomers;
@@ -206,6 +239,7 @@ export function lifeSitesNear(n: Vec3, radiusM: number): Nursery[] {
   const near = [...nurseriesNear(n, radiusM), ...[...getShores(), ...getMeadows(), ...getNewcomerSites()].filter((s) => arcM(n, s.home) <= radiusM)];
   const pond = getPondBed();
   if (pond && arcM(n, pond.home) <= Math.min(radiusM, POND_PLANTS_VIEW_M)) near.push(pond);
+  near.push(...getMushroomBeds().filter((b) => arcM(n, b.home) <= Math.min(radiusM, MUSHROOM_BEDS_VIEW_M)));
   return near.sort((a, b) => arcM(n, a.home) - arcM(n, b.home));
 }
 
@@ -213,5 +247,6 @@ export function _resetShoreForTest(): void {
   cached = null;
   meadows = null;
   pondBed = null;
+  mushroomBeds = null;
   newcomers = null;
 }

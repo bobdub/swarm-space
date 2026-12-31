@@ -135,15 +135,6 @@ function still(): Part[] {
   return parts;
 }
 
-function mushroom(): Part[] {
-  const parts: Part[] = [];
-  for (const [x, z, s] of [[0, 0, 1], [0.24, 0.1, 0.6], [-0.18, 0.16, 0.45]]) {
-    parts.push([tube(0.045 * s, 0.065 * s, 0.3 * s, x, -0.02, z, 9), CREAM], [new THREE.SphereGeometry(0.19 * s, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.75, 1).translate(x, 0.26 * s, z), RED], [tube(0.18 * s, 0.17 * s, 0.015, x, 0.25 * s, z, 14), CREAM]);
-    for (let i = 0; i < 6; i++) parts.push([ball(0.028 * s, x + Math.cos(i * 1.05) * 0.12 * s, 0.26 * s + 0.105 * s, z + Math.sin(i * 1.05) * 0.12 * s, 1, 0.6, 1), CREAM]);
-  }
-  return parts;
-}
-
 /** A sitting frog or toad, on what it sits on. */
 function hopper(skin: string, belly: string, spot: string, seat: Part[], y: number): Part[] {
   const parts: Part[] = [
@@ -295,5 +286,5 @@ function shovel(): Part[] {
 }
 
 export const EMBER_THING_PARTS: Partial<Record<EmberPropKind, () => Part[]>> = {
-  hatchStump, stump: () => stump(), well, tradingStand, choppedTree, still, mushroom, frog, toad, cow, wolf, fruitTree, ropeTree, farmGate, jugs, blackFlower, iceRose, shards, sword, cane, flask, shovel,
+  hatchStump, stump: () => stump(), well, tradingStand, choppedTree, still, frog, toad, cow, wolf, fruitTree, ropeTree, farmGate, jugs, blackFlower, iceRose, shards, sword, cane, flask, shovel,
 };

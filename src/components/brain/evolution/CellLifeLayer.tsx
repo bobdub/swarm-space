@@ -43,7 +43,7 @@ import { lifeClockAt } from '@/lib/brain/evolution/lifecycle';
 import { getNurseries, type Nursery } from '@/lib/brain/evolution/nurseries';
 import { EARTH_LIFE } from '@/lib/brain/evolution/lifeWorld';
 import { lifeOn } from '@/lib/brain/evolution/planetSites';
-import { getMeadows, getNewcomerSites, getShores } from '@/lib/brain/evolution/shore';
+import { getMeadows, getMushroomBeds, getNewcomerSites, getShores } from '@/lib/brain/evolution/shore';
 import { LIFE_BUDGETS, LifeRuntime, StressGovernor, type LifeLevel } from '@/lib/brain/evolution/runtime';
 import { keptIn, onDeaths } from '@/lib/world/evolvedDeaths';
 import { followLife, publishLife, stepHunt } from '@/lib/world/evolvedHarvest';
@@ -68,7 +68,7 @@ export function CellLifeLayer() {
   const ready = useRef(false);
   useEffect(() => {
     const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number; cancelIdleCallback?: (id: number) => void };
-    const steps = [getNurseries, getShores, getMeadows, getNewcomerSites];
+    const steps = [getNurseries, getShores, getMeadows, getMushroomBeds, getNewcomerSites];
     let id = 0;
     const next = () => { id = w.requestIdleCallback ? w.requestIdleCallback(run, { timeout: 4000 }) : window.setTimeout(run, 800); };
     const run = () => {

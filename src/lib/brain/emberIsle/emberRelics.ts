@@ -8,7 +8,7 @@
 import { EARTH_RADIUS, type Vec3 } from '../earth';
 import { groundElevationAt } from '../groundHeight';
 import { siteToNormal } from '@/lib/world/structureFrame';
-import { EMBER_PROPS, emberIsleNormal, planMetres, planNormal, type PlanPoint } from './emberIslePlan';
+import { EMBER_MUSHROOMS, EMBER_PROPS, emberIsleNormal, planMetres, planNormal, type PlanPoint } from './emberIslePlan';
 import { emberHouseSites, type FurnitureKind } from './emberHouses';
 
 export const RELIC_AUTHOR = 'MindsGaming';
@@ -100,7 +100,7 @@ export const EMBER_RELICS: readonly EmberRelic[] = [
   { id: 'worm', name: 'The bitten fruit', poems: ['Eat A Worm'], spot: { prop: 'fruit-tree', x: 0.42, y: 0.2, z: 1.6 } },
   { id: 'still', name: 'The burnt still', poems: ['Metal Still Ash'], spot: { prop: 'still', y: 1.2 } },
   { id: 'cane', name: "Death's cane", poems: ["A Tree's Cane"], spot: { prop: 'death-cane', y: 0.6 } },
-  { id: 'mushroom', name: "Mother's mushroom", poems: ["Mother's Mushroom"], spot: { prop: 'mushroom-3', y: 0.25 } },
+  { id: 'mushroom', name: "Mother's mushroom", poems: ["Mother's Mushroom"], spot: { plan: EMBER_MUSHROOMS[3], y: 0.35 } },
   { id: 'ice-rose', name: 'The frozen rose', poems: ['Of Ice and Fire'], spot: { prop: 'ice-rose', y: 0.75, z: 0.18 } },
   { id: 'rope', name: "The boy's rope", poems: ['A Mundane Rope'], spot: { prop: 'rope-tree', y: 0.95, z: 0.4 } },
   { id: 'lake', name: 'The lake', poems: ['Fears Plug'], spot: { plan: [880, 516], y: 0.6 } },

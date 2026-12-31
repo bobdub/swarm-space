@@ -15,6 +15,7 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { Color } from 'three';
 import { getEarthLocalSiteFrame, getEarthPoseTime, SHARED_VILLAGE_ISLAND_ANCHOR } from '@/lib/brain/earth';
+import { EMBER_ISLE_NAME } from '@/lib/brain/emberIsle/emberIsleSite';
 import { getNorthFrame } from '@/lib/brain/mapProjection';
 import { bearingTo, compassPoint, formatDistance } from '@/lib/brain/navigation';
 import { EPOCH_SECONDS, FOUNDER_CELLS } from '@/lib/brain/evolution/constants';
@@ -26,7 +27,7 @@ import { DERIVED, derive } from '@/lib/brain/evolution/model';
 import { getNurseries, type Nursery } from '@/lib/brain/evolution/nurseries';
 import { getAllPlanetLife } from '@/lib/brain/evolution/planetSites';
 import { PLANETS } from '@/lib/brain/planets';
-import { getMeadows, getNewcomerSites, getPondBed, getShores } from '@/lib/brain/evolution/shore';
+import { MUSHROOM_BED_PREFIX, getMeadows, getMushroomBeds, getNewcomerSites, getPondBed, getShores } from '@/lib/brain/evolution/shore';
 import { keptIn } from '@/lib/world/evolvedDeaths';
 import { poseTimeFromCreatedAt } from '@/lib/world/placementController';
 import { listDiscoveries, speciesNamesVersion, subscribeSpeciesNames, type Discovery } from '@/lib/world/speciesNamesStore';
@@ -116,7 +117,7 @@ export function* traceSpecies(
 /** Every place with evolved life. */
 export function lifeSites(): Nursery[] {
   const pond = getPondBed();
-  return [...getNurseries(), ...getShores(), ...getMeadows(), ...getNewcomerSites(), ...(pond ? [pond] : []), ...getAllPlanetLife()];
+  return [...getNurseries(), ...getShores(), ...getMeadows(), ...getNewcomerSites(), ...(pond ? [pond] : []), ...getMushroomBeds(), ...getAllPlanetLife()];
 }
 
 /** "in a meadow, 690 m NE of the village", or "in a pool on Verdane". */
@@ -124,6 +125,7 @@ export function placeOf(site: Nursery): string {
   const { env, on } = site;
   if (on) return `${env.rooted ? 'in a meadow' : env.land ? 'on a shore' : 'in a pool'} on ${PLANETS[on.id].name}`;
   if (env.wet) return 'in the village pond';
+  if (site.id.startsWith(MUSHROOM_BED_PREFIX)) return `by a path of ${EMBER_ISLE_NAME}`;
   const village = getNorthFrame(getEarthLocalSiteFrame(SHARED_VILLAGE_ISLAND_ANCHOR).normal);
   const { bearing, distanceM } = bearingTo(village, site.home);
   const kind = env.rooted ? 'in a meadow' : env.land ? 'on a beach' : 'in the sea';

@@ -8,6 +8,15 @@ After tending: the small things of SwarmOS arrive in an envelope now, and the ho
 copy of who lives there is put in a drawer. If the door will not open twice, the old lock goes back by itself. A boundary,
 stated plainly: the envelope can't carry the foundations, and a house that burns down needs the full backup.
 
+### January 1, 2027 — Mushrooms that came by themselves
+Before tending: the gardener reached for a mushroom on the brewer's paths and could not gather it, and said that
+everything must be governed by evolution. This reflection was written while the work was under way.
+
+After tending: the painted mushrooms are gone. Five kinds that arose in the far meadows have taken root by the same
+paths, and live, spread and die there. On the way a fault came to light: most rooted life everywhere was handled as if
+it were a chicken, so a bucket was refused. A boundary, stated plainly: they look as evolution made them, not as in the
+story, and much else on that land is still only drawn.
+
 ### January 1, 2027 — The map laid down on the land
 Before tending: the gardener wanted the town to fill its continent, and then said it plainly: a village that conforms to
 the map we drew from the book. The sunrises are being mended elsewhere. Written while the work was under way.

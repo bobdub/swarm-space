@@ -13,8 +13,14 @@ in water or 2 on land; an epoch is 10 minutes): they hunt the player. A body
 that only looks like a dragon counts as its next closest kin. What resembles a
 fish or shark on the pond's bed is rooted, and is gathered as a flower.
 
+What is rooted is never an animal, whatever its numbers resemble. In a meadow
+or a mushroom bed it is a **mushroom** if it absorbs more than it makes, else a
+tree, flower or fruit, whichever is nearest. Until 1 January 2027 most rooted
+life counted as chickens or eggs, so a Bucket refused it.
+
 | Closest kin | Tool | Gives |
 |---|---|---|
+| Mushroom | Bucket | 1 Food |
 | Tree | Bucket, once grown | 3 Food, and it stays standing |
 | Tree | Axe, four cuts | 3 Wood |
 | Flower | Bucket | 1 Fibre |
