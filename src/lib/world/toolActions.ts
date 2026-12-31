@@ -1012,7 +1012,7 @@ function chopHive(
   // Shared with every peer: the comb falls and the colony moves house.
   recordNatureEvent('hive-down', block.bodyId, block.anchorPeerId, block.rightOffset, block.forwardOffset, now);
   clearTargetIfBlock(blockId);
-  swingSuccess(toolPrefabId, toolLabel, 'The hive breaks. The bees fly off to build a new one in another tree.');
+  swingSuccess(toolPrefabId, toolLabel, block.meta.look ? 'The hive breaks and the bees fly off. They are back once it is mended, in an hour.' : 'The hive breaks. The bees fly off to build a new one in another tree.');
   return true;
 }
 

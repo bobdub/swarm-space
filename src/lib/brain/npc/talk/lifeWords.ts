@@ -4,7 +4,7 @@
  */
 import { getBuilderRenderMode } from '@/lib/brain/builderRenderModeStore';
 import type { Npc } from '../npcTypes';
-import { emberFolkOf } from '@/lib/brain/emberIsle/emberFolk';
+import { emberFolkOf } from '@/lib/brain/emberIsle/emberLife';
 import { BEDTIME_H, wakeHour } from '../villageNeeds';
 import { lifeAt, villagerClock } from '../villageSchedule';
 

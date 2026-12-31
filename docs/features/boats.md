@@ -120,7 +120,7 @@ Status: **live** in the Brain world. The full design and build history is in
   3.5× in a squall. It builds and lies down over several seconds, and the
   deck carries you with it.
 - **Tides.** The sea rises and falls with the Moon and Sun: two high waters
-  each in-game day (about every 1.7 real hours), a few tens of centimetres,
+  each time the Moon comes round (about every 2.5 real hours), a few tens of centimetres,
   stronger or weaker as the Sun's pull lines up with the Moon's or not.
   Boats, swimmers and the drawn water all ride the same tide.
 - **Wake.** A moving boat leaves a widening, fading wake behind her stern,

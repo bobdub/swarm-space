@@ -168,7 +168,7 @@ function NaturePiece({ block }: { block: BuilderBlock }) {
     case 'tree': return block.meta.look ? <StoryPlant block={block} /> : <Tree color={color} block={block} />;
     case 'fish': return <Fish block={block} color={color} sex={(block.meta?.sex as string) ?? 'female'} />;
     // Keyed by host tree so a hive that moved house starts fresh.
-    case 'hive': return <Hive key={String(block.meta?.treeId ?? '')} color={color} block={block} />;
+    case 'hive': return block.meta.look ? <StoryPlant block={block} /> : <Hive key={String(block.meta?.treeId ?? '')} color={color} block={block} />;
     // Bees are drawn by the hive's swarm (flying between hive and
     // flowers); the queen stays at the hive. Their blocks remain the
     // gameplay record, so nothing is drawn standing on the grass here.
