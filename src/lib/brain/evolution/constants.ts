@@ -137,6 +137,10 @@ export const STABLE_MIN_SHARE = 0.15;
 /** Share a stable species never falls below for long. */
 export const STABLE_REFUGE = 0.1;
 
+// ── Hunting ────────────────────────────────────────────────────────────
+/** Epochs a place where players killed everything stays empty before new life finds its way there: one real day. */
+export const RESETTLE_EPOCHS = 144;
+
 // ── Rooted life ────────────────────────────────────────────────────────
 /** Dead matter in a meadow's soil, for whatever lives by absorbing it, as a share of a full nursery. */
 export const LITTER = 0.5;
