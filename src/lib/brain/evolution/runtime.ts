@@ -111,6 +111,15 @@ export class LifeRuntime {
   private lives = new Map<string, NurseryLife>();
   private checkpoints = new Map<string, Checkpoint>();
 
+  /** `keptAt` tells what players left alive at a place in an epoch (`lib/world/evolvedDeaths.ts`). */
+  constructor(private readonly keptAt?: (siteId: string, epoch: number) => ReadonlyMap<number, number> | undefined) {}
+
+  /** Deaths in `epoch` became known here only now: anything worked out since then is worked out again. */
+  relive(siteId: string, epoch: number): void {
+    if ((this.lives.get(siteId)?.checkpoint.epoch ?? -1) > epoch) this.lives.delete(siteId);
+    if ((this.checkpoints.get(siteId)?.epoch ?? -1) > epoch) this.checkpoints.delete(siteId);
+  }
+
   /** Colonies held now. */
   get size(): number { return this.lives.size; }
   get cachedCheckpoints(): number { return this.checkpoints.size; }
@@ -133,7 +142,7 @@ export class LifeRuntime {
     for (const nursery of keep) {
       let life = this.lives.get(nursery.id);
       if (!life) {
-        life = new NurseryLife(nursery.env, this.checkpoints.get(nursery.id));
+        life = new NurseryLife(nursery.env, this.checkpoints.get(nursery.id), (epoch) => this.keptAt?.(nursery.id, epoch));
         this.lives.set(nursery.id, life);
       }
       const before = { e: life.ops.epochSteps, t: life.ops.ticks };

@@ -24,7 +24,7 @@ does. Entries are kept for the account (`brain-species-found-v1:<user id>`, at m
 
 Each entry has a picture of the species, where it was met, and whether it still
 lives there, lives elsewhere now, or has died out. None of it is stored: evolved
-life is a pure function of its place and the shared clock, so
+life is a pure function of its place, the shared clock and what players killed there, so
 `speciesTracing.ts` lives every place through again, in slices of 6 ms (about two
 seconds in all, while the tab is open), and meets each species on the day it was
 discovered. This also gives pictures to entries made before there were any.

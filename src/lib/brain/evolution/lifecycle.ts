@@ -346,7 +346,8 @@ export class NurseryLife {
   /** Work done so far, for the tests and the governor. */
   readonly ops = { epochSteps: 0, cellTicks: 0, ticks: 0, foundings: 0 };
 
-  constructor(readonly env: NurseryEnv, checkpoint?: Checkpoint) {
+  /** `kept` tells what players left alive in an epoch (`stepCheckpoint`). */
+  constructor(readonly env: NurseryEnv, checkpoint?: Checkpoint, private readonly kept?: (epoch: number) => ReadonlyMap<number, number> | undefined) {
     this.checkpoint = checkpoint ?? genesisCheckpoint(env);
   }
 
@@ -359,7 +360,7 @@ export class NurseryLife {
     let epochs = budget.epochs;
     while (this.checkpoint.epoch < epoch) {
       if (epochs-- <= 0) return false;
-      this.checkpoint = stepCheckpoint(this.checkpoint, this.env);
+      this.checkpoint = stepCheckpoint(this.checkpoint, this.env, this.kept?.(this.checkpoint.epoch));
       this.ops.epochSteps++;
     }
     const colony = this.colony;

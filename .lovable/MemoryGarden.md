@@ -3552,7 +3552,7 @@ Before tending: a hunter who met twelve creatures of one kind could take one, an
 After tending: every creature and plant that is there can be taken, each once. Fruit and honey still have to grow back, tree by tree and comb by comb, and every place fills again within ten minutes. Boundary, stated plainly: a taken creature is gone only for the one who took it, and the shared life goes on unhurt.
 
 
-### January 1, 2027 — None only to be looked at
-Before tending: the gardener came back to say one rule still stood that nature never made. Creatures whose kind was young, or who had changed from their kin, could be watched and not touched. The caretaker had counted that as natural, and it was not. Written during the work, not before it.
+### January 1, 2027 — Dead is dead
+Before tending: the gardener asked why the caretaker kept guarding the evolved creatures. Young kinds could only be watched, and whatever was killed walked again ten minutes later, and had never died for anybody else. The caretaker had called that natural, and it was not. Written during the work, not before it.
 
-After tending: every creature and plant on the Earth's evolved shores can be hunted or gathered, as what it is itself most like. Boundary, stated plainly: settled dragon-kin still hunt the hunter, and life on the other planets can only be met and named so far.
+After tending: every one of them can be hunted or gathered, and a death is a death: for every player, and for the evolution, which goes on only from those that were left. Boundary, stated plainly: a kind can now be hunted out for good, even one somebody named, and one player can do it. A place where nothing is left lies empty for a day before new life finds it. Someone on an older release still sees the dead walking.

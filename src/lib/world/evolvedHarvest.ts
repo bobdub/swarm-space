@@ -2,13 +2,13 @@
  * evolvedHarvest — gathering, fishing and hunting among evolved life.
  *
  * `CellLifeLayer` hands over the colonies it draws (`publishLife`); this
- * module finds the body in reach (`evolution/kin.ts`) and remembers
- * what this player has taken. The colonies themselves are never touched: a
- * taken body goes on living in the shared rules and is only no longer drawn
- * or offered here, until the next epoch (10 minutes) founds its place again.
- * There is no quota: every body can be taken, each of them once. Only what
- * has to grow back rests: the fruit of a tree that was picked, and the honey
- * of a home that was emptied. That memory is the account's
+ * module finds the body in reach (`evolution/kin.ts`). There is no quota, and
+ * what a player kills is dead for everyone (`evolvedDeaths.ts`): it and all
+ * that would have come of it are drawn and offered nowhere again, and the next
+ * epoch (10 minutes) founds its lineage only from what was left of it.
+ * What grows back rests for this player alone until that epoch: the fruit of a
+ * tree that was picked, the honey of a home that was emptied, and bees whose
+ * home was broken. That memory is the account's
  * (`accountKept.ts`), so neither a reload nor another of the player's devices
  * refills a beach; other players are never sent it.
  *
@@ -32,6 +32,7 @@ import type { Nursery } from '@/lib/brain/evolution/nurseries';
 import type { Realized } from '@/lib/brain/evolution/runtime';
 import { pondGrowth, pondHabit, pondPlantHeight, pondPlantReach } from '@/lib/brain/evolution/pondHabit';
 import { TRAITS, T_EARS, T_LEG_LENGTH, T_NECK } from '@/lib/brain/evolution/traits';
+import { deadIn, deathsVersion, recordDeath, _resetEvolvedDeathsForTest } from '@/lib/world/evolvedDeaths';
 import { evolvedTakes, liveEpoch, showEpoch, shownEpoch, type Takes } from '@/lib/world/evolvedTakes';
 import type { SpeciesTraits } from '@/lib/world/speciesNamesStore';
 
@@ -63,13 +64,14 @@ export interface EvolvedBody {
 }
 
 interface Lean { x: number; z: number; vx: number; vz: number }
-interface Taken { gone: Set<string>; rest: Set<string> }
+/** `dead` is what any player killed, `gone` that and what left for this player alone. */
+interface Taken { gone: Set<string>; rest: Set<string>; dead: Set<string> }
 
 let list: ReadonlyArray<Realized<Nursery>> = [];
 let fraction = 0;
 let cap = 0;
 /** What was taken in the epoch on screen, ready to look up, and the stored value it was made from. */
-let taken: (Taken & { from: Takes; epoch: number }) | null = null;
+let taken: (Taken & { from: Takes; epoch: number; deaths: number }) | null = null;
 /** Who came of whom, in the order they were born: this epoch's, and the last one's in case it is still being caught up on. */
 let births = new Map<string, readonly string[]>();
 let olderBirths: typeof births = new Map();
@@ -87,7 +89,8 @@ const pickedKey = (body: string) => `${body}:picked`;
 const combKey = (b: Pick<EvolvedBody, 'siteId' | 'lineage'>) => `${b.siteId}:${b.lineage}:comb`;
 
 /** What was taken stays taken in all that comes of it. A picked tree stays picked, but its seedling bears its own fruit. */
-function inherit({ gone, rest }: Taken, from: string, born: readonly string[]): void {
+function inherit({ gone, rest, dead }: Taken, from: string, born: readonly string[]): void {
+  if (dead.has(from)) for (const key of born) dead.add(key);
   if (gone.has(from)) for (const key of born) gone.add(key);
   if (rest.has(pickedKey(from))) rest.add(pickedKey(born[0]));
 }
@@ -95,9 +98,11 @@ function inherit({ gone, rest }: Taken, from: string, born: readonly string[]): 
 function load(): Taken {
   const from = evolvedTakes.now();
   const epoch = liveEpoch();
-  if (taken?.from !== from || taken.epoch !== epoch) {
+  const deaths = deathsVersion();
+  if (taken?.from !== from || taken.epoch !== epoch || taken.deaths !== deaths) {
     const now = from[epoch];
-    taken = { from, epoch, gone: new Set(now?.gone), rest: new Set(now?.rest) };
+    const dead = new Set(deadIn(epoch).flatMap((r) => r.dead.map((id) => bodyKey(r.site, id))));
+    taken = { from, epoch, deaths, dead, gone: new Set([...now?.gone ?? [], ...dead]), rest: new Set(now?.rest) };
     // It may have been taken on another device, before births this one has already seen.
     for (const seen of [olderBirths, births]) for (const [parent, born] of seen) inherit(taken, parent, born);
   }
@@ -122,7 +127,7 @@ export function publishLife(realized: ReadonlyArray<Realized<Nursery>>, epoch: n
   births = new Map();
 }
 
-/** Has this player taken the body? Then it is not drawn. */
+/** Is the body dead, or gone for this player? Then it is not drawn. */
 export function isTaken(siteId: string, id: number): boolean {
   return load().gone.has(bodyKey(siteId, id));
 }
@@ -309,9 +314,20 @@ export function traitsOfEvolved(b: Pick<EvolvedBody, 'siteId' | 'id'>): SpeciesT
   return null;
 }
 
-/** The body is gone for this player until the next epoch. Others of its kind are still there to take. */
+/** The body is dead, for every player and for good: its lineage goes on from those that are left (`evolvedDeaths.ts`). */
 export function takeEvolved(b: EvolvedBody): void {
   take([bodyKey(b.siteId, b.id)], []);
+  const life = list.find((r) => r.nursery.id === b.siteId)?.life;
+  if (!life) return;
+  const { dead } = load();
+  const { cells, count } = life.colony;
+  let total = 0, alive = 0;
+  for (let i = 0; i < count; i++) {
+    if (cells.lineage[i] !== b.lineage) continue;
+    total++;
+    if (cells.id[i] !== b.id && !dead.has(bodyKey(b.siteId, cells.id[i]))) alive++;
+  }
+  recordDeath(b.siteId, life.checkpoint.epoch, b.lineage, b.id, alive, total);
 }
 
 /** Fruit or honey: the body stays, and that tree or that home has no more until the next epoch. */
@@ -483,6 +499,7 @@ export function _resetEvolvedHarvestForTest(forgetStored = true): void {
   olderBirths = new Map();
   showEpoch(-1);
   evolvedTakes.forget();
+  _resetEvolvedDeathsForTest(forgetStored);
   cuts.clear();
   leans.clear();
   prey = null;

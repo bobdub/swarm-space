@@ -23,7 +23,7 @@
 import {
   BRANCH_BASE, BRANCH_FRACTION, BRANCH_MIN_SHARE, BRANCH_SPIKE, LAND_BRANCH_BASE, LAND_MIN_SHARE, LAND_PACE, LAND_SHARE_DRIFT, LAND_SIGMA,
   LAND_SPECIES_DIVERGENCE, LAND_SPECIES_MIN_EPOCHS, SIGMA_MAX, CHEM_GAIN, COMPETE, EPOCH_TICKS, HAZARD,
-  HET_GAIN, KAPPA, LANDING_SHARE, MAX_LINEAGES, MIN_SHARE, PREDATION, REPRO_RATE, SEA_PACE, SELECT, SHARE_DRIFT,
+  HET_GAIN, KAPPA, LANDING_SHARE, MAX_LINEAGES, MIN_SHARE, PREDATION, REPRO_RATE, RESETTLE_EPOCHS, SEA_PACE, SELECT, SHARE_DRIFT,
   SPECIES_DIVERGENCE, SPECIES_MIN_EPOCHS, STABLE_EPOCHS, STABLE_MIN_SHARE, STABLE_REFUGE, VIABLE_SHARE,
 } from './constants';
 import { MEAN_DAYLIGHT, remainsAt, type Founder, type NurseryEnv } from './environment';
@@ -77,6 +77,8 @@ export interface Checkpoint {
   extinctions: number;
   /** Species that have died out here. */
   lostSpecies: number;
+  /** Set while nothing lives here: the epoch from which players had killed everything. */
+  emptySince?: number;
 }
 
 function baseLineage(env: NurseryEnv, epoch: number): Lineage {
@@ -197,9 +199,18 @@ function settleSpecies(alive: Lineage[]): void {
   }
 }
 
-/** One epoch of selection, extinction, branching and speciation. Pure. */
-export function stepCheckpoint(cp: Checkpoint, env: NurseryEnv): Checkpoint {
+/**
+ * One epoch of selection, extinction, branching and speciation. Pure.
+ * `kept` is what players left alive in it: thousandths of a lineage by its id,
+ * all of it when it isn't named.
+ */
+export function stepCheckpoint(cp: Checkpoint, env: NurseryEnv, kept?: ReadonlyMap<number, number>): Checkpoint {
   const epoch = cp.epoch;
+  if (cp.emptySince !== undefined) {
+    if (epoch + 1 < cp.emptySince + RESETTLE_EPOCHS) return { ...cp, epoch: epoch + 1 };
+    const { emptySince: _over, ...rest } = cp;
+    return { ...rest, epoch: epoch + 1, lineages: [firstLineage(env, epoch + 1)] };
+  }
   const src = cp.lineages;
   const n = src.length;
   let dP = 0, dC = 0, dH = 0, occupancy = 0;
@@ -248,8 +259,14 @@ export function stepCheckpoint(cp: Checkpoint, env: NurseryEnv): Checkpoint {
       provenEpochs: settling && viable && repro > death ? l.provenEpochs + 1 : l.provenEpochs,
     });
   }
+  // The dead stay dead: a lineage goes on from those that were left of it, a stable one too.
+  const hunted = kept !== undefined && kept.size > 0;
+  if (hunted) {
+    total = 0;
+    for (const l of next) total += l.share *= (kept.get(l.id) ?? 1000) / 1000;
+  }
   for (const l of next) {
-    if (!l.stable || l.share >= STABLE_REFUGE) continue;
+    if (l.share === 0 || !l.stable || l.share >= STABLE_REFUGE) continue;
     total += STABLE_REFUGE - l.share;
     l.share = STABLE_REFUGE;
   }
@@ -258,7 +275,7 @@ export function stepCheckpoint(cp: Checkpoint, env: NurseryEnv): Checkpoint {
 
   // Extinction.
   let extinctions = cp.extinctions;
-  let alive = next.filter((l) => l.stable || l.share >= (land ? LAND_MIN_SHARE : MIN_SHARE));
+  let alive = next.filter((l) => (l.stable && l.share > 0) || l.share >= (land ? LAND_MIN_SHARE : MIN_SHARE));
   extinctions += next.length - alive.length;
 
   // Branching: the UQRC operator on a living lineage's genome.
@@ -335,6 +352,8 @@ export function stepCheckpoint(cp: Checkpoint, env: NurseryEnv): Checkpoint {
 
   // An empty nursery is seeded by the base cell again (an empty shore by the
   // same walker from the sea), never by a landmark.
+  // Where players killed everything it stays empty for a while first.
+  if (alive.length === 0 && hunted) return { epoch: epoch + 1, lineages: [], speciations, extinctions, lostSpecies, emptySince: epoch + 1 };
   if (alive.length === 0) alive = [firstLineage(env, epoch + 1)];
   return { epoch: epoch + 1, lineages: alive, speciations, extinctions, lostSpecies };
 }

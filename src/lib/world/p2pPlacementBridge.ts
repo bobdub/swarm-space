@@ -85,6 +85,7 @@ import {
   mergeDroppedToolFacts,
   type DroppedToolFact,
 } from '@/lib/world/droppedToolsStore';
+import { acceptDeaths, attachDeathsGossip, deathPages, deathsDigest, listDeaths } from '@/lib/world/evolvedDeaths';
 import { acceptSpeciesNameMessage, attachSpeciesNameGossip } from '@/lib/world/speciesNameLookup';
 import { acceptVillagerNames, attachVillagerNames } from '@/lib/brain/npc/villagerNaming';
 
@@ -114,6 +115,9 @@ const NATURE_SYNC_RESPONSE = 'nature:events:sync-response';
 const FIRE_CHANNEL = 'fire:event';
 const FIRE_SYNC_REQUEST = 'fire:events:sync-request';
 const FIRE_SYNC_RESPONSE = 'fire:events:sync-response';
+/** Evolved creatures players killed: dead for everyone. */
+const DEATHS_CHANNEL = 'life:deaths';
+const DEATHS_SYNC_REQUEST = 'life:deaths:sync-request';
 const SPECIES_NAME_CHANNEL = 'species:name';
 const VILLAGER_NAMES_CHANNEL = 'npc:names';
 const TOOL_FATE_CHANNEL = 'world:tool:fate';
@@ -377,6 +381,22 @@ export function bootPlacementGossipBridge(): void {
       if (msg) void mesh!.send(PUBSCREEN_SYNC_RESPONSE, peerId, msg);
     });
 
+    // ── Evolved life that was killed: live, and all of it for whoever knows less ──
+    attachDeathsGossip((fresh) => {
+      try {
+        for (const page of deathPages(fresh)) mesh!.broadcast(DEATHS_CHANNEL, page);
+      } catch { /* noop */ }
+    });
+    mesh.onMessage(DEATHS_CHANNEL, (_peerId, payload) => {
+      try { acceptDeaths(payload); } catch { /* noop */ }
+    });
+    mesh.onMessage(DEATHS_SYNC_REQUEST, (peerId, payload) => {
+      try {
+        if ((payload as { digest?: unknown } | null)?.digest === deathsDigest()) return;
+        for (const page of deathPages(listDeaths())) void mesh!.send(DEATHS_CHANNEL, peerId, page);
+      } catch { /* noop */ }
+    });
+
     // ── Nature events: live gossip + newcomer backfill ──────────────
     mesh.onMessage(NATURE_CHANNEL, (_peerId, payload) => {
       try { acceptPeerNatureEvent(payload); } catch { /* noop */ }
@@ -538,6 +558,7 @@ export function bootPlacementGossipBridge(): void {
           void mesh!.send(PUBTABLE_SYNC_REQUEST, id, {});
           void mesh!.send(PUBSCREEN_SYNC_REQUEST, id, { scope: getActiveUniverse() });
           void mesh!.send(NATURE_SYNC_REQUEST, id, {});
+          void mesh!.send(DEATHS_SYNC_REQUEST, id, { digest: deathsDigest() });
           void mesh!.send(FIRE_SYNC_REQUEST, id, {});
           void mesh!.send(LAND_SYNC_REQUEST, id, {});
           void mesh!.send(PIT_SYNC_REQUEST, id, {});
@@ -557,6 +578,7 @@ export function bootPlacementGossipBridge(): void {
         for (const id of mesh!.getConnectedPeerIds()) {
           void askForCreations(id).catch(() => undefined);
           void mesh!.send(NATURE_SYNC_REQUEST, id, {});
+          void mesh!.send(DEATHS_SYNC_REQUEST, id, { digest: deathsDigest() });
           void mesh!.send(FIRE_SYNC_REQUEST, id, {});
           void mesh!.send(LAND_SYNC_REQUEST, id, {});
           void mesh!.send(PIT_SYNC_REQUEST, id, {});
