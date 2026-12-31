@@ -98,6 +98,8 @@ for try in 1 2; do
 done
 minutes=$whole
 told look-update.sh mended
+# Switched off at the wrong moment, a dark start leaves the lock of xauth behind. Here it always does.
+echo 'f /home/swarm/.Xauthority-c 0600 swarm swarm' >> "$out/tmpfiles.extra"
 start mended "${uefi[@]}"
 rm -f "$stick" "$out/vars.fd" "$out/monitor" "$out/tmpfiles.extra"
 echo "The published SwarmOS took the update without a new image, did all that a new image has to, and took back an update that did not start."

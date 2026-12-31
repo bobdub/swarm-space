@@ -4,7 +4,7 @@
 # them. So nobody has to know what went wrong, and no second copy of the system is needed.
 #
 #   parts-guard try     an update was installed: its first starts are watched (the package)
-#   parts-guard start   before the desktop, at every start (swarmos-parts.service)
+#   parts-guard start   before the desktop, at every start (swarmos-parts.service). It also clears a lock a power cut left
 #   parts-guard good    waits for the desktop, and then the update is good (swarmos-parts-good.service)
 #
 # It has to work where the rest of an update does not, so it uses nothing of ours. The update that is put back is not
@@ -44,6 +44,9 @@ case ${1:-} in
     echo "$image 0" > "$state/trying"
     ;;
   start)
+    # A desktop that ends at once is started again and again, and whoever switches the computer off then may cut xauth short.
+    # Its lock stays, every later xauth waits for it in vain, and the screen would stay dark with the good files too.
+    rm -f /home/swarm/.Xauthority-c /home/swarm/.Xauthority-l
     of_this_image "$state/trying" || rm -f /var/lib/swarmos/parts/trying
     of_this_image "$state/put-back" || rm -f /var/lib/swarmos/parts/put-back /var/lib/swarmos/parts/say
     [ -e "$state/trying" ] || exit 0
