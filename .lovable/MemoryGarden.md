@@ -3628,6 +3628,12 @@ Before tending: the gardener asked why the caretaker kept guarding the evolved c
 After tending: every one of them can be hunted or gathered, and a death is a death: for every player, and for the evolution, which goes on only from those that were left. Boundary, stated plainly: a kind can now be hunted out for good, even one somebody named, and one player can do it. A place where nothing is left lies empty for a day before new life finds it. Someone on an older release still sees the dead walking.
 
 
+### December 31, 2026 — A book beside the bed
+Before tending: the gardener asked whether Infinity could safely learn from a friend's story. It kept every sentence it met and could say it again as its own, and a book poured in that way could never be taken out. Written during the work, not before it.
+
+After tending: Infinity learns from Ember's Brew which words belong together, and keeps none of its sentences. The book lies beside what people taught, with its author's name on it, and can be lifted off whole. Boundary, stated plainly: it gives Infinity no new words to say, only a better sense of which line answers, and what was said with its help stays said.
+
+
 ### January 1, 2027 — A desk with a lock
 Before tending: the gardener makes songs and films, and carried each one by hand from door to door. They asked for a desk that carries them at the right hour, and for it to be as safe as possible, because the keys it holds could open more than a letterbox. Written during the work, not before it.
 
