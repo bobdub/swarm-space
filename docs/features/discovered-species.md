@@ -2,8 +2,8 @@
 
 The Builder panel's **Discovered** tab is a wiki of the evolved species a
 player has met: the cells of the sea, the walkers on the beaches, and the
-plants of the meadows and the pond's bed, and the life in and beside the pools of
-Verdane. The pond's own fish are not in it.
+plants of the meadows and the pond's bed, and the life in and around the pools of
+Cindra, Verdane and Nivara. The pond's own fish are not in it.
 
 ## Meeting one
 
