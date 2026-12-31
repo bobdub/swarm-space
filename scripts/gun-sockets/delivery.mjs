@@ -41,22 +41,9 @@ await new Promise((resolve, reject) => {
 
 const browser = await chromium.launch({ args: ['--no-proxy-server'] });
 const results = [];
-/**
- * Known issue on main as well (not changed here): Global Cell presence
- * beacons and invite knocks carry an object payload, which Gun stores as a
- * separate node, so the receiver gets a link ({"#": ".../payload"}) instead of
- * the beacon and drops it. String payloads (listings, rooms, relay) arrive.
- */
-const KNOWN_OBJECT_PAYLOAD = new Set([
-  'late subscriber sees the earlier presence beacon',
-  'live subscriber sees the newer presence beacon',
-  'queued knock is delivered once Gun is ready',
-]);
 function check(name, ok, detail = '') {
-  const known = !ok && KNOWN_OBJECT_PAYLOAD.has(name);
-  results.push({ name, ok: ok || known });
-  const label = ok ? 'PASS' : known ? 'KNOWN' : 'FAIL';
-  console.log(`${label}  ${name}${detail ? `  (${detail})` : ''}${known ? '  (object payload arrives as a Gun link; also on main)' : ''}`);
+  results.push({ name, ok });
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`);
 }
 async function tab() {
   const ctx = await browser.newContext();

@@ -3529,3 +3529,9 @@ After tending: they take turns. One glides down beside the throne, folds its win
 ### December 31, 2026 — A node before the window
 Before tending: the gardener asks for the computer to keep its own place in the mesh, before a browser window opens. The caretaker writes the three doors down first, leaving keys with their keeper and marking what is still a design rather than a working path.
 After tending: the three doors stand first on the roadmap: a guarded local bridge, a computer that owns its node, and public introductions apart from storage. The caretaker has built no door today; migration and admission remain named questions, and real devices must try the paths before anybody calls them open.
+
+
+### December 31, 2026 — A greeting that arrives
+Before tending: a newcomer called out and every relay carried the call, but what reached the others was only a note saying where the call was kept. Nobody could read it. The gardener found the place in the code. Written during the work, not before it.
+
+After tending: the call and the knock now travel as plain words, and old calls from people long gone are let go at the door. Boundary, stated plainly: this needs both sides on the new version and a relay that answers; when no relay does, newcomers still depend on the lobby.
