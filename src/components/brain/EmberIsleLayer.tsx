@@ -29,6 +29,7 @@ import { buildEmberHouse } from './emberHouseParts';
 import { EmberCropLayer } from './EmberCropLayer';
 import { BRIDGE_COLORS, EMBER_PROP_PARTS, GRAVE_NAME, mergeParts, type Part } from './emberIsleProps';
 import { EmberBees, EmberFolkLayer } from './EmberFolkLayer';
+import { EmberRelicLayer } from './EmberRelicLayer';
 import { EmberTabletWords } from './EmberTabletWords';
 import { Lamp } from './Lamp';
 import { useCanvasTexture } from './canvasTexture';
@@ -306,7 +307,7 @@ function makeInks(onGround: boolean): THREE.MeshStandardMaterial {
 // when the layer is up: a boulder placed before then stood in Farmer Bill's front room.
 registerClearedGround(onEmberTrace);
 
-export function EmberIsleLayer() {
+export function EmberIsleLayer({ selfId }: { selfId?: string }) {
   const marks = useMemo(buildMarks, []);
   const rows = useMemo(letterings, []);
   const boards = useMemo(() => buildBoards(rows), [rows]);
@@ -359,6 +360,7 @@ export function EmberIsleLayer() {
         ))}
         <EmberTabletWords matrix={propMatrix(EMBER_PROPS.find((p) => p.kind === 'tablet')!)} />
         <EmberCropLayer middle={middle} material={paint} />
+        <EmberRelicLayer middle={middle} selfId={selfId} grave={propMatrix(EMBER_PROPS.find((p) => p.id === 'bartender')!)} />
         <EmberFolkLayer middle={middle} />
         <EmberBees middle={middle} />
         {LANTERNS.map((id) => <Lantern key={id} id={id} />)}
