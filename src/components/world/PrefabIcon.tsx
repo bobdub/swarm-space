@@ -6,14 +6,9 @@
 import type { ReactNode } from 'react';
 import { getToolAny, type ToolActionKind } from '@/lib/brain/toolCatalog';
 import { rodColors } from '@/components/world/rodColors';
+import { CORD, DARK_WOOD, GOLD, IRON, PENNANT, STONE, WOOD } from '@/components/world/toolLook';
 import { FIRE_PIT_ID, FISHING_ROD_ID, TRADING_STAND_ID, type Prefab } from '@/lib/brain/prefabHouseCatalog';
 
-const WOOD = '#a86f3b';
-const DARK_WOOD = '#6f4524';
-const STONE = '#aab2bc';
-const IRON = '#7f8a97';
-const CORD = '#dcc08a';
-const GOLD = '#f5c542';
 const EDGE = { stroke: '#1f2937', strokeOpacity: 0.45, strokeWidth: 0.6, strokeLinejoin: 'round' as const };
 
 const shaft = (d: string, width = 2.2) => (
@@ -94,7 +89,7 @@ const BY_ID: Record<string, ReactNode> = {
   ),
   tool_boundary_marker: (
     <>
-      <path d="M8 3L19.5 6.8L8 10.8Z" fill="#f2664b" {...EDGE} />
+      <path d="M8 3L19.5 6.8L8 10.8Z" fill={PENNANT} {...EDGE} />
       <path d="M5.8 2.5h2.4V19L7 23L5.8 19Z" fill={WOOD} {...EDGE} />
     </>
   ),

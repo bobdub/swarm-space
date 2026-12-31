@@ -60,6 +60,8 @@ import { placementLocalDir } from '@/lib/world/placementController';
 import { toast } from 'sonner';
 import { JETTY_ID, getPrefab } from '@/lib/brain/prefabHouseCatalog';
 import { BucketModel, isBucket } from '@/components/world/BucketModel';
+import { ToolModel } from '@/components/world/ToolModel';
+import { toolLook } from '@/components/world/toolLook';
 import { buildingShape, isStructure } from '@/lib/world/structureShape';
 import { gridAlignedYaw, pieceFrame, piecesOverlap, snapPieceDir, snapStructureDir, yawFacing, type StandingPiece } from '@/lib/world/structureFrame';
 import { checkStructureHere } from '@/lib/world/standingStructures';
@@ -558,6 +560,7 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
     if (!cast) return null;
     if (structureId) return <StructureGhost prefabId={structureId} ok={verdict?.ok !== false} />;
     if (isBucket(castPrefabId)) return <BucketModel opacity={0.6} glow={0.35} />;
+    if (toolLook(castPrefabId)) return <ToolModel prefabId={castPrefabId} opacity={0.6} glow={0.35} />;
     if (cast.ghost.kind === 'box') {
       const { w, h, d, color } = cast.ghost;
       const tint = verdict?.ok === false ? '#ef4444' : color;
