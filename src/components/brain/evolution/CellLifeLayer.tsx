@@ -43,7 +43,7 @@ import { lifeClockAt } from '@/lib/brain/evolution/lifecycle';
 import { getNurseries, type Nursery } from '@/lib/brain/evolution/nurseries';
 import { EARTH_LIFE } from '@/lib/brain/evolution/lifeWorld';
 import { lifeOn } from '@/lib/brain/evolution/planetSites';
-import { getMeadows, getShores } from '@/lib/brain/evolution/shore';
+import { getMeadows, getNewcomerSites, getShores } from '@/lib/brain/evolution/shore';
 import { LIFE_BUDGETS, LifeRuntime, StressGovernor, type LifeLevel } from '@/lib/brain/evolution/runtime';
 import { followLife, publishLife, stepHunt } from '@/lib/world/evolvedHarvest';
 import { isPlanet, planetPose } from '@/lib/brain/planets';
@@ -63,17 +63,19 @@ export function CellLifeLayer() {
   const governor = useMemo(() => new StressGovernor(), []);
   const state = useRef({ poll: Infinity, frame: 0, level: 0 as LifeLevel, near: [] as Nursery[], world: 'earth' as LandWorldId, life: EARTH_LIFE });
 
-  // Finding the nurseries reads a lot of terrain: do it when the browser is idle.
+  // Finding the nurseries reads a lot of terrain: do it when the browser is idle, a kind of place at a time.
   const ready = useRef(false);
   useEffect(() => {
     const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number; cancelIdleCallback?: (id: number) => void };
-    const run = () => { try { getNurseries(); getShores(); getMeadows(); ready.current = true; } catch (err) { console.warn('[cell-life] nurseries unavailable', err); } };
-    if (w.requestIdleCallback) {
-      const id = w.requestIdleCallback(run, { timeout: 4000 });
-      return () => w.cancelIdleCallback?.(id);
-    }
-    const id = window.setTimeout(run, 800);
-    return () => window.clearTimeout(id);
+    const steps = [getNurseries, getShores, getMeadows, getNewcomerSites];
+    let id = 0;
+    const next = () => { id = w.requestIdleCallback ? w.requestIdleCallback(run, { timeout: 4000 }) : window.setTimeout(run, 800); };
+    const run = () => {
+      try { steps.shift()!(); } catch (err) { console.warn('[cell-life] nurseries unavailable', err); return; }
+      if (steps.length) next(); else ready.current = true;
+    };
+    next();
+    return () => { if (w.cancelIdleCallback) w.cancelIdleCallback(id); else window.clearTimeout(id); };
   }, []);
   useEffect(() => () => {
     publishLife([], 0, 0, 0);

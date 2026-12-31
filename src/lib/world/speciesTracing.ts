@@ -24,9 +24,9 @@ import { EARTH_LIFE } from '@/lib/brain/evolution/lifeWorld';
 import { founderQuotas, genesisCheckpoint, stepCheckpoint, type Lineage } from '@/lib/brain/evolution/lineage';
 import { DERIVED, derive } from '@/lib/brain/evolution/model';
 import { getNurseries, type Nursery } from '@/lib/brain/evolution/nurseries';
-import { getPlanetLife } from '@/lib/brain/evolution/planetSites';
+import { getAllPlanetLife } from '@/lib/brain/evolution/planetSites';
 import { PLANETS } from '@/lib/brain/planets';
-import { getMeadows, getPondBed, getShores } from '@/lib/brain/evolution/shore';
+import { getMeadows, getNewcomerSites, getPondBed, getShores } from '@/lib/brain/evolution/shore';
 import { poseTimeFromCreatedAt } from '@/lib/world/placementController';
 import { listDiscoveries, speciesNamesVersion, subscribeSpeciesNames, type Discovery } from '@/lib/world/speciesNamesStore';
 
@@ -108,7 +108,7 @@ export function* traceSpecies(
 /** Every place with evolved life. */
 export function lifeSites(): Nursery[] {
   const pond = getPondBed();
-  return [...getNurseries(), ...getShores(), ...getMeadows(), ...(pond ? [pond] : []), ...getPlanetLife()];
+  return [...getNurseries(), ...getShores(), ...getMeadows(), ...getNewcomerSites(), ...(pond ? [pond] : []), ...getAllPlanetLife()];
 }
 
 /** "in a meadow, 690 m NE of the village", or "in a pool on Verdane". */

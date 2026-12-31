@@ -6,6 +6,18 @@ Roadmap update: December 20, 2026. Added the next world-building tasks and the d
 
 ## Next build roadmap
 
+### Priority 1 — SWARM software networking
+
+Design reference: [Local bridge, OS node and public signaling](docs/project-plans/os-node-signaling-plan.md). Added December 31, 2026; documentation only, implementation not started.
+
+- [x] Document the three-step direction, existing foundation, security boundaries, migration decisions and verification matrix.
+- [ ] **Step 1: Browser-mediated `swarm://` local bridge** — add allowlisted local/custom signaling alongside the existing MintMe broker; keep ordinary web sockets from unrestricted localhost access, keep Gun and public signaling available, and verify nearby desktop/Android compatibility.
+- [ ] **Step 2: SwarmOS as its own node** — one computer/SWARM account setup and an unprivileged background node independent of the browser; define safe existing-account adoption and attachment before changing identities or stored data.
+- [ ] **Step 3: Optional SWARM public-server signaling** — connection-only enrollment separate from data sharing; define server admission, preserve reciprocal setup and healthy calls, and honor disconnect/Auto-connect rules across all paths.
+- [ ] **Verify the milestone** — focused broker/protocol/account tests plus real-device Browser/OS/web/Android connections, same-router and cross-router trials, four-person calls, service outages and migration/recovery checks. Real-device completion awaits coordinated testing; migration/admission/runtime choices remain open in the document.
+
+### Following — World building
+
 - [ ] **NPC rendering and animation** — add velocity-driven walking with alternating legs, counter-swinging arms and speed-scaled stride; breathing, horizontal sleep, work swings and hearth-side eating poses; earthen clothing, varied hair/head shapes and subtle silhouette differences. Preserve the shared clock and needs-driven UQRC decisions.
 - [ ] **Jetty enlargement** — widen the single-plank jetty into staggered timber decking with reinforced pilings. Align the walkable deck with the visible boards so players and NPCs can pass, step ashore and board without narrow edges.
 - [ ] **Village fishing pier** — extend an angled pier or T-head toward shelf water and coastal fish schools, using the existing deck/support and fishing systems. Add moorings and edge perches for villagers and players.

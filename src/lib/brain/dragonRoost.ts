@@ -3,18 +3,19 @@
 import { EARTH_RADIUS, type Vec3 } from './earth';
 
 export const DRAGON_ROOST_RADIUS_M = 45;
-/** Ember's Throne stands this high so the island of Ember's Brew can see it (`docs/features/embers-brew-island.md`). */
-export const DRAGON_ROOST_TOP_M = 440;
+/** As high as the volcano's crest (`volcanoOrgan.ts`), as bobdub asked. The planet's radius is only 1,700 m,
+ *  so anything much taller stands out as a spike from space. */
+export const DRAGON_ROOST_TOP_M = 90;
 export const DRAGON_ROOST_SEGMENTS = 48;
 // The rock crowns the mountain baked into the terrain (`dragonMountainLift`),
 // whose slope it follows; its foot is buried in that at every bearing.
 // Radius is a circumradius on the tangent plane; y is above mean sea level.
 export const DRAGON_ROOST_PROFILE = [
   { r: DRAGON_ROOST_RADIUS_M, y: DRAGON_ROOST_TOP_M },
-  { r: 54, y: DRAGON_ROOST_TOP_M - 14 },
-  { r: 70, y: DRAGON_ROOST_TOP_M - 60 },
-  { r: 86, y: DRAGON_ROOST_TOP_M - 115 },
-  { r: 104, y: DRAGON_ROOST_TOP_M - 215 },
+  { r: 54, y: DRAGON_ROOST_TOP_M - 10 },
+  { r: 70, y: DRAGON_ROOST_TOP_M - 28 },
+  { r: 86, y: DRAGON_ROOST_TOP_M - 44 },
+  { r: 104, y: DRAGON_ROOST_TOP_M - 66 },
 ] as const;
 
 export const DRAGON_NEST_XZ = [23, 11] as const;

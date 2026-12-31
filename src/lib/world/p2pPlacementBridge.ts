@@ -71,6 +71,7 @@ import {
   type LandClaim,
 } from '@/lib/world/landClaimsStore';
 import { acceptPeerPits, listSharedPits, startSharingPits } from '@/lib/world/sharedPits';
+import { acceptPeerShapes, listShapes, startSharingShapes } from '@/lib/world/terraform';
 import { attachListingGossip, acceptListingRecords, listListingRecords, type ListingRecord } from '@/lib/world/landListings';
 import { acceptLandRoads, attachLandRoadGossip, listLandRoads, type LandRoadRecord } from '@/lib/world/landRoads';
 import { attachTransferGossip, listTransfers, type LandTransfer } from '@/lib/world/landSales';
@@ -135,6 +136,11 @@ const PIT_CHANNEL = 'land:pit';
 const PIT_SYNC_REQUEST = 'land:pits:sync-request';
 const PIT_SYNC_RESPONSE = 'land:pits:sync-response';
 const PIT_SYNC_PAGE = 300;
+const SHAPE_CHANNEL = 'land:shape';
+const SHAPE_SYNC_REQUEST = 'land:shapes:sync-request';
+const SHAPE_SYNC_RESPONSE = 'land:shapes:sync-response';
+/** Records of about 400 bytes: a page stays under the 48 KB relay limit. */
+const SHAPE_SYNC_PAGE = 80;
 /** How often every connected peer is asked again for its nature events. */
 const NATURE_RESYNC_MS = 2 * 60_000;
 /** How often we look for peers we haven't backfilled from yet. */
@@ -258,6 +264,10 @@ export function bootPlacementGossipBridge(): void {
     // Holes: dug by the land's owner and signed, so everyone sees them.
     startSharingPits((pit) => {
       try { mesh!.broadcast(PIT_CHANNEL, pit); } catch { /* noop */ }
+    });
+    // Ground reshaped off the Earth travels the same way.
+    startSharingShapes((shape) => {
+      try { mesh!.broadcast(SHAPE_CHANNEL, shape); } catch { /* noop */ }
     });
 
 
@@ -461,6 +471,19 @@ export function bootPlacementGossipBridge(): void {
       } catch { /* noop */ }
     });
 
+    // ── Reshaped ground off the Earth: the same ─────────────────────
+    const takeShapes = (_peerId: string, payload: unknown) => { void acceptPeerShapes(payload).catch(() => 0); };
+    mesh.onMessage(SHAPE_CHANNEL, takeShapes);
+    mesh.onMessage(SHAPE_SYNC_RESPONSE, takeShapes);
+    mesh.onMessage(SHAPE_SYNC_REQUEST, (peerId) => {
+      try {
+        const list = listShapes().filter((s) => s.signature);
+        for (let i = 0; i < list.length; i += SHAPE_SYNC_PAGE) {
+          void mesh!.send(SHAPE_SYNC_RESPONSE, peerId, list.slice(i, i + SHAPE_SYNC_PAGE));
+        }
+      } catch { /* noop */ }
+    });
+
     // ── Backfill: main-Brain lobby placements only ──────────────────
     mesh.onMessage(SYNC_REQUEST_CHANNEL, (peerId) => {
       try {
@@ -518,6 +541,7 @@ export function bootPlacementGossipBridge(): void {
           void mesh!.send(FIRE_SYNC_REQUEST, id, {});
           void mesh!.send(LAND_SYNC_REQUEST, id, {});
           void mesh!.send(PIT_SYNC_REQUEST, id, {});
+          void mesh!.send(SHAPE_SYNC_REQUEST, id, {});
           void mesh!.send(TOOL_FATE_SYNC_REQUEST, id, {});
         }
       } catch { /* noop */ }
@@ -536,6 +560,7 @@ export function bootPlacementGossipBridge(): void {
           void mesh!.send(FIRE_SYNC_REQUEST, id, {});
           void mesh!.send(LAND_SYNC_REQUEST, id, {});
           void mesh!.send(PIT_SYNC_REQUEST, id, {});
+          void mesh!.send(SHAPE_SYNC_REQUEST, id, {});
           void mesh!.send(TOOL_FATE_SYNC_REQUEST, id, {});
         }
       } catch { /* noop */ }

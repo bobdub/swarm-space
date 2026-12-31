@@ -4,8 +4,8 @@
  *
  * Its centre is `FROM_POLE_M` from the South Pole: far enough north for a real
  * sunrise (nearer than about 1 km the Sun never clears the horizon; it is so
- * close that it stands lower than its direction from the Earth's centre says),
- * and near enough to see the mountain and Ember's Throne over the horizon.
+ * close that it stands lower than its direction from the Earth's centre says).
+ * The mountain and Ember's Throne lie under the horizon from here.
  * The Earth shader fades to polar ice from here southwards, so it thaws a
  * circle round the island (`EMBER_THAW_GLSL`); no rule of the ice reaches it.
  *

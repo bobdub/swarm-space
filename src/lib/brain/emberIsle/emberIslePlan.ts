@@ -61,17 +61,17 @@ export const planNormal = (p: PlanPoint): Vec3 => emberIsleNormal(...planMetres(
 
 /** The village's named places: a spot beside each, clear of the road. */
 export const EMBER_PLACES: readonly EmberPlace[] = [
-  { id: 'throne-road', label: "To Ember's Throne", at: [975, 135] },
-  { id: 'tablet', label: 'Stone tablet', at: [905, 142] },
+  { id: 'throne-road', label: "To Ember's Throne", at: [915, 140] },
+  { id: 'tablet', label: 'Stone tablet', at: [988, 146] },
   { id: 'jill', label: "Jill's house", at: [889, 748] },
   { id: 'bar', label: 'Potions of Ale', at: [955, 662] },
-  { id: 'bartender', label: "Bartender's grave", at: [1048, 668] },
+  { id: 'bartender', label: "Bartender's grave", at: [1028, 726] },
   { id: 'lake', label: 'The lake', at: [860, 520] },
   { id: 'ship', label: "Cliff's ship", at: [1068, 706] },
   { id: 'ferry', label: 'The ferry', at: [255, 704] },
   { id: 'fishing-stand', label: 'Fishing stand', at: [752, 535] },
   { id: 'toad-bridge', label: "Toad's bridge", at: [735, 395] },
-  { id: 'stump', label: 'The stump', at: [752, 445] },
+  { id: 'stump', label: 'The stump', at: [682, 419] },
   { id: 'pumpkins', label: 'Pumpkin patch', at: [605, 448] },
   { id: 'scarecrow', label: 'Scarecrow', at: [484, 368] },
   { id: 'well', label: 'Well of Souls', at: [462, 398] },
@@ -107,12 +107,13 @@ export const EMBER_SHIP_DEPTH_M = 1.9;
 
 export type EmberPropKind = 'grave' | 'bigTree' | 'troll' | 'underworld' | 'fishingStand' | 'gateway' | 'tablet' | 'hive' | 'flower' | 'blueberry'
   | 'hatchStump' | 'stump' | 'well' | 'tradingStand' | 'choppedTree' | 'still' | 'mushroom' | 'frog' | 'toad' | 'cow' | 'wolf' | 'fruitTree' | 'ropeTree'
-  | 'farmGate' | 'jugs' | 'blackFlower' | 'iceRose' | 'shards' | 'sword' | 'cane' | 'flask' | 'shovel' | 'ship' | 'ferry' | 'plug';
+  | 'farmGate' | 'jugs' | 'blackFlower' | 'iceRose' | 'shards' | 'sword' | 'cane' | 'flask' | 'shovel' | 'ship' | 'ferry' | 'plug' | 'mailbox' | 'signpost';
 
 /** What stands on the island (`components/brain/emberIsleProps.ts`). `turn` is from facing down the plan, anticlockwise (radians). */
 export interface EmberProp {
   id: string; kind: EmberPropKind; at: PlanPoint; turn?: number; clearM: number;
-  /** What a grave's stone says. */
+  /** Whose mailbox it is; or who lies in a grave, and the words said over it in *Embers Brew* (MindsGaming's: never change them; the others have none there). */
+  words?: readonly string[];
   name?: string;
 }
 
@@ -125,10 +126,14 @@ export const EMBER_BEE_FLOWERS: readonly PlanPoint[] = Array.from({ length: 14 }
 });
 
 export const EMBER_PROPS: readonly EmberProp[] = [
-  { id: 'jack', kind: 'grave', at: [775, 584], clearM: 1.5, name: 'Jack' },
+  // The bartender lies behind the bar, where the overgrown trail starts and the ship docks.
+  { id: 'jack', kind: 'grave', at: [775, 584], clearM: 1.5, name: 'Jack',
+    words: ['"A myth, a myth, here lies Jack,', 'The best craftsman, who had my back."'] },
   { id: 'sue', kind: 'grave', at: [785, 584], clearM: 1.5, name: 'Sue' },
-  { id: 'bartender', kind: 'grave', at: [1062, 668], clearM: 1.5, name: 'The Bartender' },
-  { id: 'cane', kind: 'grave', at: [88, 768], clearM: 1.5, name: 'Cane' },
+  { id: 'bartender', kind: 'grave', at: [1044, 714], clearM: 1.5, name: 'The Bartender',
+    words: ['"Here\'s to the bartender, who gave me a beer,', 'When all I needed was water near!"'] },
+  { id: 'cane', kind: 'grave', at: [88, 768], clearM: 1.5, name: 'Cane',
+    words: ['"A myth, a myth,', 'Here lies Cane with a stick,', 'His tea I never did sip."'] },
   { id: 'little-ember', kind: 'grave', at: [527, 335], clearM: 1.5, name: 'Little Ember' },
   { id: 'roses-father', kind: 'grave', at: [246, 918], turn: Math.PI, clearM: 1.5, name: "Rose's Father" },
   { id: 'cane-tree', kind: 'bigTree', at: [66, 760], clearM: 5 },
@@ -142,12 +147,14 @@ export const EMBER_PROPS: readonly EmberProp[] = [
   { id: 'fishing-stand', kind: 'fishingStand', at: [775, 528], turn: Math.PI * 0.8, clearM: 4 },
   // At the island's end of the way to the throne: the dragons strike only round their mountain.
   { id: 'gateway', kind: 'gateway', at: [945, 116], clearM: 4 },
-  { id: 'tablet', kind: 'tablet', at: [922, 130], clearM: 2 },
+  // On the left as you come back out of the gate, with a place to sit next to it.
+  { id: 'tablet', kind: 'tablet', at: [976, 130], clearM: 2 },
+  { id: 'tablet-stump', kind: 'stump', at: [986, 134], clearM: 1.2 },
   { id: 'hive', kind: 'hive', at: EMBER_HIVE, clearM: 2.5 },
   ...EMBER_BEE_FLOWERS.map((at, i): EmberProp => ({ id: `bee-flower-${i}`, kind: 'flower', at, turn: i * 2.4, clearM: 0.5 })),
-  // Where Ember hatched in the kettle, and the stump beside it.
-  { id: 'hatch-stump', kind: 'hatchStump', at: [764, 451], clearM: 2 },
-  { id: 'second-stump', kind: 'stump', at: [776, 445], clearM: 1.5 },
+  // Where Ember hatched in the kettle, and the stump beside it: at the edge of the pumpkins, before Toad's bridge and the lake.
+  { id: 'hatch-stump', kind: 'hatchStump', at: [692, 411], clearM: 2 },
+  { id: 'second-stump', kind: 'stump', at: [702, 416], clearM: 1.5 },
   { id: 'well', kind: 'well', at: [483, 405], turn: 0.5, clearM: 2.5 },
   { id: 'black-flower', kind: 'blackFlower', at: [473, 379], clearM: 0.8 },
   { id: 'wolf', kind: 'wolf', at: [489, 379], turn: 0.9, clearM: 1 },
@@ -163,12 +170,20 @@ export const EMBER_PROPS: readonly EmberProp[] = [
   { id: 'jugs', kind: 'jugs', at: [447, 770], clearM: 0.8 },
   { id: 'ice-rose', kind: 'iceRose', at: [228, 893], turn: Math.PI, clearM: 1.2 },
   { id: 'shovel', kind: 'shovel', at: [221, 905], clearM: 0.6 },
-  { id: 'shards', kind: 'shards', at: [913, 124], clearM: 1.2 },
+  { id: 'shards', kind: 'shards', at: [968, 134], clearM: 1.2 },
   { id: 'death-cane', kind: 'cane', at: [92, 767], clearM: 0.5 },
-  { id: 'flask', kind: 'flask', at: [1065, 670], clearM: 0.5 },
-  ...([[953, 176, 0.3], [968, 158, -0.4], [943, 150, 0.8], [962, 132, 2]] as const).map(([x, y, turn], i): EmberProp => ({ id: `sword-${i}`, kind: 'sword', at: [x, y], turn, clearM: 0.5 })),
+  { id: 'flask', kind: 'flask', at: [1047, 716], clearM: 0.5 },
+  ...([[953, 176, 0.3], [974, 158, -0.4], [943, 150, 0.8], [929, 132, 2]] as const).map(([x, y, turn], i): EmberProp => ({ id: `sword-${i}`, kind: 'sword', at: [x, y], turn, clearM: 0.5 })),
   // By the still, where the paths to the forest and the cabin start, and at the cabin's door.
-  ...([[126, 724], [181, 613], [232, 622], [176, 712], [181, 893]] as const).map(([x, y], i): EmberProp => ({ id: `mushroom-${i}`, kind: 'mushroom', at: [x, y], turn: i * 1.3, clearM: 0.6 })),
+  ...([[126, 724], [184, 647], [232, 615], [176, 712], [181, 893]] as const).map(([x, y], i): EmberProp => ({ id: `mushroom-${i}`, kind: 'mushroom', at: [x, y], turn: i * 1.3, clearM: 0.6 })),
+  // One by the front door of each house, for whoever the story says lives there: nobody does in the shed and the barn.
+  ...([
+    ['bar', 981, 654, 'up', 'Potions of Ale'], ['jill', 936, 763, 'down', 'Jill'], ['farm', 438, 759, 'up', 'Farmer Bill'], ['sue', 703, 606, 'down', 'Sue'],
+    ['mansion', 405, 382, 'down', 'The Scarecrow'], ['cane', 87, 795, 'up', 'Cane'], ['cabin', 205, 897, 'up', 'Poe & Rose'],
+  ] as const).map(([id, x, y, faces, name]): EmberProp => ({ id: `mailbox-${id}`, kind: 'mailbox', at: [x, y], turn: faces === 'up' ? Math.PI : 0, clearM: 0.8, name })),
+  // At the crossings: where each arm points and how far the books say it is are in `emberSigns.ts`.
+  ...([['forest', 214, 645], ['farm', 386, 652], ['sue', 709, 627], ['bar', 937, 653], ['lake', 943, 441], ['stump', 680, 447], ['well', 456, 433]] as const)
+    .map(([id, x, y]): EmberProp => ({ id: `signpost-${id}`, kind: 'signpost', at: [x, y], clearM: 1.4 })),
   // The last two bushes, beside the tobacco.
   ...([[456, 574], [469, 588]] as const).map(([x, y], i): EmberProp => ({ id: `last-bush-${i}`, kind: 'blueberry', at: [x, y], turn: i * 2, clearM: 0.9 })),
   // Two rows of bushes in the blueberry patch.
@@ -198,7 +213,7 @@ export const bridgeRise = (b: EmberBridge, along: number): number => b.crownM * 
 /** Rail fences: posts and two rails along each line, open where the line is. */
 export const EMBER_FENCES: readonly { id: string; points: readonly PlanPoint[] }[] = [
   { id: 'pasture', points: [[899, 797], [850, 806], [858, 846], [972, 830], [962, 784], [918, 793]] },
-  { id: 'pumpkins', points: [[511, 432], [511, 351], [699, 351], [699, 410]] },
+  { id: 'pumpkins', points: [[511, 351], [679, 351], [679, 410]] },
   { id: 'farm-west', points: [[402, 722], [338, 722], [338, 838], [396, 838]] },
   { id: 'farm-east', points: [[420, 722], [520, 722], [520, 800]] },
   { id: 'jack-and-sue', points: [[767, 594], [767, 575], [793, 575], [793, 594]] },
@@ -226,10 +241,12 @@ export const EMBER_TRACES: readonly Trace[] = [
   { id: 'lake', kind: 'water', widthM: 3, depthM: 2.4, closed: true, points: ring(840, 478, 78, 36) },
   { id: 'lake-stream', kind: 'water', widthM: 2.6, depthM: 0.8, points: [[764, 474], [736, 440], [712, 400], [690, 335], [610, 304], [520, 300], [440, 282], [392, 230], [366, 120], [330, -60], [230, -420]] },
   field('corn-field', 185, 825, 110, 76),
-  field('pumpkin-field', 605, 392, 180, 74),
+  // The scarecrow stands among them, and a few lie by the way up to the throne, where a left leads to the lake.
+  field('pumpkin-field', 568.5, 385.5, 213, 61),
+  field('road-pumpkins', 916, 388, 42, 22),
   field('blueberry-field', 598, 602, 92, 34),
   field('tobacco-field', 505, 556, 84, 50),
-  { id: 'main-road', kind: 'road', widthM: 4, points: [[60, 640], [180, 630], [285, 633], [430, 641], [560, 640], [760, 641], [955, 640]] },
+  { id: 'main-road', kind: 'road', widthM: 4, points: [[60, 640], [180, 630], [285, 633], [430, 641], [560, 640], [760, 641], [955, 640], [990, 642]] },
   { id: 'throne-road', kind: 'road', widthM: 3, points: [[955, 640], [980, 530], [960, 440], [950, 392], [985, 350], [1022, 310], [985, 270], [945, 235], [965, 180], [945, 112]] },
   { id: 'farm-lane', kind: 'path', widthM: 2.4, points: [[400, 638], [400, 690], [430, 762]] },
   { id: 'mushroom-path', kind: 'path', widthM: 2, points: [[165, 632], [170, 700], [150, 745], [100, 795]] },

@@ -7,6 +7,28 @@ was on, and sent the gardener to look in the wrong place. Written during the wor
 After tending: it asks Windows itself, offers to turn the part on when it is off, and names the one thing that is in the way.
 A boundary, stated plainly: the window still has no graphics card, so the 3D Brain stays with Swarm Browser on Windows.
 
+### December 31, 2026 — As far as the story says
+Before tending: the new signposts counted the metres of the little island. The gardener said the distances were wrong and
+sent the caretaker back to the books. This reflection was written while the work was under way.
+
+After tending: the signs give the miles the traveler walked, two to Sue, five to the ale, sixty to the throne, and one
+more post stands by the stump. A boundary, stated plainly: the island is far smaller than its story, so nobody walks
+those miles here, and where the books name no distance the arm bears only a name.
+
+The gardener then asked whether everything stood where it should, and five things did not. The stump has gone over the
+toad's bridge to the edge of the pumpkins, the scarecrow stands among them, a few lie by the way up to the throne, the
+bartender rests behind the bar, and the tablet is on the other side of the gate with a place to sit beside it.
+
+### December 31, 2026 — Names where people look for them
+Before tending: the gardener walked the brewer's island and found every gravestone blank, a fence standing in the stream
+and the pumpkins half under the soil, and asked for mailboxes and for signposts with distances. This reflection was
+written while the work was under way.
+
+After tending: the stones had been drawn over their own names, and the soil over the pumpkins, by one and the same nudge.
+The names are back, with the words the traveler spoke over three of the graves. The pumpkin field keeps to its bank, every
+house has a mailbox, and the crossings say which way and how far. A boundary, stated plainly: the book gives no words
+for Sue, Little Ember or Rose's father, so their stones carry a name and nothing made up, and no letters come yet.
+
 ### December 31, 2026 — People with somewhere to go
 Before tending: the brewer's villagers stood where they had been put, and the chairs were only to look at. The gardener
 wanted the village complete. This reflection was written while the work was under way.
@@ -3480,3 +3502,43 @@ After tending: a drag still lets the pilot look about, and steering brings the e
 Before tending: somebody always had to sit at the Raven's controls, minutes at a time, while the others cooked and slept. The gardener asked for an autopilot. Written during the work, not before it.
 
 After tending: the pilot names a place and may get up, and she flies there and sets herself down. A hand on the stick takes her back at once. Boundary, stated plainly: she flies on somebody's device, so when everyone's page is closed she waits where she is, and goes home when nobody returns.
+
+
+## December 31, 2026 — An axe that is an axe
+Before tending: whatever a gardener picked up, the hand showed the same stick with a coloured block on its end. Written during the work, not before it.
+
+After tending: the knife, axe, shovel, picks, sickle, Boundary Marker and salt each have their own shape, in the hand, on the ground and with the villagers. A tool forged in the Lab takes the shape of its work and the colour of what it is made of. Boundary, stated plainly: only the look has changed, not what a tool does, and friends still can't see what is in each other's hands.
+
+
+## December 31, 2026 — Ground that can be shaped
+Before tending: settlers could own land on the far worlds and build on it, but the ground itself was as it was made. Written during the work, not before it.
+
+After tending: they dig it down, raise it and make it level, and everyone walks on the same new ground. Boulders mark whose land it is, where no wood grows for a fence. Boundary, stated plainly: a neighbour's land, the banks of the life pools and Cindra's lava stay as they were, and players on an older version still see the old ground.
+
+
+## December 31, 2026 — Something worth the journey
+Before tending: the far worlds had land to live on, but nothing in the ground that home did not have. The gardener asked for minerals worth traveling for. Written during the work, not before it.
+
+After tending: the layers are the Earth's, and each planet keeps two minerals of its own in them: obsidian and fire gems on Cindra, copper and jade on Verdane, ice crystals and silver on Nivara. The Moon has gold. Boundary, stated plainly: only the owner may dig, each block gives its minerals once, and so far they can be kept and traded but nothing is made from them.
+
+
+## December 31, 2026 — A mountain of a mountain's size
+Before tending: the dragons' mountain stood 440 metres tall on a small world, so from space it looked like a thorn. The gardener said it looked silly. Written during the work, not before it.
+
+After tending: it is 90 metres, as high as the volcano, and the throne, the Eye, the nest and the dragons came down with it. The shore still leads up to the seat. Boundary, stated plainly: it had been made that tall to be seen from Ember's island, and from there it is now under the horizon.
+
+
+## December 31, 2026 — A nest that is slept in
+Before tending: the dragons had a nest and never once came down to it. They circled day and night. The gardener said they need to roost. Written during the work, not before it.
+
+After tending: they take turns. One glides down beside the throne, folds its wings and sleeps, while the other keeps the sky, and everyone sees the same landing. Each also flies out to Ember's Brew and round above the village, whose people could no longer see the mountain. Boundary, stated plainly: a sleeping dragon hurts nobody, nor does one over the island, but one landing on or circling the mountain still can, and a walker can pass through a sleeper as if it were not there.
+
+### December 31, 2026 — A node before the window
+Before tending: the gardener asks for the computer to keep its own place in the mesh, before a browser window opens. The caretaker writes the three doors down first, leaving keys with their keeper and marking what is still a design rather than a working path.
+After tending: the three doors stand first on the roadmap: a guarded local bridge, a computer that owns its node, and public introductions apart from storage. The caretaker has built no door today; migration and admission remain named questions, and real devices must try the paths before anybody calls them open.
+
+
+### December 31, 2026 — A greeting that arrives
+Before tending: a newcomer called out and every relay carried the call, but what reached the others was only a note saying where the call was kept. Nobody could read it. The gardener found the place in the code. Written during the work, not before it.
+
+After tending: the call and the knock now travel as plain words, and old calls from people long gone are let go at the door. Boundary, stated plainly: this needs both sides on the new version and a relay that answers; when no relay does, newcomers still depend on the lobby.

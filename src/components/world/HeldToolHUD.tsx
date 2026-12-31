@@ -5,6 +5,8 @@
  *             placement (selectedBlockId in builder state).
  *   • Fill  — shovels only: puts one Dirt from the bag back into the pit
  *             picked or in front of the player (see `fillPitWithDirt`).
+ *   • Raise, Level — shovels off the Earth, in place of Fill: the ground of
+ *             your own land itself (`terraformActions.ts`).
  *   • Drop  — puts the tool down in front of the player and clears the
  *             hand slot. A village NPC without that kind of tool may
  *             walk over and collect it.
@@ -12,7 +14,7 @@
  * Pure UI seam; physics + verb logic live in `toolActions.ts`.
  */
 import { useCallback, useEffect, useState } from 'react';
-import { X, Flag } from 'lucide-react';
+import { ArrowUpFromLine, Equal, X, Flag } from 'lucide-react';
 import { toast } from 'sonner';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { FightBar, castLabel, castText, fishingLine, sharkLine, useFishing } from '@/components/brain/sea/FishingHud';
@@ -42,6 +44,7 @@ import {
   fillPitWithDirt,
   heldDirt,
 } from '@/lib/world/toolActions';
+import { groundAheadOffEarth, workGround } from '@/lib/world/terraformActions';
 import { subscribeHarvested } from '@/lib/remix/harvestedInventory';
 import { getToolTarget, setToolTarget, subscribeToolTarget } from '@/lib/world/toolTargetStore';
 import type { ToolTarget } from '@/lib/world/toolTargets';
@@ -68,6 +71,15 @@ export function HeldToolHUD({ selectedPlacementId, selfId }: HeldToolHUDProps) {
   useEffect(() => subscribeToolTarget(setTarget), []);
   const [dirt, setDirt] = useState<number>(() => heldDirt());
   useEffect(() => subscribeHarvested(() => setDirt(heldDirt())), []);
+
+  const [offEarth, setOffEarth] = useState(false);
+  useEffect(() => {
+    if (!held) return;
+    const look = () => setOffEarth(groundAheadOffEarth(selfId) !== null);
+    look();
+    const timer = window.setInterval(look, 500);
+    return () => window.clearInterval(timer);
+  }, [held, selfId]);
 
   if (!held) return null;
   const prefab = getPrefab(held.prefabId);
@@ -111,7 +123,31 @@ export function HeldToolHUD({ selectedPlacementId, selfId }: HeldToolHUDProps) {
         icon={<ToolIcon className="h-4 w-4" aria-hidden="true" data-testid="held-tool-icon" />}
         onPress={() => { void onUse(); }}
       />
-      {canFillPits(held.prefabId) && (
+      {canFillPits(held.prefabId) && offEarth && (
+        <>
+          <GameAction
+            row="steady"
+            order={4}
+            testId="held-tool-raise"
+            label={`Raise the ground in front with Dirt (${dirt} held)`}
+            title={`Raise the ground · 1 Dirt for each half metre (${dirt} held)`}
+            text={`Raise ${dirt}`}
+            icon={<ArrowUpFromLine className="h-4 w-4" aria-hidden="true" />}
+            onPress={() => { workGround('raise', held.prefabId, selfId); }}
+          />
+          <GameAction
+            row="steady"
+            order={3.5}
+            testId="held-tool-level"
+            label="Make the ground in front level with where you stand"
+            title="Make the ground in front level with where you stand"
+            text="Level"
+            icon={<Equal className="h-4 w-4" aria-hidden="true" />}
+            onPress={() => { workGround('level', held.prefabId, selfId); }}
+          />
+        </>
+      )}
+      {canFillPits(held.prefabId) && !offEarth && (
         <GameAction
           row="steady"
           order={4}

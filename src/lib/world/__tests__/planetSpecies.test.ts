@@ -3,24 +3,30 @@ import { EARTH_EPOCH_MS, type Vec3 } from '@/lib/brain/earth';
 import { EPOCH_SECONDS } from '@/lib/brain/evolution/constants';
 import { lifeAt } from '@/lib/brain/evolution/lifecycle';
 import type { Nursery } from '@/lib/brain/evolution/nurseries';
-import { VERDANE_GENESIS_S, VERDANE_LIFE, getPlanetLife } from '@/lib/brain/evolution/planetSites';
+import { PLANET_LIFE, getAllPlanetLife } from '@/lib/brain/evolution/planetSites';
 import { EARTH_LIFE } from '@/lib/brain/evolution/lifeWorld';
 import { evolvedInReach, evolvedOnRay, findEvolved, publishLife, traitsOfEvolved, _resetEvolvedHarvestForTest } from '@/lib/world/evolvedHarvest';
 import { placeOf, traceSpecies } from '@/lib/world/speciesTracing';
 
-const site = (id: string) => getPlanetLife().find((s) => s.id === id)!;
-/** Three places of the second pool, each once something lives there: epoch, and how the wiki says where. */
+const site = (id: string) => getAllPlanetLife().find((s) => s.id === id)!;
+/** Places on the planets, each once something lives there: epoch, and how the wiki says where. */
 const PLACES: [Nursery, number, string][] = [
   [site('verdane-pool-2'), 300, 'in a pool on Verdane'],
   [site('meadow-verdane-pool-2'), 1900, 'in a meadow on Verdane'],
   [site('shore-verdane-pool-2'), 7000, 'on a shore on Verdane'],
+  [site('cindra-pool-1'), 300, 'in a pool on Cindra'],
+  [site('meadow-cindra-pool-3'), 2700, 'in a meadow on Cindra'],
+  [site('nivara-pool-1'), 300, 'in a pool on Nivara'],
+  [site('shore-nivara-pool-1'), 2900, 'on a shore on Nivara'],
 ];
-const LATER = (VERDANE_GENESIS_S - EARTH_LIFE.genesisS) / EPOCH_SECONDS;
 
 afterEach(() => _resetEvolvedHarvestForTest());
 
-describe("Verdane's species", () => {
+describe('species of the planets', () => {
   it.each(PLACES)('can be met by a click and found again: %#', (nursery, epoch, where) => {
+    const world = nursery.on!.id;
+    const { life: { genesisS, baseCellId } } = PLANET_LIFE[world];
+    const later = (genesisS - EARTH_LIFE.genesisS) / EPOCH_SECONDS;
     const life = lifeAt(nursery.env, epoch, 20);
     const { cells: c, count } = life.colony;
     expect(count).toBeGreaterThan(0);
@@ -33,7 +39,7 @@ describe("Verdane's species", () => {
     const n = v.map((x) => x / l) as Vec3;
     const from = n.map((x) => x * (R + nursery.on!.groundAt(n) + 10)) as Vec3;
     const down = n.map((x) => -x) as Vec3;
-    const hit = evolvedOnRay(from, down, 'verdane')!;
+    const hit = evolvedOnRay(from, down, world)!;
     expect(hit.body.siteId).toBe(nursery.id);
     // From the Earth there is nothing there, and no tool works on it.
     expect(evolvedOnRay(from, down)).toBeNull();
@@ -42,12 +48,12 @@ describe("Verdane's species", () => {
 
     // The wiki meets it again, as it looked, by the day it was found.
     const looks = traitsOfEvolved(hit.body)!;
-    const discoveredAt = EARTH_EPOCH_MS + (VERDANE_GENESIS_S + (epoch + 0.1) * EPOCH_SECONDS) * 1000;
-    const work = traceSpecies([{ speciesId: hit.body.speciesId, ...looks, discoveredAt }], [nursery], LATER + epoch + 1);
+    const discoveredAt = EARTH_EPOCH_MS + (genesisS + (epoch + 0.1) * EPOCH_SECONDS) * 1000;
+    const work = traceSpecies([{ speciesId: hit.body.speciesId, ...looks, discoveredAt }], [nursery], later + epoch + 1);
     let step = work.next();
     while (!step.done) step = work.next();
     const trace = (step.value as Exclude<typeof step.value, void>).get(hit.body.speciesId)!;
-    expect(trace).toMatchObject({ epoch, lineage: { rootId: VERDANE_LIFE.baseCellId } });
+    expect(trace).toMatchObject({ epoch, lineage: { rootId: baseCellId } });
     expect(placeOf(trace.site)).toBe(where);
   });
 });

@@ -2,7 +2,8 @@
 
 The village of *Ember's Brew* (MindsGaming, Wattpad) traced on an island of its own in the Brain, across the water
 from the dragons' mountain. bobdub asked for a separate island for the village, very close to the dragons, with
-sunrises and the mountain in sight (31 December 2026).
+sunrises and the mountain in sight (31 December 2026). The mountain has since been lowered and is no longer in sight
+(see [Ember's Throne](#embers-throne)).
 
 - **Where:** its middle is 1.2 km from the South Pole and the island is about 380 m across. Nearer than about 1 km the
   Sun never clears the horizon. Here it is up for about a fifth of each game day and stays low, so sunrise and sunset
@@ -21,6 +22,11 @@ sunrises and the mountain in sight (31 December 2026).
   Names are cut into the six gravestones instead.
 - **Fields** (`emberCrops.ts`, drawn by `EmberCropLayer.tsx`): corn and wheat with the way to the cabin between them,
   pumpkins, and tobacco with the last two blueberry bushes beside it. They are to look at and walk through.
+- **Words out of doors:** the graves carry their names, and Jack's, Cane's and the bartender's what the traveler says over
+  them in *Embers Brew* (`words` in the plan, `EmberGraveWords.tsx`). Each house has a mailbox with a name (`mailbox-…`).
+  Seven signposts stand at the crossings (`emberSigns.ts`): the way each arm points is worked out from the plan's roads,
+  and how far it is comes from the books, in their miles. An arm without a distance is one the books do not give.
+  Where things stand to one another is the books' too, and a test holds the main ones (`has everything where the books have it`). The marks' material is drawn nearer than it is (`GROUND_NUDGE`), so writing on it takes `BOARD_NUDGE`.
 - **Solid things out of doors** (`emberSolids.ts`): trunks, stumps, stalls, stones and fences stop a walker. Roads, paths,
   gates and bridges stay open, which `emberVillage.test.ts` checks.
 - **Relics** (the book *Embers Relics*): the kettle, sticks and stones and shell on the stump; the locket and earring on
@@ -35,6 +41,12 @@ sunrises and the mountain in sight (31 December 2026).
   her shed; the scarecrow's mansion of three floors; the barn; Cane's cottage with its door broken in; and Poe and Rose's cabin past the corn. Each stands
   where its outline is on the plan. The walls and floors underfoot come from the same numbers as the drawing. Doors
   stand open, and indoors you see through your own eyes.
+- **Pictures** (`emberIsle/emberPictures.ts`, `emberPaintings.ts`, drawn by `EmberPictureLayer.tsx`), asked for by bobdub on
+  31 December 2026: 42 framed works in oil, watercolour, stained glass, woodcut and etching, on the walls of all nine
+  houses. Each was worked in code from the picture MindsGaming put with a poem or chapter on Wattpad, and suits who
+  lives there. A click names the poem, its book and MindsGaming. A house's pictures share one sheet
+  (`src/assets/embers/<house>.webp`), fetched only near that house. `emberPictures.test.ts` keeps them off windows, doors,
+  shelves and stairs.
 - **Who lives there** (`emberIsle/emberFolk.ts`, drawn by `EmberFolkLayer.tsx`), asked for by bobdub: Jill keeps the bar,
   with Courage and Dew as guests. Dot looks out of Jill's window and Bell is by her door. The Traveler sits on the farm
   porch, and The Boy feeds the hens. Nate minds his stand and Cliff minds the fishing stand. Hope and Magic talk
@@ -82,8 +94,9 @@ A gleam floats over each relic. A click or tap on it, or the button that shows w
 
 The throne is the dragons' roost itself, the white throne under the Magical Eye on the flat top of their mountain at
 the South Pole
-(`dragons.ts`, [polar-dragons.md](polar-dragons.md)). The mountain is 440 m high because the planet is small: anything
-lower than about 385 m is under the horizon from the middle of the island. The gateway and the tablet stand on the
+(`dragons.ts`, [polar-dragons.md](polar-dragons.md)). The mountain is 90 m high, as high as the volcano: bobdub asked for it
+on 31 December 2026, because at its first 440 m it stood out as a spike from space. The planet is so small that anything
+lower than about 380 m is under the horizon from the middle of the island, so the mountain can't be seen from there; its dragons come to the island instead, and fly round above the village every 11 minutes or so. The gateway and the tablet stand on the
 island's shore instead, about 1 km from the pole, because the dragons strike whoever comes near.
 
 The island is worked out alike on every device; nothing is sent or stored. Wild bees do not settle on it, because their

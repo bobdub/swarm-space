@@ -37,6 +37,8 @@ import { gridToWorldPoint } from '@/lib/world/landGrid';
 import { tangentToCell } from '@/lib/world/landPlots';
 import { canBuildAtWorldPoint, canDigAtNormal, worldPointToTangent } from '@/lib/world/landPermissions';
 import { breakRoadBlock, isPavedRoad } from '@/lib/world/roads';
+import { digYieldForShell } from '@/lib/world/digYield';
+import { workGround } from '@/lib/world/terraformActions';
 import { addSaltScoop } from '@/lib/world/saltScoops';
 import type { ToolTarget } from '@/lib/world/toolTargets';
 import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
@@ -185,18 +187,7 @@ function scoopBeachSalt(toolPrefabId: string, point: Vec3): boolean {
   return true;
 }
 
-/**
- * What one successful dig step puts in the bag, by the shell the cut went
- * through: the topsoil gives Dirt, the mixed earth below it gives Clay and
- * the Gold Vein gives Gold. Bedrock and the seams in between give nothing.
- */
-export function digYieldForShell(shellId: string): 'dirt' | 'clay' | 'gold' | null {
-  const id = shellId.replace(/_mirror$/, '');
-  if (id === 'grass' || id === 'soil' || id === 'dirt') return 'dirt';
-  if (id === 'mixed_earth') return 'clay';
-  if (id === 'gold') return 'gold';
-  return null;
-}
+export { digYieldForShell };
 
 const DIG_YIELD_LABEL = { dirt: 'Dirt', clay: 'Clay', gold: 'Gold' } as const;
 
@@ -761,6 +752,11 @@ export async function applyToolToTarget(toolPrefabId: string, target: ToolTarget
     && wrongToolForEvolved(toolPrefabId, selfId)) return true;
   // A tool swung with nothing picked and nothing in reach works the ground
   // just in front of the player, so "stand and swing" digs.
+  if (!target && (verbFor(toolPrefabId) === 'dig' || verbFor(toolPrefabId) === 'mine')) {
+    // Off the Earth it lowers the ground itself (`terraform.ts`).
+    const worked = workGround('dig', toolPrefabId, selfId);
+    if (worked !== null) return worked;
+  }
   if (!target) target = groundInFrontTarget(toolPrefabId, selfId);
   if (!target) {
     // A shovel swung on the beach with nothing picked scoops the sand

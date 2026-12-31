@@ -224,6 +224,13 @@ export function holdingAt(cx: number, cz: number): LandHolding | null {
   return { ...held, kind: 'road', ...(pavingBroken(cx, cz, since) ? { bare: true as const } : null) };
 }
 
+/** Did they hold this private block at that time: is it theirs now, or did they sell it afterwards? */
+export function heldWhen(cx: number, cz: number, ownerId: string, at: number): boolean {
+  const held = holdingAt(cx, cz);
+  if (!held || held.kind === 'road') return false;
+  return held.ownerId === ownerId || salesOf(cx, cz).some((s) => s.from === ownerId && at <= s.paidAt);
+}
+
 export function listHoldings(): LandHolding[] {
   hydrate();
   const claims = listLandClaims();

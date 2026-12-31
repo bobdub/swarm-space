@@ -122,7 +122,8 @@ export class LifeRuntime {
     const budget = LIFE_BUDGETS[level];
     const out: Realized<T>[] = [];
     if (!clock.alive || budget.nurseries === 0) return out;
-    const keep = wanted.slice(0, budget.nurseries);
+    // A place still waiting for its first life must not use up the budget of one that has some.
+    const keep = wanted.filter((n) => (n.env.founder?.epoch ?? 0) <= clock.epoch).slice(0, budget.nurseries);
     for (const [id, life] of this.lives) {
       if (keep.some((n) => n.id === id)) continue;
       this.remember(id, life.checkpoint);

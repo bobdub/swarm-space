@@ -213,7 +213,7 @@ On the Moon and the three planets the map shows the ground round you, north up, 
   way to her is told in words.
 
 It zooms from 80 m to 2.2 km across. The compass goes by that world's own north there. What is claimed and built is described
-in [land grid](land-grid.md) and [player buildings](player-buildings.md); nothing can be dug yet.
+in [land grid](land-grid.md) and [player buildings](player-buildings.md), and how the ground is reshaped in [terraforming](terraforming.md): the map shows it as it is now.
 
 How it works: `src/lib/brain/groundMap.ts` reads the ground, land and buildings, `src/components/brain/groundMapDraw.ts` draws
 them, and `mapWorld` in `ship/spaceChart.ts` says which map serves. Nothing is sent or stored.

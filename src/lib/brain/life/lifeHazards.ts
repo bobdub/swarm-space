@@ -10,7 +10,7 @@
  *     within DRAGON_BREATH_RADIUS_M of the point straight below.
  * Either costs DRAGON_STRIKE_DAMAGE Health, then that dragon leaves the
  * player alone for DRAGON_STRIKE_COOLDOWN_S (this device only, like a
- * shark backing off).
+ * shark backing off). One asleep on the nest strikes nobody.
  *
  * Sharks are in `sea/sharks.ts`; their bite costs SHARK_BITE_DAMAGE.
  */
@@ -71,9 +71,10 @@ export function tryDragonStrike(p: Vec3, t: number): DragonStrike | null {
   const lives = dragonLivesAt(t);
   for (let slot = 0; slot < lives.length; slot++) {
     if (!lives[slot]?.alive || (restUntil.get(slot) ?? -Infinity) > t) continue;
+    const { scale, resting } = dragonFlightAt(lives[slot], t);
+    if (resting) continue;
     const d = dragonLocalPosition(slot, t);
     if (!d) continue;
-    const scale = dragonFlightAt(lives[slot], t).scale;
     const dx = p[0] - d[0], dy = p[1] - d[1], dz = p[2] - d[2];
     let kind: DragonStrikeKind | null = null;
     if (Math.hypot(dx, dy, dz) <= DRAGON_BUFFET_M * scale) kind = 'buffet';

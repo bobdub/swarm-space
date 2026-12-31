@@ -39,6 +39,9 @@ export const MATERIALS: MaterialDef[] = [
   { id: 'food', label: 'Food', icon: '🍎', color: 'hsl(348, 70%, 60%)' },
 ];
 
+/** Mined only on their own planet (see `planetMinerals.ts`). */
+export type PlanetMineralId = 'obsidian' | 'firegem' | 'copper' | 'jade' | 'icecrystal' | 'silver';
+
 /**
  * Gathered goods that are not building materials: kept in the bag under
  * `good:` keys (see `harvestedInventory`), shown in the Gathered tally and
@@ -47,7 +50,8 @@ export const MATERIALS: MaterialDef[] = [
  */
 export type GatheredGoodId =
   | 'honey' | 'egg' | 'chicken' | 'fish' | 'shark' | 'gem'
-  | 'dirt' | 'clay' | 'gold' | 'salt';
+  | 'dirt' | 'clay' | 'gold' | 'salt'
+  | PlanetMineralId;
 
 export const GATHERED_GOODS: { id: GatheredGoodId; label: string; icon: string }[] = [
   { id: 'honey', label: 'Honey', icon: '🍯' },
@@ -62,6 +66,13 @@ export const GATHERED_GOODS: { id: GatheredGoodId; label: string; icon: string }
   { id: 'gold', label: 'Gold', icon: '🪙' },
   // Beach sand shovelled up on the shore. It is what a Salt Rock costs.
   { id: 'salt', label: 'Salt', icon: '🧂' },
+  // Mined on Cindra, Verdane and Nivara, the common one of each first.
+  { id: 'obsidian', label: 'Obsidian', icon: '🌑' },
+  { id: 'firegem', label: 'Fire gems', icon: '🔥' },
+  { id: 'copper', label: 'Copper', icon: '🟠' },
+  { id: 'jade', label: 'Jade', icon: '🟢' },
+  { id: 'icecrystal', label: 'Ice crystals', icon: '❄️' },
+  { id: 'silver', label: 'Silver', icon: '🥈' },
 ];
 
 const GATHERED_GOOD_IDS = new Set<string>(GATHERED_GOODS.map((g) => g.id));

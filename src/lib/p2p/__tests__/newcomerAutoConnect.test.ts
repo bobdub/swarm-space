@@ -70,7 +70,7 @@ describe('knock-back beacon', () => {
     cell.recordPresence({ peerId: 'peer-newcomer', trustScore: 0.3, ts: Date.now() + 1, conns: 0 });
     const presence = broadcastToAll.mock.calls.filter(c => c[0] === 'presence');
     expect(presence).toHaveLength(1);
-    expect((presence[0][1] as { peerId: string }).peerId).toBe('peer-helper');
+    expect(JSON.parse(presence[0][1] as string).peerId).toBe('peer-helper');
     cell.running = false;
   });
 });
