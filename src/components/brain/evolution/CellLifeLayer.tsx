@@ -45,7 +45,7 @@ import { EARTH_LIFE } from '@/lib/brain/evolution/lifeWorld';
 import { lifeOn } from '@/lib/brain/evolution/planetSites';
 import { getMeadows, getNewcomerSites, getShores } from '@/lib/brain/evolution/shore';
 import { LIFE_BUDGETS, LifeRuntime, StressGovernor, type LifeLevel } from '@/lib/brain/evolution/runtime';
-import { keptAt, onDeaths } from '@/lib/world/evolvedDeaths';
+import { keptIn, onDeaths } from '@/lib/world/evolvedDeaths';
 import { followLife, publishLife, stepHunt } from '@/lib/world/evolvedHarvest';
 import { isPlanet, planetPose } from '@/lib/brain/planets';
 import { landUnder, type LandWorldId } from '@/lib/brain/worldGround';
@@ -60,7 +60,7 @@ export function CellLifeLayer() {
   const worldRef = useRef<THREE.Group>(null);
   const axes = useMemo(() => ({ m: new THREE.Matrix4(), x: new THREE.Vector3(), y: new THREE.Vector3(), z: new THREE.Vector3() }), []);
   const drawer = useMemo(() => makeLifeDrawer(), []);
-  const runtime = useMemo(() => new LifeRuntime(keptAt), []);
+  const runtime = useMemo(() => new LifeRuntime(keptIn), []);
   const governor = useMemo(() => new StressGovernor(), []);
   const state = useRef({ poll: Infinity, frame: 0, level: 0 as LifeLevel, near: [] as Nursery[], world: 'earth' as LandWorldId, life: EARTH_LIFE });
 

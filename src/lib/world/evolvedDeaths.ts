@@ -6,19 +6,26 @@
  * One record per place, epoch and lineage: the bodies that died, and how much
  * of the lineage was still alive after the last of them (`kept`, in
  * thousandths). Two copies join by the lower `kept` and all the dead of both,
- * so it does not matter in which order, or how often, peers hear of them. Once
- * an epoch is well past, only `kept` still counts and the list of dead is let
- * go. `kept` is what `evolution/lineage.ts` steps the lineage on with.
+ * so it does not matter in which order, or how often, peers hear of them. Two
+ * players who hunted without hearing of each other each know only their own
+ * dead, so whoever lives an epoch through counts again who survived them all
+ * (`keptIn`). Once an epoch is well past, only `kept` still counts and the
+ * list of dead is let go. `kept` is what `evolution/lineage.ts` steps the lineage on with.
  *
  * Records are never dropped by age, because the history of a place is worked
  * out from its beginning: only the size cap applies, oldest first.
  */
 import { getEarthPoseTime } from '@/lib/brain/earth';
 import { EPOCH_SECONDS, LIFE_GENESIS_S } from '@/lib/brain/evolution/constants';
+import type { NurseryEnv } from '@/lib/brain/evolution/environment';
+import { survivorsOf } from '@/lib/brain/evolution/lifecycle';
+import type { Checkpoint } from '@/lib/brain/evolution/lineage';
 
 /** Deaths count from here on (31 December 2026, 19:00 UTC). Nothing may change what evolved before. Never move it. */
 export const FIRST_DEATH_EPOCH = 4296;
 const KEPT_ALL = 1000;
+/** Epochs the list of dead is held for: two hours for hunters out of touch to find each other. */
+const DEAD_LISTED_EPOCHS = 12;
 const MAX_RECORDS = 10_000;
 /** More than a place can bear of one lineage in an epoch. */
 const MAX_DEAD = 1000;
@@ -48,6 +55,7 @@ let version = 0;
 const keyOf = (r: Pick<Deaths, 'site' | 'epoch' | 'lineage'>) => `${r.site}:${r.epoch}:${r.lineage}`;
 const tollKey = (site: string, epoch: number) => `${site}:${epoch}`;
 const epochNow = () => Math.floor((getEarthPoseTime() - LIFE_GENESIS_S) / EPOCH_SECONDS);
+const isPast = (epoch: number) => epoch < epochNow() - DEAD_LISTED_EPOCHS;
 const isId = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 0xffffffff;
 
 function readDeaths(raw: unknown): Deaths | null {
@@ -63,8 +71,7 @@ function readDeaths(raw: unknown): Deaths | null {
 function join(all: Map<string, Deaths>, r: Deaths): Deaths | null {
   const key = keyOf(r);
   const held = all.get(key);
-  // The dead of an epoch that is over are no longer anywhere to be seen.
-  const dead = r.epoch < epochNow() - 1 ? [] : [...new Set([...held?.dead ?? [], ...r.dead])].sort((a, b) => a - b);
+  const dead = isPast(r.epoch) ? [] : [...new Set([...held?.dead ?? [], ...r.dead])].sort((a, b) => a - b);
   const kept = Math.min(held?.kept ?? KEPT_ALL, r.kept);
   if (held && held.kept === kept && dead.length <= held.dead.length) return null;
   if (dead.length > MAX_DEAD) return null;
@@ -86,11 +93,14 @@ function load(): Map<string, Deaths> {
   return records;
 }
 
+/** Places and epochs counted by `keptIn`, by how many dead there were then. */
+const counted = new Map<string, number>();
+
 function add(more: readonly Deaths[]): Deaths[] {
   const all = load();
   const fresh = more.map((r) => join(all, r)).filter((r): r is Deaths => r !== null);
   if (!fresh.length) return fresh;
-  for (const [key, r] of all) if (r.dead.length && r.epoch < epochNow() - 1) all.set(key, { ...r, dead: [] });
+  for (const [key, r] of all) if (r.dead.length && isPast(r.epoch)) all.set(key, { ...r, dead: [] });
   if (all.size > MAX_RECORDS) {
     for (const r of [...all.values()].sort((a, b) => a.epoch - b.epoch).slice(0, all.size - MAX_RECORDS)) {
       all.delete(keyOf(r));
@@ -106,12 +116,13 @@ function add(more: readonly Deaths[]): Deaths[] {
   return fresh;
 }
 
+/** Only the last of them ends a lineage, however many there were. */
+const keptOf = (alive: number, total: number) => (alive <= 0 ? 0 : Math.max(1, Math.floor((KEPT_ALL * alive) / total)));
+
 /** This player killed a body: `alive` of the `total` of its lineage at that place live on. */
 export function recordDeath(site: string, epoch: number, lineage: number, id: number, alive: number, total: number): void {
   if (epoch < FIRST_DEATH_EPOCH) return;
-  // Only the last of them ends a lineage, however many there were.
-  const kept = alive <= 0 ? 0 : Math.max(1, Math.floor((KEPT_ALL * alive) / total));
-  add([{ site, epoch, lineage, kept, dead: [id] }]);
+  add([{ site, epoch, lineage, kept: keptOf(alive, total), dead: [id] }]);
 }
 
 /** What another peer knows. What was new here is passed on. Returns how many records were. */
@@ -140,7 +151,7 @@ export function deathsDigest(): number {
   let sum = 0;
   for (const r of load().values()) {
     let h = 0x811c9dc5;
-    for (const c of `${keyOf(r)}:${r.kept}:${r.dead.length}`) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193);
+    for (const c of `${keyOf(r)}:${r.kept}:${r.dead.join()}`) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193);
     sum = (sum + (h >>> 0)) >>> 0;
   }
   return sum;
@@ -150,6 +161,24 @@ export function deathsDigest(): number {
 export function keptAt(site: string, epoch: number): ReadonlyMap<number, number> | undefined {
   load();
   return tolls.get(tollKey(site, epoch));
+}
+
+/** The same for the epoch a checkpoint begins, once who survived all the deaths known by now has been counted. */
+export function keptIn(site: { id: string; env: NurseryEnv }, cp: Checkpoint): ReadonlyMap<number, number> | undefined {
+  const toll = keptAt(site.id, cp.epoch);
+  if (!toll) return undefined;
+  const here = [...toll.keys()].map((lineage) => load().get(keyOf({ site: site.id, epoch: cp.epoch, lineage }))!);
+  const dead = new Set(here.flatMap((r) => r.dead));
+  const key = tollKey(site.id, cp.epoch);
+  if (dead.size > 0 && counted.get(key) !== dead.size) {
+    counted.set(key, dead.size);
+    const left = survivorsOf(cp, site.env, dead);
+    add(here.flatMap((r) => {
+      const n = left.get(r.lineage);
+      return n ? [{ ...r, kept: keptOf(n.alive, n.total) }] : [];
+    }));
+  }
+  return keptAt(site.id, cp.epoch);
 }
 
 /** Everything that died in `epoch`. */
@@ -168,6 +197,7 @@ export function attachDeathsGossip(fn: Gossip | null): void { gossip = fn; }
 export function _resetEvolvedDeathsForTest(forgetStored = true): void {
   records = null;
   tolls.clear();
+  counted.clear();
   version++;
   if (forgetStored) try { globalThis.localStorage?.removeItem(STORAGE_KEY); } catch { /* storage blocked */ }
 }

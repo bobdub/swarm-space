@@ -27,7 +27,7 @@ import { getNurseries, type Nursery } from '@/lib/brain/evolution/nurseries';
 import { getAllPlanetLife } from '@/lib/brain/evolution/planetSites';
 import { PLANETS } from '@/lib/brain/planets';
 import { getMeadows, getNewcomerSites, getPondBed, getShores } from '@/lib/brain/evolution/shore';
-import { keptAt } from '@/lib/world/evolvedDeaths';
+import { keptIn } from '@/lib/world/evolvedDeaths';
 import { poseTimeFromCreatedAt } from '@/lib/world/placementController';
 import { listDiscoveries, speciesNamesVersion, subscribeSpeciesNames, type Discovery } from '@/lib/world/speciesNamesStore';
 
@@ -92,7 +92,7 @@ export function* traceSpecies(
         if (!held || off < held.off || gap < held.gap) best.set(lineage.speciesId, { site, epoch: cp.epoch, lineage, off, gap });
       }
       if (cp.epoch >= nowEpoch) break;
-      cp = stepCheckpoint(cp, site.env, keptAt(site.id, cp.epoch));
+      cp = stepCheckpoint(cp, site.env, keptIn(site, cp));
       yield;
     }
     // Only a line that founds a body this epoch can be seen.

@@ -7,7 +7,7 @@ import { NurseryLife } from '@/lib/brain/evolution/lifecycle';
 import { genesisCheckpoint, stepCheckpoint, type Checkpoint } from '@/lib/brain/evolution/lineage';
 import { LifeRuntime } from '@/lib/brain/evolution/runtime';
 import {
-  FIRST_DEATH_EPOCH, _resetEvolvedDeathsForTest, acceptDeaths, deathPages, deathsDigest, keptAt, listDeaths, onDeaths, recordDeath, type Deaths,
+  FIRST_DEATH_EPOCH, _resetEvolvedDeathsForTest, acceptDeaths, deathPages, deathsDigest, keptAt, keptIn, listDeaths, onDeaths, recordDeath, type Deaths,
 } from '@/lib/world/evolvedDeaths';
 
 const EPOCH = FIRST_DEATH_EPOCH + 100;
@@ -29,11 +29,19 @@ describe('what peers know', () => {
     expect(acceptDeaths(all)).toBe(0);
   });
 
+  it('is known to differ when as many were killed, but others', () => {
+    acceptDeaths([death({ dead: [1] })]);
+    const mine = deathsDigest();
+    _resetEvolvedDeathsForTest();
+    acceptDeaths([death({ dead: [2] })]);
+    expect(deathsDigest()).not.toBe(mine);
+  });
+
   it('survives a reload, and keeps only what was left once the epoch is over', () => {
     recordDeath('shore-1', EPOCH, 7, 1, 1, 4);
     _resetEvolvedDeathsForTest(false);
     expect(listDeaths()).toEqual([death({ kept: 250 })]);
-    clockAt(EPOCH + 5);
+    clockAt(EPOCH + 15);
     _resetEvolvedDeathsForTest(false);
     expect(listDeaths()).toEqual([death({ kept: 250, dead: [] })]);
   });
@@ -99,6 +107,24 @@ describe('evolution goes on from who was left', () => {
     expect(next.emptySince).toBeUndefined();
   });
 
+  it('two who hunted out of touch and between them killed all of a lineage have ended it', () => {
+    const place = { id: 'shore-1', env: defaultEnv(7) };
+    const life = new NurseryLife(place.env);
+    life.advanceTo(EPOCH, 0, { epochs: Infinity, ticks: Infinity });
+    const { cells, count } = life.colony;
+    const lineage = cells.lineage[0];
+    const ids = [...cells.id.subarray(0, count)].filter((_id, i) => cells.lineage[i] === lineage);
+    expect(ids.length).toBeGreaterThan(1);
+    const half = ids.length >> 1;
+    const mine = death({ lineage, dead: ids.slice(0, half) }), theirs = death({ lineage, dead: ids.slice(half) });
+    acceptDeaths([mine]);
+    expect(keptIn(place, life.checkpoint)?.get(lineage)).toBeGreaterThan(0);
+    acceptDeaths([theirs]);
+    expect(keptIn(place, life.checkpoint)?.get(lineage)).toBe(0);
+    expect(listDeaths()[0].kept).toBe(0);
+    expect(stepCheckpoint(life.checkpoint, place.env, keptIn(place, life.checkpoint)).lineages.some((l) => l.id === lineage)).toBe(false);
+  });
+
   it('a device that hears of it late arrives at the same life as the one that hunted', () => {
     const place = { id: 'shore-1', env: defaultEnv(7) };
     const all = { epochs: Infinity, ticks: Infinity };
@@ -112,13 +138,13 @@ describe('evolution goes on from who was left', () => {
       throw new Error('never ready');
     };
     clockAt(EPOCH + 2);
-    const late = new LifeRuntime(keptAt);
+    const late = new LifeRuntime(keptIn);
     const stop = onDeaths((site, epoch) => late.relive(site, epoch));
     const unhunted = settle(late).checkpoint;
     for (const l of before.checkpoint.lineages.slice(0, -1)) acceptDeaths([death({ lineage: l.id, kept: 0 })]);
     const caughtUp = settle(late).checkpoint;
     stop();
-    expect(caughtUp).toEqual(settle(new LifeRuntime(keptAt)).checkpoint);
+    expect(caughtUp).toEqual(settle(new LifeRuntime(keptIn)).checkpoint);
     if (before.checkpoint.lineages.length > 1) expect(caughtUp).not.toEqual(unhunted);
   });
 });

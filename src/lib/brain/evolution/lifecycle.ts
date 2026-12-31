@@ -347,7 +347,7 @@ export class NurseryLife {
   readonly ops = { epochSteps: 0, cellTicks: 0, ticks: 0, foundings: 0 };
 
   /** `kept` tells what players left alive in an epoch (`stepCheckpoint`). */
-  constructor(readonly env: NurseryEnv, checkpoint?: Checkpoint, private readonly kept?: (epoch: number) => ReadonlyMap<number, number> | undefined) {
+  constructor(readonly env: NurseryEnv, checkpoint?: Checkpoint, private readonly kept?: KeptOf) {
     this.checkpoint = checkpoint ?? genesisCheckpoint(env);
   }
 
@@ -360,7 +360,7 @@ export class NurseryLife {
     let epochs = budget.epochs;
     while (this.checkpoint.epoch < epoch) {
       if (epochs-- <= 0) return false;
-      this.checkpoint = stepCheckpoint(this.checkpoint, this.env, this.kept?.(this.checkpoint.epoch));
+      this.checkpoint = stepCheckpoint(this.checkpoint, this.env, this.kept?.(this.checkpoint));
       this.ops.epochSteps++;
     }
     const colony = this.colony;
@@ -377,6 +377,30 @@ export class NurseryLife {
     return true;
   }
 }
+
+/**
+ * How many of each lineage are alive at the end of the epoch `cp` begins, of
+ * how many, when the bodies in `killed` and all that came of them are dead.
+ */
+export function survivorsOf(cp: Checkpoint, env: NurseryEnv, killed: ReadonlySet<number>): Map<number, { alive: number; total: number }> {
+  const colony = createColony();
+  foundColony(colony, cp, env);
+  const dead = new Set(killed);
+  while (colony.tick < EPOCH_TICKS) {
+    stepTick(colony, env, (e) => { if (e.type === 'fission' && dead.has(e.parentId)) for (const id of e.daughters) dead.add(id); });
+  }
+  const out = new Map<number, { alive: number; total: number }>();
+  for (let i = 0; i < colony.count; i++) {
+    const n = out.get(colony.cells.lineage[i]) ?? { alive: 0, total: 0 };
+    n.total++;
+    if (!dead.has(colony.cells.id[i])) n.alive++;
+    out.set(colony.cells.lineage[i], n);
+  }
+  return out;
+}
+
+/** What players left alive in the epoch a checkpoint begins (`stepCheckpoint`). */
+export type KeptOf = (cp: Checkpoint) => ReadonlyMap<number, number> | undefined;
 
 /** Run a nursery all the way to (epoch, tick) with no budget. For tests and tools. */
 export function lifeAt(env: NurseryEnv, epoch: number, tick: number): NurseryLife {
