@@ -2,7 +2,7 @@
  * evolvedHarvest — gathering, fishing and hunting among evolved life.
  *
  * `CellLifeLayer` hands over the colonies it draws (`publishLife`); this
- * module finds the settled body in reach (`evolution/kin.ts`) and remembers
+ * module finds the body in reach (`evolution/kin.ts`) and remembers
  * what this player has taken. The colonies themselves are never touched: a
  * taken body goes on living in the shared rules and is only no longer drawn
  * or offered here, until the next epoch (10 minutes) founds its place again.
@@ -55,8 +55,6 @@ export interface EvolvedBody {
   /** Its species, the same number on every device. */
   speciesId: number;
   kin: KinKey;
-  /** False while it may only be looked at; then `kin` means nothing. */
-  settled: boolean;
   /** Unit normal where it stands, in its world's frame, and its height over mean sea level or the planet's radius (m). */
   n: Vec3;
   height: number;
@@ -161,10 +159,10 @@ export function isSiteCleared({ on }: Pick<Nursery, 'on'>, n: Vec3): boolean {
 }
 
 /**
- * Every settled body on screen near `near`, where it is drawn now; with `changing`, those only to be looked at too.
+ * Every body on screen near `near`, where it is drawn now.
  * Only the Earth's unless another world is named: nothing is gathered or hunted elsewhere yet.
  */
-function* bodies(near: Vec3, withinM: number, changing = false, world: LandWorldId = 'earth'): Generator<{ body: EvolvedBody; site: Nursery; x: number; z: number; cells: CellBuffers; i: number }> {
+function* bodies(near: Vec3, withinM: number, world: LandWorldId = 'earth'): Generator<{ body: EvolvedBody; site: Nursery; x: number; z: number; cells: CellBuffers; i: number }> {
   let k = 0;
   for (const r of list) {
     if (!r.ready) continue;
@@ -181,15 +179,12 @@ function* bodies(near: Vec3, withinM: number, changing = false, world: LandWorld
       const l = Math.hypot(v[0], v[1], v[2]);
       const n: Vec3 = [v[0] / l, v[1] / l, v[2] / l];
       if (arc(n, near, radius) > withinM) continue;
-      let kin = bodyKin(life.checkpoint, site.env, c.lineage[i], c.derived, i);
-      // A line in the pond is for its fish, never for a plant that resembles one.
-      if (site.env.wet && (kin === 'fish' || kin === 'shark')) kin = null;
-      if ((!kin && !changing) || (site.env.rooted && isSiteCleared(site, n))) continue;
+      if (site.env.rooted && isSiteCleared(site, n)) continue;
       yield {
         site, x, z, cells: c, i,
         body: {
           siteId: site.id, id: c.id[i], lineage: c.lineage[i], speciesId: c.species[i],
-          kin: kin ?? 'egg', settled: kin !== null, n,
+          kin: bodyKin(life.checkpoint, site.env, c.lineage[i], c.derived, i), n,
           height: site.env.land ? (site.on?.groundAt ?? groundElevationAt)(n) : (site.on?.water ?? 0) - 0.5,
           grown: c.age[i] >= SPROUT_TICKS,
         },
@@ -230,15 +225,15 @@ export function findEvolved(n: Vec3, height: number, work: EvolvedWork): { body:
   return { body: best, spent: best ? null : spent };
 }
 
-/** What stands nearest within reach of a tool that found nothing to do: its kin, or `changing` while it may only be watched. */
-export function evolvedInReach(n: Vec3, height: number): KinKey | 'changing' | null {
-  let what: KinKey | 'changing' | null = null;
+/** What stands nearest within reach of a tool that found nothing to do: its kin. */
+export function evolvedInReach(n: Vec3, height: number): KinKey | null {
+  let what: KinKey | null = null;
   let bestD = Infinity;
-  for (const { body } of bodies(n, EVOLVED_REACH_M, true)) {
+  for (const { body } of bodies(n, EVOLVED_REACH_M)) {
     const d = arc(body.n, n);
     if (d >= bestD || Math.abs(body.height - height) > REACH_HEIGHT_M) continue;
     bestD = d;
-    what = body.settled ? body.kin : 'changing';
+    what = body.kin;
   }
   return what;
 }
@@ -249,7 +244,7 @@ const CLICK_SLACK_M = 0.12;
 const CLICK_SLACK_PER_M = 0.012;
 
 /**
- * The body a click ray meets first, settled or not, and how far along the ray
+ * The body a click ray meets first, and how far along the ray
  * (m). `origin` is in metres from the middle of `world` and `dir` a unit vector,
  * both in that world's own frame.
  */
@@ -258,7 +253,7 @@ export function evolvedOnRay(origin: Vec3, dir: Vec3, world: LandWorldId = 'eart
   const r0 = Math.hypot(origin[0], origin[1], origin[2]);
   if (!(r0 > 0)) return null;
   const from: Vec3 = [origin[0] / r0, origin[1] / r0, origin[2] / r0];
-  for (const { body, site, cells, i } of bodies(from, EVOLVED_CLICK_M, true, world)) {
+  for (const { body, site, cells, i } of bodies(from, EVOLVED_CLICK_M, world)) {
     const { env } = site;
     const water = site.on?.water ?? 0;
     const radius = displayRadius(cells.derived[i * DERIVED + D_PHENO + 5], 1);
@@ -324,13 +319,15 @@ export function pickEvolved(b: EvolvedBody): void {
   take([], [b.kin === 'bee' ? combKey(b) : pickedKey(bodyKey(b.siteId, b.id))]);
 }
 
-/** The bees' home is broken: the whole colony of that lineage leaves, and settles elsewhere next epoch. */
+/** The bees' home is broken: all the bees of that lineage leave, and settle elsewhere next epoch. */
 export function scatterEvolved(b: EvolvedBody): void {
   const gone: string[] = [];
   for (const r of list) {
     if (r.nursery.id !== b.siteId) continue;
-    const { cells, count } = r.life.colony;
-    for (let i = 0; i < count; i++) if (cells.lineage[i] === b.lineage) gone.push(bodyKey(b.siteId, cells.id[i]));
+    const { colony: { cells, count }, checkpoint } = r.life;
+    // Those of the lineage that grew into something else don't live in it.
+    const isBee = (i: number) => bodyKin(checkpoint, r.nursery.env, b.lineage, cells.derived, i) === 'bee';
+    for (let i = 0; i < count; i++) if (cells.lineage[i] === b.lineage && isBee(i)) gone.push(bodyKey(b.siteId, cells.id[i]));
   }
   take(gone, []);
 }

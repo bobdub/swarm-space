@@ -119,17 +119,34 @@ describe('who may be touched', () => {
     expect(classify(p).nearest.key).toBe('chicken');
   });
 
-  it('young lineages and mutated bodies are only to be looked at', async () => {
-    place('chicken', { viable: LAND_SPECIES_MIN_EPOCHS - 1 });
-    await swing(KNIFE);
-    expect(harvest).not.toHaveBeenCalled();
+  it('however young its kind, and a mutated body as what it has become', async () => {
+    place('chicken', { viable: 0 });
+    for (let i = 0; i < 4; i++) await swing(KNIFE);
+    expect(harvest.mock.calls).toEqual(Array(3).fill(['chicken', 1]));
 
-    const { life, nursery } = place('chicken', { bodies: 1 });
+    harvest.mockClear();
+    const { life, nursery } = place('chicken', { bodies: 1, id: 'other-shore' });
     life.colony.cells.derived.set(phenotypeOf(genomeOf('egg', SHORE), SHORE), D_PHENO);
-    expect(bodyKin(life.checkpoint, nursery.env, 77, life.colony.cells.derived, 0)).toBeNull();
+    expect(bodyKin(life.checkpoint, nursery.env, 77, life.colony.cells.derived, 0)).toBe('egg');
     await swing(KNIFE);
-    await swing(BUCKET);
     expect(harvest).not.toHaveBeenCalled();
+    await swing(BUCKET);
+    expect(harvest.mock.calls).toEqual([['egg', 1]]);
+  });
+
+  it('only a settled lineage has dragons: what merely looks like one can be caught, and hunts nobody', () => {
+    const { life, nursery } = place('dragon', { viable: 0, bodies: 1 });
+    expect(bodyKin(life.checkpoint, nursery.env, 77, life.colony.cells.derived, 0)).not.toBe('dragon');
+    setPrey({ n: HOME, swimming: false, height: groundElevationAt(HOME) });
+    expect(tryDragonKinStrike(0)).toBe(false);
+  });
+
+  it('breaking a bees\' home leaves those of the lineage that are bees no more', async () => {
+    const { life } = place('bee');
+    const c = life.colony.cells;
+    c.derived.set(phenotypeOf(genomeOf('chicken', SHORE), SHORE), 2 * DERIVED + D_PHENO);
+    await swing(SHOVEL);
+    expect([0, 1, 2].map((i) => isTaken('shore-test', c.id[i]))).toEqual([true, true, false]);
   });
 });
 
@@ -254,9 +271,6 @@ describe('on the beach, with the sand picked', () => {
       expect(said()).toMatch(words);
       expect(said()).not.toMatch(/water/);
     }
-    place('chicken', { viable: 0 });
-    await onSand(KNIFE);
-    expect(said()).toMatch(/still changing/);
     expect(harvest).not.toHaveBeenCalled();
   });
 });
@@ -275,12 +289,12 @@ describe('meeting a species', () => {
   it('a click finds the body under it, settled or not, and nothing beside it', () => {
     const { life } = place('chicken', { bodies: 1 });
     const hit = clickAt(0.4);
-    expect(hit?.body).toMatchObject({ id: life.colony.cells.id[0], speciesId: life.colony.cells.species[0], settled: true });
+    expect(hit?.body).toMatchObject({ id: life.colony.cells.id[0], speciesId: life.colony.cells.species[0] });
     expect(hit?.distance).toBeGreaterThan(5);
     expect(clickAt(0.4, 3)).toBeNull();
     expect(clickAt(4)).toBeNull();
     place('chicken', { bodies: 1, viable: 0 });
-    expect(clickAt(0.4)?.body.settled).toBe(false);
+    expect(clickAt(0.4)?.body.kin).toBe('chicken');
   });
 
   it('is entered once with what was seen, and said', () => {

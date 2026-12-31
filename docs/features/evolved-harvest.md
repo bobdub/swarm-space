@@ -1,17 +1,17 @@
 # Gathering and hunting evolved life
 
 Life that evolved in the ocean nurseries, on the beaches, in the meadows and on the pond's bed can
-be gathered, fished and hunted once it has settled.
+be gathered, fished and hunted, all of it.
 
 ## Who may be touched
 
-A lineage is **settled** after 4 viable epochs in water or 2 on land (an epoch
-is 10 minutes; the same numbers a new species needs). Younger lineages, and
-bodies that have mutated until they resemble something other than their
-lineage, can only be watched.
-
-A settled lineage follows the rules of the known life it is closest to
-(`classify()`), even when it is a novel form outside every landmark's basin.
+Every creature and plant, however new its kind is. Each body follows the rules
+of the known life it is itself closest to (`bodyKin()`), even when it is a
+novel form outside every landmark's basin or has mutated away from its lineage.
+The exception is dragon-kin, once their lineage is **settled** (4 viable epochs
+in water or 2 on land; an epoch is 10 minutes): they hunt the player. A body
+that only looks like a dragon counts as its next closest kin. What resembles a
+fish or shark on the pond's bed is rooted, and is gathered as a flower.
 
 | Closest kin | Tool | Gives |
 |---|---|---|
