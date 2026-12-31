@@ -1,5 +1,13 @@
 ## MemoryGarden
 
+### January 1, 2027 — The island nobody could see
+Before tending: the gardener looked for the bigger island and found the old one. This reflection was written while the
+work was under way.
+
+After tending: the new release had never left the shed. One test, that the sea fills quickly, missed its time by ten
+milliseconds, because the bigger lake was measured the long way round. It is measured the short way now, to the same
+water, square by square. The test was right, and its limit stays.
+
 ### January 1, 2027 — Room between the houses
 Before tending: the gardener asked for the brewer's island to be five times as big, growing towards the roost, with the
 village at that end, and then remembered the sunrises. This reflection was written while the work was under way.
