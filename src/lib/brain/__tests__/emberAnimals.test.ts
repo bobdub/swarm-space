@@ -44,6 +44,12 @@ describe("the living beasts of Ember's Brew", () => {
         expect(Math.hypot(pose.m[0] - last.m[0], pose.m[1] - last.m[1]), p.id).toBeLessThan(kind.paceMps * 1.01);
         expect(Math.abs(pose.elevation - last.elevation), p.id).toBeLessThan(1);
         last = pose;
+        if (t % 7 === 0) {
+          const young = emberAnimalPose({ id: 'young', place: p, kind: p.kind, size: 0.5, beside: true }, T + t);
+          expect(emberWaterDepthAt(young.normal), p.id).toBe(0);
+          expect(solid.confine!(young.normal, young.elevation, 0.1), p.id).toBeNull();
+          expect(Math.hypot(young.m[0] - pose.m[0], young.m[1] - pose.m[1]), p.id).toBeCloseTo(kind.besideM, 5);
+        }
         if (t % 7 || Math.hypot(pose.m[0] - p.home[0], pose.m[1] - p.home[1]) < 1.1) continue;
         expect(emberWaterDepthAt(pose.normal), p.id).toBe(0);
         expect(solid.confine!(pose.normal, pose.elevation, 0.1), p.id).toBeNull();
@@ -100,7 +106,7 @@ describe("the living beasts of Ember's Brew", () => {
     const beside = nearestEmberAnimal(pose.normal, 1)!;
     expect(beside.animal.kind).toBe('cow');
     const n = emberAnimalPose({ ...cow, beside: true }).normal;
-    expect(deck.confine!(n, pose.elevation, 0.9)).not.toBeNull();
+    expect(deck.confine!(n, pose.elevation, 1.8)).not.toBeNull();
     expect(deck.confine!([0, 1, 0], 0, 0.3)).toBeNull();
   });
 });

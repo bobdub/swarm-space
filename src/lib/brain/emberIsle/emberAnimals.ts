@@ -38,17 +38,19 @@ interface Kind {
   lifeDays: number; growDays: number;
   /** Half its width, for whoever walks into it (0: it is stepped over), and half its length. */
   bodyM: number; halfLongM: number;
+  /** How far from its mother a young one keeps (m). */
+  besideM: number;
   food: number; name: string; young: string;
 }
 export const EMBER_ANIMAL_KINDS: Record<EmberAnimalKind, Kind> = {
-  cow: { more: 0, roamM: 16, paceMps: 0.7, seatM: 0, upH: 5.5, aboutH: 15, lifeDays: 20, growDays: 4, bodyM: 0.45, halfLongM: 0.6, food: 8, name: 'cow', young: 'calf' },
-  wolf: { more: 2, roamM: 18, paceMps: 1.5, seatM: 0, upH: 16.5, aboutH: 16, lifeDays: 14, growDays: 3, bodyM: 0.3, halfLongM: 0.3, food: 3, name: 'wolf', young: 'cub' },
-  frog: { more: 2, roamM: 5, paceMps: 0.8, seatM: 0.24, upH: 16, aboutH: 17, lifeDays: 8, growDays: 2, bodyM: 0, halfLongM: 0, food: 1, name: 'frog', young: 'young frog' },
-  toad: { more: 2, roamM: 5, paceMps: 0.5, seatM: 0.4, upH: 17, aboutH: 15, lifeDays: 8, growDays: 2, bodyM: 0, halfLongM: 0, food: 1, name: 'toad', young: 'young toad' },
+  cow: { more: 0, roamM: 16, paceMps: 0.7, seatM: 0, upH: 5.5, aboutH: 15, lifeDays: 20, growDays: 4, bodyM: 0.45, halfLongM: 0.6, besideM: 1.8, food: 8, name: 'cow', young: 'calf' },
+  wolf: { more: 2, roamM: 18, paceMps: 1.5, seatM: 0, upH: 16.5, aboutH: 16, lifeDays: 14, growDays: 3, bodyM: 0.3, halfLongM: 0.3, besideM: 1, food: 3, name: 'wolf', young: 'cub' },
+  frog: { more: 2, roamM: 5, paceMps: 0.8, seatM: 0.24, upH: 16, aboutH: 17, lifeDays: 8, growDays: 2, bodyM: 0, halfLongM: 0, besideM: 0.85, food: 1, name: 'frog', young: 'young frog' },
+  toad: { more: 2, roamM: 5, paceMps: 0.5, seatM: 0.4, upH: 17, aboutH: 15, lifeDays: 8, growDays: 2, bodyM: 0, halfLongM: 0, besideM: 0.85, food: 1, name: 'toad', young: 'young toad' },
 };
 
 /** One place in a herd, always filled: who is in it changes. */
-interface Place { id: string; kind: EmberAnimalKind; home: [number, number]; /** The way it faces at home, on the ground plan. */ turn: number; seatM: number; round: Round }
+interface Place { id: string; kind: EmberAnimalKind; home: [number, number]; /** The way it faces at home, on the ground plan. */ turn: number; seatM: number; round: Round; /** Where its young one keeps, from it: always the same way, so that it too has a clear path. */ young: [number, number] }
 interface Round { stops: { at: [number, number]; from: number; stayS: number }[]; totalS: number }
 
 /** Straight from `a` to `b` on dry ground. A bridge is for people. */
@@ -58,7 +60,20 @@ function isDryWay(a: readonly [number, number], b: readonly [number, number], fr
   return isClearWay(a, b, free);
 }
 
-function roundFor(id: string, kind: Kind, home: [number, number]): Round {
+const shifted = (p: readonly [number, number], by: readonly [number, number]): [number, number] => [p[0] + by[0], p[1] + by[1]];
+
+/** The side of it on which there is room for a young one at home. */
+function youngSide(id: string, kind: Kind, home: [number, number]): [number, number] {
+  const start = hash01(`${id}:young`) * Math.PI * 2;
+  for (let i = 0; i < 12; i++) {
+    const a = start + (i / 12) * Math.PI * 2, by: [number, number] = [Math.cos(a) * kind.besideM, Math.sin(a) * kind.besideM];
+    const p = shifted(home, by);
+    if (isDryWay(p, shifted(p, [0.4, 0])) && isDryWay(p, shifted(p, [-0.4, 0]))) return by;
+  }
+  return [0, 0];
+}
+
+function roundFor(id: string, kind: Kind, home: [number, number], young: [number, number]): Round {
   // Its own seat is no hindrance to it.
   const free = (x: number, z: number) => Math.hypot(x - home[0], z - home[1]) < 1;
   const at: [number, number][] = [home];
@@ -67,7 +82,9 @@ function roundFor(id: string, kind: Kind, home: [number, number]): Round {
     const a = start + ((i + 0.8 * hash01(`${id}:a${i}`)) / 9) * Math.PI * 2, d = kind.roamM * (0.3 + 0.7 * hash01(`${id}:d${i}`));
     const p: [number, number] = [home[0] + Math.cos(a) * d, home[1] + Math.sin(a) * d];
     // It must be able to go on to there, and home from there.
-    if (isDryWay(at[at.length - 1], p, free) && isDryWay(p, home, free)) at.push(p);
+    // And so must a young one beside it.
+    const last = at[at.length - 1], [y, yLast, yHome] = [p, last, home].map((q) => shifted(q, young));
+    if (isDryWay(last, p, free) && isDryWay(p, home, free) && isDryWay(yLast, y) && isDryWay(y, yHome)) at.push(p);
   }
   let from = 0;
   const stops = at.map((p, i) => {
@@ -91,7 +108,8 @@ export function emberAnimalPlaces(): readonly Place[] {
       const a = hash01(`${id}:where`) * Math.PI * 2, d = i ? 1.6 + 1.6 * hash01(`${id}:far`) : 0;
       const home: [number, number] = [spot[0] + Math.cos(a) * d, spot[1] + Math.sin(a) * d];
       if (i && (!isDryWay(home, [home[0] + 0.7, home[1]]) || out.some((o) => Math.hypot(o.home[0] - home[0], o.home[1] - home[1]) < 1.3))) continue;
-      out.push({ id, kind: name, home, turn: (p.turn ?? 0) + (i ? a : 0), seatM: i ? 0 : kind.seatM, round: roundFor(id, kind, home) });
+      const young = youngSide(id, kind, home);
+      out.push({ id, kind: name, home, turn: (p.turn ?? 0) + (i ? a : 0), seatM: i ? 0 : kind.seatM, round: roundFor(id, kind, home, young), young });
       placed++;
     }
   }
@@ -183,8 +201,7 @@ export const emberAnimalsAt = (now = networkNow()): EmberAnimal[] => emberAnimal
 export function emberAnimalPose(a: EmberAnimal, seconds = getEarthPoseTime()): AnimalPose {
   const pose = animalPoseAt(a.place, seconds);
   if (!a.beside) return pose;
-  const { bodyM, halfLongM } = EMBER_ANIMAL_KINDS[a.kind], side = 0.55 + bodyM * 1.2, back = halfLongM * 0.6, [dx, dz] = pose.dir;
-  return poseAt([pose.m[0] + dz * side - dx * back, pose.m[1] - dx * side - dz * back], pose.dir, pose.act, pose.gone);
+  return poseAt(shifted(pose.m, a.place.young), pose.dir, pose.act, pose.gone);
 }
 
 /** The nearest grown one within reach of somebody at `n`. */
