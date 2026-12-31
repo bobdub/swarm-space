@@ -100,6 +100,18 @@ describe('swarm://local/signaling', () => {
     rotation.goHome();
     expect(rotation.current()).toBe(local);
   });
+
+  it('is left alone by a build with servers of its own, so that its website and its app meet at the same one', () => {
+    const local = { id: 'swarm-local', label: 'local', host: '127.0.0.1', port: 1, secure: false, path: '/' };
+    for (const env of [{ VITE_PEERJS_HOST: 'self.example.org' }, { VITE_PEERJS_ENDPOINTS: '[{"host":"self.example.org"}]' }]) {
+      const rotation = new SignalingEndpointRotation(resolveSignalingEndpoints(env), 2);
+      expect(rotation.takesLocal()).toBe(false);
+      rotation.useLocal(local);
+      expect(rotation.isLocal()).toBe(false);
+      expect(rotation.current().host).toBe('self.example.org');
+    }
+    expect(new SignalingEndpointRotation(resolveSignalingEndpoints({}), 2).takesLocal()).toBe(true);
+  });
 });
 
 it('names no beacon of its own, so peers never announce themselves to a stranger’s address', () => {

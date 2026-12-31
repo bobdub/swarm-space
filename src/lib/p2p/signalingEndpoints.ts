@@ -150,7 +150,10 @@ export async function signalingAnswers(endpoint: SignalingEndpoint): Promise<boo
  * The nearby endpoint, when there is one, comes last: it reaches only this
  * network, so the mesh leaves it (`goHome`) as soon as a shared server answers.
  * Swarm Browser's own way to all of them (`useLocal`) comes first, and is left
- * after one failure: the servers behind it are tried directly then.
+ * after one failure: the servers behind it are tried directly then. A build with
+ * servers of its own (VITE_PEERJS_*) never takes that way: the app doesn't know them,
+ * and must not be told a host by a page, so this peer would be missing where that
+ * build's website looks first.
  */
 export class SignalingEndpointRotation {
   private index = 0;
@@ -170,8 +173,12 @@ export class SignalingEndpointRotation {
     return [...(this.local ? [this.local] : []), ...this.endpoints, ...(nearby ? [nearby] : [])];
   }
 
+  /** Whether Swarm Browser's own way leads everywhere this build's peers are. */
+  takesLocal(): boolean { return this.endpoints.every((e) => e === PEERJS_CLOUD_ENDPOINT); }
+
   /** Puts Swarm Browser's way first, or takes it out. The endpoint in use stays the one in use, except on a first call. */
-  useLocal(local: SignalingEndpoint | null): void {
+  useLocal(offered: SignalingEndpoint | null): void {
+    const local = this.takesLocal() ? offered : null;
     if (Boolean(local) !== Boolean(this.local) && this.index > 0) this.index += local ? 1 : -1;
     this.local = local;
   }

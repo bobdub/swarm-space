@@ -2813,7 +2813,7 @@ export class StandaloneSwarmMesh {
 
     try {
       const Peer = (await import('peerjs')).default;
-      this.signalingRotation.useLocal(await localSignalingEndpoint());
+      this.signalingRotation.useLocal(this.signalingRotation.takesLocal() ? await localSignalingEndpoint() : null);
       if (stopped()) return;
       const endpoint = this.signalingRotation.current();
 
