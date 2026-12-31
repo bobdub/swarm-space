@@ -3618,3 +3618,9 @@ After tending: the key keeps a picture in Pictures and lays it ready to paste, i
 Before tending: the gardener asked why the caretaker kept guarding the evolved creatures. Young kinds could only be watched, and whatever was killed walked again ten minutes later, and had never died for anybody else. The caretaker had called that natural, and it was not. Written during the work, not before it.
 
 After tending: every one of them can be hunted or gathered, and a death is a death: for every player, and for the evolution, which goes on only from those that were left. Boundary, stated plainly: a kind can now be hunted out for good, even one somebody named, and one player can do it. A place where nothing is left lies empty for a day before new life finds it. Someone on an older release still sees the dead walking.
+
+
+### January 1, 2027 — A desk with a lock
+Before tending: the gardener makes songs and films, and carried each one by hand from door to door. They asked for a desk that carries them at the right hour, and for it to be as safe as possible, because the keys it holds could open more than a letterbox. Written during the work, not before it.
+
+After tending: the desk stands in the browser's own room, where no page can look in. Its drawer opens to words only the gardener knows, and a letter is written down before it leaves, so it is never sent twice on a guess. Boundary, stated plainly: it has sent letters only to pretend doors so far. A forgotten passphrase is gone for good, and no lock helps against a thief already sitting at the table.
