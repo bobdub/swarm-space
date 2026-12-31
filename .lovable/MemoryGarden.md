@@ -3473,3 +3473,9 @@ After tending: a drag still lets the pilot look about, and steering brings the e
 Before tending: somebody always had to sit at the Raven's controls, minutes at a time, while the others cooked and slept. The gardener asked for an autopilot. Written during the work, not before it.
 
 After tending: the pilot names a place and may get up, and she flies there and sets herself down. A hand on the stick takes her back at once. Boundary, stated plainly: she flies on somebody's device, so when everyone's page is closed she waits where she is, and goes home when nobody returns.
+
+
+## December 31, 2026 — A computer that asks where you are
+Before tending: a new SwarmOS asked for a time zone from six hundred names, and the gardener, in New Zealand, met a screen full of Etc/GMT with its signs the wrong way round. Written during the work, not before it.
+
+After tending: it asks "Where are you?", and a few letters of a country or a city are enough, or a scroll through a short window. Boundary, stated plainly: it knows countries and the large cities of the time zone data, so a small town finds nothing, and it says to try the country.

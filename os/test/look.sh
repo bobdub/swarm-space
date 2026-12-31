@@ -321,6 +321,10 @@ exec bash <<'LOOK'
   [ -e "$HOME/kept" ] && timedatectl show | grep -q '^Timezone=Pacific/Auckland$' && say 'ok   kept from the last start'
   date > "$HOME/kept"
   zoned=$(( $(cat /sys/class/rtc/rtc0/since_epoch) - $(cut -d. -f1 /proc/uptime) ))
+  /usr/lib/swarmos/place > /dev/null &
+  check 'the place can be typed or picked from a list' within 60 shown '= "Time zone"'
+  picture place
+  pkill -f '^/usr/bin/python3 -I /usr/lib/swarmos/place'
   check 'the time zone can be chosen' sh -c 'pkexec /usr/lib/swarmos/clock zone Pacific/Auckland && [ "$(date +%z)" != +0000 ] && readlink /etc/localtime | grep -q "zoneinfo/Pacific/Auckland$"'
   zoned=$(( $(cat /sys/class/rtc/rtc0/since_epoch) - $(cut -d. -f1 /proc/uptime) - zoned ))
   if [ "$zoned" -ge -5 ] && [ "$zoned" -le 5 ]; then say "ok   and the computer's own clock stays as it was"; else say "FAIL and the computer's own clock stays as it was: it moved by $zoned seconds"; fi
