@@ -40,11 +40,14 @@ sunrises and the mountain in sight (31 December 2026).
   porch, and The Boy feeds the hens. Nate minds his stand and Cliff minds the fishing stand. Hope and Magic talk
   before the mansion, and Poe and Rose walk up and down the road. Those who are dead in the story have their graves
   instead. You talk to them, and to the troll, as to any villager ([villager-talk.md](villager-talk.md)).
-  They are in no roster: they do not eat, sleep, age or own anything, and only Poe and Rose walk about (on Game; on
-  Light and Base everyone stands still).
+  They are in no roster: they do not eat, sleep, age or own anything. Jill, Bell, The Boy, Nate, Cliff, Hope and Magic go
+  their rounds (`round`: stops, and straight lines between them that a test keeps out of walls, stalls and water), and
+  Poe and Rose walk the road, all on the shared clock (on Game; on Light and Base everyone stands still).
 - **Honey bees:** three skeps by the trail from the farm to the bar. Their bees keep the hours of the island. They are no
   colony of the bees' shared history, and give no honey.
-- **What is only drawn:** beds, fires and jars are furniture and cannot be used.
+- **Seats** (`emberIsle/emberSeats.ts`, `EmberSeatPrompt.tsx`): beside a chair, stool or bed in a house that nobody of the
+  story sits on, a Sit down button puts you on it (`takePlainSeat` in `lib/pub/seating.ts`). Stand up, or walk off.
+- **What is only drawn:** fires and jars are furniture and cannot be used.
 - **Farmer Bill's chickens** are an ordinary flock (`ember-farm`), added last in `land/chickens.ts` so no other flock's
   name or place depends on it.
 - **Light:** the nights are long this far south, so twelve posts carry a lantern, a lamp hangs in each lived-in house, and

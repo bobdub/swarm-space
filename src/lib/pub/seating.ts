@@ -32,18 +32,34 @@ export function teleportBody(id: string, world: [number, number, number]): boole
  * Any movement intent releases the pin so the player can just walk away.
  */
 let pin: { tableId: string; index: number; selfId: string } | null = null;
+/** A seat that is nobody's table: where its sitter's body goes, now. */
+let plain: { selfId: string; at: () => [number, number, number] } | null = null;
+const PLAIN_SEAT_HOLD_M = 3;
 let unsubscribePin: (() => void) | null = null;
 
 function enforcePin() {
-  if (!pin) return;
+  const who = pin?.selfId ?? plain?.selfId;
+  if (!who) return;
   const physics = getBrainPhysics();
-  const intent = physics.getIntent(pin.selfId);
+  const intent = physics.getIntent(who);
   // Ignore controller dead-zone noise. Only a deliberate movement input
   // releases the stool pin; an idle avatar must remain visibly seated.
   if (intent && (Math.abs(intent.fwd) > 0.2 || Math.abs(intent.right) > 0.2)) {
     leaveSeat();
     return;
   }
+  if (plain) {
+    const at = plain.at(), pos = physics.getBody(who)?.pos;
+    // Carried off by something else (a journey, a rescue): the seat lets go.
+    if (!pos || Math.hypot(pos[0] - at[0], pos[1] - at[1], pos[2] - at[2]) > PLAIN_SEAT_HOLD_M) {
+      leaveSeat();
+      return;
+    }
+    teleportBody(who, at);
+    physics.setIntent(who, { fwd: 0, right: 0, yaw: intent?.yaw ?? 0, basis: intent?.basis });
+    return;
+  }
+  if (!pin) return;
   // Re-resolve the authoritative index every tick: if a neighbour stands
   // up the shared seat list reorders, and the local pin must follow it so
   // remote seat locks and the local body never disagree.
@@ -73,6 +89,7 @@ export function takeSeatAt(tableId: string, index: number, selfId: string): bool
   // From a sofa you look at the screen, not down at a tabletop.
   sitDown(SEATED_EYE_LIFT, isLoungeSeat(tableId) ? 0 : -0.35);
   if (placed) {
+    plain = null;
     pin = { tableId, index, selfId };
     // Run in the physics clock, after each integration step. An independent
     // requestAnimationFrame loop raced catch-up ticks and briefly exposed a
@@ -82,12 +99,23 @@ export function takeSeatAt(tableId: string, index: number, selfId: string): bool
   return placed;
 }
 
+/** Sit down on a chair, a stool or a bed that stands somewhere by itself. `at` is where the body goes (world). */
+export function takePlainSeat(selfId: string, at: () => [number, number, number]): boolean {
+  leaveSeat();
+  if (!teleportBody(selfId, at())) return false;
+  sitDown(SEATED_EYE_LIFT, 0);
+  plain = { selfId, at };
+  unsubscribePin = getBrainPhysics().subscribe(enforcePin);
+  return true;
+}
+
 export function isSeated(): boolean {
-  return pin !== null;
+  return pin !== null || plain !== null;
 }
 
 export function leaveSeat(): void {
   pin = null;
+  plain = null;
   if (unsubscribePin) {
     unsubscribePin();
     unsubscribePin = null;

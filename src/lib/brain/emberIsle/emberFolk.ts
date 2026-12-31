@@ -4,13 +4,14 @@
  * They are the story's own people, apart from the home village: never put one
  * in the shared roster, the registry or the block engine, which would give
  * every player another home village. Each keeps to one place (`EMBER_FOLK`),
- * and those who walk go up and down the road on the shared clock, so every
+ * and those who walk go their rounds on the shared clock, so every
  * device shows them on the same spot. Drawn by
  * `components/brain/EmberFolkLayer.tsx`; talked to like any villager
  * (`npc/talk/talkers.ts`).
  */
 import type { Vec3 } from '../earth';
 import { groundElevationAt } from '../groundHeight';
+import type { DeckSurface } from '../sea/deckSupport';
 import { buildNpcBodyGraph } from '../npc/npcBody';
 import type { Npc, NpcDrive, NpcSex } from '../npc/npcTypes';
 import { seedFromString } from '../npc/personalitySeed';
@@ -18,8 +19,8 @@ import type { Act } from '../npc/rig/acts';
 import type { HairStyle } from '../npc/rig/bodyPlan';
 import type { NpcActivity } from '../npc/talk/activity';
 import { siteToNormal } from '@/lib/world/structureFrame';
-import { EMBER_ISLE_NORTH, EMBER_TRACES, emberIsleNormal, planMetres, planNormal, traceLine, type PlanPoint } from './emberIslePlan';
-import { emberHouseSites } from './emberHouses';
+import { EMBER_ISLE_NORTH, EMBER_TRACES, emberIsleNormal, emberMetres, planMetres, planNormal, traceLine, type PlanPoint } from './emberIslePlan';
+import { emberHouseDecks, emberHouseSites } from './emberHouses';
 
 /** Villagers are drawn about a metre tall; these houses are built for people. */
 const GROWN = 1.72, CHILD = 1.2;
@@ -31,7 +32,12 @@ export type FolkPlace =
   | { house: string; x: number; z: number; up?: number; turn: number }
   | { plan: PlanPoint; turn: number }
   /** Up and down a trace between two shares of its length, `side` metres off its middle, at `speed` (m/s). */
-  | { along: string; from: number; to: number; side: number; speed: number };
+  | { along: string; from: number; to: number; side: number; speed: number }
+  /** From stop to stop and back to the first, `legS` seconds on the way between two of them. */
+  | { round: readonly Stop[]; legS: number };
+
+/** `forS` seconds at a spot of the plan or a house, or straight on through it when left out. */
+export type Stop = ({ plan: PlanPoint } | { house: string; x: number; z: number }) & { turn?: number; act?: Act; forS?: number };
 
 export interface EmberFolk {
   npc: Npc;
@@ -64,17 +70,17 @@ function folk(name: string, sex: NpcSex, place: FolkPlace, act: Act, doing: stri
 const LEFT = Math.PI / 2, BACK = Math.PI;
 
 export const EMBER_FOLK: readonly EmberFolk[] = [
-  folk('Jill', 'female', { house: 'bar-floor', x: 0.6, z: -1.7, turn: 0 }, 'serve', 'minding the bar at Potions of Ale', 'bar ale drink beer potion brew story stories', { size: 1.85, looks: { hair: 'long' }, drive: 'craft' }),
+  folk('Jill', 'female', { round: [{ house: 'bar-floor', x: 0.6, z: -1.7, turn: 0, act: 'serve', forS: 40 }, { house: 'bar-floor', x: 2.9, z: -1.7, turn: 0, act: 'talk', forS: 25 }, { house: 'bar-floor', x: -1, z: -1.7, turn: 0, act: 'serve', forS: 30 }], legS: 4 }, 'serve', 'minding the bar at Potions of Ale', 'bar ale drink beer potion brew story stories', { size: 1.85, looks: { hair: 'long' }, drive: 'craft' }),
   folk('Courage', 'male', { house: 'bar-floor', x: 3.4, z: 0, turn: BACK }, 'sit', 'having an ale at the counter', 'bar ale brave dragon dragons mountain friends', { seat: STOOL_M, drink: 'green-cat-ale' }),
   folk('Dew', 'male', { house: 'bar-floor', x: -5.6, z: 3, turn: LEFT }, 'sit', 'resting after the climb', 'mountain snow river brother rest friends', { seat: CHAIR_M, drink: 'orchard-cider' }),
   folk('Dot', 'female', { house: 'jill-house', x: -2.6, z: 2.5, turn: 0 }, 'stand', 'looking out of the window', 'window wolf friends small cheese fire', { size: CHILD }),
-  folk('Bell', 'female', { house: 'jill-house', x: 3.2, z: 5.6, turn: 0.4 }, 'talk', 'looking for somebody to play with', 'play dragon dragons egg birthday friends trail', { size: CHILD, looks: { hair: 'long', hairColor: '#d9b04a' } }),
+  folk('Bell', 'female', { round: [{ house: 'jill-house', x: 3.2, z: 5.6, turn: 0.4, act: 'talk', forS: 14 }, { house: 'jill-house', x: 0, z: 8.6 }, { house: 'jill-house', x: -3.4, z: 6.2, turn: 0.6, act: 'play', forS: 9 }, { house: 'jill-house', x: -2.6, z: 5.2, turn: BACK, act: 'talk', forS: 12 }], legS: 5 }, 'talk', 'looking for somebody to play with', 'play dragon dragons egg birthday friends trail', { size: CHILD, looks: { hair: 'long', hairColor: '#d9b04a' } }),
   folk('The Traveler', 'male', { house: 'farm-house', x: 2.1, z: 4.32 + 0.8, turn: 0 }, 'sit', 'sitting on the porch, looking at the mountain', 'mountain travel road farm pipe son egg story', { seat: CHAIR_M, age: 27, looks: { beard: true }, drive: 'rest' }),
-  folk('The Boy', 'male', { plan: [385, 806], turn: -LEFT }, 'pick', 'feeding the hens', 'hens chickens farm dragon dragons egg corn', { size: CHILD, drive: 'grow' }),
-  folk('Nate', 'male', { plan: [488, 615], turn: 0 }, 'talk', "minding the stand, where nobody may spit", 'stand trade tobacco blueberry pipe egg bow jack sue', { age: 26, looks: { beard: true }, drive: 'socialise' }),
-  folk('Cliff', 'male', { plan: [775, 528], turn: Math.PI * 0.8 }, 'stand', 'minding the fishing stand', 'fish fishing rod rods boat sea lake sail', { size: 1.95, looks: { hair: 'bald' }, drive: 'fish' }),
-  folk('Hope', 'female', { house: 'mansion-floor', x: -1.9, z: 6.4, turn: LEFT }, 'talk', 'talking with Magic', 'hope flowers black mansion scarecrow friend', { looks: { hairColor: '#a8341c', tunic: '#d9772c' } }),
-  folk('Magic', 'female', { house: 'mansion-floor', x: -0.7, z: 6.4, turn: -LEFT }, 'talk', 'talking with Hope', 'magic stone tablet words read friend spell'),
+  folk('The Boy', 'male', { round: [{ plan: [385, 806], turn: -LEFT, act: 'pick', forS: 22 }, { plan: [357, 819], turn: 0.5, act: 'pick', forS: 18 }, { plan: [350, 780], turn: LEFT, act: 'stand', forS: 14 }], legS: 9 }, 'pick', 'feeding the hens', 'hens chickens farm dragon dragons egg corn', { size: CHILD, drive: 'grow' }),
+  folk('Nate', 'male', { round: [{ plan: [488, 615], turn: 0, act: 'talk', forS: 70 }, { plan: [476, 611] }, { plan: [479, 592], turn: BACK, act: 'pick', forS: 40 }, { plan: [476, 611] }], legS: 6 }, 'talk', "minding the stand, where nobody may spit", 'stand trade tobacco blueberry pipe egg bow jack sue', { age: 26, looks: { beard: true }, drive: 'socialise' }),
+  folk('Cliff', 'male', { round: [{ plan: [775, 528], turn: Math.PI * 0.8, act: 'stand', forS: 80 }, { plan: [785, 535] }, { plan: [799, 524] }, { plan: [795, 516], turn: Math.PI * 0.85, act: 'stand', forS: 45 }, { plan: [799, 524] }, { plan: [785, 535] }], legS: 4 }, 'stand', 'minding the fishing stand', 'fish fishing rod rods boat sea lake sail', { size: 1.95, looks: { hair: 'bald' }, drive: 'fish' }),
+  folk('Hope', 'female', { round: [{ house: 'mansion-floor', x: -1.9, z: 6.4, turn: LEFT, act: 'talk', forS: 60 }, { plan: [463, 382], turn: LEFT, act: 'talk', forS: 50 }], legS: 16 }, 'talk', 'talking with Magic', 'hope flowers black mansion scarecrow friend', { looks: { hairColor: '#a8341c', tunic: '#d9772c' } }),
+  folk('Magic', 'female', { round: [{ house: 'mansion-floor', x: -0.7, z: 6.4, turn: -LEFT, act: 'talk', forS: 60 }, { plan: [468, 382], turn: -LEFT, act: 'talk', forS: 50 }], legS: 16 }, 'talk', 'talking with Hope', 'magic stone tablet words read friend spell'),
   folk('Poe', 'male', { along: 'main-road', from: 0.45, to: 0.94, side: 0.42, speed: 1 }, 'stand', 'out for a walk with Rose', 'rose love walk road snow together', { drive: 'explore' }),
   folk('Rose', 'female', { along: 'main-road', from: 0.45, to: 0.94, side: -0.42, speed: 1 }, 'stand', 'out for a walk with Poe', 'poe love walk road flowers together', { drive: 'explore', looks: { tunic: '#b8324a' } }),
   // Under Frog's Bridge, where the island's own troll stands.
@@ -85,7 +91,7 @@ const byId = new Map(EMBER_FOLK.map((f) => [f.npc.id, f]));
 export const emberFolkOf = (id: string): EmberFolk | null => byId.get(id) ?? null;
 
 /** Where somebody is: Earth-local up, elevation of the feet (m), and the way it faces. `pace` is 0 standing still. */
-export interface FolkSpot { normal: Vec3; elevation: number; facing: Vec3; pace: number }
+export interface FolkSpot { normal: Vec3; elevation: number; facing: Vec3; pace: number; act?: Act }
 
 /** `d` laid flat on the ground at `up`, one unit long. */
 function level(up: Vec3, d: Vec3): Vec3 {
@@ -127,12 +133,13 @@ const spots = new Map<string, FolkSpot>();
 export function folkSpot(f: EmberFolk, seconds: number): FolkSpot {
   const p = f.place;
   if ('along' in p) return walkSpot(p, seconds);
+  if ('round' in p) return roundSpot(f.npc.id, p, seconds);
   let spot = spots.get(f.npc.id);
   if (!spot) spots.set(f.npc.id, spot = standSpot(p));
   return spot;
 }
 
-function standSpot(p: Exclude<FolkPlace, { along: string }>): FolkSpot {
+function standSpot(p: Exclude<FolkPlace, { along: string } | { round: readonly Stop[] }>): FolkSpot {
   if ('plan' in p) {
     const normal = planNormal(p.plan);
     return { normal, elevation: groundElevationAt(normal), facing: turned(normal, DOWN_PLAN, p.turn), pace: 0 };
@@ -162,4 +169,36 @@ function walkSpot(p: Extract<FolkPlace, { along: string }>, seconds: number): Fo
   const ahead = emberIsleNormal(x + dx * way, z + dz * way);
   const facing = level(normal, ahead.map((v, k) => v - normal[k]) as Vec3);
   return { normal, elevation: groundElevationAt(normal), facing, pace: gone < total ? p.speed : 0 };
+}
+
+interface Round { stops: { stop: Stop; m: [number, number]; facing: Vec3 | null }[]; total: number; floor: DeckSurface | null }
+const rounds = new Map<string, Round>();
+function roundOf(id: string, p: Extract<FolkPlace, { round: readonly Stop[] }>): Round {
+  const held = rounds.get(id);
+  if (held) return held;
+  const inHouse = p.round.find((s) => 'house' in s);
+  const made: Round = {
+    stops: p.round.map((stop) => {
+      const spot = standSpot({ ...stop, turn: stop.turn ?? 0 });
+      return { stop, m: emberMetres(spot.normal)!, facing: stop.forS ? spot.facing : null };
+    }),
+    total: p.round.reduce((t, s) => t + (s.forS ?? 0) + p.legS, 0),
+    floor: inHouse && 'house' in inHouse ? emberHouseDecks().find((d) => d.id === `ember-house:${inHouse.house}`)! : null,
+  };
+  rounds.set(id, made);
+  return made;
+}
+
+function roundSpot(id: string, p: Extract<FolkPlace, { round: readonly Stop[] }>, seconds: number): FolkSpot {
+  const { stops, total, floor } = roundOf(id, p);
+  let t = seconds - Math.floor(seconds / total) * total, i = 0;
+  while (i < stops.length - 1 && t >= (stops[i].stop.forS ?? 0) + p.legS) t -= (stops[i++].stop.forS ?? 0) + p.legS;
+  const here = stops[i], next = stops[(i + 1) % stops.length], wait = here.stop.forS ?? 0;
+  const [dx, dz] = [next.m[0] - here.m[0], next.m[1] - here.m[1]];
+  const u = Math.max(0, (t - wait) / p.legS);
+  const normal = emberIsleNormal(here.m[0] + dx * u, here.m[1] + dz * u);
+  const elevation = Math.max(groundElevationAt(normal), floor?.elevationAt(normal) ?? -Infinity);
+  if (t < wait) return { normal, elevation, facing: here.facing!, pace: 0, act: here.stop.act };
+  const ahead = emberIsleNormal(here.m[0] + dx * (u + 1), here.m[1] + dz * (u + 1));
+  return { normal, elevation, facing: level(normal, ahead.map((v, k) => v - normal[k]) as Vec3), pace: Math.hypot(dx, dz) / p.legS };
 }
