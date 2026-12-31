@@ -41,14 +41,11 @@ export interface EmberWater {
 export const emberBankAt = (n: Vec3): number => sampleTerrainLift(n);
 
 const smooth = (t: number) => { const u = Math.max(0, Math.min(1, t)); return u * u * (3 - 2 * u); };
-const inside = (ring: readonly [number, number][], x: number, z: number): boolean => {
-  let on = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const [a, b] = [ring[i], ring[j]];
-    if (a[1] > z !== b[1] > z && x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0]) on = !on;
-  }
-  return on;
-};
+/** Where a closed line crosses the row at `z`: a spot is inside it when an odd number of these lie to its right. */
+const crossingsAt = (ring: readonly [number, number][], z: number): number[] => ring.flatMap((a, i) => {
+  const b = ring[(i + ring.length - 1) % ring.length];
+  return a[1] > z !== b[1] > z ? [((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0]] : [];
+});
 
 /** The lowest ground within `r` of a point. */
 function lowest(x: number, z: number, r: number): number {
@@ -97,16 +94,22 @@ export function emberWater(): EmberWater {
     }
   };
   for (const p of reaches) near(p.x, p.z, p.r, (i, j, d) => put(i, j, smooth((p.r - d) / (p.r * 0.8)), p.level, p.depth));
-  const [xs, zs] = [shore.map((p) => p[0]), shore.map((p) => p[1])];
-  const [cx, cz] = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...zs) + Math.max(...zs)) / 2];
-  near(cx, cz, Math.max(...xs) - cx + BANK_M, (i, j) => {
-    const [x, z] = [i * STEP_M, j * STEP_M];
-    const edge = shore.reduce((m, [a, b]) => Math.min(m, Math.hypot(a - x, b - z)), Infinity);
-    const d = inside(shore, x, z) ? BANK_M + edge : BANK_M - edge;
-    if (d > -STEP_M * 1.6) put(i, j, smooth(d / 5), lakeLevel, lake.depthM!);
-  });
+  // How near the shore each square is, as far in as the bed still slopes (5 m), and then row by row what the shore holds.
+  const edge = new Map<number, number>();
+  const at = (i: number, j: number) => (j + HALF) * EMBER_GRID + i + HALF;
+  for (const [x, z] of shore) near(x, z, 5, (i, j, d) => { if (d < (edge.get(at(i, j)) ?? Infinity)) edge.set(at(i, j), d); });
+  const [xs, zs] = [shore.map((p) => p[0]), shore.map((p) => p[1])], out = BANK_M + STEP_M * 2;
+  const [i0, i1] = [Math.floor((Math.min(...xs) - out) / STEP_M), Math.ceil((Math.max(...xs) + out) / STEP_M)];
+  for (let j = Math.floor((Math.min(...zs) - out) / STEP_M); j <= Math.ceil((Math.max(...zs) + out) / STEP_M); j++) {
+    const crossings = crossingsAt(shore, j * STEP_M);
+    for (let i = i0; i <= i1; i++) {
+      const off = edge.get(at(i, j)) ?? Infinity, inside = crossings.filter((x) => i * STEP_M < x).length % 2 === 1;
+      const d = inside ? BANK_M + off : BANK_M - off;
+      if (d > -STEP_M * 1.6) put(i, j, smooth(d / 5), lakeLevel, lake.depthM!);
+    }
+  }
   const n = cut.size;
-  const out: EmberWater = {
+  const made: EmberWater = {
     index: new Int32Array(EMBER_GRID * EMBER_GRID).fill(-1), x: new Float32Array(n), z: new Float32Array(n),
     baked: new Float32Array(n), ground: new Float32Array(n), level: new Float32Array(n), weight: new Float32Array(n),
   };
@@ -114,12 +117,12 @@ export function emberWater(): EmberWater {
   for (const [key, c] of cut) {
     const x = ((key % EMBER_GRID) - HALF) * STEP_M, z = (Math.floor(key / EMBER_GRID) - HALF) * STEP_M;
     const baked = sampleTerrainLift(emberIsleNormal(x, z));
-    out.index[key] = k;
-    out.x[k] = x; out.z[k] = z; out.baked[k] = baked; out.level[k] = c.level; out.weight[k] = c.w;
-    out.ground[k] = baked + Math.min(0, c.floor - baked) * c.w;
+    made.index[key] = k;
+    made.x[k] = x; made.z[k] = z; made.baked[k] = baked; made.level[k] = c.level; made.weight[k] = c.w;
+    made.ground[k] = baked + Math.min(0, c.floor - baked) * c.w;
     k++;
   }
-  return water = out;
+  return water = made;
 }
 
 /** The three nodes round a spot and their shares, split as the drawn triangles are; null where there is no carving. */
