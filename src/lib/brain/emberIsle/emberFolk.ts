@@ -1,0 +1,165 @@
+/**
+ * emberFolk — who lives on the island of Ember's Brew, and where each one is.
+ *
+ * They are the story's own people, apart from the home village: never put one
+ * in the shared roster, the registry or the block engine, which would give
+ * every player another home village. Each keeps to one place (`EMBER_FOLK`),
+ * and those who walk go up and down the road on the shared clock, so every
+ * device shows them on the same spot. Drawn by
+ * `components/brain/EmberFolkLayer.tsx`; talked to like any villager
+ * (`npc/talk/talkers.ts`).
+ */
+import type { Vec3 } from '../earth';
+import { groundElevationAt } from '../groundHeight';
+import { buildNpcBodyGraph } from '../npc/npcBody';
+import type { Npc, NpcDrive, NpcSex } from '../npc/npcTypes';
+import { seedFromString } from '../npc/personalitySeed';
+import type { Act } from '../npc/rig/acts';
+import type { HairStyle } from '../npc/rig/bodyPlan';
+import type { NpcActivity } from '../npc/talk/activity';
+import { siteToNormal } from '@/lib/world/structureFrame';
+import { EMBER_ISLE_NORTH, EMBER_TRACES, emberIsleNormal, planMetres, planNormal, traceLine, type PlanPoint } from './emberIslePlan';
+import { emberHouseSites } from './emberHouses';
+
+/** Villagers are drawn about a metre tall; these houses are built for people. */
+const GROWN = 1.72, CHILD = 1.2;
+const STOOL_M = 0.69, CHAIR_M = 0.5;
+
+/** `turn` is anticlockwise from facing out of the front door, or down the plan (radians). */
+export type FolkPlace =
+  /** In or before a house, in the house's own frame (`emberHouses.ts`), `up` over its ground floor. */
+  | { house: string; x: number; z: number; up?: number; turn: number }
+  | { plan: PlanPoint; turn: number }
+  /** Up and down a trace between two shares of its length, `side` metres off its middle, at `speed` (m/s). */
+  | { along: string; from: number; to: number; side: number; speed: number };
+
+export interface EmberFolk {
+  npc: Npc;
+  size: number;
+  place: FolkPlace;
+  act: Act;
+  /** Top of its seat over its feet (m). */
+  seat: number;
+  /** What it says it is doing, and what that makes it speak of. */
+  activity: NpcActivity;
+  /** What the story says of its looks; the rest comes from `villagerPlan`. */
+  looks: { hair?: HairStyle; hairColor?: string; tunic?: string; beard?: boolean };
+  drink?: string;
+  /** Already standing there as one of the island's props (`emberIsleProps.ts`). */
+  drawn: boolean;
+}
+
+type Told = Partial<Pick<EmberFolk, 'size' | 'seat' | 'looks' | 'drink' | 'drawn'>> & { drive?: NpcDrive; age?: number };
+
+function folk(name: string, sex: NpcSex, place: FolkPlace, act: Act, doing: string, topics: string, told: Told = {}): EmberFolk {
+  const { drive = 'socialise', age = 12, ...rest } = told;
+  const seed = seedFromString(`ember-folk:${name}`);
+  const id = `ember-folk:${name.toLowerCase().replace(/\W+/g, '-')}`;
+  return {
+    npc: { id, name, sex, seed, anchorPeerId: '', tx: 0, tz: 0, body: buildNpcBodyGraph(seed), skills: {}, ageYears: age, bornAt: '', currentDrive: drive },
+    size: GROWN, seat: 0, looks: {}, drawn: true, place, act, activity: { key: id, doing, topics: topics.split(' ') }, ...rest,
+  };
+}
+
+const LEFT = Math.PI / 2, BACK = Math.PI;
+
+export const EMBER_FOLK: readonly EmberFolk[] = [
+  folk('Jill', 'female', { house: 'bar-floor', x: 0.6, z: -1.7, turn: 0 }, 'serve', 'minding the bar at Potions of Ale', 'bar ale drink beer potion brew story stories', { size: 1.85, looks: { hair: 'long' }, drive: 'craft' }),
+  folk('Courage', 'male', { house: 'bar-floor', x: 3.4, z: 0, turn: BACK }, 'sit', 'having an ale at the counter', 'bar ale brave dragon dragons mountain friends', { seat: STOOL_M, drink: 'green-cat-ale' }),
+  folk('Dew', 'male', { house: 'bar-floor', x: -5.6, z: 3, turn: LEFT }, 'sit', 'resting after the climb', 'mountain snow river brother rest friends', { seat: CHAIR_M, drink: 'orchard-cider' }),
+  folk('Dot', 'female', { house: 'jill-house', x: -2.6, z: 2.5, turn: 0 }, 'stand', 'looking out of the window', 'window wolf friends small cheese fire', { size: CHILD }),
+  folk('Bell', 'female', { house: 'jill-house', x: 3.2, z: 5.6, turn: 0.4 }, 'talk', 'looking for somebody to play with', 'play dragon dragons egg birthday friends trail', { size: CHILD, looks: { hair: 'long', hairColor: '#d9b04a' } }),
+  folk('The Traveler', 'male', { house: 'farm-house', x: 2.1, z: 4.32 + 0.8, turn: 0 }, 'sit', 'sitting on the porch, looking at the mountain', 'mountain travel road farm pipe son egg story', { seat: CHAIR_M, age: 27, looks: { beard: true }, drive: 'rest' }),
+  folk('The Boy', 'male', { plan: [385, 806], turn: -LEFT }, 'pick', 'feeding the hens', 'hens chickens farm dragon dragons egg corn', { size: CHILD, drive: 'grow' }),
+  folk('Nate', 'male', { plan: [598, 612], turn: BACK }, 'pick', 'picking blueberries', 'blueberry blueberries field stand trade bag food', { age: 26, drive: 'gather' }),
+  folk('Cliff', 'male', { plan: [775, 528], turn: Math.PI * 0.8 }, 'stand', 'minding the fishing stand', 'fish fishing rod rods boat sea lake sail', { size: 1.95, looks: { hair: 'bald' }, drive: 'fish' }),
+  folk('Hope', 'female', { house: 'mansion-floor', x: -1.9, z: 6.4, turn: LEFT }, 'talk', 'talking with Magic', 'hope flowers black mansion scarecrow friend', { looks: { hairColor: '#a8341c', tunic: '#d9772c' } }),
+  folk('Magic', 'female', { house: 'mansion-floor', x: -0.7, z: 6.4, turn: -LEFT }, 'talk', 'talking with Hope', 'magic stone tablet words read friend spell'),
+  folk('Poe', 'male', { along: 'main-road', from: 0.45, to: 0.94, side: 0.42, speed: 1 }, 'stand', 'out for a walk with Rose', 'rose love walk road snow together', { drive: 'explore' }),
+  folk('Rose', 'female', { along: 'main-road', from: 0.45, to: 0.94, side: -0.42, speed: 1 }, 'stand', 'out for a walk with Poe', 'poe love walk road flowers together', { drive: 'explore', looks: { tunic: '#b8324a' } }),
+  // Under Frog's Bridge, where the island's own troll stands.
+  folk('The Troll', 'male', { plan: [285, 636], turn: 0 }, 'stand', 'keeping the way into the underworld', 'bridge underworld dark troll stone sword gold', { size: 2, drawn: false }),
+];
+
+const byId = new Map(EMBER_FOLK.map((f) => [f.npc.id, f]));
+export const emberFolkOf = (id: string): EmberFolk | null => byId.get(id) ?? null;
+
+/** Where somebody is: Earth-local up, elevation of the feet (m), and the way it faces. `pace` is 0 standing still. */
+export interface FolkSpot { normal: Vec3; elevation: number; facing: Vec3; pace: number }
+
+/** `d` laid flat on the ground at `up`, one unit long. */
+function level(up: Vec3, d: Vec3): Vec3 {
+  const dot = up[0] * d[0] + up[1] * d[1] + up[2] * d[2];
+  const flat = d.map((v, k) => v - up[k] * dot) as Vec3;
+  const l = Math.hypot(...flat);
+  return flat.map((v) => v / l) as Vec3;
+}
+
+/** A direction turned by `turn` about `up`, anticlockwise from above. */
+function turned(up: Vec3, towards: Vec3, turn: number): Vec3 {
+  const d = level(up, towards);
+  const [c, s] = [Math.cos(turn), Math.sin(turn)];
+  const x: Vec3 = [up[1] * d[2] - up[2] * d[1], up[2] * d[0] - up[0] * d[2], up[0] * d[1] - up[1] * d[0]];
+  return [d[0] * c + x[0] * s, d[1] * c + x[1] * s, d[2] * c + x[2] * s];
+}
+const DOWN_PLAN = EMBER_ISLE_NORTH.map((v) => -v) as Vec3;
+
+interface Walk { line: [number, number][]; lengths: number[]; total: number }
+const walks = new Map<string, Walk>();
+function walkOf(id: string, from: number, to: number): Walk {
+  const key = `${id}:${from}:${to}`;
+  const held = walks.get(key);
+  if (held) return held;
+  const all = traceLine(EMBER_TRACES.find((t) => t.id === id)!);
+  const line = all.slice(Math.floor(all.length * from), Math.ceil(all.length * to));
+  const lengths = [0];
+  for (let i = 1; i < line.length; i++) lengths.push(lengths[i - 1] + Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]));
+  const made = { line, lengths, total: lengths[lengths.length - 1] };
+  walks.set(key, made);
+  return made;
+}
+
+/** How long walkers stand at each end before they turn back (s). */
+const PAUSE_S = 12;
+const spots = new Map<string, FolkSpot>();
+
+/** Where `f` is at shared epoch `seconds`. */
+export function folkSpot(f: EmberFolk, seconds: number): FolkSpot {
+  const p = f.place;
+  if ('along' in p) return walkSpot(p, seconds);
+  let spot = spots.get(f.npc.id);
+  if (!spot) spots.set(f.npc.id, spot = standSpot(p));
+  return spot;
+}
+
+function standSpot(p: Exclude<FolkPlace, { along: string }>): FolkSpot {
+  if ('plan' in p) {
+    const normal = planNormal(p.plan);
+    return { normal, elevation: groundElevationAt(normal), facing: turned(normal, DOWN_PLAN, p.turn), pace: 0 };
+  }
+  const { frame, floor, house } = emberHouseSites().find((s) => s.house.id === p.house)!;
+  const normal = siteToNormal(frame, p.x, -p.z);
+  const porch = house.porch;
+  const under = Math.abs(p.z) <= house.halfD || (porch && p.z > 0 && p.z <= house.halfD + porch.depth && Math.abs(p.x - porch.x) <= porch.half);
+  return { normal, elevation: under ? floor + (p.up ?? 0) : groundElevationAt(normal), facing: turned(normal, frame.forward.map((v) => -v) as Vec3, p.turn), pace: 0 };
+}
+
+function walkSpot(p: Extract<FolkPlace, { along: string }>, seconds: number): FolkSpot {
+  const { line, lengths, total } = walkOf(p.along, p.from, p.to);
+  const leg = total / p.speed + PAUSE_S;
+  const t = seconds - Math.floor(seconds / (2 * leg)) * 2 * leg;
+  const back = t >= leg;
+  const gone = Math.min(total, (back ? t - leg : t) * p.speed);
+  const s = back ? total - gone : gone;
+  let i = 1;
+  while (i < line.length - 1 && lengths[i] < s) i++;
+  const [a, b] = [line[i - 1], line[i]];
+  const l = lengths[i] - lengths[i - 1] || 1, u = (s - lengths[i - 1]) / l;
+  const [dx, dz] = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+  // Each keeps to one side of the road both ways.
+  const x = a[0] + (b[0] - a[0]) * u + dz * p.side, z = a[1] + (b[1] - a[1]) * u - dx * p.side;
+  const normal = emberIsleNormal(x, z), way = back ? -1 : 1;
+  const ahead = emberIsleNormal(x + dx * way, z + dz * way);
+  const facing = level(normal, ahead.map((v, k) => v - normal[k]) as Vec3);
+  return { normal, elevation: groundElevationAt(normal), facing, pace: gone < total ? p.speed : 0 };
+}

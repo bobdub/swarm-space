@@ -21,7 +21,7 @@ import { isNpcEcho } from './echo';
 import { getTalk, setTalk } from './talkStore';
 import { likingFor, wordsIn } from './traitWords';
 import { villagerLabel } from '../villagerNames';
-import { getNpc } from '../npcRegistry';
+import { getTalker } from './talkers';
 import { getEarthPoseTime } from '@/lib/brain/earth';
 
 export interface TalkLine {
@@ -155,7 +155,7 @@ export function tell(said: string, playerId: string): boolean {
   if (!npcId || !near || mood === 'thinking' || !text) return false;
   setTalk({ mood: 'thinking', lines: [...lines, { id: crypto.randomUUID(), from: 'player', text }] });
   setTimeout(() => {
-    const npc = getNpc(npcId);
+    const npc = getTalker(npcId);
     const answer = npc ? sayTo(npc, npcActivity(npc, getEarthPoseTime()), text, lines, playerId) : null;
     // Closed, or talking to somebody else by now.
     if (getTalk().npcId !== npcId) return;
