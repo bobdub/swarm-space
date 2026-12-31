@@ -14,6 +14,7 @@ import { COSMO_COMPOUNDS, hexToRgb01 } from '@/lib/brain/cosmoChemistry';
 import { getEarthPose } from '@/lib/brain/earth';
 import { globeGeometry } from '@/lib/brain/globeGeometry';
 import { MOON_GLOBE, moonAxes } from '@/lib/brain/moon';
+import { ShapedGround } from './ShapedGround';
 import { SUN_SHADOW_GLSL, sunShadowUniforms } from './sunShadowBinding';
 
 /** The ground is drawn whole within this distance of the Moon's middle (m), and coarser past the second. */
@@ -97,6 +98,8 @@ export function MoonBody() {
     // Lunar regolith compound colour: Si/O/Fe/Mg/Al/Ca blend.
     uRegolith: { value: new THREE.Vector3(...hexToRgb01(COSMO_COMPOUNDS.moon.color)) },
   }), []);
+  const material = useMemo(() => new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader }), [uniforms]);
+  useEffect(() => () => material.dispose(), [material]);
   const tmp = useMemo(() => ({ m: new THREE.Matrix4(), a: new THREE.Vector3(), b: new THREE.Vector3(), c: new THREE.Vector3() }), []);
 
   useFrame(({ camera }) => {
@@ -115,9 +118,8 @@ export function MoonBody() {
 
   return (
     <group ref={group} name="moon">
-      <mesh geometry={geometry}>
-        <shaderMaterial uniforms={uniforms} vertexShader={vertexShader} fragmentShader={fragmentShader} />
-      </mesh>
+      <mesh geometry={geometry} material={material} />
+      {near && <ShapedGround globe={MOON_GLOBE} ground={geometry} material={material} />}
       {/* Moonlight is not a light of its own here: it is the celestial
           ray (CelestialLight.tsx) carrying sunlight off the regolith. */}
     </group>

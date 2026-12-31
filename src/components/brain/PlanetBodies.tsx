@@ -13,6 +13,7 @@ import { CINDRA_VEIN_GLSL } from '@/lib/brain/cindraLava';
 import { globeGeometry } from '@/lib/brain/globeGeometry';
 import { PLANETS, PLANET_IDS, planetPose, type PlanetId } from '@/lib/brain/planets';
 import { PlanetPools } from './PlanetPools';
+import { ShapedGround } from './ShapedGround';
 import { SUN_SHADOW_GLSL, sunShadowUniforms } from './sunShadowBinding';
 
 /** The ground is drawn whole within this distance of its mean surface (m), and coarser past the second. */
@@ -22,6 +23,8 @@ const FAR_M = 2700;
 const COARSE = 5;
 
 const vertexShader = /* glsl */ `
+  attribute vec3 natural;
+  varying vec3 vNatural;
   varying vec3 vLocal;
   varying vec3 vNormalL;
   varying vec3 vNormalW;
@@ -29,6 +32,7 @@ const vertexShader = /* glsl */ `
   varying vec3 vToEye;
   void main() {
     vLocal = position;
+    vNatural = natural;
     vNormalL = normal;
     vNormalW = normalize(mat3(modelMatrix) * normal);
     vWorldPos = (modelMatrix * vec4(position, 1.0)).xyz;
@@ -40,6 +44,7 @@ const vertexShader = /* glsl */ `
 `;
 
 const head = /* glsl */ `
+  varying vec3 vNatural;
   varying vec3 vLocal;
   varying vec3 vNormalL;
   varying vec3 vNormalW;
@@ -71,7 +76,7 @@ const SURFACE: Record<PlanetId, string> = {
     float ash = noise(n * 5.0) * 0.6 + noise(n * 19.0) * 0.4;
     base = mix(vec3(0.17, 0.13, 0.14), vec3(0.54, 0.32, 0.24), ash);
     base = mix(base, vec3(0.66, 0.36, 0.22), smoothstep(12.0, 30.0, h) * 0.7);
-    float vein = cindraVein(vLocal, n);
+    float vein = cindraVein(vNatural, n);
     float fine = crack(vLocal / 9.0, 0.05) * near;
     float ember = vein * (0.55 + 0.45 * noise(vLocal / 5.0)) + vein * fine;
     glow = vec3(1.0, 0.27, 0.05) * ember * 0.9 * flatness;
@@ -129,7 +134,8 @@ function PlanetBody({ id }: { id: PlanetId }) {
   useEffect(() => () => geometry.dispose(), [geometry]);
   const uniforms = useMemo(() => ({ ...sunShadowUniforms, uToSun: { value: new THREE.Vector3() }, uRadius: { value: planet.radius } }), [planet]);
   const pools = useMemo(() => ({ toSun: { value: new THREE.Vector3() }, time: { value: 0 } }), []);
-  const shader = useMemo(() => fragmentShader(id), [id]);
+  const material = useMemo(() => new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader: fragmentShader(id) }), [uniforms, id]);
+  useEffect(() => () => material.dispose(), [material]);
   const tmp = useMemo(() => ({ m: new THREE.Matrix4(), q: new THREE.Quaternion(), a: new THREE.Vector3(), b: new THREE.Vector3(), c: new THREE.Vector3() }), []);
 
   useFrame(({ camera }) => {
@@ -151,9 +157,8 @@ function PlanetBody({ id }: { id: PlanetId }) {
 
   return (
     <group ref={group} name={id}>
-      <mesh geometry={geometry}>
-        <shaderMaterial uniforms={uniforms} vertexShader={vertexShader} fragmentShader={shader} />
-      </mesh>
+      <mesh geometry={geometry} material={material} />
+      {near && <ShapedGround globe={planet.globe} ground={geometry} material={material} />}
       {near && <PlanetPools id={id} {...pools} />}
     </group>
   );

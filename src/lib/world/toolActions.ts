@@ -37,6 +37,7 @@ import { gridToWorldPoint } from '@/lib/world/landGrid';
 import { tangentToCell } from '@/lib/world/landPlots';
 import { canBuildAtWorldPoint, canDigAtNormal, worldPointToTangent } from '@/lib/world/landPermissions';
 import { breakRoadBlock, isPavedRoad } from '@/lib/world/roads';
+import { workGround } from '@/lib/world/terraformActions';
 import { addSaltScoop } from '@/lib/world/saltScoops';
 import type { ToolTarget } from '@/lib/world/toolTargets';
 import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
@@ -761,6 +762,11 @@ export async function applyToolToTarget(toolPrefabId: string, target: ToolTarget
     && wrongToolForEvolved(toolPrefabId, selfId)) return true;
   // A tool swung with nothing picked and nothing in reach works the ground
   // just in front of the player, so "stand and swing" digs.
+  if (!target && (verbFor(toolPrefabId) === 'dig' || verbFor(toolPrefabId) === 'mine')) {
+    // Off the Earth it lowers the ground itself (`terraform.ts`).
+    const worked = workGround('dig', toolPrefabId, selfId);
+    if (worked !== null) return worked;
+  }
   if (!target) target = groundInFrontTarget(toolPrefabId, selfId);
   if (!target) {
     // A shovel swung on the beach with nothing picked scoops the sand

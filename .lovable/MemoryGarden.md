@@ -3501,3 +3501,9 @@ After tending: the pilot names a place and may get up, and she flies there and s
 Before tending: whatever a gardener picked up, the hand showed the same stick with a coloured block on its end. Written during the work, not before it.
 
 After tending: the knife, axe, shovel, picks, sickle, Boundary Marker and salt each have their own shape, in the hand, on the ground and with the villagers. A tool forged in the Lab takes the shape of its work and the colour of what it is made of. Boundary, stated plainly: only the look has changed, not what a tool does, and friends still can't see what is in each other's hands.
+
+
+## December 31, 2026 — Ground that can be shaped
+Before tending: settlers could own land on the far worlds and build on it, but the ground itself was as it was made. Written during the work, not before it.
+
+After tending: they dig it down, raise it and make it level, and everyone walks on the same new ground. Boulders mark whose land it is, where no wood grows for a fence. Boundary, stated plainly: a neighbour's land, the banks of the life pools and Cindra's lava stay as they were, and players on an older version still see the old ground.
