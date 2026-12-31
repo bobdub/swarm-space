@@ -7,9 +7,8 @@ close to the dragons, with sunrises (31 December 2026), and on 1 January 2027 fo
 - **Where and how big:** four discs of land run together (`EMBER_ISLE_LANDS`) and on into the dragons' mountain, 1.8 km
   from end to end. The land outside the mountain is about 71 ha, eight times the first island's 8.8 ha: bobdub asked for
   five times, then for a continent that reaches the roost. The way south passes between two natural islets, which stay islets.
-  The village's middle is 1.1 km from the South Pole. Nearer than about 1 km the Sun never clears the horizon. Every house
-  has a sunrise: the Sun is up for about a fifth of a game day at the bar and a ninth at the mansion, and never at the gate
-  or south of it.
+  The village's middle is 1.1 km from the South Pole. The Sun is up for between 0.31 and 0.69 of a game day there, with the
+  season. Within about 1 km of the pole there are times of year when it never sets, and others when it never rises.
 - **Ice:** the pole's ice has thawed on this land, for the eye and for every rule (`isPolarIce`), so grass, flowers and
   trees grow there by the ordinary wild rules, and wild hens settle clear of the village (three flocks). The top of the mountain and the pole's other side keep their ice.
 - **The golden path** runs from the gate over the empty land and up the mountain, as far as the bare rock under the throne.

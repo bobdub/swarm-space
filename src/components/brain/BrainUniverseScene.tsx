@@ -78,6 +78,7 @@ import { BrainStatusReadout } from '@/components/brain/BrainStatusReadout';
 import { needsBoomClearance } from '@/lib/brain/cameraClearance';
 import { PortalDefect } from '@/components/brain/PortalDefect';
 import { resolvePortalWorldPos } from '@/lib/brain/portalPlacement';
+import { FarWorlds } from './FarWorlds';
 import { StarField } from '@/components/brain/StarField';
 import { Constellations } from '@/components/brain/Constellations';
 import { StarHuntHud } from '@/components/brain/StarHuntHud';
@@ -211,7 +212,7 @@ import {
   FEET_SHELL_RADIUS,
 } from '@/lib/brain/earth';
 import { getLiveSiteFrame } from '@/lib/brain/earth';
-import { earthLocalToWorld, quatRotate } from '@/lib/brain/earth';
+import { earthLocalToWorld, followTraveller, quatRotate } from '@/lib/brain/earth';
 import { worldPosToLocalNormal } from '@/lib/brain/earth';
 import { deckCameraReach, deckCloseUp } from '@/lib/brain/sea/deckSupport';
 import { feetRadiusBelowAt, supportElevationAt } from '@/lib/brain/groundHeight';
@@ -940,7 +941,7 @@ function PhysicsCameraRig({ selfId, fallbackId, room }: { selfId: string; fallba
  * field every animation tick. Without this, Earth's basin desyncs from the
  * visible planet the moment Earth orbits/rotates.
  */
-function EarthPoseTicker() {
+function EarthPoseTicker({ selfId }: { selfId: string | null }) {
   // Earth pose is derived from the shared epoch (earth.ts), so every
   // client sees the same Sun/Moon/orbit. Physics owns mantle writes; this
   // ticker exists only to keep pose-driven visuals live. A previous call
@@ -950,6 +951,10 @@ function EarthPoseTicker() {
   // the ground and every world layer agree on where Earth is this frame.
   useFrame(() => {
     try {
+      // The scene goes along with a traveller far from the Earth. Their place is
+      // read Earth-local, which does not move when the scene does.
+      const at = (selfId && getBrainPhysics().getBody(selfId)?.local) || null;
+      followTraveller(at ? quatRotate(getEarthPose().spinQuat, at) : [0, 0, 0]);
       beginEarthFrame();
       getBrainPhysics().beginFrame(performance.now());
     } catch {
@@ -983,6 +988,7 @@ const WorldBackdrop = memo(function WorldBackdrop({ selfId, projectId, onBuilt }
     <>
   <MirrorSky>
     <StarField />
+    <FarWorlds />
     {/* Cat, Dragon, Pirate Ship and Flask: fixed sky, shared Earth clock. */}
     <Constellations />
     <AtmosphereSky />
@@ -3129,7 +3135,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
         <VillageLife />
         <InfinityBody position={getInfinityPosition()} />
         <InfinityBindingTicker />
-        <EarthPoseTicker />
+        <EarthPoseTicker selfId={selfId} />
 
         {portals.map((p) => (
           <PortalDefect

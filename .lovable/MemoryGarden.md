@@ -3566,3 +3566,9 @@ After tending: the call and the knock now travel as plain words, and old calls f
 Before tending: a hunter who met twelve creatures of one kind could take one, and the rest stood by untouchable for ten minutes. The gardener said nothing should stop a hand but nature. Written during the work, not before it.
 
 After tending: every creature and plant that is there can be taken, each once. Fruit and honey still have to grow back, tree by tree and comb by comb, and every place fills again within ten minutes. Boundary, stated plainly: a taken creature is gone only for the one who took it, and the shared life goes on unhurt.
+
+
+## December 31, 2026 — A Sun that is gone round
+Before tending: the Earth sat where a formula put it and the Sun was carried round it. At the dragons' roost the Sun never rose. The gardener asked why anything was fixed at all, and said the first thing is that the Earth orbits the Sun. The plan was written before the work, this note during it.
+
+After tending: every body is let go once and gravity does the rest. The year, the seasons and half a year of light at the pole came out of it, and nobody set them. What lives here kept its history: hens, hives, fish and evolved life are where they were. Boundary, stated plainly: the Sun's weight, the first instant, the Earth's spin and the height of the tide are still chosen by hand.

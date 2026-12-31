@@ -17,7 +17,7 @@
  *   the floor stays the floor (`shipFooting` in `shipDeck.ts`). Coming down to
  *   a world she slows, and rights herself with it below her.
  * - Near a world she is reckoned in that world's own frame, and goes and turns
- *   with it. Between the Earth and the planets she is reckoned from the Sun
+ *   with it. Between the Earth and the planets she is reckoned from the Earth
  *   against the stars, and the farther from every world the faster she may go.
  * - With nobody aboard she flies herself home to the berth after a while,
  *   unless her anchor is down (`anchor.ts`) and one of its crew is online.
@@ -95,7 +95,7 @@ export interface RavenWire {
   s: number;
   /** Back at her berth: the voyage is over. */
   o?: 1;
-  /** What she is reckoned from when it is not the Earth: the Moon, the Sun out in deep space, or a planet. */
+  /** What she is reckoned from when it is not the turning Earth: the Moon, a planet, or deep space (`worlds.ts`). */
   k?: RealmKey;
   /** Still righting herself: how far she leans from level (rad, about an axis in her world's frame). */
   i?: Vec3;
@@ -115,7 +115,7 @@ const realmOf = (k: unknown): Realm | null =>
 export interface AboardWire { x: number; y: number; z: number; /** Outside, on a rope. */ t?: 1 }
 
 const round = (x: number, d: number) => Math.round(x * d) / d;
-const vec = (v: Vec3): Vec3 => [round(v[0], 1e8), round(v[1], 1e8), round(v[2], 1e8)];
+const vec = (v: Vec3, d = 1e8): Vec3 => [round(v[0], d), round(v[1], d), round(v[2], d)];
 const isNum = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
 const isUnit = (v: unknown): v is Vec3 =>
   Array.isArray(v) && v.length === 3 && v.every(isNum) && Math.abs(Math.hypot(v[0], v[1], v[2]) - 1) < 1e-3;
@@ -217,7 +217,9 @@ const SPACE_THRUST = 12;
 /** Farther than this (m) from every world she may go faster still: how much for each metre, and the most (m/s). */
 const DEEP_FROM_M = 3000;
 const DEEP_PER_M = 0.05;
-export const DEEP_MAX = 400;
+export const DEEP_MAX = 2_000_000;
+/** Her drive in the deep: how much thrust (m/s²) each m/s adds, so she can use the speed the distance allows. It takes her to a world thousands of kilometres off in minutes. */
+const DEEP_THRUST = 0.12;
 /** Nose up and down in space (rad/s). */
 const PITCH_MAX = 0.5;
 /** How quickly the way she goes comes round to the way she points (1/s). */
@@ -890,7 +892,7 @@ export class RavenFlight {
     const { world, n, h, r, v, c, w, lean, free } = this.motion;
     const near = (a: Vec3, d: number): Vec3 => [round(a[0], d), round(a[1], d), round(a[2], d)];
     return {
-      e, b: this.peerId(), m: this.seated ? 1 : 0, n: vec(n), h: vec(h), r: round(r, 1e4),
+      e, b: this.peerId(), m: this.seated ? 1 : 0, n: vec(n, world === 'space' ? 1e12 : 1e8), h: vec(h), r: round(r, 1e4),
       v: round(v, 1e4), c: round(c, 1e4), w: round(w, 1e5), l: round(l, 1e3), t: round(now, 1e4), s,
       ...(world === 'earth' ? {} : { k: realmKey(world) }),
       ...(lean.some(Boolean) ? { i: near(lean, 1e5) } : {}),
@@ -1205,12 +1207,13 @@ export class RavenFlight {
     const held = this.anchored();
     const power = this.crew.manned('engineer') ? ENGINEER_BOOST : 1;
     const hands = this.crew.manned('copilot') ? COPILOT_BOOST : 1;
+    const thrust = SPACE_THRUST + Math.max(0, m.v - SPACE_MAX) * DEEP_THRUST;
     m.w = approach(m.w, turn * TURN_MAX * hands, TWIST * hands * dt);
     free.q = approach(free.q, (this.climbHeld && !this.auto ? 0 : lift) * PITCH_MAX * hands, TWIST * hands * dt);
-    if ((!this.seated && !this.auto) || held) m.v = approach(m.v, 0, SPACE_THRUST * dt);
+    if ((!this.seated && !this.auto) || held) m.v = approach(m.v, 0, thrust * dt);
     else if (Math.abs(ahead) > 0.1) {
       const was = m.v;
-      if (!this.brakeHeld || this.auto) m.v += ahead * SPACE_THRUST * power * dt;
+      if (!this.brakeHeld || this.auto) m.v += ahead * thrust * power * dt;
       if (was > 0 && m.v <= 0) { m.v = 0; this.brakeHeld = true; }
     }
     else if (Math.abs(m.v) < 1) m.v = 0;
@@ -1233,7 +1236,7 @@ export class RavenFlight {
     this.place(null);
   }
 
-  /** Reckon her from whichever world has her now, or from the Sun when none does. */
+  /** Reckon her from whichever world has her now, or from the stars when none does. */
   private nearest(m: Motion, free: NonNullable<Motion['free']>): void {
     const to = realmAt(m.world, scale(m.n, m.r));
     if (to === m.world) return;
