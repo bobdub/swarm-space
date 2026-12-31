@@ -155,6 +155,8 @@ export interface ShipLifeProps {
   onCloseLog: () => void;
   /** Go through the door to the tavern. */
   onTavern: () => void;
+  /** Ask the fictional Dan to open his album. */
+  onBook: () => void;
   /** The bunk room's DWMW screen, and turning it on, off or up to the whole window. */
   screen: ScreenState;
   setScreen: (screen: ScreenState) => void;
@@ -168,7 +170,7 @@ export interface ShipLifeProps {
   busy: boolean;
 }
 
-export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLog, onTavern, screen, setScreen, flight, day, onWork, onHome, busy }: ShipLifeProps) {
+export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLog, onTavern, onBook, screen, setScreen, flight, day, onWork, onHome, busy }: ShipLifeProps) {
   const [near, setNear] = useState<Spot | null>(null);
   const [said, setSaid] = useState<Line[] | null>(null);
   const [meal, setMeal] = useState<string | null>(null);
@@ -379,6 +381,14 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
               hold={holdBind()}
               progress={shooing ? 0 : progress}
               onKeyboard={act}
+            />}
+            {near.id === 'dan' && <GameAction
+              testId="raven-book-fate"
+              label="Ask Dan to share Book.Fate"
+              text="Book.Fate"
+              order={-1}
+              onRelease={onBook}
+              onKeyboard={onBook}
             />}
             {near.id === 'bob' && <GameAction
               testId="raven-shoo"

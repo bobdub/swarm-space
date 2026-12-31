@@ -3613,3 +3613,8 @@ After tending: the key keeps a picture in Pictures and lays it ready to paste, i
 Before tending: the gardener asked why the caretaker kept guarding the evolved creatures. Young kinds could only be watched, and whatever was killed walked again ten minutes later, and had never died for anybody else. The caretaker had called that natural, and it was not. Written during the work, not before it.
 
 After tending: every one of them can be hunted or gathered, and a death is a death: for every player, and for the evolution, which goes on only from those that were left. Boundary, stated plainly: a kind can now be hunted out for good, even one somebody named, and one player can do it. A place where nothing is left lies empty for a day before new life finds it. Someone on an older release still sees the dead walking.
+
+### January 1, 2027 — The book of little things
+Before tending: the crew's first day of a new year deserves a place for its little moments, a Book.Fate that Dan can open when asked. Keep the poem and the pictures distinct from the ship's rewards, private chat and shared learning.
+
+After tending: Dan carries a book, and its cover leads to the four New Year calendar and clock renders. A hand can add its own small photographs, label them, and take a copy away. Boundary: personal pages are encrypted on their own device and never broadcast; the shared starter pages are public art, not a new private-data channel.
