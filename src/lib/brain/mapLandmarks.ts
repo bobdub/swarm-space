@@ -16,7 +16,8 @@ import { VILLAGE_CENTRE } from './npc/villageSite';
 import { isFireLit } from '@/lib/world/fireStore';
 import { dragonHabitat } from './dragons';
 import { EMBER_ISLE_CENTRE, EMBER_ISLE_NAME } from './emberIsle/emberIsleSite';
-import { FIRST_MEADOW_ID, FIRST_SHORE_ID, knownMeadows, knownShores } from './evolution/shore';
+import { NEWCOMERS, hasLanded } from './evolution/newcomers';
+import { FIRST_MEADOW_ID, FIRST_SHORE_ID, knownMeadows, knownNewcomerSites, knownShores } from './evolution/shore';
 import { landHoldings, tangentToNormal } from '@/lib/world/landFences';
 import type { LandWorldId } from '@/lib/world/landGrid';
 import { landClaimsVersion } from '@/lib/world/landClaimsStore';
@@ -104,6 +105,15 @@ export function getMapLandmarks(now = Date.now()): MapLandmark[] {
     for (const m of knownMeadows()) {
       if (m.id === FIRST_MEADOW_ID) out.push({ kind: 'firstPlants', key: m.id, n: m.home, label: 'First plants' });
       else if (m.nearVillage) out.push({ kind: 'firstPlants', key: m.id, n: m.home, label: 'Plants' });
+    }
+  });
+  attempt(() => {
+    // Each newcomer once it has landed: where it came ashore, and its place on the village island.
+    const seconds = getEarthPoseTime();
+    for (const s of knownNewcomerSites()) {
+      if (!hasLanded(s, seconds) || !(s.id.endsWith('-first') || s.nearVillage)) continue;
+      const label = NEWCOMERS.find((c) => s.id.startsWith(`${c.id}-`))!.label;
+      out.push({ kind: s.env.rooted ? 'firstPlants' : 'firstWalkers', key: s.id, n: s.home, label });
     }
   });
   attempt(() => out.push({

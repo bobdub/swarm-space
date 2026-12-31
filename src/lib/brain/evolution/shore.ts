@@ -13,6 +13,8 @@
  * from the first plant: the nearest grass behind the beaches. From the
  * village island's meadow it also took hold on the bed of the village pond
  * (`getPondBed`), where the same rules run under water (`env.wet`).
+ *
+ * The newcomers (`newcomers.ts`) get places of their own, chosen after all of these.
  */
 import { BEACH_TOP_M } from '../beach';
 import { SHARED_VILLAGE_ISLAND_ANCHOR, getEarthLocalSiteFrame, type Vec3 } from '../earth';
@@ -23,6 +25,8 @@ import { LANDING_EPOCH, NURSERY_RADIUS_M, POND_PLANTS_VIEW_M, SPREAD_M_PER_EPOCH
 import { meadowEnvOf, pondBedEnvOf, shoreEnvOf, type Founder, type NurseryEnv } from './environment';
 import { FIRST_PLANT } from './firstPlant';
 import { FIRST_WALKER } from './firstWalker';
+import { EARTH_LIFE } from './lifeWorld';
+import { NEWCOMERS, NEWCOMER_FAST_EPOCHS } from './newcomers';
 import { POND_CLEAR_M, arcM, bearing, getNurseries, nurseriesNear, tangents, type Nursery } from './nurseries';
 import { POND_ENV } from './pondFishLife';
 
@@ -102,6 +106,7 @@ const apart = (n: Vec3, taken: readonly Nursery[]) => taken.every((s) => arcM(s.
 let cached: Nursery[] | null = null;
 let meadows: Nursery[] | null = null;
 let pondBed: Nursery | null = null;
+let newcomers: Nursery[] | null = null;
 
 /** Every settled shore, the first walkers' own first. Deterministic and cached. */
 export function getShores(): Nursery[] {
@@ -112,10 +117,8 @@ export function getShores(): Nursery[] {
   return cached;
 }
 
-/** Every meadow with rooted life, the first plant's own first. Deterministic and cached. */
-export function getMeadows(): Nursery[] {
-  if (meadows) return meadows;
-  const shores = getShores();
+/** Level ground a meadow may stand on, clear of the jetty, the village and its pond. */
+function meadowGround(): (n: Vec3) => boolean {
   const jetty = getVillageDockSite()?.jettyStart;
   const village = getEarthLocalSiteFrame(SHARED_VILLAGE_ISLAND_ANCHOR).normal;
   const pond = getPondCarve().center;
@@ -125,9 +128,17 @@ export function getMeadows(): Nursery[] {
     return h <= MEADOW_MAX_HEIGHT_M && [0, 1, 2, 3].every((k) =>
       Math.abs(groundElevationAt(travel(n, bearing(e1, e2, k, 4), NURSERY_RADIUS_M)) - h) <= MEADOW_MAX_RISE_M / 2);
   };
+  return (n) => (!jetty || arcM(jetty, n) >= MEADOW_JETTY_CLEAR_M)
+    && arcM(village, n) >= MEADOW_VILLAGE_CLEAR_M && arcM(pond, n) >= POND_CLEAR_M && level(n);
+}
+
+/** Every meadow with rooted life, the first plant's own first. Deterministic and cached. */
+export function getMeadows(): Nursery[] {
+  if (meadows) return meadows;
+  const shores = getShores();
+  const free = meadowGround();
   meadows = settle({ ...FIRST_PLANT, epoch: SPROUT_EPOCH }, FIRST_MEADOW_ID, 'meadow', meadowEnvOf, BEACH_TOP_M,
-    (n, taken) => apart(n, taken) && apart(n, shores) && (!jetty || arcM(jetty, n) >= MEADOW_JETTY_CLEAR_M)
-      && arcM(village, n) >= MEADOW_VILLAGE_CLEAR_M && arcM(pond, n) >= POND_CLEAR_M && level(n));
+    (n, taken) => apart(n, taken) && apart(n, shores) && free(n));
   return meadows;
 }
 
@@ -152,6 +163,29 @@ export function getPondBed(): Nursery | null {
   return pondBed;
 }
 
+/** Every place of the newcomers, each clear of all others. Deterministic and cached; empty of life until its landing. */
+export function getNewcomerSites(): Nursery[] {
+  if (newcomers) return newcomers;
+  const before = [...getShores(), ...getMeadows()];
+  const jetty = getVillageDockSite()?.jettyStart;
+  const meadow = meadowGround();
+  const out: Nursery[] = [];
+  for (const { id, rooted, salt, lander } of NEWCOMERS) {
+    const world = { ...EARTH_LIFE, settlingEpoch: lander.epoch + NEWCOMER_FAST_EPOCHS };
+    const envOf = rooted ? meadowEnvOf : shoreEnvOf;
+    out.push(...settle(lander, `${id}-first`, id, (sea, f) => ({ ...envOf({ ...sea, seed: sea.seed ^ salt }, f), world }),
+      rooted ? BEACH_TOP_M : SHORE_MIN_HEIGHT_M,
+      (n, taken) => apart(n, taken) && apart(n, before) && apart(n, out)
+        && (rooted ? meadow(n) : !jetty || arcM(jetty, n) >= JETTY_CLEAR_M)));
+  }
+  return newcomers = out;
+}
+
+/** The newcomers' places if they have been worked out already. */
+export function knownNewcomerSites(): readonly Nursery[] {
+  return newcomers ?? [];
+}
+
 /** The shores if they have been worked out already: finding them reads a lot of terrain. */
 export function knownShores(): readonly Nursery[] {
   return cached ?? [];
@@ -169,7 +203,7 @@ export function getFirstShore(): Nursery | null {
 
 /** Every place with cell life within `radiusM` of `n`, nearest first. */
 export function lifeSitesNear(n: Vec3, radiusM: number): Nursery[] {
-  const near = [...nurseriesNear(n, radiusM), ...[...getShores(), ...getMeadows()].filter((s) => arcM(n, s.home) <= radiusM)];
+  const near = [...nurseriesNear(n, radiusM), ...[...getShores(), ...getMeadows(), ...getNewcomerSites()].filter((s) => arcM(n, s.home) <= radiusM)];
   const pond = getPondBed();
   if (pond && arcM(n, pond.home) <= Math.min(radiusM, POND_PLANTS_VIEW_M)) near.push(pond);
   return near.sort((a, b) => arcM(n, a.home) - arcM(n, b.home));
@@ -179,4 +213,5 @@ export function _resetShoreForTest(): void {
   cached = null;
   meadows = null;
   pondBed = null;
+  newcomers = null;
 }

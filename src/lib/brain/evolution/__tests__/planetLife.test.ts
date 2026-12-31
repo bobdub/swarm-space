@@ -106,7 +106,7 @@ describe.each(PLANET_IDS)('%s', (id) => {
       expect(lifeOn(id, n, 170).life).toBe(LIFE);
       for (const w of PLANET_IDS) expect(lifeOn(w, n, 1e6).near.every((s) => s.on!.id === w)).toBe(true);
       expect(lifeOn('moon', n, 1e6).near).toEqual([]);
-      expect(lifeOn('earth', n, 1e6).near.some((s) => s.env.world)).toBe(false);
+      expect(lifeOn('earth', n, 1e6).near.some((s) => s.on)).toBe(false);
     });
   });
 

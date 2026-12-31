@@ -64,6 +64,33 @@ place in 75 to 140 in-game days.
 The pond's fish become stable too: once their species has held for as long, their
 fry differ far less from their parents and the species keeps its name.
 
+## The newcomers
+
+All land life above descends from one first walker and one first plant, so it
+looks alike. In January 2027 three more kinds come ashore, from the Earth's own
+sea (`newcomers.ts`):
+
+| Kind | Lands (UTC) | What it is |
+|---|---|---|
+| Flowers | 2 January, 05:10 | rooted, green, flower-like |
+| Sun-eaters | 10 January, 12:50 | walks, but lives on light |
+| Runners | 17 January, 17:00 | fish-like in build and very fast |
+
+On 2 January at 05:00 some sea life is cut off in tide pools beside its nursery.
+A pool keeps the pace of evolution from before the settling, until a body in it
+can live on land by the same limits as the first walker. The open sea is not
+touched. Of 96 pools tried in simulation, these three gave the bodies least like
+anything ashore. `newcomers.test.ts` searches the pools again and must find the
+recorded bodies.
+
+Each kind has eight beaches or meadows of its own, apart from all others, and
+spreads between them at the usual speed over some hours. It changes fast for its
+first two days ashore, as the first walkers did, then settles as described above.
+Every place, species and name from before stays as it was. The map pins each
+kind where it came ashore and on the village island, once it has landed there.
+
+A device must have the new version before a landing to see it.
+
 ## Looks
 
 Each lineage inherits sixteen looks beside its genome (`traits.ts`): number,
