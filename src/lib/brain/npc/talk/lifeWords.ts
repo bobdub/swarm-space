@@ -4,6 +4,7 @@
  */
 import { getBuilderRenderMode } from '@/lib/brain/builderRenderModeStore';
 import type { Npc } from '../npcTypes';
+import { emberFolkOf } from '@/lib/brain/emberIsle/emberFolk';
 import { BEDTIME_H, wakeHour } from '../villageNeeds';
 import { lifeAt, villagerClock } from '../villageSchedule';
 
@@ -19,7 +20,7 @@ function clock(hours: number): string {
 
 /** Such as "Health 97% · night owl, sleeps about 03:10 to 12:00 · drawn to the bar", or null. */
 export function lifeWords(npc: Npc, seconds: number): string | null {
-  if (getBuilderRenderMode() !== 'game') return null;
+  if (getBuilderRenderMode() !== 'game' || emberFolkOf(npc.id)) return null;
   const life = lifeAt(npc, villagerClock(npc.name, seconds).day);
   if (!life) return null;
   const hours = `sleeps about ${clock(BEDTIME_H + life.drift)} to ${clock(wakeHour(npc.name) + life.drift)}`;

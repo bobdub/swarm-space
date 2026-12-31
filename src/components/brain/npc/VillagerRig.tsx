@@ -105,7 +105,7 @@ function StillBody({ npc, plan, geometry, upright, children }: BodyProps) {
 }
 
 /** The mesh and its joints. The joints stay out of the scene and are kept in the body's own frame, where numbers are small. */
-function makeSkinned(plan: BodyPlan, geometry: THREE.BufferGeometry) {
+export function makeSkinned(plan: BodyPlan, geometry: THREE.BufferGeometry) {
   const rest = restJoints(plan);
   const bones = rest.map(() => new THREE.Bone());
   rest.forEach(({ at, parent }, i) => {

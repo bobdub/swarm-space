@@ -12,7 +12,7 @@ import { useIsMobile } from '@/hooks/use-mobile';
 import { useFloatingRect, type FloatingRect, type ResizeCorner } from '@/hooks/useFloatingRect';
 import { getEarthPoseTime } from '@/lib/brain/earth';
 import { NO_LOOK } from '@/lib/brain/lookGuard';
-import { getNpc } from '@/lib/brain/npc/npcRegistry';
+import { getTalker } from '@/lib/brain/npc/talk/talkers';
 import { acquaintanceWith } from '@/lib/brain/npc/talk/acquaintance';
 import { npcActivity } from '@/lib/brain/npc/talk/activity';
 import { lifeWords } from '@/lib/brain/npc/talk/lifeWords';
@@ -118,7 +118,7 @@ function Conversation({ npcId, talk, playerId }: { npcId: string; talk: TalkStat
   useEffect(() => { if (!isMobile) input.current?.focus(); }, [isMobile]);
   useEffect(() => { end.current?.scrollIntoView?.({ block: 'nearest' }); }, [talk.lines, talk.mood]);
 
-  const npc = getNpc(npcId);
+  const npc = getTalker(npcId);
   const tips = useTips(npc?.name);
   const name = useVillagerLabel(npc?.name ?? '');
   const { style, beginMove, beginResizeFrom } = useFloatingRect({ storageKey: TALK_RECT_KEY, minW: MIN_W, minH: MIN_H, initial: initialRect });

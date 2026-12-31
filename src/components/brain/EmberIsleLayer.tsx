@@ -1,15 +1,17 @@
 /**
  * EmberIsleLayer — the village of Ember's Brew traced on its island: roads,
- * streams and the outlines of its buildings marked on the ground, a named
- * signpost at each place, and what already stands there: graves, bridges, the
- * troll, the gateway (`lib/brain/emberIsle/emberIslePlan.ts`).
+ * streams and fields marked on the ground, a named signpost at each place, and
+ * what stands there: graves, bridges, the troll, the gateway
+ * (`lib/brain/emberIsle/emberIslePlan.ts`), and the houses you can walk into
+ * (`emberHouses.ts`).
  *
- * One vertex-coloured mesh for the marks, posts and the rest, one for the boards, whose
- * names share a single texture, and a few lanterns (`Lamp`), because the
+ * One vertex-coloured mesh for the marks, posts and the rest, one for the houses and one for
+ * what shines in them, one for the boards, whose names share a single texture, and a few lanterns (`Lamp`), because the
  * days are short this far south. Nothing is sent or stored.
  */
 import { useCallback, useEffect, useMemo } from 'react';
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { EarthLocalGroup, at, frameQuat } from '@/components/brain/sea/JettyMesh';
 import { paintSign } from '@/components/world/NameSign';
 import { groundElevationAt } from '@/lib/brain/groundHeight';
@@ -21,7 +23,10 @@ import {
   planMetres, planNormal, traceRuns, type EmberBridge, type TraceKind,
 } from '@/lib/brain/emberIsle/emberIslePlan';
 import { EMBER_ISLE_CENTRE } from '@/lib/brain/emberIsle/emberIsleSite';
-import { BRIDGE_COLORS, EMBER_PROP_PARTS } from './emberIsleProps';
+import { emberHouseDecks, emberHouseSites, type HouseSite } from '@/lib/brain/emberIsle/emberHouses';
+import { buildEmberHouse } from './emberHouseParts';
+import { BRIDGE_COLORS, EMBER_PROP_PARTS, type Part } from './emberIsleProps';
+import { EmberBees, EmberFolkLayer } from './EmberFolkLayer';
 import { Lamp } from './Lamp';
 import { useCanvasTexture } from './canvasTexture';
 
@@ -51,6 +56,7 @@ function buildMarks(): THREE.BufferGeometry {
   const c = new THREE.Color();
   const p = new THREE.Vector3();
   EMBER_TRACES.forEach((t, order) => {
+    if (t.kind === 'building') return; // Its house stands there.
     c.set(COLOR[t.kind]);
     const loop = t.closed && !t.straight;
     for (const run of traceRuns(t)) {
@@ -102,6 +108,43 @@ function buildMarks(): THREE.BufferGeometry {
   return g;
 }
 
+/** A house's own frame on the island: x right, y up from its floor, z out of the front door. */
+function houseMatrix({ frame, floor }: HouseSite): THREE.Matrix4 {
+  const back = new THREE.Vector3(...frame.forward);
+  return new THREE.Matrix4()
+    .makeBasis(new THREE.Vector3(...frame.right), new THREE.Vector3(...frame.normal), back.negate())
+    .setPosition(at(frame.normal, floor).sub(middle));
+}
+
+/** Coloured parts as one mesh. */
+function mergeParts(parts: Part[]): THREE.BufferGeometry {
+  const c = new THREE.Color();
+  const flat = parts.map(([part, color]) => {
+    const g = part.index ? part.toNonIndexed() : part;
+    if (g !== part) part.dispose();
+    g.deleteAttribute('uv');
+    c.set(color);
+    const count = g.getAttribute('position').count;
+    const col = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) col.set([c.r, c.g, c.b], i * 3);
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    return g;
+  });
+  const merged = mergeGeometries(flat)!;
+  for (const g of flat) g.dispose();
+  return merged;
+}
+
+function buildHouses(): { solid: THREE.BufferGeometry; glow: THREE.BufferGeometry } {
+  const solid: Part[] = [], glow: Part[] = [];
+  for (const site of emberHouseSites()) {
+    const matrix = houseMatrix(site), made = buildEmberHouse(site);
+    for (const [g] of [...made.parts, ...made.glow]) g.applyMatrix4(matrix);
+    solid.push(...made.parts); glow.push(...made.glow);
+  }
+  return { solid: mergeParts(solid), glow: mergeParts(glow) };
+}
+
 /** Stands something at a place, its front (+Z) facing down the plan. */
 function standMatrix(where: (typeof EMBER_PLACES)[number]['at']): THREE.Matrix4 {
   const normal = planNormal(where);
@@ -148,10 +191,13 @@ function slope(up: Vec3, p: THREE.Vector3, q: THREE.Vector3): [Vec3, Vec3] {
 /** Each board's two faces, showing its own row of the shared sheet of names. */
 function buildBoards(): THREE.BufferGeometry {
   const pos: number[] = [], nor: number[] = [], uv: number[] = [], idx: number[] = [];
+  const bar = emberHouseSites().find((s) => s.house.id === 'bar-floor')!;
   EMBER_PLACES.forEach((place, row) => {
-    const matrix = standMatrix(place.at);
-    for (const turn of [0, Math.PI]) {
-      const g = new THREE.PlaneGeometry(BOARD_W, BOARD_H).translate(0, POST_M - BOARD_H / 2, 0.16).rotateY(turn).applyMatrix4(matrix);
+    const faces = [0, Math.PI].map((turn) => new THREE.PlaneGeometry(BOARD_W, BOARD_H)
+      .translate(0, POST_M - BOARD_H / 2, 0.16).rotateY(turn).applyMatrix4(standMatrix(place.at)));
+    // The bar has its name over the door as well.
+    if (place.id === 'bar') faces.push(new THREE.PlaneGeometry(BOARD_W, BOARD_H).translate(0, 2.95, bar.house.halfD + 0.06).applyMatrix4(houseMatrix(bar)));
+    for (const g of faces) {
       const base = pos.length / 3;
       pos.push(...g.getAttribute('position').array);
       nor.push(...g.getAttribute('normal').array);
@@ -190,10 +236,10 @@ function Lantern({ id }: { id: string }) {
 }
 
 /** Lit like the ground they lie on, which keeps a quarter of its colour in the dark (`EarthBody`). */
-function makeInks(): THREE.MeshStandardMaterial {
+function makeInks(onGround: boolean): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({
     vertexColors: true, roughness: 0.95, emissive: '#ffffff', emissiveIntensity: 0.14,
-    polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8,
+    polygonOffset: onGround, polygonOffsetFactor: -4, polygonOffsetUnits: -8,
   });
   m.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace(
@@ -206,8 +252,17 @@ function makeInks(): THREE.MeshStandardMaterial {
 export function EmberIsleLayer() {
   const marks = useMemo(buildMarks, []);
   const boards = useMemo(buildBoards, []);
-  const inks = useMemo(makeInks, []);
-  useEffect(() => () => { marks.dispose(); boards.dispose(); inks.dispose(); }, [marks, boards, inks]);
+  const houses = useMemo(buildHouses, []);
+  const inks = useMemo(() => makeInks(true), []);
+  const paint = useMemo(() => makeInks(false), []);
+  useEffect(() => () => {
+    for (const it of [marks, boards, houses.solid, houses.glow, inks, paint]) it.dispose();
+  }, [marks, boards, houses, inks, paint]);
+  // The houses' floors, stairs and walls.
+  useEffect(() => {
+    const offs = emberHouseDecks().map(registerDeckSurface);
+    return () => offs.forEach((off) => off());
+  }, []);
   // The bridges hold you up; from below you walk under them.
   useEffect(() => {
     const offs = EMBER_BRIDGES.map((b) => registerDeckSurface({
@@ -235,6 +290,14 @@ export function EmberIsleLayer() {
         <mesh geometry={marks} receiveShadow>
           <primitive object={inks} attach="material" />
         </mesh>
+        <mesh geometry={houses.solid} material={paint} castShadow receiveShadow dispose={null} />
+        <mesh geometry={houses.glow} dispose={null}><meshBasicMaterial vertexColors /></mesh>
+        {emberHouseSites().map((site) => site.house.lamp && (
+          <Lamp key={site.house.id} color={LANTERN} intensity={16} distance={16} decay={1.4}
+            position={new THREE.Vector3(...site.house.lamp).applyMatrix4(houseMatrix(site)).toArray()} />
+        ))}
+        <EmberFolkLayer middle={middle} />
+        <EmberBees middle={middle} />
         {LANTERNS.map((id) => <Lantern key={id} id={id} />)}
         <mesh geometry={boards}>
           <meshStandardMaterial map={names} emissiveMap={names} emissive="#ffffff" emissiveIntensity={0.35} roughness={0.8} />

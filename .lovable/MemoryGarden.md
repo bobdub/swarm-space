@@ -1,5 +1,16 @@
 ## MemoryGarden
 
+### December 31, 2026 — Lamps lit in the brewer's village
+Before tending: the houses on the brewer's island were only lines on the grass, and the gardener asked for walls, and
+for the people the story had left standing there, first of all the one who keeps the bar. This reflection was written
+while the work was under way.
+
+After tending: every door on the island opens, and the stairs hold. Jill stands behind her counter, the old traveler
+has the porch and the mountain to look at, his boy is among the hens, and the bees go out from three straw hives beside
+the trail. Those the story buried were left in their graves. A boundary, stated plainly: these people are guests from a
+tale. They do not grow old, or grow hungry, or sleep, and the caretaker kept them out of the home village's book of
+names, so that nobody at home was born differently because of them.
+
 ### December 30, 2026 — An island for the brewer's tale
 Before tending: the gardener has a village that lives only in a story, and asked that it be given ground of its
 own, close by where the dragons sleep. This reflection was written while the work was under way.

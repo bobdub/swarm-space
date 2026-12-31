@@ -105,8 +105,46 @@ function tablet(): Part[] {
   return parts;
 }
 
+/** Over the ground, at the middle skep's door (m), and how far it stands out. */
+export const HIVE_DOOR: readonly [number, number] = [0.78, 0.36];
+
+/** Three straw skeps on a bench. */
+function hive(): Part[] {
+  const parts: Part[] = [[box(2.6, 0.08, 0.75, 0, 0.55), WOOD]];
+  for (const x of [-1.15, 1.15]) for (const z of [-0.28, 0.28]) parts.push([box(0.09, 0.95, 0.09, x, -0.4, z), DARK_WOOD]);
+  for (const x of [-0.85, 0, 0.85]) {
+    // Coils of straw, each a little smaller than the one under it.
+    for (let i = 0; i < 6; i++) {
+      const r = 0.31 * Math.sqrt(1 - (i / 6.2) ** 2);
+      parts.push([new THREE.TorusGeometry(r, 0.055, 6, 18).rotateX(Math.PI / 2).translate(x, 0.68 + i * 0.09, 0), i % 2 ? '#c99a45' : '#dbb360']);
+    }
+    parts.push([new THREE.SphereGeometry(0.29, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 1.95, 1).translate(x, 0.63, 0), '#c99a45'], [box(0.14, 0.1, 0.1, x, 0.66, 0.32), INK]);
+  }
+  return parts;
+}
+
+function flower(): Part[] {
+  const parts: Part[] = [];
+  for (let i = 0; i < 4; i++) {
+    const a = i * 1.7, r = i ? 0.22 : 0, h = 0.42 - 0.05 * i, x = Math.cos(a) * r, z = Math.sin(a) * r;
+    parts.push([tube(0.012, 0.016, h + 0.1, x, -0.1, z, 5), LEAF]);
+    for (let k = 0; k < 5; k++) parts.push([new THREE.SphereGeometry(0.045, 6, 5).scale(1, 0.5, 1).translate(x + Math.cos(k * 1.257) * 0.055, h, z + Math.sin(k * 1.257) * 0.055), i % 2 ? '#b48ae0' : '#f3efe2']);
+    parts.push([new THREE.SphereGeometry(0.035, 6, 5).translate(x, h + 0.015, z), '#f0b429']);
+  }
+  return parts;
+}
+
+function blueberry(): Part[] {
+  const parts: Part[] = [[ball(0.42, 0, 0.32, 0).scale(1, 0.85, 1), LEAF], [ball(0.3, 0.3, 0.26, 0.12), LEAF_2], [ball(0.28, -0.26, 0.3, -0.14), LEAF_2]];
+  for (let i = 0; i < 16; i++) {
+    const a = i * 2.4, y = 0.18 + 0.034 * i, r = 0.44 * Math.sqrt(Math.max(0, 1 - ((y - 0.27) / 0.42) ** 2));
+    parts.push([new THREE.SphereGeometry(0.045, 6, 5).translate(Math.cos(a) * r, y, Math.sin(a) * r), '#3a4f9e']);
+  }
+  return parts;
+}
+
 export const EMBER_PROP_PARTS: Record<EmberPropKind, () => Part[]> = {
-  grave, bigTree, troll, underworld, fishingStand, gateway, tablet,
+  grave, bigTree, troll, underworld, fishingStand, gateway, tablet, hive, flower, blueberry,
 };
 
 /** Colours of the two kinds of bridge: deck and sides. */
