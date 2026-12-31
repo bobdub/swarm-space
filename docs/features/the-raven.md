@@ -97,6 +97,26 @@ joystick that walk you about now steer her:
   were gone less than 5 minutes. Standing on the Earth's ground she keeps your place for a day. You come
   back to the deck, not to the controls. If nobody else was aboard, no air, power or heat was used while you were away.
 
+### The autopilot
+
+At the controls, press **Autopilot** and choose a place: another world or, over the Earth, home or the nearest of each kind of
+landmark. She takes off, flies there and lands by herself.
+
+- **You can leave the controls.** Hold E or "Let go" and walk about, cook or sleep while she flies. The Crew card says where she is
+  bound, and everyone aboard is told when she lands.
+- **You have her back the moment you steer.** Any key, the joystick, or the up and down buttons end it, and so does the
+  button. Whoever sits down at the controls finds it still on until they do the same.
+- **The navigator can change her mind.** Choosing another place at the navigator's post sends her there instead, and so does the
+  pilot's line in space.
+- **She lands where a pilot could**: on the flattest dry ground nearest the place, up to about 460 m from it. If there is none she says so
+  and hovers. "The Earth" and "Home" are beside her berth.
+- **Her anchor holds her.** She waits while it is down, and flies on when it is raised.
+- If whoever set it goes offline, she stops, and after about eight seconds the device of someone else aboard flies her on. Alone, she waits until
+  you are back. With nobody aboard for 5 minutes she turns for home, as always.
+
+How it works: `src/lib/raven/ship/autopilot.ts` holds the same controls a pilot does, so `flight.ts` still decides all she can
+do. Where she is bound travels as `a` in her state. Someone on an older version sees her fly with nobody at the controls.
+
 ## To the Moon
 
 Climb past 240 m and she lets go of level flight. W and S now add and take off speed, and she keeps what she
@@ -177,7 +197,7 @@ Its mass, pull and year are worked out from those, with the constant of gravity 
 (the same sum gives the Moon's pull to within 2%). The pull weakens with height, and the spin takes a little off it at
 the equator. The ground is one mesh for drawing and walking (`globe.ts`, shared with the Moon). A frame that turns with
 the planet carries the ship and everyone on it. Between worlds she is reckoned from the Sun against the stars
-(`ship/worlds.ts`). Nothing new is sent but `k` in her state and `rw`, where you walk on a planet. Someone on an older
+(`ship/worlds.ts`). Nothing more is sent for this but `k` in her state and `rw`, where you walk on a planet. Someone on an older
 version does not see her past the Moon.
 
 ### The map on the ground

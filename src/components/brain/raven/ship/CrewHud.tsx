@@ -15,7 +15,7 @@ import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
 import {
   CREW_MAX, LIFE_SUPPORT_PER_S, POSTS, bearingTo, postName, sayBearing, saySight, sightOf, type CrewMember, type PostId,
 } from '@/lib/raven/ship/crew';
-import { WORLDS, WORLD_IDS, type World } from '@/lib/raven/ship/worlds';
+import { WORLDS, WORLD_IDS, courseName, worldNamed, type World } from '@/lib/raven/ship/worlds';
 import { type ShipDayLog } from '@/lib/raven/ship/shipDay';
 import { sayAsleep } from './ShipDayCard';
 import type { ShipPose } from '@/lib/raven/ship/berth';
@@ -50,10 +50,6 @@ export function courseLine(raven: RavenFlight): string | null {
   const world = worldNamed(c.name);
   return world ? saySight(c.name, sightOf(raven.now().pose, world)) : `${c.name}: ${sayBearing(bearingTo(raven.now().pose, c.n))}`;
 }
-/** A world as the name of a course: "The Moon", "Cindra". */
-const courseName = (w: World): string => w.called[0].toUpperCase() + w.called.slice(1);
-/** The world a course leads to, or null when it leads somewhere on the Earth. */
-const worldNamed = (name: string | undefined): World | null => WORLD_IDS.map((id) => WORLDS[id]).find((w) => courseName(w) === name) ?? null;
 /** Worlds have no place on the Earth: any direction will do for one. */
 const NOWHERE: [number, number, number] = [0, 1, 0];
 
@@ -87,13 +83,15 @@ interface Seen {
   /** The world you were left on, with no ship there and no place aboard her. */
   stranded: string | null;
   pilot: string | null;
+  /** Where the autopilot is taking her. */
+  auto: string | null;
   anchored: boolean;
   crew: readonly CrewMember[];
 }
 
 /** Watches the ship twice a second, mends Health while life support is worked, and tells the news. */
 export function useCrewWatch(raven: RavenFlight): Seen {
-  const [seen, setSeen] = useState<Seen>({ aboard: false, underWay: false, canReturn: false, stranded: null, pilot: null, anchored: false, crew: [] });
+  const [seen, setSeen] = useState<Seen>({ aboard: false, underWay: false, canReturn: false, stranded: null, pilot: null, auto: null, anchored: false, crew: [] });
   const old = useRef<Seen | null>(null);
   useEffect(() => {
     old.current = null;
@@ -105,7 +103,7 @@ export function useCrewWatch(raven: RavenFlight): Seen {
       last = now;
       const on = raven.walkingOn();
       const next: Seen = {
-        aboard: raven.aboard() !== null, underWay: raven.voyage() !== null, canReturn: raven.canReturn(), stranded: on && !raven.canReturn() && !(raven.landed() && raven.world() === on) ? on.called : null, pilot: raven.pilot(), anchored: raven.anchored(),
+        aboard: raven.aboard() !== null, underWay: raven.voyage() !== null, canReturn: raven.canReturn(), stranded: on && !raven.canReturn() && !(raven.landed() && raven.world() === on) ? on.called : null, pilot: raven.pilot(), auto: raven.autopilot()?.name ?? null, anchored: raven.anchored(),
         crew: raven.crew.aboard().map((m) => ({ ...m })),
       };
       if (next.aboard && next.underWay && raven.crew.manned('life') && !raven.runOut().length) mendLife(LIFE_SUPPORT_PER_S * dt);
@@ -128,9 +126,17 @@ export function useCrewWatch(raven: RavenFlight): Seen {
           if (next.pilot) toast.message(`${crewName(next.pilot)} has the controls`, { id: 'raven-pilot', description: undefined });
           else if (next.underWay && was.pilot) {
             toast.message(`${crewName(was.pilot)} let go of the controls`, {
-              id: 'raven-pilot', description: raven.landed() ? 'The front console is free.' : 'She is holding steady. The front console is free.',
+              id: 'raven-pilot', description: raven.landed() ? 'The front console is free.' : next.auto ? `The autopilot is taking her to ${inWords(next.auto)}. The front console is free.` : 'She is holding steady. The front console is free.',
             });
           }
+        }
+        if (next.underWay && next.auto !== was.auto) {
+          const lost = raven.nowhereToLand();
+          const say = (what: string, description?: string) => toast.message(what, { id: 'raven-auto', description });
+          if (next.auto) say(`Autopilot on: ${next.auto}`, next.pilot !== null && next.pilot === mine ? 'She lands by herself. Leave the controls if you like, or steer to take over.' : 'She flies and lands by herself.');
+          else if (raven.landed()) say(`The autopilot has landed her: ${was.auto}`);
+          else if (lost) say(`No place to land near ${inWords(lost)}`, 'The autopilot is off and she hovers. Take the controls, or choose another place.');
+          else say('Autopilot off', next.pilot === null ? 'She is holding steady. The front console is free.' : undefined);
         }
       }
       for (const m of next.crew) {
@@ -150,19 +156,22 @@ export function useCrewWatch(raven: RavenFlight): Seen {
   return seen;
 }
 
+/** The name of a course in the middle of a sentence: "the Moon", "Nest". */
+const inWords = (name: string): string => worldNamed(name)?.called ?? name;
+
 export function CrewCard({ seen, open, onToggle }: { seen: Seen; open: boolean; onToggle: () => void }) {
-  const { crew, pilot, underWay } = seen;
+  const { crew, pilot, auto, underWay } = seen;
   const Icon = open ? ChevronUp : ChevronDown;
   const say = (m: CrewMember) => (m.self ? 'You' : crewName(m.id));
   const flying = crew.find((m) => m.id === pilot);
   const idle = crew.filter((m) => m !== flying && !m.post && !m.bunk);
   const sleeping = crew.filter((m) => m.bunk);
   const ghosts = crew.filter((m) => m.ghost);
-  const row = (key: string, name: string, who: CrewMember | undefined, doing: string) => (
+  const row = (key: string, name: string, who: CrewMember | undefined, doing: string, nobody = 'free') => (
     <li key={key}>
       <div className="flex justify-between gap-2">
         <span>{name}</span>
-        <span className={who ? 'max-w-[7.5rem] truncate font-semibold text-[#ffc56a]' : 'text-[#a99a80]'}>{who ? say(who) : 'free'}</span>
+        <span className={who ? 'max-w-[7.5rem] truncate font-semibold text-[#ffc56a]' : 'text-[#a99a80]'}>{who ? say(who) : nobody}</span>
       </div>
       {who && underWay && <span className="block text-xs text-[#d2bf9f]">{doing}</span>}
     </li>
@@ -176,7 +185,7 @@ export function CrewCard({ seen, open, onToggle }: { seen: Seen; open: boolean; 
       {open && (
         <div className="px-3 pb-3">
           <ul className="space-y-1.5">
-            {row('pilot', 'Pilot', flying, 'At the controls')}
+            {row('pilot', 'Pilot', flying, auto ? `Autopilot to ${inWords(auto)}` : 'At the controls', auto ? 'autopilot' : undefined)}
             {POSTS.map((p) => row(p.id, p.name, crew.find((m) => m.post === p.id), p.doing))}
           </ul>
           {ghosts.length > 0 && (
@@ -194,20 +203,60 @@ export function CrewCard({ seen, open, onToggle }: { seen: Seen; open: boolean; 
   );
 }
 
-/** Places a navigator can set a course for: the other worlds, and over the Earth the nearest of each kind. */
-function places(raven: RavenFlight): Pick<MapLandmark, 'key' | 'label' | 'n'>[] {
+/** Places to set a course for: the other worlds, and over the Earth her berth and the nearest of each kind. */
+export function places(raven: RavenFlight): Pick<MapLandmark, 'key' | 'label' | 'n'>[] {
   const at = here(raven);
   const worlds = WORLD_IDS.filter((id) => id !== at?.id).map((id) => ({ key: id, label: courseName(WORLDS[id]), n: NOWHERE }));
   if (at?.id !== 'earth') return worlds;
   const { pose } = raven.now();
-  const near = getMapLandmarks().map((m) => ({ m, d: bearingTo(pose, m.n).metres })).sort((a, b) => a.d - b.d);
+  // Home is where she stands beside the village, not the middle of it.
+  const near = getMapLandmarks().map((m) => (m.kind === 'home' ? { ...m, n: raven.berth.pose.up } : m)).map((m) => ({ m, d: bearingTo(pose, m.n).metres })).sort((a, b) => a.d - b.d);
   const seen = new Set<string>();
-  return [...worlds, ...near.filter(({ m }) => !seen.has(m.label) && seen.add(m.label)).slice(0, 8).map(({ m }) => m)];
+  const kinds = near.filter(({ m }) => !seen.has(m.label) && seen.add(m.label)).map(({ m }) => m);
+  const home = kinds.filter((m) => m.kind === 'home');
+  return [...worlds, ...home, ...kinds.filter((m) => m.kind !== 'home').slice(0, 8 - home.length)];
 }
 
 function sayPlace(pose: ShipPose, { label, n }: Pick<MapLandmark, 'label' | 'n'>): string {
   const world = worldNamed(label);
   return world ? saySight(label, sightOf(pose, world)) : sayBearing(bearingTo(pose, n));
+}
+
+/** A finger that moved further than this (px) was scrolling. */
+const TAP_PX = 10;
+
+/** A button for each place there is to go. `on`: the one she is bound for. */
+export function PlacePicks({ raven, marks, on, onPick }: { raven: RavenFlight; marks: ReturnType<typeof places>; on?: string; onPick: (m: ReturnType<typeof places>[number]) => void }) {
+  /** A press, not a click: a phone makes no click for a second finger. It counts when let go where it began, so the list can still be scrolled. */
+  const pressed = useRef<{ id: number; x: number; y: number } | null>(null);
+  const { pose } = raven.now();
+  return (
+    <div data-no-look="true" className="pointer-events-auto flex max-h-36 flex-wrap justify-center gap-1.5 overflow-y-auto overscroll-contain">
+      {marks.map((m) => (
+        <button
+          key={m.key}
+          type="button"
+          aria-pressed={on === m.label}
+          title={sayPlace(pose, m)}
+          onPointerDown={(e) => { if (e.button <= 0) pressed.current = { id: e.pointerId, x: e.clientX, y: e.clientY }; }}
+          onPointerUp={(e) => {
+            const p = pressed.current;
+            if (p?.id !== e.pointerId) return;
+            pressed.current = null;
+            if (Math.hypot(e.clientX - p.x, e.clientY - p.y) > TAP_PX) return;
+            onPick(m);
+            e.currentTarget.blur();
+          }}
+          onPointerCancel={(e) => { if (pressed.current?.id === e.pointerId) pressed.current = null; }}
+          // A click with no pointer behind it is a key or a screen reader.
+          onClick={(e) => { if (e.detail === 0) onPick(m); }}
+          className={`min-h-11 rounded-lg border px-3 text-xs font-semibold sm:min-h-9 ${on === m.label ? 'border-[#ffc56a] bg-[#4a3a26] text-[#ffc56a]' : 'border-[#6b5230] bg-[#2d241a]/95 text-[#ffd9a0]'}`}
+        >
+          {m.label}
+        </button>
+      ))}
+    </div>
+  );
 }
 
 /** The panel of the post you hold, in the pilot's own place on the screen. */
@@ -224,7 +273,7 @@ export function PostPanel({ raven, post, underWay, mobile }: { raven: RavenFligh
     return () => window.clearInterval(id);
   }, [raven, post]);
 
-  const { pose, rampLength } = raven.now();
+  const { rampLength } = raven.now();
   const course = raven.crew.course();
   const state = !underWay ? 'Waiting for a pilot'
     : post === 'navigator' ? skyLine(raven) ?? courseLine(raven) ?? 'No course set'
@@ -239,23 +288,10 @@ export function PostPanel({ raven, post, underWay, mobile }: { raven: RavenFligh
     >
       <p role="status" className="rounded-lg bg-[#1a130d]/85 px-3 py-1.5"><strong className="text-[#ffc56a]">{postName(post)}</strong> · {state}</p>
       {post === 'navigator' && underWay && (
-        <div className="pointer-events-auto flex max-h-36 flex-wrap justify-center gap-1.5 overflow-y-auto overscroll-contain">
-          {marks.map((m) => {
-            const on = course?.name === m.label;
-            return (
-              <button
-                key={m.key}
-                type="button"
-                aria-pressed={on}
-                title={sayPlace(pose, m)}
-                onClick={() => { raven.crew.setCourse(on ? null : m.n, m.label, getEarthPoseTime()); tick((n) => n + 1); }}
-                className={`min-h-11 rounded-lg border px-3 text-xs font-semibold sm:min-h-9 ${on ? 'border-[#ffc56a] bg-[#4a3a26] text-[#ffc56a]' : 'border-[#6b5230] bg-[#2d241a]/95 text-[#ffd9a0]'}`}
-              >
-                {m.label}
-              </button>
-            );
-          })}
-        </div>
+        <PlacePicks
+          raven={raven} marks={marks} on={course?.name}
+          onPick={(m) => { raven.crew.setCourse(course?.name === m.label ? null : m.n, m.label, getEarthPoseTime()); tick((n) => n + 1); }}
+        />
       )}
     </div>
   );
