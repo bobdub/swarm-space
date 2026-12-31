@@ -12,6 +12,7 @@ import { FIRST_PLANT } from '../firstPlant';
 import { FIRST_WALKER, findFirstLander } from '../firstWalker';
 import { lifeAt } from '../lifecycle';
 import { BASE_CELL_ID, canSettle, genesisCheckpoint, stepCheckpoint } from '../lineage';
+import { LifeRuntime } from '../runtime';
 import { NEWCOMERS, TIDE_POOL_EPOCH, hasLanded, tidePoolEnvOf } from '../newcomers';
 import { arcM, getNurseries } from '../nurseries';
 import { FIRST_MEADOW_ID, SHORE_SPACING_M, getMeadows, getNewcomerSites, getShores, lifeSitesNear, lowestGround } from '../shore';
@@ -115,6 +116,19 @@ describe('the newcomers', () => {
     } finally {
       setEarthPoseTime(null);
     }
+  });
+
+  it('never hide the life already there while their own places are still empty', () => {
+    // At the flowers' village meadow all three newcomers' lie nearer than today's walkers.
+    const n = sitesOf('bloom').find((s) => s.nearVillage)!.home;
+    const near = lifeSitesNear(n, 170);
+    const living = near.filter((s) => !NEWCOMERS.some((c) => s.id.startsWith(`${c.id}-`)));
+    expect(near.indexOf(living[0])).toBe(3);
+    const drawn = (epoch: number, level: 0 | 1) => new LifeRuntime().step({ alive: true, epoch, tick: 0, fraction: 0 }, near, level).map((r) => r.nursery.id);
+    expect(drawn(TIDE_POOL_EPOCH, 0)).toEqual(living.slice(0, 2).map((s) => s.id));
+    expect(drawn(TIDE_POOL_EPOCH, 1)).toEqual([living[0].id]);
+    // Once it has landed, it is there.
+    expect(drawn(near[0].env.founder!.epoch, 1)).toEqual([near[0].id]);
   });
 
   it('are drawn where a player stands, beside the life already there', () => {
