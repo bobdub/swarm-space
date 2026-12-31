@@ -15,6 +15,7 @@ import {
   EARTH_RADIUS, SHARED_VILLAGE_ISLAND_ANCHOR, VILLAGE_ISLAND_RADIUS_M, getEarthLocalSiteFrame, type Vec3,
 } from '../earth';
 import { groundElevationAt } from '../groundHeight';
+import type { PlanetId } from '../planets';
 import { POND_RADIUS } from '../nature/pond';
 import { getPondCarve } from '../nature/pondCarve';
 import { solarHourAt } from '../nature/wildClock';
@@ -27,6 +28,16 @@ import {
 import type { NurseryEnv } from './environment';
 import { clamp01, hash32, u01 } from './operators';
 
+/** The ground of a planet with life, as its sites need it. */
+export interface SiteGround {
+  id: PlanetId;
+  /** Mean radius (m); heights are over it. */
+  radius: number;
+  groundAt(n: Vec3): number;
+  /** Height of the water by this site (m). */
+  water: number;
+}
+
 export interface Nursery {
   id: string;
   /** Earth-local unit normal at its centre. */
@@ -37,8 +48,8 @@ export interface Nursery {
   env: NurseryEnv;
   /** The one a short sail from the village jetty. */
   nearVillage: boolean;
-  /** Metres from the middle of its world to its water, where that is not the Earth's. */
-  waterR?: number;
+  /** The planet it is on. Left out, the Earth. */
+  on?: SiteGround;
 }
 
 /** Water clear of the pond by at least this much (m). */

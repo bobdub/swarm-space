@@ -9,7 +9,6 @@ import * as THREE from 'three';
 import { EARTH_RADIUS, type Vec3 } from '@/lib/brain/earth';
 import { groundElevationAt } from '@/lib/brain/groundHeight';
 import { pondDepthAt } from '@/lib/brain/nature/pondCarve';
-import { isGroundCleared } from '@/lib/brain/nature/clearedGround';
 import { displayRadius, ownColor, seaColor } from '@/lib/brain/evolution/display';
 import { MAX_DRAWN, SPROUT_TICKS, TICK_SECONDS } from '@/lib/brain/evolution/constants';
 import {
@@ -21,7 +20,7 @@ import {
 } from '@/lib/brain/evolution/model';
 import type { Nursery } from '@/lib/brain/evolution/nurseries';
 import type { Realized } from '@/lib/brain/evolution/runtime';
-import { isTaken, leanOf } from '@/lib/world/evolvedHarvest';
+import { isSiteCleared, isTaken, leanOf } from '@/lib/world/evolvedHarvest';
 import { pondGrowth } from '@/lib/brain/evolution/pondHabit';
 import { makePondPlants } from './pondPlants';
 import { sendInstances, sendUsed } from '@/components/brain/instanceUpload';
@@ -160,9 +159,10 @@ export function makeLifeDrawer({ portrait = false } = {}) {
       const nq = fr.q;
       const sign = fr.sign;
       const land = n.env.land === true;
-      const R = n.waterR ?? EARTH_RADIUS;
+      const R = n.on?.radius ?? EARTH_RADIUS;
+      const groundAt = n.on?.groundAt ?? groundElevationAt;
       // Shallow water holds them all higher: none is in the bed.
-      const shallow = n.waterR === undefined ? 1 : Math.min(1, n.env.depthM / 1.9);
+      const shallow = !n.on ? 1 : Math.min(1, n.env.depthM / 1.9);
       const col = r.life.colony;
       const c = col.cells;
       for (let i = 0; i < col.count && k < cap; i++, k++) {
@@ -199,8 +199,8 @@ export function makeLifeDrawer({ portrait = false } = {}) {
         if (n.env.rooted) {
           const at: Vec3 = [tmp.p.x, tmp.p.y, tmp.p.z];
           // Nothing grows through a building's floor.
-          if (!portrait && isGroundCleared(at, 'flower')) continue;
-          tmp.p.multiplyScalar(EARTH_RADIUS + groundElevationAt(at));
+          if (!portrait && isSiteCleared(n, at)) continue;
+          tmp.p.multiplyScalar(R + groundAt(at));
           if (n.env.wet) {
             // The pond's tangents are shortened, so its metres are too.
             const k = Math.hypot(n.e1[0], n.e1[1], n.e1[2]);
@@ -214,10 +214,10 @@ export function makeLifeDrawer({ portrait = false } = {}) {
           }
         } else if (land) {
           // On the ground, held up by its legs.
-          const g = groundElevationAt([tmp.p.x, tmp.p.y, tmp.p.z]);
-          tmp.p.multiplyScalar(EARTH_RADIUS + g + legLen + rd * 0.6);
+          const g = groundAt([tmp.p.x, tmp.p.y, tmp.p.z]);
+          tmp.p.multiplyScalar(R + g + legLen + rd * 0.6);
         } else {
-          tmp.p.multiplyScalar(R - depth * shallow);
+          tmp.p.multiplyScalar(R + (n.on?.water ?? 0) - depth * shallow);
         }
         // Head along the way it last moved.
         const heading = Math.atan2(-mvx, -mvz * sign) + (land ? 0.06 : 0.25) * Math.sin(wob);

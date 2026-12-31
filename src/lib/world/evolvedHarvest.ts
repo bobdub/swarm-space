@@ -15,6 +15,8 @@
  * (`sea/sharks.ts`), and strike in reach.
  */
 import { EARTH_RADIUS, type Vec3 } from '@/lib/brain/earth';
+import { deckElevationAt } from '@/lib/brain/sea/deckSupport';
+import type { LandWorldId } from '@/lib/brain/worldGround';
 import { groundElevationAt } from '@/lib/brain/groundHeight';
 import { pondDepthAt } from '@/lib/brain/nature/pondCarve';
 import { isGroundCleared } from '@/lib/brain/nature/clearedGround';
@@ -53,7 +55,7 @@ export interface EvolvedBody {
   kin: KinKey;
   /** False while it may only be looked at; then `kin` means nothing. */
   settled: boolean;
-  /** Earth-local unit normal where it stands, and its height over mean sea level (m). */
+  /** Unit normal where it stands, in its world's frame, and its height over mean sea level or the planet's radius (m). */
   n: Vec3;
   height: number;
   /** Grown enough to bear fruit. */
@@ -131,36 +133,46 @@ export function leanOf(siteId: string, id: number): Readonly<Lean> | undefined {
   return leans.size ? leans.get(bodyKey(siteId, id)) : undefined;
 }
 
-function arc(a: Vec3, b: Vec3): number {
-  return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) * EARTH_RADIUS;
+function arc(a: Vec3, b: Vec3, radius = EARTH_RADIUS): number {
+  return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) * radius;
 }
 
-/** Every settled body on screen near `near`, where it is drawn now; with `changing`, those only to be looked at too. */
-function* bodies(near: Vec3, withinM: number, changing = false): Generator<{ body: EvolvedBody; site: Nursery; x: number; z: number; cells: CellBuffers; i: number }> {
+/** Is there a floor on the ground at `n`, that nothing rooted grows through? */
+export function isSiteCleared({ on }: Pick<Nursery, 'on'>, n: Vec3): boolean {
+  return on ? deckElevationAt(n, on.groundAt(n) + 1, undefined, on.id) > -Infinity : isGroundCleared(n, 'flower');
+}
+
+/**
+ * Every settled body on screen near `near`, where it is drawn now; with `changing`, those only to be looked at too.
+ * Only the Earth's unless another world is named: nothing is gathered or hunted elsewhere yet.
+ */
+function* bodies(near: Vec3, withinM: number, changing = false, world: LandWorldId = 'earth'): Generator<{ body: EvolvedBody; site: Nursery; x: number; z: number; cells: CellBuffers; i: number }> {
   let k = 0;
   for (const r of list) {
     if (!r.ready) continue;
     const { nursery: site, life } = r;
+    if ((site.on?.id ?? 'earth') !== world) continue;
+    const radius = site.on?.radius ?? EARTH_RADIUS;
     const { cells: c, count } = life.colony;
     for (let i = 0; i < count && k < cap; i++, k++) {
       if (isTaken(site.id, c.id[i])) continue;
       const lean = leanOf(site.id, c.id[i]);
       const x = c.x[i] - c.vx[i] * (1 - fraction) + (lean?.x ?? 0);
       const z = c.z[i] - c.vz[i] * (1 - fraction) + (lean?.z ?? 0);
-      const v: Vec3 = [0, 1, 2].map((a) => site.home[a] + (site.e1[a] * x + site.e2[a] * z) / EARTH_RADIUS) as Vec3;
+      const v: Vec3 = [0, 1, 2].map((a) => site.home[a] + (site.e1[a] * x + site.e2[a] * z) / radius) as Vec3;
       const l = Math.hypot(v[0], v[1], v[2]);
       const n: Vec3 = [v[0] / l, v[1] / l, v[2] / l];
-      if (arc(n, near) > withinM) continue;
+      if (arc(n, near, radius) > withinM) continue;
       let kin = bodyKin(life.checkpoint, site.env, c.lineage[i], c.derived, i);
       // A line in the pond is for its fish, never for a plant that resembles one.
       if (site.env.wet && (kin === 'fish' || kin === 'shark')) kin = null;
-      if ((!kin && !changing) || (site.env.rooted && isGroundCleared(n, 'flower'))) continue;
+      if ((!kin && !changing) || (site.env.rooted && isSiteCleared(site, n))) continue;
       yield {
         site, x, z, cells: c, i,
         body: {
           siteId: site.id, id: c.id[i], lineage: c.lineage[i], speciesId: c.species[i],
           kin: kin ?? 'egg', settled: kin !== null, n,
-          height: site.env.land ? groundElevationAt(n) : -0.5,
+          height: site.env.land ? (site.on?.groundAt ?? groundElevationAt)(n) : (site.on?.water ?? 0) - 0.5,
           grown: c.age[i] >= SPROUT_TICKS,
         },
       };
@@ -222,28 +234,29 @@ const CLICK_SLACK_PER_M = 0.012;
 
 /**
  * The body a click ray meets first, settled or not, and how far along the ray
- * (m). `origin` is in metres from the Earth's centre and `dir` a unit vector,
- * both in the Earth's own frame.
+ * (m). `origin` is in metres from the middle of `world` and `dir` a unit vector,
+ * both in that world's own frame.
  */
-export function evolvedOnRay(origin: Vec3, dir: Vec3): { body: EvolvedBody; distance: number; land: boolean } | null {
+export function evolvedOnRay(origin: Vec3, dir: Vec3, world: LandWorldId = 'earth'): { body: EvolvedBody; distance: number; land: boolean } | null {
   let best: { body: EvolvedBody; distance: number; land: boolean } | null = null;
   const r0 = Math.hypot(origin[0], origin[1], origin[2]);
   if (!(r0 > 0)) return null;
   const from: Vec3 = [origin[0] / r0, origin[1] / r0, origin[2] / r0];
-  for (const { body, site, cells, i } of bodies(from, EVOLVED_CLICK_M, true)) {
+  for (const { body, site, cells, i } of bodies(from, EVOLVED_CLICK_M, true, world)) {
     const { env } = site;
+    const water = site.on?.water ?? 0;
     const radius = displayRadius(cells.derived[i * DERIVED + D_PHENO + 5], 1);
     // The drawn body stands between `low` and `high` over the sea: a stalk from the
     // ground (in the pond with the top of a water plant, `crown` m wide), a walker on its legs, a swimmer just under water.
-    let low = -1.4, high = -0.2, crown = radius;
+    let low = water - 1.4, high = water - 0.2, crown = radius;
     if (env.rooted) {
       low = body.height;
       const neck = cells.traits[i * TRAITS + T_NECK];
       high = low + radius * (1.6 + 3.2 * neck);
       if (env.wet) {
-        const water = pondDepthAt(body.n);
-        const habit = pondHabit(water, cells.derived[i * DERIVED + D_PHENO + 1], cells.x[i], cells.z[i]);
-        high = low + pondPlantHeight(habit, water, neck, pondGrowth(cells.age[i]));
+        const deep = pondDepthAt(body.n);
+        const habit = pondHabit(deep, cells.derived[i * DERIVED + D_PHENO + 1], cells.x[i], cells.z[i]);
+        high = low + pondPlantHeight(habit, deep, neck, pondGrowth(cells.age[i]));
         crown = pondPlantReach(habit, cells.traits[i * TRAITS + T_EARS]);
       }
     } else if (env.land) {
@@ -252,7 +265,7 @@ export function evolvedOnRay(origin: Vec3, dir: Vec3): { body: EvolvedBody; dist
     }
     const steps = Math.max(1, Math.ceil((high - low) / radius));
     for (let s = 0; s <= steps; s++) {
-      const r = EARTH_RADIUS + low + ((high - low) * s) / steps;
+      const r = (site.on?.radius ?? EARTH_RADIUS) + low + ((high - low) * s) / steps;
       const to = [0, 1, 2].map((a) => body.n[a] * r - origin[a]);
       const along = to[0] * dir[0] + to[1] * dir[1] + to[2] * dir[2];
       if (along <= 0 || along > EVOLVED_CLICK_M || (best && along >= best.distance)) continue;
