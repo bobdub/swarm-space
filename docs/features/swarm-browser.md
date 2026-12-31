@@ -246,10 +246,15 @@ password itself, and `{"made": true}` or `false` ends it. The page's side is `sr
 what it stores is what a sign-up stores. A private tab and a page of any other address get nothing.
 As with any account, the page holds the identity's key once it has made it.
 
+## Publishing Desk
+
+**Publishing Desk** in the menu, or under Apps in SWARM, opens a window of the app's own that shares YouTube videos on other
+apps at set times ([publishing-desk.md](publishing-desk.md)). It also sends while its window is closed, if the app keeps running.
+
 ## The swarm:// local services
 
 `swarm://local/<service>` names what SWARM's page may reach on its own computer. The list is in `src/main.cjs`
-(`src/localServices.cjs`) and has three names: `mintme-bridge`, `signaling` and `account`. The page asks the app's own address,
+(`src/localServices.cjs`) and has four names: `mintme-bridge`, `signaling`, `publishing-desk` and `account`. The page asks the app's own address,
 `/?local=<service>`, and is told a place on `127.0.0.1` under a word made anew at each start, open to the app's `Origin` alone.
 It names no host, port, pool or path, and is never told a password. Any other name is a 404, and an ordinary `ws://` or `wss://`
 call to `localhost` is refused as before. `/?mintme-bridge` is the older way to ask for the first, which installed releases of the site use.

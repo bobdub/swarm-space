@@ -10,7 +10,7 @@ const { SignalingServers, findDoors } = require('./signalingServers.cjs')
 const { NodeAccount } = require('./nodeAccount.cjs')
 const { asks, becomeNode } = require('./nodeMode.cjs')
 const swarmos = require('./swarmosLink.cjs')
-const { SwarmWindow, connectLibrary, connectSite, everyWindow, showAnyWindow, windowOfPage } = require('./browserWindow.cjs')
+const { SwarmWindow, connectLibrary, connectSite, everyWindow, runningPage, showAnyWindow, windowOfPage } = require('./browserWindow.cjs')
 const { getLibrary } = require('./library.cjs')
 const { appMenu } = require('./menus.cjs')
 const { SiteSandbox } = require('./siteSandbox.cjs')
@@ -18,6 +18,7 @@ const { connectWeb, isWebPage, isPrivatePage } = require('./webTabs.cjs')
 const { getAppUpdate } = require('./appUpdate.cjs')
 const { startNearby } = require('./nearby/index.cjs')
 const { linkPlace, pathIn, withLink, registerLinks } = require('./links.cjs')
+const { PublishingDesk, DESK_ADDRESS } = require('./publishingDesk/index.cjs')
 const { installScreenPicker } = require('./screenPicker/index.cjs')
 
 const HOME = `${APP_ORIGIN}/`
@@ -29,7 +30,7 @@ const JUST_INSTALLED = '--installed'
 const LOOK_MS = 3 * 60 * 60 * 1000
 
 /** SWARM's page only ever shows SWARM. Links to websites open in tabs of their own (webTabs.cjs), the rest in other programs. */
-function guardNavigation(connection, sites) {
+function guardNavigation(connection, sites, desk) {
   const leave = (url, opener, behind = false) => {
     if (opener && opensHere(url)) opener.openWeb(url, { behind })
     else if (isSystemLink(url)) shell.openExternal(url).catch(() => {})
@@ -43,6 +44,10 @@ function guardNavigation(connection, sites) {
     // A private tab has rules of its own for where it goes (webTabs.cjs), and members' sites as SWARM's tab has them.
     if (isPrivatePage(contents)) return
     contents.setWindowOpenHandler(({ url, disposition }) => {
+      if (url === DESK_ADDRESS) {
+        if (isAppUrl(contents.getURL())) desk.show()
+        return { action: 'deny' }
+      }
       const page = toAppUrl(url)
       const opener = windowOfPage(contents)
       const beside = disposition === 'new-window'
@@ -120,11 +125,13 @@ async function start({ links, wanted }) {
   const ses = session.defaultSession
   const servers = new SignalingServers(path.join(app.getPath('userData'), 'signaling-servers.json'))
   const nearby = SMOKE_TEST ? null : await startNearby(app, { isAppUrl, findDoors: () => findDoors(servers) })
+  const desk = new PublishingDesk({ page: () => runningPage() })
+  desk.openInSwarm = (place) => showAnyWindow(place)
   const connection = new Connection(ses, {
     bundledDir: app.isPackaged ? path.join(process.resourcesPath, 'web') : path.join(__dirname, '../../dist'),
     savedDir: path.join(app.getPath('userData'), 'offline-copy'),
     version: app.getVersion(),
-    services: new LocalServices({ 'mintme-bridge': new MintMeBridge({ origin: APP_ORIGIN }), signaling: nearby, account: new NodeAccount() }),
+    services: new LocalServices({ 'mintme-bridge': new MintMeBridge({ origin: APP_ORIGIN }), signaling: nearby, 'publishing-desk': desk, account: new NodeAccount() }),
     swarmos
   })
   guardPermissions(ses)
@@ -133,7 +140,7 @@ async function start({ links, wanted }) {
   const sites = new SiteSandbox({ refuse })
   const sharesScreen = (each) => installScreenPicker(each, { isAppUrl, windowFor: (contents) => windowOfPage(contents)?.window ?? null })
   const web = connectWeb({ refuse, forPrivate: (each) => { sharesScreen(each); connectLibrary(each, { listed: false }) } })
-  guardNavigation(connection, sites)
+  guardNavigation(connection, sites, desk)
   sharesScreen(ses)
   connectLibrary(ses)
   connectLibrary(web)
@@ -160,6 +167,10 @@ async function start({ links, wanted }) {
   const { window } = openWindow({ saved: withLink(getLibrary().savedTabs(), pathIn([...process.argv, ...links])), standby: !wanted.window })
   registerLinks(app)
   if (process.argv.includes(JUST_INSTALLED)) comeOut(window)
+  desk.start()
+  // The Desk goes with the last window: alone it would keep the app from opening again.
+  app.on('browser-window-created', (_event, each) => each.once('closed', () => setImmediate(() => { if (!runningPage()) desk.close() })))
+  window.once('closed', () => setImmediate(() => { if (!runningPage()) desk.close() }))
   stayUpToDate(connection, { showMenu })
 }
 

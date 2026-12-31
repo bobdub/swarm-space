@@ -1,6 +1,6 @@
 # Apps
 
-**Apps** sits below Chat in the main menu and opens seven tiles: Create a Meeting Room (`/meetings`), RolePlay (`/roleplay`), Calendar, NotePad, Sites (`/sites`, see [Site editor](site-editor.md)), Arcade (`/arcade`, see [Games arcade](arcade.md)) and Bounties (`/bounties`, see [Bounty Board](token-holds.md#the-bounty-board)).
+**Apps** sits below Chat in the main menu and opens eight tiles: Create a Meeting Room (`/meetings`), RolePlay (`/roleplay`), Calendar, NotePad, Sites (`/sites`, see [Site editor](site-editor.md)), Arcade (`/arcade`, see [Games arcade](arcade.md)), Bounties (`/bounties`, see [Bounty Board](token-holds.md#the-bounty-board)) and Publishing Desk (in Swarm Browser, see [Publishing Desk](publishing-desk.md)).
 
 ## Calendar
 

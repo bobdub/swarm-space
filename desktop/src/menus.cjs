@@ -9,6 +9,7 @@ const { getAppUpdate } = require('./appUpdate.cjs')
 const { hasOtherCopy, otherCopyLabel, switchCopy } = require('./move/otherCopy.cjs')
 const { SignalingServers } = require('./signalingServers.cjs')
 const { showSignalingServers } = require('./signalingWindow/index.cjs')
+const { showDesk } = require('./publishingDesk/index.cjs')
 const { APP_ORIGIN, isWeb, toAppUrl } = require('./address.cjs')
 
 /** A choice that is on or off. */
@@ -41,8 +42,9 @@ function newestItem(getNewest) {
   return version ? { ...item, label: `${item.label}: ${version}`, icon: path.join(__dirname, 'newVersion.png') } : item
 }
 
-/** Settings, the bar's place, sharing, the legal documents and the version. `open` takes a page of the app, `getNewest` moves to the newest version. */
+/** The Publishing Desk, settings, the bar's place, sharing, the legal documents and the version. `open` takes a page of the app, `getNewest` moves to the newest version. */
 const moreItems = (open, getNewest) => [
+  { label: 'Publishing Desk', click: showDesk },
   { label: 'Settings', click: () => open('/settings') },
   choice('bar-at-bottom', 'Address bar at the bottom', barAtBottom(), setBarAtBottom),
   // SwarmOS's node goes on in any case.

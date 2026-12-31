@@ -28,6 +28,8 @@ import { EMBER_ISLE_CENTRE } from '@/lib/brain/emberIsle/emberIsleSite';
 import { emberHouseDecks, emberHouseSites, type HouseSite } from '@/lib/brain/emberIsle/emberHouses';
 import { emberSolidDeck } from '@/lib/brain/emberIsle/emberSolids';
 import { buildEmberHouse } from './emberHouseParts';
+import { emberAnimalDeck } from '@/lib/brain/emberIsle/emberAnimals';
+import { EmberAnimalLayer } from './EmberAnimalLayer';
 import { EmberCropLayer } from './EmberCropLayer';
 import { BOARD_NUDGE, GROUND_NUDGE, MAIL_BOARD, SIGN_ARM, signArm, BRIDGE_COLORS, EMBER_PROP_PARTS, mergeParts, type Part } from './emberIsleProps';
 import { EmberBees, EmberFolkLayer } from './EmberFolkLayer';
@@ -113,7 +115,7 @@ function buildMarks(): THREE.BufferGeometry {
   };
   for (const prop of EMBER_PROPS) {
     const matrix = propMatrix(prop);
-    for (const [g, color] of EMBER_PROP_PARTS[prop.kind]!()) add(g.applyMatrix4(matrix), color);
+    for (const [g, color] of EMBER_PROP_PARTS[prop.kind]?.() ?? []) add(g.applyMatrix4(matrix), color);
   }
   for (const { matrix } of signArmsStanding()) add(signArm().applyMatrix4(matrix), '#8a5a30');
   for (const b of EMBER_BRIDGES) for (const [g, color] of bridgeParts(b)) add(g, color);
@@ -348,6 +350,8 @@ export function EmberIsleLayer({ selfId }: { selfId?: string }) {
   }, []);
   // Trunks, stumps, stalls and fences.
   useEffect(() => registerDeckSurface(emberSolidDeck()), []);
+  // The cows and the wolves, wherever they are.
+  useEffect(() => registerDeckSurface(emberAnimalDeck()), []);
   const names = useCanvasTexture(SHEET_W * 2, ROW_PX * Math.ceil(rows.length / 2), useCallback((ctx) => {
     rows.forEach(({ text }, i) => {
       ctx.save();
@@ -374,6 +378,7 @@ export function EmberIsleLayer({ selfId }: { selfId?: string }) {
         <EmberCropLayer middle={middle} material={paint} />
         <EmberRelicLayer middle={middle} selfId={selfId} grave={propMatrix(EMBER_PROPS.find((p) => p.id === 'bartender')!)} />
         <EmberFolkLayer middle={middle} />
+        <EmberAnimalLayer middle={middle} />
         <EmberBees middle={middle} />
         {LANTERNS.map((id) => <Lantern key={id} id={id} />)}
         <mesh geometry={boards}>

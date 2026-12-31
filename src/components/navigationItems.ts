@@ -1,4 +1,4 @@
-import { Compass, Brain, Settings, Wallet, User, Server, Bell, MessageSquare, Video, Dices, LayoutGrid, CalendarDays, NotebookPen, PanelsTopLeft, Gamepad2, Target } from "lucide-react";
+import { Compass, Brain, Settings, Wallet, User, Server, Bell, MessageSquare, Video, Dices, LayoutGrid, CalendarDays, NotebookPen, PanelsTopLeft, Gamepad2, Target, CalendarClock } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 export interface NavigationItem {
@@ -47,6 +47,7 @@ export const appTiles = [
   { icon: PanelsTopLeft, label: "Sites", path: "/sites" },
   { icon: Gamepad2, label: "Arcade", path: "/arcade" },
   { icon: Target, label: "Bounties", path: "/bounties" },
+  { icon: CalendarClock, label: "Publishing Desk", opens: "publishing" },
 ] as const;
 
 export type AppWindow = Extract<(typeof appTiles)[number], { opens: string }>["opens"];

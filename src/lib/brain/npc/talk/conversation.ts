@@ -5,6 +5,8 @@
  * shared routine, and how well the two know each other. Every answer comes
  * from the one shared voice (`EntityVoice`, `DualLearningFusion`), leaned by
  * its personality and its work, and it stays silent when nothing learned fits.
+ * The people of Ember's Brew first say what they say in their book, when that
+ * answers, and otherwise lean towards how the book has them speak.
  *
  * It says nothing to the network and moves nobody: where villagers are stays
  * with the shared clock.
@@ -23,12 +25,15 @@ import { likingFor, wordsIn } from './traitWords';
 import { villagerLabel } from '../villagerNames';
 import { getTalker } from './talkers';
 import { getEarthPoseTime } from '@/lib/brain/earth';
+import { bookAnswer, emberVoiceOf, soundsLike, type EmberVoice } from '@/lib/brain/emberIsle/emberVoices';
 
 export interface TalkLine {
   id: string;
   /** `npc`: said by the villager. Tagged here, where it is made. */
   from: 'npc' | 'player';
   text: string;
+  /** The chapter of the book these are its own words from (`emberIsle/emberVoices.ts`): shown with its author and a link. */
+  chapter?: string;
 }
 
 /** Longest thing a player can say at once. */
@@ -54,7 +59,7 @@ export function openingLine(name: string, activity: NpcActivity, a: Acquaintance
 }
 
 /** How a villager speaks: its character, and a lean towards its work and its own interests. */
-export function speakerFor(seed: PersonalitySeed, activity: NpcActivity): VoiceSpeaker {
+export function speakerFor(seed: PersonalitySeed, activity: NpcActivity, voice: EmberVoice | null = null): VoiceSpeaker {
   const half = (v: number) => (v + 1) / 2;
   const topics = new Set(activity.topics);
   return {
@@ -65,7 +70,7 @@ export function speakerFor(seed: PersonalitySeed, activity: NpcActivity): VoiceS
     maxChars: MAX_ANSWER,
     lean: (text) => {
       const words = wordsIn(text);
-      return (words.some((w) => topics.has(w)) ? 1 : 0) + likingFor(seed, words);
+      return (words.some((w) => topics.has(w)) ? 1 : 0) + likingFor(seed, words) + (voice ? 1.5 * soundsLike(voice, text) : 0);
     },
   };
 }
@@ -86,10 +91,10 @@ export function moodOf(seed: PersonalitySeed, drive: NpcDrive | undefined): Gene
 }
 
 /** A villager's line, tagged as its own before anything else can see it. */
-function npcLine(npc: Npc, text: string): TalkLine {
+function npcLine(npc: Npc, text: string, chapter?: string): TalkLine {
   const id = crypto.randomUUID();
   rememberNpcLine({ id, npcId: npc.id, text });
-  return { id, from: 'npc', text };
+  return { id, from: 'npc', text, ...(chapter && { chapter }) };
 }
 
 /** Walk up to a villager: its first line, if it needs one. */
@@ -107,14 +112,17 @@ export function sayTo(npc: Npc, activity: NpcActivity, said: string, lines: read
   const text = said.trim().slice(0, MAX_SAID);
   if (!text) return null;
   let answer = '';
-  try {
-    answer = getEntityVoice().generateText(text, getSharedNeuralEngine(), moodOf(npc.seed, npc.currentDrive), speakerFor(npc.seed, activity))?.trim() ?? '';
+  const voice = emberVoiceOf(npc.id);
+  const own = voice && bookAnswer(voice, text, new Set(lines.filter((l) => l.from === 'npc').map((l) => l.text)));
+  if (own) answer = own.text;
+  else try {
+    answer = getEntityVoice().generateText(text, getSharedNeuralEngine(), moodOf(npc.seed, npc.currentDrive), speakerFor(npc.seed, activity, voice))?.trim() ?? '';
   } catch { /* silence when the learner is unavailable */ }
   // The same sentence twice in one talk is not an answer.
   if (lines.some((l) => l.from === 'npc' && l.text === answer)) answer = '';
   recordExchange(npc, activity.key, !!answer);
   learnFrom(text, lines, playerId);
-  return answer ? npcLine(npc, answer) : null;
+  return answer ? npcLine(npc, answer, own?.chapter) : null;
 }
 
 /**

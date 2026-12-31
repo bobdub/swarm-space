@@ -89,6 +89,6 @@ describe('frame-pinned Earth pose', () => {
     const a = getEarthPose();
     setEarthPoseTime(120);
     const b = getEarthPose();
-    expect(b.center).not.toEqual(a.center);
+    expect(b.sun).not.toEqual(a.sun);
   });
 });

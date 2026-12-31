@@ -81,7 +81,7 @@ joystick that walk you about now steer her:
 - **The map becomes a chart of space** (the compass button) out there. You are in the middle with her
   bow up, seen from above her decks: the Earth and the Moon to scale, how far above (▲) or below (▼) you they lie, and
   the way to each in words. What is off the chart sits on its edge, on the way to it, and so do the Sun and the star
-  figures you have found. Zoom from 2 km to 120 km across. Back in the air it is the Earth's map again.
+  figures you have found. Zoom from 2 km across to the whole way round the Sun. Back in the air it is the Earth's map again.
 - **Over another world it becomes a map of its ground**, from when she levels off to land and for as long as you are there. See
   "The map on the ground".
 - Hold E or "Let go" to leave the controls. She hovers where she is.
@@ -123,7 +123,7 @@ Climb past 240 m and she lets go of level flight. W and S now add and take off s
 has when you let go; A and D turn her, and Space and C (or the two buttons) lift and lower her nose. The
 Space that carried you up does nothing more until you let go of it, so she never loops by herself, and S brings her to a stop:
 press it again to go astern. She is
-faster the farther out she is, up to 324 km/h, so the Moon is a minute or two away. The pilot's line says how
+faster the farther out she is, so the Moon, 105 km off, is about three minutes away. The pilot's line says how
 far it is and which way: point her at it. Click or tap the line to choose another world. When a world stands
 between, the line leads you round it instead.
 
@@ -168,14 +168,15 @@ know of it, and their device may send her home sooner.
 ## The three planets
 
 Far past the Moon three small planets go round the same Sun. Choose one on the pilot's line, or let the navigator
-set the course from anywhere, and point her at it. More than 3 km from every world she goes faster still, up to
-1,440 km/h, and slows by herself as she nears one, so each is a few minutes out.
+set the course from anywhere, and point her at it. More than 3 km from every world her deep-space drive
+takes over: the farther she is from everything the faster she goes, up to 2,000 km a second, and she slows by herself
+as she nears one, so each is about eight minutes out. From the Earth they are points of light.
 
 | Planet | What it is | Pull (Earth 9.81) | Its day | From the Earth |
 | --- | --- | --- | --- | --- |
-| Cindra | iron and ash, cracks of glowing lava, burnt-out cones | 4.6 m/s² | 45 minutes | 17 to 37 km |
-| Verdane | copper-green tablelands in steps | 3.3 m/s² | 24 minutes | 25 to 45 km |
-| Nivara | a shell of ice with sunken cracks and low domes | 1.7 m/s² | 80 minutes | 34 to 54 km |
+| Cindra | iron and ash, cracks of glowing lava, burnt-out cones | 4.6 m/s² | 45 minutes | 41,500 to 90,500 km |
+| Verdane | copper-green tablelands in steps | 3.3 m/s² | 24 minutes | 60,500 to 110,000 km |
+| Nivara | a shell of ice with sunken cracks and low domes | 1.7 m/s² | 80 minutes | 82,000 to 131,500 km |
 
 You land, walk down the ramp and go home from them as on the Moon. Each has its own weight, so you walk and jump
 differently, and each turns: stay a while and the Sun sets. She waits while anyone walks there.
@@ -189,15 +190,16 @@ slopes can be walked down.
 **Mind the cold on Nivara.** It takes your Health for as long as you are off the ship: a quarter of an hour from full to
 nothing. Aboard, or on her ramp, you are out of it. Who dies of either wakes as a ghost in the village pub too.
 
-**Space goes on past them.** You may fly anywhere, with nothing to land on, out to 200 km from the Sun. The space map
+**Space goes on past them.** You may fly anywhere, with nothing to land on, out to 160,000 km from the Earth. The space map
 always shows the way back to the Earth and the Moon.
 
 How it works: `src/lib/brain/planets.ts` holds only each planet's size, density, distance from the Sun, day and tilt.
-Its mass, pull and year are worked out from those, with the constant of gravity that gives this Earth its 9.81 m/s²
+Gravity moves them (`gravitySky.ts`). Their mass and pull are worked out from those, with the constant of gravity that gives this Earth its 9.81 m/s²
 (the same sum gives the Moon's pull to within 2%). The pull weakens with height, and the spin takes a little off it at
 the equator. The ground is one mesh for drawing and walking (`globe.ts`, shared with the Moon). A frame that turns with
-the planet carries the ship and everyone on it. Between worlds she is reckoned from the Sun against the stars
-(`ship/worlds.ts`). Nothing more is sent for this but `k` in her state and `rw`, where you walk on a planet. Someone on an older
+the planet carries the ship and everyone on it. Between worlds she is reckoned from the Earth against the stars
+(`ship/worlds.ts`), since she keeps the Earth's own way round the Sun. The scene goes along with a traveller far out
+(`followTraveller` in `earth.ts`), so numbers stay fine there, and worlds past the camera's reach are points of light (`FarWorlds.tsx`). Nothing more is sent for this but `k` in her state and `rw`, where you walk on a planet. Someone on an older
 version does not see her past the Moon.
 
 ### The map on the ground

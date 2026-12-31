@@ -48,7 +48,8 @@ const ACROSS_M = 35;
 
 interface Ways { at: [number, number][]; next: { to: number; m: number }[][] }
 let ways: Ways | null = null;
-function roads(): Ways {
+/** The spots of all the roads and paths, a metre apart, and which are joined. */
+export function roads(): Ways {
   if (ways) return ways;
   const out: Ways = { at: [], next: [] };
   const link = (a: number, b: number) => {
@@ -73,12 +74,9 @@ function roads(): Ways {
   return ways = out;
 }
 
-/** The walk from one spot to another by road: its length, and a point a little along it. */
-export function emberWalk(from: PlanPoint, to: PlanPoint): { metres: number; ahead: [number, number] } {
-  const { at, next } = roads(), [a, b] = [planMetres(from), planMetres(to)];
-  const off = (p: readonly number[], k: number) => Math.hypot(at[k][0] - p[0], at[k][1] - p[1]);
-  const nearest = (p: readonly number[]) => at.reduce((m, _, k) => (off(p, k) < off(p, m) ? k : m), 0);
-  const [start, end] = [nearest(a), nearest(b)];
+/** How far every spot of the roads is from spot `end`, and which one to go to next; no further than it takes to reach `start`. */
+export function roadsTo(end: number, start: number): { far: number[]; toward: number[] } {
+  const { at, next } = roads();
   // From the end, so that following it leads there.
   const far = at.map(() => Infinity), toward = at.map((_, k) => k), open = new Set([end]);
   far[end] = 0;
@@ -89,6 +87,16 @@ export function emberWalk(from: PlanPoint, to: PlanPoint): { metres: number; ahe
     if (k === start) break;
     for (const { to: o, m } of next[k]) if (far[k] + m < far[o]) { far[o] = far[k] + m; toward[o] = k; open.add(o); }
   }
+  return { far, toward };
+}
+
+/** The walk from one spot to another by road: its length, and a point a little along it. */
+export function emberWalk(from: PlanPoint, to: PlanPoint): { metres: number; ahead: [number, number] } {
+  const { at } = roads(), [a, b] = [planMetres(from), planMetres(to)];
+  const off = (p: readonly number[], k: number) => Math.hypot(at[k][0] - p[0], at[k][1] - p[1]);
+  const nearest = (p: readonly number[]) => at.reduce((m, _, k) => (off(p, k) < off(p, m) ? k : m), 0);
+  const [start, end] = [nearest(a), nearest(b)];
+  const { far, toward } = roadsTo(end, start);
   let k = start, gone = 0;
   while (k !== end && gone < AHEAD_M) { gone += off(at[k], toward[k]); k = toward[k]; }
   const metres = off(a, start) + far[start] + off(b, end), across = Math.hypot(a[0] - b[0], a[1] - b[1]);

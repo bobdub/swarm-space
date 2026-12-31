@@ -135,10 +135,11 @@ function still(): Part[] {
   return parts;
 }
 
-/** A sitting frog or toad, on what it sits on. */
-function hopper(skin: string, belly: string, spot: string, seat: Part[], y: number): Part[] {
+/** A sitting frog or toad. */
+function hopper(skin: string, belly: string, spot: string): Part[] {
+  const y = 0;
   const parts: Part[] = [
-    ...seat, [ball(0.3, 0, y + 0.25, -0.05, 1, 0.85, 1.15), skin], [ball(0.24, 0, y + 0.2, 0.12, 1, 0.8, 0.8), belly], [ball(0.24, 0, y + 0.45, 0.2, 1.15, 0.75, 1), skin],
+    [ball(0.3, 0, y + 0.25, -0.05, 1, 0.85, 1.15), skin], [ball(0.24, 0, y + 0.2, 0.12, 1, 0.8, 0.8), belly], [ball(0.24, 0, y + 0.45, 0.2, 1.15, 0.75, 1), skin],
     [new THREE.BoxGeometry(0.36, 0.015, 0.06).translate(0, y + 0.41, 0.41), INK],
   ];
   for (const s of [-1, 1]) {
@@ -148,51 +149,80 @@ function hopper(skin: string, belly: string, spot: string, seat: Part[], y: numb
   for (let i = 0; i < 7; i++) parts.push([ball(0.05, Math.cos(i * 2.4) * 0.17, y + 0.46 - Math.abs(Math.cos(i)) * 0.03, -0.1 + Math.sin(i * 2.4) * 0.17, 1, 0.5, 1), spot]);
   return parts;
 }
-const frog = () => hopper('#4fae3e', '#dfe9a8', '#2f7a2a', [[ball(0.55, 0, 0.02, 0, 1, 0.5, 1), STONE], [ball(0.3, 0.5, 0, 0.2, 1, 0.6, 1), DARK_STONE]], 0.24);
-const toad = () => hopper('#8a7446', '#d9c79a', '#5c4a2a', stump(0.4, 0.4), 0.4);
+/** What the frog and the toad sit on. The beasts themselves are `EMBER_BEASTS`. */
+const frog = (): Part[] => [[ball(0.55, 0, 0.02, 0, 1, 0.5, 1), STONE], [ball(0.3, 0.5, 0, 0.2, 1, 0.6, 1), DARK_STONE]];
+const toad = () => stump(0.4, 0.4);
 
-function cow(): Part[] {
+/** A living beast in parts that move: its body, its head on its neck, and one leg, hung from the hip and set at each of `hips`. */
+export interface Beast { body: Part[]; head?: { at: [number, number, number]; parts: Part[] }; leg?: { parts: Part[]; hips: readonly [number, number, number][] }; /** How it sits, all of one piece. */ sitting?: Part[] }
+
+function cow(): Beast {
   const HIDE = '#f0e8dc', PATCH = '#4a2f22', PINK = '#d99a8c';
-  const parts: Part[] = [[ball(0.48, 0, 1.02, 0, 0.88, 0.86, 1.65), HIDE], [ball(0.3, 0, 1.0, 0.82, 0.8, 1, 0.9), HIDE], [stick(0.24, 0.17, [0, 1.05, 0.75], [0, 0.72, 1.25], 9), HIDE]];
-  // Its head is down in the grass.
-  parts.push([ball(0.19, 0, 0.5, 1.4, 0.85, 1.25, 0.95), PATCH], [ball(0.13, 0, 0.27, 1.45, 1, 0.7, 0.9), PINK], [ball(0.24, 0.02, 0.62, -0.42, 1, 0.55, 1), PINK]);
-  for (const s of [-1, 1]) {
-    parts.push([ball(0.1, s * 0.25, 0.68, 1.33, 1.3, 0.5, 0.7), PATCH], [stick(0.035, 0.01, [s * 0.1, 0.7, 1.32], [s * 0.22, 0.88, 1.36], 6), CREAM], [ball(0.024, s * 0.145, 0.54, 1.5), INK]);
-    for (const z of [0.55, -0.55]) parts.push([tube(0.09, 0.075, 0.72, s * 0.24, 0.08, z, 8), HIDE], [tube(0.085, 0.095, 0.12, s * 0.24, -0.03, z, 8), INK]);
-  }
-  for (const [x, y, z, r] of [[0.32, 1.12, 0.3, 0.25], [-0.34, 1.08, -0.25, 0.28], [0.2, 1.3, -0.45, 0.24], [-0.25, 1.22, 0.45, 0.2]]) parts.push([ball(r, x, y, z, 0.6, 0.8, 1.1), PATCH]);
-  parts.push([stick(0.025, 0.015, [0, 1.2, -0.78], [0.05, 0.55, -0.92], 5), HIDE], [ball(0.06, 0.05, 0.5, -0.92, 1, 1.5, 1), PATCH]);
-  return parts;
+  const body: Part[] = [[ball(0.48, 0, 1.02, 0, 0.88, 0.86, 1.65), HIDE], [ball(0.3, 0, 1.0, 0.82, 0.8, 1, 0.9), HIDE], [ball(0.24, 0.02, 0.62, -0.42, 1, 0.55, 1), PINK]];
+  for (const [x, y, z, r] of [[0.32, 1.12, 0.3, 0.25], [-0.34, 1.08, -0.25, 0.28], [0.2, 1.3, -0.45, 0.24], [-0.25, 1.22, 0.45, 0.2]]) body.push([ball(r, x, y, z, 0.6, 0.8, 1.1), PATCH]);
+  body.push([stick(0.025, 0.015, [0, 1.2, -0.78], [0.05, 0.55, -0.92], 5), HIDE], [ball(0.06, 0.05, 0.5, -0.92, 1, 1.5, 1), PATCH]);
+  // Its head is down in the grass, seen from where the neck begins.
+  const y = -1.05, z = -0.8;
+  const head: Part[] = [[stick(0.24, 0.17, [0, 1.05 + y, 0.75 + z], [0, 0.72 + y, 1.25 + z], 9), HIDE], [ball(0.19, 0, 0.5 + y, 1.4 + z, 0.85, 1.25, 0.95), PATCH], [ball(0.13, 0, 0.27 + y, 1.45 + z, 1, 0.7, 0.9), PINK]];
+  for (const s of [-1, 1]) head.push([ball(0.1, s * 0.25, 0.68 + y, 1.33 + z, 1.3, 0.5, 0.7), PATCH], [stick(0.035, 0.01, [s * 0.1, 0.7 + y, 1.32 + z], [s * 0.22, 0.88 + y, 1.36 + z], 6), CREAM], [ball(0.024, s * 0.145, 0.54 + y, 1.5 + z), INK]);
+  return {
+    body, head: { at: [0, 1.05, 0.8], parts: head },
+    leg: { parts: [[tube(0.09, 0.075, 0.72, 0, -0.72, 0, 8), HIDE], [tube(0.085, 0.095, 0.12, 0, -0.8, 0, 8), INK]], hips: [[0.24, 0.8, 0.55], [-0.24, 0.8, 0.55], [0.24, 0.8, -0.55], [-0.24, 0.8, -0.55]] },
+  };
 }
 
-/** Dot's wolf, sitting. */
-function wolf(): Part[] {
+/** Dot's wolf, sitting as it does by the scarecrow's, or up on its legs. */
+function wolf(): Beast {
   const FUR = '#8c5a44', PALE = '#d8c2ac', DARK = '#5a3a30';
-  const parts: Part[] = [
+  const sitting: Part[] = [
     [stick(0.24, 0.17, [0, 0.24, -0.18], [0, 0.72, 0.1], 10), FUR], [ball(0.24, 0, 0.22, -0.18, 1, 0.95, 1.1), FUR], [ball(0.17, 0, 0.55, 0.12, 0.9, 1.4, 0.8), PALE], [ball(0.16, 0, 0.9, 0.16, 1, 0.95, 1), FUR],
     [stick(0.09, 0.05, [0, 0.86, 0.24], [0, 0.81, 0.48], 8), PALE], [ball(0.032, 0, 0.83, 0.49), INK], [stick(0.1, 0.03, [0, 0.1, -0.35], [0.4, 0.1, -0.42], 7), DARK],
   ];
   for (const s of [-1, 1]) {
-    parts.push([new THREE.ConeGeometry(0.06, 0.17, 6).translate(s * 0.09, 1.07, 0.12), DARK], [ball(0.02, s * 0.07, 0.93, 0.3), '#f2c14a'], [tube(0.05, 0.045, 0.5, s * 0.1, 0, 0.17, 7), FUR], [box(0.09, 0.05, 0.14, s * 0.1, 0, 0.21), PALE], [box(0.1, 0.06, 0.26, s * 0.19, 0, 0.02), FUR]);
+    sitting.push([new THREE.ConeGeometry(0.06, 0.17, 6).translate(s * 0.09, 1.07, 0.12), DARK], [ball(0.02, s * 0.07, 0.93, 0.3), '#f2c14a'], [tube(0.05, 0.045, 0.5, s * 0.1, 0, 0.17, 7), FUR], [box(0.09, 0.05, 0.14, s * 0.1, 0, 0.21), PALE], [box(0.1, 0.06, 0.26, s * 0.19, 0, 0.02), FUR]);
   }
-  return parts;
+  const body: Part[] = [[ball(0.2, 0, 0.6, 0.22, 0.9, 1.05, 1.15), FUR], [ball(0.17, 0, 0.58, -0.15, 0.9, 0.95, 1.9), FUR], [ball(0.14, 0, 0.52, 0.3, 0.9, 1, 1), PALE], [stick(0.075, 0.03, [0, 0.62, -0.42], [0, 0.36, -0.72], 7), DARK]];
+  const head: Part[] = [[stick(0.13, 0.11, [0, -0.04, -0.06], [0, 0.14, 0.14], 9), FUR], [ball(0.15, 0, 0.2, 0.2, 1, 0.92, 1), FUR], [stick(0.085, 0.05, [0, 0.16, 0.28], [0, 0.11, 0.51], 8), PALE], [ball(0.032, 0, 0.13, 0.52), INK]];
+  for (const s of [-1, 1]) head.push([new THREE.ConeGeometry(0.055, 0.16, 6).translate(s * 0.085, 0.36, 0.16), DARK], [ball(0.02, s * 0.07, 0.24, 0.33), '#f2c14a']);
+  return {
+    body, sitting, head: { at: [0, 0.68, 0.36], parts: head },
+    leg: { parts: [[tube(0.06, 0.04, 0.5, 0, -0.5, 0, 7), FUR], [box(0.085, 0.05, 0.13, 0, -0.54, 0.03), PALE]], hips: [[0.11, 0.54, 0.28], [-0.11, 0.54, 0.28], [0.11, 0.54, -0.32], [-0.11, 0.54, -0.32]] },
+  };
 }
 
-/** Wide as it is tall, every kind of fruit on it, and half a worm. */
+export const EMBER_BEASTS = {
+  cow, wolf,
+  frog: (): Beast => ({ body: hopper('#4fae3e', '#dfe9a8', '#2f7a2a') }),
+  toad: (): Beast => ({ body: hopper('#8a7446', '#d9c79a', '#5c4a2a') }),
+};
+
+const FRUIT = [RED, '#e88a2e', '#f0d24a', '#8a3fa0', '#6fae3e', '#e8a0a8', '#3a4f9e'];
+
+/** Wide as it is tall. */
 function fruitTree(): Part[] {
   const parts: Part[] = [[tube(0.65, 1, 3.4, 0, -0.3, 0, 11), WOOD]];
-  const FRUIT = [RED, '#e88a2e', '#f0d24a', '#8a3fa0', '#6fae3e', '#e8a0a8', '#3a4f9e'];
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2;
     parts.push([stick(0.24, 0.02, [Math.cos(a) * 0.7, 0.25, Math.sin(a) * 0.7], [Math.cos(a) * 2.6, -0.1, Math.sin(a) * 2.6], 6), WOOD], [stick(0.3, 0.1, [0, 2.7, 0], [Math.cos(a) * 2.7, 4, Math.sin(a) * 2.7], 7), WOOD], [ball(1.45, Math.cos(a) * 2.8, 4.4 + (i % 2) * 0.5, Math.sin(a) * 2.8, 1, 0.8, 1), i % 2 ? LEAF : LEAF_2]);
   }
   parts.push([ball(2.4, 0, 5.6, 0, 1.1, 0.75, 1.1), LEAF]);
+  return parts;
+}
+
+/** Every kind of fruit on it. */
+function manyFruit(): Part[] {
+  const parts: Part[] = [];
   for (let i = 0; i < 60; i++) {
     const a = i * 2.4, k = i % 8, c = (k / 8) * Math.PI * 2, d = 1.5, e = -0.75 + hash01(`fruit:h${i}`) * 0.9;
     parts.push([ball(0.13, Math.cos(c) * 2.8 + Math.cos(a) * d * Math.cos(e), 4.4 + (k % 2) * 0.5 + Math.sin(e) * 1.2, Math.sin(c) * 2.8 + Math.sin(a) * d * Math.cos(e)), FRUIT[i % FRUIT.length]]);
   }
+  return parts;
+}
+
+/** What lies under it: windfalls, one bitten in two, and the half of the worm that was left. */
+function windfall(): Part[] {
+  const parts: Part[] = [];
   for (let i = 0; i < 9; i++) parts.push([ball(0.12, Math.cos(i * 2.4) * (1.6 + i * 0.2), 0.1, Math.sin(i * 2.4) * (1.6 + i * 0.2)), FRUIT[(i * 3) % FRUIT.length]]);
-  // One bitten in two, and the half of the worm that was left.
   parts.push([ball(0.15, 0.4, 0.14, 1.5), RED], [ball(0.1, 0.44, 0.2, 1.59), CREAM]);
   for (let i = 0; i < 4; i++) parts.push([ball(0.028, 0.45 + i * 0.025, 0.25 + Math.sin(i * 1.4) * 0.03 + i * 0.02, 1.66 + i * 0.03), '#e59a8a']);
   return parts;
@@ -286,5 +316,12 @@ function shovel(): Part[] {
 }
 
 export const EMBER_THING_PARTS: Partial<Record<EmberPropKind, () => Part[]>> = {
-  hatchStump, stump: () => stump(), well, tradingStand, choppedTree, still, frog, toad, cow, wolf, fruitTree, ropeTree, farmGate, jugs, blackFlower, iceRose, shards, sword, cane, flask, shovel,
+  hatchStump, stump: () => stump(), well, tradingStand, choppedTree, still, frog, toad, fruitTree: windfall, farmGate, jugs, iceRose, shards, sword, cane, flask, shovel,
 };
+
+/** Red fruit under a crown: `n` of them round it, `r` out and `y` up. */
+const redFruit = (n: number, r: number, y: number) => (): Part[] => Array.from({ length: n }, (_, i): Part => [ball(0.13, Math.cos(i * 2.4) * r, y + (i % 3) * 0.18, Math.sin(i * 2.4) * r), RED]);
+
+/** The story's living plants (`emberPlants.ts`), and the fruit its trees bear while it is ripe. */
+export const EMBER_PLANT_PARTS: Partial<Record<EmberPropKind, () => Part[]>> = { fruitTree, ropeTree, blackFlower };
+export const EMBER_PLANT_FRUIT: Partial<Record<EmberPropKind, () => Part[]>> = { fruitTree: manyFruit, ropeTree: redFruit(9, 1.9, 3.35), bigTree: redFruit(16, 3.2, 5.25) };

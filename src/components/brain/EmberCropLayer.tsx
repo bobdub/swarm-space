@@ -1,15 +1,18 @@
 /**
  * EmberCropLayer — what grows in the fields of Ember's Brew and the yellow
  * bricks (`lib/brain/emberIsle/emberCrops.ts`): one instanced mesh for each
- * kind, standing on the island's own ground.
+ * kind, standing on the island's own ground. The living ones are as big as
+ * they have grown (`cropGrowth.ts`).
  */
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
+import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { at, frameQuat } from '@/components/brain/sea/JettyMesh';
+import { LIVING_CROPS, cropGrowth, cropsPicked, type LivingCrop } from '@/lib/brain/emberIsle/cropGrowth';
 import { emberCrops, type Crop, type CropKind } from '@/lib/brain/emberIsle/emberCrops';
 import { EMBER_ISLE_NORTH, emberIsleNormal } from '@/lib/brain/emberIsle/emberIslePlan';
 import { groundElevationAt } from '@/lib/brain/groundHeight';
-import { GROUND_NUDGE, mergeParts, type Part } from './emberIsleProps';
+import { GROUND_NUDGE, blueberry, bush, mergeParts, type Part } from './emberIsleProps';
 
 /** The turned earth lies this far over the ground (`EmberIsleLayer`): what rests on it lies on top. */
 const SOIL_M = 0.08;
@@ -80,7 +83,24 @@ function tuft(): Part[] {
 
 const brick = (): Part[] => [[new THREE.BoxGeometry(0.51, 0.12, 0.27).translate(0, 0.1, 0), '#e8b93a']];
 
-const LOOKS: Record<CropKind, () => Part[]> = { corn, wheat, pumpkin, tobacco, tuft, brick };
+const LOOKS: Record<CropKind, () => Part[]> = { corn, wheat, pumpkin, tobacco, tuft, bush, blueberry, brick };
+
+/** How often the plants are looked at again (s), and in how many steps they grow. */
+const LOOK_S = 5, STEPS = 40;
+
+/** Bring a kind's plants to the size they have grown to. `shown` is the step each is drawn at, of `full` size. */
+function grow(kind: LivingCrop, mesh: THREE.InstancedMesh, full: Float32Array, shown: Int8Array): void {
+  const m = new THREE.Matrix4(), v = new THREE.Vector3();
+  let changed = false;
+  for (let i = 0; i < shown.length; i++) {
+    const step = Math.floor(cropGrowth(kind, i) * STEPS);
+    if (step === shown[i]) continue;
+    shown[i] = step;
+    mesh.setMatrixAt(i, m.fromArray(full, i * 16).scale(v.setScalar(Math.max(0.001, step / STEPS))));
+    changed = true;
+  }
+  if (changed) mesh.instanceMatrix.needsUpdate = true;
+}
 
 function plant(kind: CropKind, crops: readonly Crop[], material: THREE.Material, middle: THREE.Vector3): THREE.InstancedMesh {
   const mesh = new THREE.InstancedMesh(mergeParts(LOOKS[kind]()), material, crops.length);
@@ -118,6 +138,17 @@ export function EmberCropLayer({ middle, material }: { middle: THREE.Vector3; ma
     return m;
   }, [material]);
   const meshes = useMemo(() => (Object.keys(LOOKS) as CropKind[]).map((kind) => plant(kind, emberCrops()[kind], kind === 'brick' ? laid : leaf, middle)), [leaf, laid, middle]);
+  const living = useMemo(() => LIVING_CROPS.map((kind) => {
+    const mesh = meshes[(Object.keys(LOOKS) as CropKind[]).indexOf(kind)];
+    return { kind, mesh, full: Float32Array.from(mesh.instanceMatrix.array), shown: new Int8Array(mesh.count).fill(STEPS) };
+  }), [meshes]);
+  const looked = useRef<{ at: number; picked: unknown; living: unknown }>({ at: -Infinity, picked: null, living: null });
+  useFrame(({ clock }) => {
+    const picked = cropsPicked.now(), was = looked.current;
+    if (was.living === living && was.picked === picked && clock.elapsedTime - was.at < LOOK_S) return;
+    looked.current = { at: clock.elapsedTime, picked, living };
+    for (const l of living) grow(l.kind, l.mesh, l.full, l.shown);
+  });
   useEffect(() => () => {
     for (const mesh of meshes) { mesh.geometry.dispose(); mesh.dispose(); }
     leaf.dispose();

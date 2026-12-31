@@ -1,7 +1,7 @@
-/** emberSeats — every chair, stool and bed on Ember's Brew you can sit on: those in its houses that nobody of the story sits on. */
+/** emberSeats — every chair, stool and bed on Ember's Brew you can sit on: those in its houses. While somebody who lives there sits or sleeps on one, it is taken. */
 import { siteToNormal } from '@/lib/world/structureFrame';
-import { EARTH_RADIUS, earthLocalToWorld, type Vec3 } from '../earth';
-import { EMBER_FOLK } from './emberFolk';
+import { EARTH_RADIUS, earthLocalToWorld, getEarthPoseTime, type Vec3 } from '../earth';
+import { emberPeopleAt, folkSpot } from './emberLife';
 import { emberHouseSites, type FurnitureKind } from './emberHouses';
 
 /** Top of each over its floor (m). */
@@ -15,22 +15,28 @@ export interface EmberSeat { id: string; kind: 'chair' | 'stool' | 'bed'; normal
 let seats: readonly EmberSeat[] | null = null;
 export function emberSeats(): readonly EmberSeat[] {
   if (seats) return seats;
-  const taken = (house: string, x: number, z: number) => EMBER_FOLK.some(({ place: p, act }) => act === 'sit' && 'house' in p && p.house === house && Math.hypot(p.x - x, p.z - z) < 0.6);
   return seats = emberHouseSites().flatMap(({ house, frame, floor }) => house.furniture.flatMap((f, i): EmberSeat[] => {
     const top = TOP_M[f.kind];
-    if (top === undefined || taken(house.id, f.x, f.z)) return [];
+    if (top === undefined) return [];
     const base = floor + (f.level ?? 0) * house.storeyM;
     return [{ id: `${house.id}:${i}`, kind: f.kind as EmberSeat['kind'], normal: siteToNormal(frame, f.x, -f.z), floor: base, top: base + top }];
   }));
 }
 
-/** The nearest seat in reach of somebody standing on its floor. */
-export function seatNear(normal: Vec3, feet: number): EmberSeat | null {
+const metres = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) * EARTH_RADIUS;
+/** Does somebody who lives here have it at `seconds`? */
+export const isSeatTaken = (s: EmberSeat, seconds: number): boolean => emberPeopleAt(seconds).some((f) => {
+  const at = folkSpot(f, seconds);
+  return !at.pace && Math.abs(at.elevation - s.floor) < 1 && metres(at.normal, s.normal) < 0.6;
+});
+
+/** The nearest free seat in reach of somebody standing on its floor. */
+export function seatNear(normal: Vec3, feet: number, seconds = getEarthPoseTime()): EmberSeat | null {
   let best: EmberSeat | null = null, near = SEAT_REACH_M;
   for (const s of emberSeats()) {
     if (Math.abs(feet - s.floor) > 0.6) continue;
-    const d = Math.hypot(normal[0] - s.normal[0], normal[1] - s.normal[1], normal[2] - s.normal[2]) * EARTH_RADIUS;
-    if (d < near) { best = s; near = d; }
+    const d = metres(normal, s.normal);
+    if (d < near && !isSeatTaken(s, seconds)) { best = s; near = d; }
   }
   return best;
 }

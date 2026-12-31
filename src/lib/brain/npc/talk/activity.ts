@@ -9,7 +9,7 @@ import { npcWalkSpeed } from '../npcTickScheduler';
 import { PUB_SITE_ID } from '../villagePub';
 import type { StationId } from '../villageCraftYard';
 import { getBuilderRenderMode } from '@/lib/brain/builderRenderModeStore';
-import { emberFolkOf } from '@/lib/brain/emberIsle/emberFolk';
+import { emberFolkOf, folkActivity } from '@/lib/brain/emberIsle/emberLife';
 import { listWorkSites } from '@/lib/world/baseResources';
 
 export interface NpcActivity {
@@ -76,9 +76,9 @@ function craftSite(siteId: string): [string, Work] {
 
 /** What `npc` is doing at shared epoch `seconds`. */
 export function npcActivity(npc: Npc, seconds: number): NpcActivity {
-  // The people of Ember's Brew have no routine: each keeps to one thing.
-  const islander = emberFolkOf(npc.id);
-  if (islander) return islander.activity;
+  // The people of Ember's Brew have days of their own (`emberIsle/emberLife.ts`).
+  const islander = emberFolkOf(npc.id, seconds);
+  if (islander) return folkActivity(islander, seconds);
   const plan = villagePlan(npc, seconds, npcWalkSpeed(npc));
   // The one thing outside the routine: off to pick up a dropped tool.
   const detour = npc.currentDrive === 'gather' && plan.drive !== 'gather' && !npc.atPub && Math.hypot(plan.tx - npc.tx, plan.tz - npc.tz) > 1;

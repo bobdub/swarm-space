@@ -100,3 +100,11 @@ it('calls a villager born here by its friendlier name, also when that is settled
   expect(screen.getByPlaceholderText('Say something to Ember')).toBeTruthy();
   act(() => _resetVillagerNamesForTest());
 });
+
+it('credits a line from the book under it, and nothing else', () => {
+  open();
+  expect(screen.queryByRole('link')).toBeNull();
+  act(() => setTalk({ lines: [{ id: '2', from: 'npc', text: 'Water is fine,', chapter: 'Old Ales Potion' }] }));
+  const link = screen.getByRole('link', { name: "Ember's Brew, “Old Ales Potion”, by MindsGaming" });
+  expect(link.getAttribute('href')).toBe('https://gitlab.com/MindsGaming/embers-brew');
+});

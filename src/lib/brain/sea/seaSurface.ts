@@ -12,8 +12,8 @@
  *    Earth) add, so as the Moon goes round the Sun's tide alternately
  *    builds and cancels the Moon's: spring and neap tides. Earth spins far faster than the Moon goes round, and the
  *    real sea is dragged ahead of the sub-lunar point; `TIDE_LAG_RAD`
- *    turns the lunar bulge that far ahead about the spin axis. One in-game
- *    day (≈ 3.4 real hours) brings two high waters. The tide is a few tens
+ *    turns the lunar bulge that far ahead about the spin axis. Each time
+ *    the Moon comes round (≈ 4.9 real hours) brings two high waters. The tide is a few tens
  *    of centimetres, so it moves the waterline up and down beaches without
  *    ever uncovering the sea floor rules (`seaDepthFromContinents`).
  *

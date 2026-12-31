@@ -630,6 +630,12 @@ function connectLibrary(ses, { listed = true } = {}) {
   })
 }
 
+/** SWARM's own page in one of the windows, also one that is out of sight, or null. */
+function runningPage() {
+  const window = BrowserWindow.getAllWindows().find((each) => byFrame.has(each))
+  return window ? byFrame.get(window).page : null
+}
+
 /** Shows the window in use, or the one that went on out of sight, with `path` in a new tab if there is one. */
 function showAnyWindow(path = null) {
   const window = BrowserWindow.getAllWindows().find((each) => byFrame.has(each))
@@ -659,4 +665,4 @@ function connectSite(contents) {
   })
 }
 
-module.exports = { SwarmWindow, connectLibrary, connectSite, everyWindow, showAnyWindow, windowOfPage }
+module.exports = { SwarmWindow, connectLibrary, connectSite, everyWindow, runningPage, showAnyWindow, windowOfPage }

@@ -45,7 +45,7 @@ const MAP_RANGES_M = [300, 600, 1500, 2700] as const;
 const DEFAULT_RANGE_INDEX = 1;
 const RANGE_KEY = 'swarm:minimap:range';
 /** The same out in space: the widest holds the planets too. */
-const SPACE_RANGES_M = [1000, 3000, 9000, 18_000, 60_000] as const;
+const SPACE_RANGES_M = [1000, 3000, 9000, 18_000, 60_000, 150_000, 3_000_000, 140_000_000] as const;
 const DEFAULT_SPACE_RANGE_INDEX = 2;
 const SPACE_RANGE_KEY = 'swarm:minimap:space-range';
 /** On the Moon and the planets: from close enough to tell the blocks of land apart to half the world. */
