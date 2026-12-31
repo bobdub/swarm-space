@@ -76,7 +76,8 @@ joystick that walk you about now steer her:
 - She rises over hills, trees and houses by herself. Keep climbing past 240 m and she is in space.
 - At the controls your view is outside the window, ahead of her beak and wider than on foot, with nothing of her in
   the way. High up it tips down a little, so the edge of the world stays in sight, until you look about yourself. The
-  camera switch (V) shows the whole ship from behind instead. Letting go gives you back the view you had.
+  camera switch (V) shows the whole ship from behind instead. Drag to look about; when you steer, the view comes back to
+  the bow, so she goes where you look. Letting go gives you back the view you had.
 - **The map becomes a chart of space** (the compass button) out there. You are in the middle with her
   bow up, seen from above her decks: the Earth and the Moon to scale, how far above (▲) or below (▼) you they lie, and
   the way to each in words. What is off the chart sits on its edge, on the way to it, and so do the Sun and the star
@@ -99,7 +100,9 @@ joystick that walk you about now steer her:
 ## To the Moon
 
 Climb past 240 m and she lets go of level flight. W and S now add and take off speed, and she keeps what she
-has when you let go; A and D turn her, and Space and C (or the two buttons) lift and lower her nose. She is
+has when you let go; A and D turn her, and Space and C (or the two buttons) lift and lower her nose. The
+Space that carried you up does nothing more until you let go of it, so she never loops by herself, and S brings her to a stop:
+press it again to go astern. She is
 faster the farther out she is, up to 324 km/h, so the Moon is a minute or two away. The pilot's line says how
 far it is and which way: point her at it. Click or tap the line to choose another world. When a world stands
 between, the line leads you round it instead.

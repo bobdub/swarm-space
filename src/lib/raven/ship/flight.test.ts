@@ -456,6 +456,24 @@ describe('left alone', () => {
   });
 });
 
+describe('the view at the controls', () => {
+  it('is yours while she flies on, and comes back to the bow when you steer', () => {
+    const w = aloft();
+    const face = () => w.raven.viewTurn([1, 0, 0], [0, 0, 1]).face;
+    w.raven.faced();
+    expect(face()).toBeNull();
+    for (const input of [{ ahead: 1, turn: 0, lift: 0 }, { ahead: 0, turn: -1, lift: 0 }, { ahead: 0, turn: 0, lift: 1 }]) {
+      w.raven.setInput(input);
+      expect(face()).not.toBeNull();
+      w.raven.setInput({ ahead: 0, turn: 0, lift: 0 });
+      expect(face()).toBeNull();
+    }
+    w.raven.setInput({ ahead: 1, turn: 0, lift: 0 });
+    w.raven.leaveControls(w.now);
+    expect(w.raven.steering()).toBe(false);
+  });
+});
+
 describe('the tavern door', () => {
   it('sets you down aboard, on the ground or under way, facing the bow', () => {
     for (const w of [new World('ann'), aloft('ann')]) {
