@@ -15,7 +15,7 @@ daylight saving. A title can follow a link.
 | App | What happens at the time |
 | --- | --- |
 | Swarm Space | Posts by itself, as the member who was signed in when you scheduled |
-| MintMe | Posts by itself on your token's page, with an API key you add |
+| MintMe | Posts by itself on the page of the token whose API key was there when you scheduled |
 | X, Facebook, Minds | Reminds you, opens the app and copies your words. You press post |
 
 - Swarm Browser has to be running, and the Desk unlocked. After a restart it asks for the passphrase if something is waiting.

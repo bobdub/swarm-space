@@ -38,9 +38,10 @@ function mintMe({ fetch, key }) {
       return `MintMe refused (${res.status}). Try again later.`
     },
 
-    async send({ title, text }) {
+    async send({ title, text, share }) {
       const keys = key()
       if (!keys) return { refused: 'Add your MintMe key first.' }
+      if (keys.token !== share.token) return { refused: `This was planned for ${share.token}, and the key is for ${keys.token}. Remove it and plan it again.` }
       let res
       try {
         res = await ask('POST', keys, { body: { title, content: text } })
@@ -61,7 +62,7 @@ function mintMe({ fetch, key }) {
 
     async find({ title, text, share, taken = new Set() }) {
       const keys = key()
-      if (!keys) throw new Error('There is no key')
+      if (keys?.token !== share.token) throw new Error('There is no key for that token')
       const res = await ask('GET', keys, { query: '?limit=50' })
       const posts = res.ok ? await said(res) : null
       if (!Array.isArray(posts)) throw new Error('MintMe did not answer')

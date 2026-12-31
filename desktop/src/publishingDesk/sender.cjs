@@ -97,11 +97,16 @@ class Sender {
       } else if (share.status !== 'waiting' || dueAt(share) > now) {
         continue
       } else if (dayOf(now) !== share.day) {
-        if (this.mark(id, { status: 'missed', note: share.note ? `${share.note} The day passed.` : 'Swarm Browser was closed or locked on that day.' })) this.tell('missed', share.app)
+        this.miss(share)
       } else if (!(share.next > now) && !(APPS[share.app].sends && now - (this.lastSent[share.app] ?? -Infinity) < APART)) {
         await this.send(card, share)
       }
     }
+  }
+
+  miss(share) {
+    const note = share.note ? `${share.note} The day passed.` : 'Swarm Browser was closed, locked or paused on that day.'
+    if (this.mark(share.id, { status: 'missed', note })) this.tell('missed', share.app)
   }
 
   later(share, why) {
@@ -124,6 +129,8 @@ class Sender {
     // It may have been changed, moved, paused or locked while YouTube was asked.
     const same = this.current(share.id)
     if (this.halted || !same || JSON.stringify(same) !== JSON.stringify({ card, share })) return
+    // Midnight may have come while waiting.
+    if (dayOf(this.now()) !== share.day) return this.miss(share)
     if (!video) return this.later(share, "The video can't be watched yet.")
 
     const title = (card.title || video.title || '').slice(0, LONGEST_TITLE).trim()

@@ -257,6 +257,11 @@ test('a video that is not out waits, and a missed day asks first', async () => {
   seen.now = at(2027, 2, 2, 0, 1)
   await sender.tick()
   assert.deepEqual([seen.sent.length, share().status, seen.told], [0, 'missed', ['missed']])
+  const midnight = await desk({ time: '23:59' })
+  midnight.seen.now = at(2027, 2, 1, 23, 59)
+  midnight.sender.video = async () => { midnight.seen.now += MINUTE; return { title: 'x' } }
+  await midnight.sender.tick()
+  assert.deepEqual([midnight.seen.sent.length, midnight.share().status], [0, 'missed'], 'also when midnight comes while YouTube is asked')
   const late = await desk()
   late.seen.now = at(2027, 2, 1, 23, 50)
   await late.sender.tick()
@@ -316,7 +321,12 @@ test("MintMe's key goes to MintMe's posts and nowhere else", async () => {
   let next
   const way = mintMe({ key: () => KEYS, fetch: async (url, options) => { asked.push({ url, ...options }); if (next instanceof Error) throw next; return next } })
   next = reply(201, { id: 42, url: 'https://www.mintme.com/token/Moon-Cats/posts/x' })
-  assert.deepEqual(await way.send({ title: 'A song', text: 'words' }), { sent: true, url: 'https://www.mintme.com/token/Moon-Cats/posts/x', remoteId: '42' })
+  assert.deepEqual(await way.send({ title: 'A song', text: 'words', share: { token: 'Moon Cats' } }), { sent: true, url: 'https://www.mintme.com/token/Moon-Cats/posts/x', remoteId: '42' })
+  const before = asked.length
+  const other = { title: 'A song', text: 'words', share: { token: 'Sun Dogs', started: 0 } }
+  assert.match((await way.send(other)).refused, /planned for Sun Dogs/)
+  await assert.rejects(way.find(other))
+  assert.equal(asked.length, before, 'what was planned for one token never goes to another')
   next = reply(200, [])
   assert.equal(await way.check(KEYS), null)
   for (const { url, redirect, credentials, headers } of asked) {
@@ -331,14 +341,14 @@ test("MintMe's key goes to MintMe's posts and nowhere else", async () => {
 test("each of MintMe's answers means the right thing", async () => {
   let next
   const way = mintMe({ key: () => KEYS, fetch: async () => { if (next instanceof Error) throw next; return next } })
-  const kind = async (answer) => { next = answer; return Object.keys(await way.send({ title: 'A', text: 'b' }))[0] }
+  const kind = async (answer) => { next = answer; return Object.keys(await way.send({ title: 'A', text: 'b', share: { token: 'Moon Cats' } }))[0] }
   for (const status of [400, 401, 403, 404]) assert.equal(await kind(reply(status, { message: 'no' })), 'refused', status)
   assert.equal(await kind(reply(429, '')), 'later')
   for (const status of [200, 302, 500, 502, 503, 504]) assert.equal(await kind(reply(status, 'x')), 'unclear', status)
   assert.equal(await kind(new Error('net::ERR_INTERNET_DISCONNECTED')), 'later')
   for (const why of ['net::ERR_CONNECTION_RESET', 'net::ERR_TIMED_OUT', 'net::ERR_FAILED', 'aborted']) assert.equal(await kind(new Error(why)), 'unclear', why)
 
-  const share = { started: Date.parse('2027-02-01T10:00:00Z') }
+  const share = { token: 'Moon Cats', started: Date.parse('2027-02-01T10:00:00Z') }
   const post = { id: 7, title: 'A', content: 'b\r\n c', createdAt: '2027-02-01T10:00:02Z', url: 'https://evil.example/' }
   next = reply(200, [post])
   assert.deepEqual(await way.find({ title: 'A', text: 'b\nc', share }), { url: null, remoteId: '7' })

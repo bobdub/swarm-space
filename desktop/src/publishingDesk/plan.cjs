@@ -100,9 +100,10 @@ function readWords(words, app, card) {
 
 /**
  * The cards for what the form asks: { links, shares: [{ app, day, time, words }] }. With several links there is one a
- * day, from the day chosen for each app on. `account` is whose Swarm Space account posts.
+ * day, from the day chosen for each app on. `account` is whose Swarm Space account posts,
+ * and `token` on whose page on MintMe. Both stay with the card: another account or key never takes over what was planned.
  */
-function makeCards(asked, { now, account }) {
+function makeCards(asked, { now, account, token = null }) {
   const videos = readLines(asked?.links)
   const wanted = Array.isArray(asked?.shares) ? asked.shares : []
   if (!wanted.length) throw new Error('Choose at least one app to share on.')
@@ -120,6 +121,7 @@ function makeCards(asked, { now, account }) {
       time: whens[n].time,
       words: readWords(words, app, video),
       ...(app === 'swarm' && { account }),
+      ...(app === 'mintme' && { token }),
       status: 'waiting'
     }))
   }))

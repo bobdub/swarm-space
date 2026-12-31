@@ -163,7 +163,7 @@ function row({ card, share }) {
   if (status !== 'sending') add('Remove', () => ask('remove', id))
   const line = make('li', {},
     make('strong', { text: title }),
-    make('p', { text: `${nameOf(share.app)}${share.account?.name ? ` as ${share.account.name}` : ''}` }),
+    make('p', { text: `${nameOf(share.app)}${share.account?.name ? ` as ${share.account.name}` : ''}${share.token ? `, on the page of ${share.token}` : ''}` }),
     make('p', { className: GROUPS.now(status) || share.note ? 'why' : '', text: about(share) }))
   line.append(editing === id ? editor(card, share) : make('div', { className: 'row' }, ...buttons))
   return line

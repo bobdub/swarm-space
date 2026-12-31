@@ -188,7 +188,7 @@ class PublishingDesk {
       schedule: async (asked) => {
         const wantsSwarm = Array.isArray(asked?.shares) && asked.shares.some((share) => share?.app === 'swarm')
         const account = wantsSwarm ? await this.swarm.who() : null
-        const cards = plan.makeCards(asked, { now: now(), account })
+        const cards = plan.makeCards(asked, { now: now(), account, token: vault.keys?.mintme?.token ?? null })
         if (cards[0].shares.some((share) => share.app === 'mintme') && !vault.keys?.mintme) throw new Error('Add your MintMe key first.')
         if (asked.again !== true) {
           const twice = plan.already(vault.posts.cards, cards)
