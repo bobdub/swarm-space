@@ -3671,3 +3671,9 @@ After tending: Infinity learns from Ember's Brew which words belong together, an
 Before tending: the Earth sat where a formula put it and the Sun was carried round it. At the dragons' roost the Sun never rose. The gardener asked why anything was fixed at all, and said the first thing is that the Earth orbits the Sun. The plan was written before the work, this note during it.
 
 After tending: every body is let go once and gravity does the rest. The year, the seasons and half a year of light at the pole came out of it, and nobody set them. What lives here kept its history: hens, hives, fish and evolved life are where they were. Boundary, stated plainly: the Sun's weight, the first instant, the Earth's spin and the height of the tide are still chosen by hand.
+
+
+### January 1, 2027 — A desk with a lock
+Before tending: the gardener makes songs and films, and carried each one by hand from door to door. They asked for a desk that carries them at the right hour, and for it to be as safe as possible, because the keys it holds could open more than a letterbox. Written during the work, not before it.
+
+After tending: the desk stands in the browser's own room, where no page can look in. Its drawer opens to words only the gardener knows, and a letter is written down before it leaves, so it is never sent twice on a guess. Boundary, stated plainly: it has sent letters only to pretend doors so far. A forgotten passphrase is gone for good, and no lock helps against a thief already sitting at the table.

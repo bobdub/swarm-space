@@ -42,6 +42,7 @@ import { CallAfterUpdateHost } from "@/components/CallAfterUpdateHost";
 import { PersistentAudioLayer } from "@/components/streaming/PersistentAudioLayer";
 import { AvPriorityHost } from "@/components/streaming/AvPriorityHost";
 import { LiveMirrorHost } from '@/components/LiveMirrorHost';
+import { DeskShares } from "@/components/apps/DeskShares";
 import { SwarmLinkInterceptor } from "@/components/routing/SwarmLinkInterceptor";
 import { AppScreenErrorBoundary } from "@/components/routing/AppScreenErrorBoundary";
 import { BackgroundPart, RootBoundary } from "@/components/routing/RootBoundaries";
@@ -208,6 +209,7 @@ function AppContent() {
       <Suspense fallback={null}><HotBoxRequests /></Suspense>
       {/* SWARM links navigate in-app so a Brain meeting keeps running. */}
       <SwarmLinkInterceptor />
+      <DeskShares />
       <LiveMirrorHost />
       <AccountChoiceDialog />
 

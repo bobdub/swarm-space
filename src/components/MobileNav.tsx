@@ -14,6 +14,7 @@ import { guestSignupHref, isGuestUser } from "@/lib/preview/guestAccess";
 
 const CalendarDialog = lazy(() => import("./apps/CalendarDialog"));
 const NotePadDialog = lazy(() => import("./apps/NotePadDialog"));
+const PublishingDeskDialog = lazy(() => import("./apps/PublishingDeskDialog"));
 
 const menuButtonClass =
   "flex w-full items-center gap-3 rounded-lg border border-transparent px-4 py-3 text-left text-sm font-medium text-foreground/70 transition-all duration-200 hover:border-primary/30 hover:bg-primary/10 hover:text-foreground";
@@ -160,6 +161,7 @@ export function MobileNav() {
     <Suspense fallback={null}>
       {appWindow === "calendar" && <CalendarDialog open onOpenChange={closeAppWindow} />}
       {appWindow === "notepad" && <NotePadDialog open onOpenChange={closeAppWindow} />}
+      {appWindow === "publishing" && <PublishingDeskDialog open onOpenChange={closeAppWindow} />}
     </Suspense>
     </>
   );
