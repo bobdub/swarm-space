@@ -25,12 +25,9 @@ const { NodeAccount } = require('../../src/nodeAccount.cjs')
 const { SwarmWindow, showAnyWindow } = require('../../src/browserWindow.cjs')
 const { getLibrary } = require('../../src/library.cjs')
 
+/** Waits as long as it takes: runElectron.cjs ends what never comes. */
 const until = async (check) => {
-  for (let i = 0; i < 100; i++) {
-    if (await check()) return true
-    await new Promise((done) => setTimeout(done, 50))
-  }
-  return false
+  while (!await check()) await new Promise((done) => setTimeout(done, 50))
 }
 
 async function main() {
@@ -82,12 +79,13 @@ async function main() {
 
   // The person opens the browser: a window on the engine that runs already, with the tabs of the last time.
   showAnyWindow('/feed')
-  seen.opens = await until(() => at() === '/feed')
+  await until(() => at() === '/feed')
   seen.attached = [swarm.window.isVisible(), trays, await swarm.page.executeJavaScript('window.engine'), getLibrary().savedTabs()]
 
   // Closing it leaves the node, though nobody chose to keep sharing.
   swarm.window.close()
-  seen.stays = await until(() => !swarm.window.isDestroyed() && !swarm.window.isVisible())
+  await until(() => swarm.window.isDestroyed() || !swarm.window.isVisible())
+  seen.stays = !swarm.window.isDestroyed()
   console.log(`RESULT ${JSON.stringify(seen)}`)
   app.exit(0)
 }
