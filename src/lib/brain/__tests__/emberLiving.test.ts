@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { EARTH_EPOCH_MS, EARTH_RADIUS, GAME_DAY_SECONDS, type Vec3 } from '../earth';
-import { EMBER_FOLK, type EmberFolk } from '../emberIsle/emberFolk';
+import { EMBER_FOLK, roundSeconds, type EmberFolk } from '../emberIsle/emberFolk';
 import { emberHouseDecks } from '../emberIsle/emberHouses';
 import { EMBER_FIRST_BIRTH_MS, emberChildrenAt, emberPeopleAt, folkActivity, folkDay, folkSpot } from '../emberIsle/emberLife';
 import { emberSeats, isSeatTaken, seatNear } from '../emberIsle/emberSeats';
@@ -92,6 +92,20 @@ describe("the living village of Ember's Brew", () => {
       expect(new Set(now.map((c) => c.bed)).size).toBe(now.length);
       for (const c of now) for (const p of c.parents) expect(childless).not.toContain(p);
     }
+  });
+
+  it('has the grown work where they do for everybody, whoever saw them play as children', () => {
+    const [child] = emberChildrenAt(EMBER_FIRST_BIRTH_MS);
+    const at = (ms: number) => emberPeopleAt((ms - EARTH_EPOCH_MS) / 1000).find((f) => f.npc.name === child.name)!;
+    const little = at(child.bornMs + 86_400_000), played = roundSeconds(little);
+    const grown = at(child.diesMs - 86_400_000), t = (child.diesMs - 86_400_000 - EARTH_EPOCH_MS) / 1000;
+    folkSpot(little, t);
+    expect(roundSeconds(grown)).not.toBe(played);
+    // One who never saw the child.
+    const fresh = structuredClone(grown);
+    fresh.npc.id += '-fresh';
+    expect(roundSeconds(grown)).toBe(roundSeconds(fresh));
+    for (let s = 0; s < GAME_DAY_SECONDS; s += 60) expect(folkSpot(grown, t + s)).toEqual(folkSpot(fresh, t + s));
   });
 
   it('never loses anybody of the story', () => {

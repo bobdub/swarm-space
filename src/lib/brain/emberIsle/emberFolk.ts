@@ -149,14 +149,14 @@ const spots = new Map<string, FolkSpot>();
 export function roundSeconds(f: EmberFolk): number {
   const p = f.place;
   if ('along' in p) return 2 * (walkOf(p.along, p.from, p.to).total / p.speed + PAUSE_S);
-  return 'round' in p ? roundOf(f.npc.id, p).total : 0;
+  return 'round' in p ? roundOf(p).total : 0;
 }
 
 /** Where `f` is at its own place, `seconds` after it began there. */
 export function placeSpot(f: EmberFolk, seconds: number): FolkSpot {
   const p = f.place;
   if ('along' in p) return walkSpot(p, seconds);
-  if ('round' in p) return roundSpot(f.npc.id, p, seconds);
+  if ('round' in p) return roundSpot(p, seconds);
   let spot = spots.get(f.npc.id);
   if (!spot) spots.set(f.npc.id, spot = standSpot(p));
   return spot;
@@ -195,9 +195,10 @@ function walkSpot(p: Extract<FolkPlace, { along: string }>, seconds: number): Fo
 }
 
 interface Round { stops: { stop: Stop; m: [number, number]; facing: Vec3 | null }[]; total: number; floor: DeckSurface | null }
-const rounds = new Map<string, Round>();
-function roundOf(id: string, p: Extract<FolkPlace, { round: readonly Stop[] }>): Round {
-  const held = rounds.get(id);
+/** By the place itself: a child that has grown up goes a new one under the same name. */
+const rounds = new WeakMap<object, Round>();
+function roundOf(p: Extract<FolkPlace, { round: readonly Stop[] }>): Round {
+  const held = rounds.get(p);
   if (held) return held;
   const inHouse = p.round.find((s) => 'house' in s);
   const made: Round = {
@@ -208,12 +209,12 @@ function roundOf(id: string, p: Extract<FolkPlace, { round: readonly Stop[] }>):
     total: p.round.reduce((t, s) => t + (s.forS ?? 0) + p.legS, 0),
     floor: inHouse && 'house' in inHouse ? emberHouseDecks().find((d) => d.id === `ember-house:${inHouse.house}`)! : null,
   };
-  rounds.set(id, made);
+  rounds.set(p, made);
   return made;
 }
 
-function roundSpot(id: string, p: Extract<FolkPlace, { round: readonly Stop[] }>, seconds: number): FolkSpot {
-  const { stops, total, floor } = roundOf(id, p);
+function roundSpot(p: Extract<FolkPlace, { round: readonly Stop[] }>, seconds: number): FolkSpot {
+  const { stops, total, floor } = roundOf(p);
   let t = seconds - Math.floor(seconds / total) * total, i = 0;
   while (i < stops.length - 1 && t >= (stops[i].stop.forS ?? 0) + p.legS) t -= (stops[i++].stop.forS ?? 0) + p.legS;
   const here = stops[i], next = stops[(i + 1) % stops.length], wait = here.stop.forS ?? 0;

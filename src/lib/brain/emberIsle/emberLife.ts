@@ -79,7 +79,8 @@ const days = new Map<string, Stay[]>();
 const DAYS_KEPT = 200;
 /** What `f` does on island day `day`, from its bed at midnight to its bed at midnight. */
 export function folkDay(f: EmberFolk, day: number): readonly Stay[] {
-  const key = `${f.npc.id}:${day}`;
+  // What it does by day changes when a child grows up.
+  const key = `${f.npc.id}:${f.act}:${day}`;
   const held = days.get(key);
   if (held) return held;
   const lead = leaderOf(f), name = lead.npc.name;
