@@ -201,7 +201,7 @@ function* bodies(near: Vec3, withinM: number, world: LandWorldId = 'earth'): Gen
 /** What each way of working takes. Everything but a bucket breaks a bees' home. */
 export type EvolvedWork = 'gather' | 'chop' | 'hunt' | 'other';
 const WORKS: Record<EvolvedWork, readonly KinKey[]> = {
-  gather: ['tree', 'flower', 'fruit', 'bee', 'egg'],
+  gather: ['mushroom', 'tree', 'flower', 'fruit', 'bee', 'egg'],
   chop: ['tree', 'bee'],
   hunt: ['chicken', 'bee'],
   other: ['bee'],

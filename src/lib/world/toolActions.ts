@@ -582,6 +582,7 @@ async function knifeAtShark(toolPrefabId: string, selfId?: string): Promise<bool
  * good called after that kin is not named: the toast says the species only.
  */
 const EVOLVED_YIELD = {
+  mushroom: { kind: 'food', qty: 1, says: 'Food' },
   tree: { kind: 'food', qty: FRUIT_PER_TREE, says: 'Food' },
   flower: { kind: 'fibre', qty: 1, says: 'Fibre' },
   fruit: { kind: 'food', qty: 1, says: 'Food' },
@@ -656,6 +657,7 @@ function tryWorkEvolved(toolPrefabId: string, selfId?: string): boolean {
 
 /** The tool for each kin, said when another one was swung at it. */
 const EVOLVED_TOOL: Record<string, string> = {
+  mushroom: 'Use a Bucket.',
   tree: 'Use a Bucket for its fruit or an Axe for its wood.',
   flower: 'Use a Bucket.',
   fruit: 'Use a Bucket.',
