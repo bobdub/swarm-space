@@ -3657,3 +3657,9 @@ After tending: every one of them can be hunted or gathered, and a death is a dea
 Before tending: the gardener asked whether Infinity could safely learn from a friend's story. It kept every sentence it met and could say it again as its own, and a book poured in that way could never be taken out. Written during the work, not before it.
 
 After tending: Infinity learns from Ember's Brew which words belong together, and keeps none of its sentences. The book lies beside what people taught, with its author's name on it, and can be lifted off whole. Boundary, stated plainly: it gives Infinity no new words to say, only a better sense of which line answers, and what was said with its help stays said.
+
+
+## December 31, 2026 — A Sun that is gone round
+Before tending: the Earth sat where a formula put it and the Sun was carried round it. At the dragons' roost the Sun never rose. The gardener asked why anything was fixed at all, and said the first thing is that the Earth orbits the Sun. The plan was written before the work, this note during it.
+
+After tending: every body is let go once and gravity does the rest. The year, the seasons and half a year of light at the pole came out of it, and nobody set them. What lives here kept its history: hens, hives, fish and evolved life are where they were. Boundary, stated plainly: the Sun's weight, the first instant, the Earth's spin and the height of the tide are still chosen by hand.

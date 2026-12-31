@@ -4,7 +4,7 @@
  * big it is, what the ground does, how far up she still flies level over it,
  * and how near she must be to go along with it. Beyond that is space, where
  * she points wherever she likes; far from every world she is reckoned from
- * the Sun, in a frame that does not turn, and the stars stand still.
+ * the Earth, in a frame that does not turn, and the stars stand still.
  */
 import {
   EARTH_RADIUS, MOON_RADIUS, getEarthPose, getEarthPoseAt, quatRotate, type EarthPose, type Vec3,
@@ -17,7 +17,7 @@ import { deckElevationAt } from '@/lib/brain/sea/deckSupport';
 import { waterLevelAt } from '@/lib/brain/waterLevel';
 
 export type WorldId = 'earth' | 'moon' | PlanetId;
-/** What she is reckoned from: a world she is near, or the Sun out between them. */
+/** What she is reckoned from: a world she is near, or out between them the Earth's middle and the fixed stars. */
 export type Realm = WorldId | 'space';
 
 export interface World {
@@ -49,7 +49,7 @@ const planet = (id: PlanetId): World => {
 
 export const WORLDS: Record<WorldId, World> = {
   earth: {
-    // It holds her past the Moon's whole orbit.
+    // Beyond this the Earth's spin would swing her round; the Moon is ten times as far.
     id: 'earth', name: 'Earth', called: 'the Earth', radius: EARTH_RADIUS, level: 240, near: 10_000, far: 10_650,
     ground: (n) => groundElevationAt(n),
     surface: (n) => Math.max(groundElevationAt(n), waterLevelAt(n), deckElevationAt(n, undefined, 'the-raven')),
@@ -72,14 +72,18 @@ export const courseName = (w: World): string => w.called[0].toUpperCase() + w.ca
 export const worldNamed = (name: string | undefined): World | null => WORLD_IDS.map((id) => WORLDS[id]).find((w) => courseName(w) === name) ?? null;
 export const isWorld = (x: unknown): x is WorldId => WORLD_IDS.some((id) => id === x);
 
-/** Space goes on this far from the Sun (m), twenty times as far as the Earth, where places can still be told to the millimetre. */
-export const SPACE_EDGE_M = 200_000;
+/** Space goes on this far from the Earth (m), farther than Nivara ever gets, where places can still be told to the millimetre. */
+export const SPACE_EDGE_M = 160_000_000;
 
-/** The Sun's middle and the directions of the fixed stars, Earth-local. */
+/**
+ * The Earth's middle and the directions of the fixed stars, Earth-local. She
+ * left the Earth with its own way round the Sun and nothing in space takes
+ * that from her, so at rest she stays with it instead of being left behind.
+ */
 function starFrame(pose: EarthPose = getEarthPose()): Frame {
   const spin = (v: Vec3) => quatRotate(pose.invSpinQuat, v);
   return {
-    origin: spin([pose.sun[0] - pose.center[0], pose.sun[1] - pose.center[1], pose.sun[2] - pose.center[2]]),
+    origin: [0, 0, 0],
     x: spin([1, 0, 0]), y: spin([0, 1, 0]), z: spin([0, 0, 1]),
   };
 }

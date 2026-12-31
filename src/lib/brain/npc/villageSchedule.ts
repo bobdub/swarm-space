@@ -52,11 +52,11 @@ import {
   GAME_DAY_SECONDS,
   SHARED_VILLAGE_ISLAND_ANCHOR,
   getEarthLocalSiteFrame,
-  getEarthPoseAt,
   getSunDirection,
   quatRotate,
   type Vec3,
 } from '@/lib/brain/earth';
+import { recordPoseAt } from '@/lib/brain/recordSky';
 import { getBuilderRenderMode, type BuilderRenderMode } from '@/lib/brain/builderRenderModeStore';
 import { listResourceSites, type ResourceKind } from '@/lib/world/baseResources';
 import { hash01 } from './npcIdentity';
@@ -158,7 +158,7 @@ export interface VillagePlan {
 let _noonSeconds: number | null = null;
 
 function sunElevationAt(seconds: number, localNormal: Vec3): number {
-  const pose = getEarthPoseAt(seconds);
+  const pose = recordPoseAt(seconds);
   const n = quatRotate(pose.spinQuat, localNormal);
   const s = getSunDirection(pose);
   return n[0] * s[0] + n[1] * s[1] + n[2] * s[2];
@@ -167,7 +167,10 @@ function sunElevationAt(seconds: number, localNormal: Vec3): number {
 /**
  * Epoch seconds of one solar noon over the village. The solar day is
  * exactly GAME_DAY_SECONDS by construction (`EARTH_SPIN_PERIOD`), so one
- * noon fixes them all. Found once by sampling the first game day and
+ * noon fixes them all. It is read from the clock's old, even sky
+ * (`recordSky.ts`): the real Sun is up to ten game minutes early or late
+ * through the year, as over the real Earth, and clocks do not follow it.
+ * Found once by sampling the first game day and
  * refining around the highest sample.
  */
 export function villageNoonSeconds(): number {
