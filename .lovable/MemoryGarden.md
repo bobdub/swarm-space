@@ -1,5 +1,14 @@
 ## MemoryGarden
 
+### December 31, 2026 — The village behind the signposts
+Before tending: the gardener walked the brewer's island and found signs standing where the things they named should
+have been, and asked for the whole village. This reflection was written while the work was under way.
+
+After tending: the caretaker read the book of relics and gave each one a place: a kettle on the stump where the dragon
+hatched, a locket on the rope of the well, a bow in the shed for a boy who was buried without one. The signs came down,
+all but the lake's, and the stones in the graveyards say who lies there. A boundary, stated plainly: the lake and the
+rivers are still only painted, and nobody can yet pick a pumpkin.
+
 ### December 31, 2026 — The words on the stone
 Before tending: the tablet by the gateway had scratches where its words should be, and the gardener remembered that the
 book says what they are. This reflection was written while the work was under way.
