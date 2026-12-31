@@ -3513,3 +3513,9 @@ After tending: they dig it down, raise it and make it level, and everyone walks 
 Before tending: the far worlds had land to live on, but nothing in the ground that home did not have. The gardener asked for minerals worth traveling for. Written during the work, not before it.
 
 After tending: the layers are the Earth's, and each planet keeps two minerals of its own in them: obsidian and fire gems on Cindra, copper and jade on Verdane, ice crystals and silver on Nivara. The Moon has gold. Boundary, stated plainly: only the owner may dig, each block gives its minerals once, and so far they can be kept and traded but nothing is made from them.
+
+
+## December 31, 2026 — A mountain of a mountain's size
+Before tending: the dragons' mountain stood 440 metres tall on a small world, so from space it looked like a thorn. The gardener said it looked silly. Written during the work, not before it.
+
+After tending: it is 90 metres, as high as the volcano, and the throne, the Eye, the nest and the dragons came down with it. The shore still leads up to the seat. Boundary, stated plainly: it had been made that tall to be seen from Ember's island, and from there it is now under the horizon.

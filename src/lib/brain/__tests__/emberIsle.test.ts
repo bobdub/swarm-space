@@ -36,14 +36,6 @@ describe("Ember's Brew island", () => {
     expect(h.filter((s) => s.solarElevation > 0).length / h.length).toBeGreaterThan(0.18);
   });
 
-  it("sees Ember's Throne over the horizon from its middle and its north road", () => {
-    const over = (m: number) => Math.acos(EARTH_RADIUS / (EARTH_RADIUS + m)) * EARTH_RADIUS;
-    for (const north of [0, 60]) {
-      const n = emberIsleNormal(0, north);
-      expect(arcM(n, dragonHabitat())).toBeLessThan(over(groundElevationAt(n) + 1.6) + over(DRAGON_ROOST_TOP_M));
-    }
-  });
-
   it("is well out of the dragons' reach", () => {
     expect(arcM(EMBER_ISLE_CENTRE, dragonHabitat()) - EMBER_THAW_OUTER_M).toBeGreaterThan(400);
   });
@@ -54,7 +46,7 @@ describe("Ember's Brew island", () => {
     const from = (m: number): Vec3 => [(x / l) * Math.sin(m / EARTH_RADIUS), y < 0 ? -Math.cos(m / EARTH_RADIUS) : 1, (z / l) * Math.sin(m / EARTH_RADIUS)];
     expect(seaFloorAt(from(5))).toBeCloseTo(DRAGON_ROOST_TOP_M, 0);
     expect(groundElevationAt(from(90))).toBeGreaterThan(50);
-    expect(groundElevationAt(from(90))).toBeLessThan(DRAGON_ROOST_TOP_M - 60);
+    expect(groundElevationAt(from(90))).toBeLessThan(DRAGON_ROOST_TOP_M - 20);
     expect(groundElevationAt(from(500))).toBeLessThan(-1);
   });
 
