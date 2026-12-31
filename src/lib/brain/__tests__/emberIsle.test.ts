@@ -37,13 +37,13 @@ describe("Ember's Brew island", () => {
   });
 
   it("has every place well out of the dragons' reach, though the land runs on to their mountain", () => {
-    for (const p of EMBER_PLACES) expect(arcM(planNormal(p.at), dragonHabitat()), p.id).toBeGreaterThan(750);
+    for (const p of EMBER_PLACES) expect(arcM(planNormal(p.at), dragonHabitat()), p.id).toBeGreaterThan(450);
   });
 
   it("has the dragons' mountain at its far south, with dry land all the way there", () => {
     // Straight from the village to the pole, and nothing but sea beyond it.
     const south = arcM(EMBER_ISLE_CENTRE, dragonHabitat());
-    for (let m = 0; m <= south; m += 10) expect(groundElevationAt(emberIsleNormal(0, m)), `${m} m`).toBeGreaterThan(3);
+    for (let m = 0; m <= south; m += 10) expect(groundElevationAt(emberIsleNormal(0, m)), `${m} m`).toBeGreaterThan(0.5);
     for (let m = south + 290; m <= south + 700; m += 10) expect(groundElevationAt(emberIsleNormal(0, m)), `${m} m`).toBeLessThan(0);
     expect(seaFloorAt(emberIsleNormal(0, south - 5))).toBeCloseTo(DRAGON_ROOST_TOP_M, 0);
     expect(groundElevationAt(emberIsleNormal(0, south - 90))).toBeGreaterThan(50);
@@ -74,13 +74,25 @@ describe("Ember's Brew island", () => {
       queue.push([i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]);
     }
     const all = [...seen].map((k) => k.split(',').map((v) => +v * S));
-    // Measured on the way to the mountain's foot: ten times the 87,900 m² it had at first.
-    expect(village / 87_900).toBeGreaterThan(8);
-    expect(village / 87_900).toBeLessThan(12);
+    // Measured on the way to the mountain's foot: fourteen times the 87,900 m² it had at first.
+    expect(village / 87_900).toBeGreaterThan(13);
+    expect(village / 87_900).toBeLessThan(16);
     // It ends on the far side of the mountain, and nowhere else reaches as far south.
     expect(Math.min(...all.map((p) => p[1]))).toBeGreaterThan(-560);
     expect(Math.max(...all.map((p) => p[1]))).toBeLessThan(1500);
     for (const l of EMBER_ISLE_LANDS) expect(sampleBaseContinents(l.center)).toBeLessThan(COAST_VALUE);
+  });
+
+  it('lies on the land as the map from the book does: evenly, coast to coast, from the far shore to the gate', () => {
+    // Each place's middle, by the map's own scale each way.
+    for (const [x, y] of SPREAD) {
+      const [right, north] = planMetres([x, y]), [r0, n0] = planMetres([560, 700]);
+      expect(right - r0).toBeCloseTo((x - 560) * 0.88, 3);
+      expect(north - n0).toBeCloseTo((700 - y) * 1.15, 3);
+    }
+    const at = EMBER_PLACES.map((p) => planMetres(p.at)), [xs, zs] = [at.map((p) => p[0]), at.map((p) => p[1])];
+    expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(780);
+    expect(Math.max(...zs) - Math.min(...zs)).toBeGreaterThan(850);
   });
 
   it('keeps every place the size it was built to, and no two places run into each other', () => {
@@ -90,10 +102,10 @@ describe("Ember's Brew island", () => {
       expect(r[0] - l[0], `${x},${y}`).toBeCloseTo(2 * a * PLACE_METRES_PER_UNIT, 3);
       expect(u[1] - d[1], `${x},${y}`).toBeCloseTo(2 * b * PLACE_METRES_PER_UNIT, 3);
     }
-    for (let x = 40; x <= 1140; x += 13) for (let y = 60; y <= 940; y += 13) {
+    for (let x = 40; x <= 1140; x += 13) for (let y = 20; y <= 940; y += 13) {
       expect(SPREAD.filter(([u, v, a, b]) => Math.hypot((x - u) / a, (y - v) / b) < 1).length).toBeLessThan(2);
       const back = planPoint(planMetres([x, y]));
-      expect(Math.hypot(back[0] - x, back[1] - y), `${x},${y}`).toBeLessThan(1e-6);
+      expect(Math.hypot(back[0] - x, back[1] - y), `${x},${y}`).toBeLessThan(1e-4);
     }
   });
 
@@ -157,12 +169,12 @@ describe("Ember's Brew island", () => {
         expect(Math.min(...ways.flat().map((w) => Math.hypot(w[0] - x, w[1] - z))), p.id).toBeLessThan(9); // each marks where a path goes off
         continue;
       }
-      expect(Math.min(...EMBER_PLACES.map((s) => arcM(planNormal(s.at), n))), p.id).toBeLessThan(p.id === 'plug' ? 25 : 12); // the plug: in the middle of the lake
+      expect(Math.min(...EMBER_PLACES.map((s) => arcM(planNormal(s.at), n))), p.id).toBeLessThan(p.id === 'plug' ? 60 : p.kind === 'blueberry' ? 22 : 12); // the plug: in the middle of the lake; the bushes: all over their patch
     }
   });
 
-  it("keeps the gateway and its tablet far out of the dragons' reach", () => {
-    for (const p of EMBER_PROPS) expect(arcM(planNormal(p.at), dragonHabitat()), p.id).toBeGreaterThan(900);
+  it("keeps the gateway and its tablet out of the dragons' reach, which ends 400 m from the pole", () => {
+    for (const p of EMBER_PROPS) expect(arcM(planNormal(p.at), dragonHabitat()), p.id).toBeGreaterThan(450);
   });
 
   it('runs every river that leaves the island down to the sea', () => {

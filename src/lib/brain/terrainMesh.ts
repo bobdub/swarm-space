@@ -157,6 +157,8 @@ export function sampleTerrainLift(localN: Vec3): number {
   return hit ? hit.t - EARTH_RADIUS : 0;
 }
 
+const AROUND = [0, -1, 1] as const;
+
 /** The triangle the GPU draws along an Earth-local normal, for anything that must match its corners. */
 export function terrainHitAt(localN: Vec3): TerrainHit | null {
   const g = getTerrainGrid();
@@ -175,10 +177,12 @@ export function terrainHitAt(localN: Vec3): TerrainHit | null {
   let i0 = 0, i1 = 0, i2 = 0;
   // Test this cell and its neighbours: floating-point rounding at a cell
   // edge must never pick a triangle the ray does not pass through.
-  for (let oy = -1; oy <= 1; oy++) {
+  // Its own cell first: once the ray is well inside a triangle no other can hold it.
+  search: for (const oy of AROUND) {
     const cy = iy + oy;
     if (cy < 0 || cy >= H) continue;
-    for (let ox = -1; ox <= 1; ox++) {
+    for (const ox of AROUND) {
+      if (best && best.inside > 1e-6) break search;
       const cx = (ix + ox + W) % W;
       const a = cy * (W + 1) + cx + 1;
       const b = cy * (W + 1) + cx;

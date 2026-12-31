@@ -57,9 +57,15 @@ const CATCH_UP_DAYS = 20;
 
 const count = (p: WildPatch, kind: string) => p.pieces.reduce((n, x) => n + (x.kind === kind ? 1 : 0), 0);
 
+/**
+ * Patches of the two natural islets that Ember's Brew has since grown up to and round, and how many flowers each had then:
+ * bees could live there before that land did, and their history is worked out from it.
+ */
+const OLD_ISLET_FLOWERS = new Map([[12277, 1], [12445, 1], [12500, 2], [12534, 2], [12644, 3], [12733, 1], [12788, 1], [13086, 2], [13175, 1], [13209, 1], [13230, 2], [13264, 1], [13285, 1], [13319, 1]]);
+
 function livable(site: number): boolean {
-  // Bees never settled on Ember's Brew: their history is older than the island, and stays as it was.
-  if (isByEmberIsle(wildPatchCentre(site))) return false;
+  // Bees never settled on Ember's Brew: their history is older than that land, and stays as it was.
+  if (isByEmberIsle(wildPatchCentre(site))) return OLD_ISLET_FLOWERS.has(site);
   const p = wildPatch(site);
   return !!p && count(p, 'tree') >= MIN_TREES && count(p, 'flower') >= MIN_FLOWERS;
 }
@@ -78,7 +84,7 @@ export const beeGround: BeeGround = {
     if (!place) {
       const warm = 1 - Math.abs(siteNormal(site)[1]);
       const patch = site === VILLAGE_SITE ? null : wildPatch(site);
-      const flowers = patch ? count(patch, 'flower') : 4;
+      const flowers = OLD_ISLET_FLOWERS.get(site) ?? (patch ? count(patch, 'flower') : 4);
       place = {
         env: { ...defaultEnv(hash32(0xbee, site)), depthM: 0, land: true, temperature: q16(0.2 + 0.6 * warm), latLight: q16(0.5 + 0.5 * warm) },
         forage: 0.85 + 0.05 * flowers,
