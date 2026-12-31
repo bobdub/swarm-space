@@ -86,7 +86,9 @@ export const EMBER_HOUSES: readonly EmberHouse[] = [
       { kind: 'recipe', x: -7.17, z: 3.5, turn: 1 }, { kind: 'notes', x: 7.17, z: 3.6, turn: 3 }, { kind: 'hat', x: 1.7, z: 4.53, turn: 2 },
       ...chairs(-4.6, 3), ...chairs(4.4, 2.9), ...chairs(-4.8, 0.6),
       { kind: 'fireplace', x: -6.85, z: -1.2, turn: 1 },
-      { kind: 'barrel', x: -2.4, z: -4 }, { kind: 'barrel', x: -1.5, z: -4 }, { kind: 'barrel', x: 0.6, z: -4 }, { kind: 'barrel', x: 6.4, z: -4 },
+      { kind: 'barrel', x: -2.4, z: -4 }, { kind: 'barrel', x: -1.5, z: -4 }, { kind: 'barrel', x: 0.6, z: -4 }, { kind: 'barrel', x: 6.7, z: -4 },
+      // Where Cliff sleeps, ashore.
+      { kind: 'bed', x: 3.2, z: -3.8, turn: 1 },
     ],
     lamp: [0, 2.7, 1.2],
   }),
@@ -101,7 +103,8 @@ export const EMBER_HOUSES: readonly EmberHouse[] = [
     stairs: [{ x: -2.7, z: -3.04, run: 4.4, width: 1.1, level: 0 }],
     furniture: [
       { kind: 'fireplace', x: -4.7, z: 0, turn: 1 }, { kind: 'chair', x: -3.1, z: 0.6, turn: 3 }, ...chairs(3.2, 1.2),
-      { kind: 'bed', x: -4.2, z: 1.9, level: 1 }, { kind: 'bed', x: 4.2, z: 1.9, level: 1 }, { kind: 'basket', x: 2.2, z: 2.9 },
+      // Her own bed, the children's, and two for guests of the bar.
+      ...[-4.2, -2.1, 0, 2.1, 4.2].map((x): Furniture => ({ kind: 'bed', x, z: 1.9, level: 1 })), { kind: 'basket', x: 2.2, z: 2.9 },
     ],
     lamp: [0, 2.2, 0.8],
   }),

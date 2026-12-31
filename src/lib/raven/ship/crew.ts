@@ -271,7 +271,7 @@ export function saySight(name: string, { metres, turn, rise, behind }: Sight): s
   return `${name}: ${sayFar(metres)}, ${behind ? `round ${behind}, ` : ''}${way || 'dead ahead'}`;
 }
 
-const sayFar = (metres: number) => (metres < 1000 ? `${Math.round(metres / 10) * 10} m` : `${(metres / 1000).toFixed(1)} km`);
+export const sayFar = (metres: number) => (metres < 1000 ? `${Math.round(metres / 10) * 10} m` : metres < 1e6 ? `${(metres / 1000).toFixed(1)} km` : `${Math.round(metres / 1000).toLocaleString('en')} km`);
 
 export function sayBearing({ metres, turn }: { metres: number; turn: number }): string {
   if (metres < 40) return 'right below';

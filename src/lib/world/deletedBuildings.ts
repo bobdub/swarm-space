@@ -10,8 +10,9 @@
  * Trading Stands and Fire Pits are left out: a stand's goods wait for the
  * next stand (`standVaults.ts`), and a pit put back would burn anew.
  */
+import { recordPoseAt } from '@/lib/brain/recordSky';
 import { getCurrentUser } from '@/lib/auth';
-import { getEarthPoseAt, STRUCTURE_SHELL_RADIUS, type Vec3 } from '@/lib/brain/earth';
+import { STRUCTURE_SHELL_RADIUS, type Vec3 } from '@/lib/brain/earth';
 import { BLANK_BAR_ID, TRADING_STAND_ID, USER_HOUSE_ID } from '@/lib/brain/prefabHouseCatalog';
 import { sampleSurfaceLift } from '@/lib/brain/surfaceProfile';
 import { groundToScene, landUnder } from '@/lib/brain/worldGround';
@@ -112,7 +113,7 @@ function fromId(tomb: PlacementTombstone, actorId: string): PlacementRecord | nu
   // The id has this device's own time; the ground turned by the network's.
   for (const skew of new Set([networkNow() - Date.now(), 0])) {
     const placedAtPoseTime = poseTimeFromCreatedAt(builtAt + skew);
-    const pose = getEarthPoseAt(placedAtPoseTime);
+    const pose = recordPoseAt(placedAtPoseTime);
     const { world, n } = landUnder(hitPoint, pose);
     const ground = world === 'earth'
       ? STRUCTURE_SHELL_RADIUS + sampleSurfaceLift(n) - Math.hypot(...hitPoint.map((v, i) => v - pose.center[i]))

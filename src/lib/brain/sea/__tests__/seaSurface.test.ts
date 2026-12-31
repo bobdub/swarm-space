@@ -54,20 +54,22 @@ describe('sea surface', () => {
     expect(tideAt(n)).toBe(tideAt(n, 5000));
   });
 
-  it('brings two high waters a day at a fixed place', () => {
+  it('brings two high waters each time the Moon comes round', () => {
     const n: Vec3 = [1, 0, 0];
     const t0 = 3_000_000;
+    const days = 30;
     let highs = 0;
     let prev = tideAt(n, t0 - 60);
     let rising = tideAt(n, t0) > prev;
-    for (let s = 0; s <= GAME_DAY_SECONDS; s += 60) {
+    for (let s = 0; s <= days * GAME_DAY_SECONDS; s += 60) {
       const h = tideAt(n, t0 + s);
       const up = h > prev;
       if (rising && !up) highs++;
       rising = up;
       prev = h;
     }
-    expect(highs).toBe(2);
+    // It comes round once a day, less once for every time it circles the Earth.
+    expect(Math.abs(highs - 2 * days * (1 - 1 / LUNAR_CYCLE_DAYS))).toBeLessThan(3);
   });
 
   it('swings between spring and neap tides through the month', () => {

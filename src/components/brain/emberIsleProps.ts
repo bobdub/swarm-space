@@ -79,7 +79,7 @@ function bigTree(): Part[] {
   return parts;
 }
 
-function troll(): Part[] {
+export function troll(): Part[] {
   const parts: Part[] = [
     [ball(0.62, 0, 0.95, 0).scale(1, 1, 0.85), TROLL], [tube(0.5, 0.62, 0.45, 0, 0.45, 0), CLOTH],
     [ball(0.36, 0, 1.62, 0.2), TROLL], [ball(0.13, 0, 1.7, 0.5), EYE], [ball(0.055, 0, 1.7, 0.62), INK],
@@ -199,11 +199,11 @@ export function blueberry(): Part[] {
 }
 
 export const EMBER_PROP_PARTS: Partial<Record<EmberPropKind, () => Part[]>> = {
-  ...EMBER_THING_PARTS, ship, ferry, plug, mailbox, signpost, grave, troll, underworld, fishingStand, gateway, tablet, hive,
+  ...EMBER_THING_PARTS, ship, ferry, plug, mailbox, signpost, grave, underworld, fishingStand, gateway, tablet,
 };
 
 /** The living ones, each a mesh of its own (`nature/StoryPlant.tsx`). */
-export const EMBER_LIVING_PARTS: Partial<Record<EmberPropKind, () => Part[]>> = { ...EMBER_PLANT_PARTS, bigTree, flower };
+export const EMBER_LIVING_PARTS: Partial<Record<EmberPropKind, () => Part[]>> = { ...EMBER_PLANT_PARTS, bigTree, flower, hive };
 
 /** Colours of the two kinds of bridge: deck and sides. */
 export const BRIDGE_COLORS = { stone: [STONE, DARK_STONE], wood: [WOOD, DARK_WOOD] } as const;

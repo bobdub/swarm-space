@@ -96,12 +96,13 @@ describe('the moon on the calendar', () => {
     }
   });
 
-  it('keeps each phase on its day of the month within a year, and one day earlier the next', () => {
-    const age = (d: number) => getWorldClock(at(d)).moonAge;
-    const gap = (a: number, b: number) => Math.abs(((a - b + 1.5) % 1) - 0.5);
-    for (let m = 1; m < MONTHS_PER_YEAR; m++) expect(gap(age(m * MONTH_DAYS), age(0))).toBeLessThan(0.01);
-    expect(gap(age(GAME_YEAR_DAYS - 1), age(0))).toBeLessThan(0.01);
-    expect(gap(age(GAME_YEAR_DAYS), age(1))).toBeLessThan(0.01);
-    expect(MONTH_DAYS).toBe(LUNAR_CYCLE_DAYS);
+  it('goes from new Moon to new Moon as gravity has it, whatever the month', () => {
+    const news: number[] = [];
+    for (let h = 0, was = getWorldClock(at(0)).moonAge; h < 24 * 100; h++) {
+      const { moonAge } = getWorldClock(at(h / 24));
+      if (moonAge < was - 0.5) news.push(h / 24);
+      was = moonAge;
+    }
+    expect((news.at(-1)! - news[0]) / (news.length - 1)).toBeCloseTo(LUNAR_CYCLE_DAYS, 1);
   });
 });

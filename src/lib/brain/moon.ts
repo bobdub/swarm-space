@@ -31,14 +31,11 @@ const unit = (v: Vec3): Vec3 => {
  * World axes of the Moon's frame: y towards its north (the way its orbit turns
  * about), x away from the Earth.
  */
-export function moonAxes(pose: Pick<EarthPose, 'center' | 'moon'>): { x: Vec3; y: Vec3; z: Vec3 } {
+export function moonAxes(pose: Pick<EarthPose, 'center' | 'moon' | 'moonNorth'>): { x: Vec3; y: Vec3; z: Vec3 } {
   const x = unit([pose.moon[0] - pose.center[0], pose.moon[1] - pose.center[1], pose.moon[2] - pose.center[2]]);
-  // The orbit is a circle through +X tilted about it (`getMoonOffsetAt`), so this is square to it always.
-  const z = unit(cross(x, NORTH));
+  const z = unit(cross(x, pose.moonNorth));
   return { x, y: cross(z, x), z };
 }
-const TILT = Math.asin(0.18);
-const NORTH: Vec3 = [0, Math.cos(TILT), Math.sin(TILT)];
 
 /** The Moon's frame, Earth-local. */
 export function moonFrame(pose: EarthPose = getEarthPose()): Frame {

@@ -39,8 +39,8 @@ import { WILD_REGROW_MS, wildTaken } from './wildTaken';
 import { groundElevationAt } from '../groundHeight';
 import { BEACH_TOP_M } from '../beach';
 import { isPolarIce } from '../emberIsle/emberIsleSite';
-import { onEmberTrace } from '../emberIsle/emberIslePlan';
-import { emberPlantPatches } from '../emberIsle/emberPlants';
+import { EMBER_PROPS, onEmberTrace } from '../emberIsle/emberIslePlan';
+import { EMBER_PLANT_KINDS, emberPlantPatches } from '../emberIsle/emberPlants';
 import { getVolcanoOrgan, SHARED_VOLCANO_ANCHOR_ID } from '../volcanoOrgan';
 import { isUnderRaven } from '@/lib/raven/ship/berth';
 import { getBuilderBlockEngine } from '../builderBlockEngine';
@@ -160,6 +160,9 @@ function getLattice(): Float64Array {
   lattice = out;
   return out;
 }
+
+/** The skeps of Ember's Brew: the last of the story's patches. */
+export const EMBER_HIVE_PATCH = WILD_PATCH_COUNT + EMBER_PROPS.filter((p) => EMBER_PLANT_KINDS[p.kind]).length;
 
 /** Centre (Earth-local unit normal) of patch `i`. */
 export function wildPatchCentre(i: number): Vec3 {
