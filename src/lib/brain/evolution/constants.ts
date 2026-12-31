@@ -49,8 +49,8 @@ export const MAX_CELLS = 48;
 export const FOUNDER_CELLS = 20;
 export const MAX_LINEAGES = 12;
 export const MAX_NURSERIES = 8;
-/** Nurseries, the shore and the meadow beside each, and the village pond. */
-export const MAX_LIFE_SITES = 3 * MAX_NURSERIES + 1;
+/** Nurseries, the shore, the meadow and the three newcomers' places beside each, and the village pond. */
+export const MAX_LIFE_SITES = 6 * MAX_NURSERIES + 1;
 export const MAX_BIRTHS_PER_TICK = 3;
 
 // ── Nursery geometry ───────────────────────────────────────────────────
