@@ -7,11 +7,12 @@
  * other hand tools do.
  */
 import { FISHING_ROD_ID, type Prefab } from '@/lib/brain/prefabHouseCatalog';
+import { UNICYCLE_ID } from '@/lib/brain/unicycle';
 import { checkAffordable, describeMissing, prefabCostFor, spendMaterials, type MaterialCost } from '@/lib/world/materials';
 
 const KEY = 'crafted-tools:';
 /** Tools that cost their materials the first time. */
-const CRAFTED: ReadonlySet<string> = new Set([FISHING_ROD_ID]);
+const CRAFTED: ReadonlySet<string> = new Set([FISHING_ROD_ID, UNICYCLE_ID]);
 
 function made(actorId: string): string[] {
   try {

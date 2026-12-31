@@ -22,6 +22,9 @@ import { waterLevelAt } from '@/lib/brain/waterLevel';
 import { BUCKET_GRIP_Y, BucketModel, isBucket } from '@/components/world/BucketModel';
 import { FishingRodModel, ROD_TIP_M } from '@/components/world/FishingRodModel';
 import { TOOL_HEIGHT, ToolModel } from '@/components/world/ToolModel';
+import { SEAT_M, UnicycleModel } from '@/components/world/UnicycleModel';
+import { isUnicycle } from '@/lib/brain/unicycle';
+import { isRiding } from '@/lib/brain/riding';
 import { toolLook, type ToolShape } from '@/components/world/toolLook';
 import { subscribeSwingFx } from '@/lib/world/swingFxBus';
 
@@ -31,6 +34,9 @@ interface Props {
 
 /** Under a metre from the eye, a full-size bucket would hide the ground. */
 const BUCKET_CLOSE_SCALE = 0.5;
+
+/** Carried by its seat, afloat or off the Earth; full size it would fill the view. */
+const UNICYCLE_IN_HAND = 0.6;
 
 /** Seen from behind the avatar, a tool is drawn nearer its real size. */
 const TOOL_FAR_SCALE = 1.6;
@@ -100,7 +106,8 @@ export function HeldToolMesh({ selfId }: Props) {
       anchor = [camera.position.x, camera.position.y, camera.position.z];
     }
 
-    g.visible = true;
+    // Ridden, it is under the player (`RemoteAvatarBody`), not in their hand.
+    g.visible = !(isUnicycle(held?.prefabId) && isRiding());
     // right = forward × up
     const rx = fwd[1] * up[2] - fwd[2] * up[1];
     const ry = fwd[2] * up[0] - fwd[0] * up[2];
@@ -170,6 +177,15 @@ export function HeldToolMesh({ selfId }: Props) {
           <group position={[0, -BUCKET_GRIP_Y * 0.5, 0]} rotation={[0, 0.35, 0]}>
             <BucketModel raised glow={0.12} />
           </group>
+        </group>
+      </group>
+    );
+  }
+  if (isUnicycle(held.prefabId)) {
+    return (
+      <group ref={groupRef}>
+        <group ref={pivotRef}>
+          <group position={[0, -SEAT_M * UNICYCLE_IN_HAND, 0]} rotation={[0, 0.5, 0]} scale={UNICYCLE_IN_HAND}><UnicycleModel /></group>
         </group>
       </group>
     );

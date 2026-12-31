@@ -7,6 +7,7 @@ import type { ReactNode } from 'react';
 import { getToolAny, type ToolActionKind } from '@/lib/brain/toolCatalog';
 import { rodColors } from '@/components/world/rodColors';
 import { CORD, DARK_WOOD, GOLD, IRON, PENNANT, STONE, WOOD } from '@/components/world/toolLook';
+import { UNICYCLE_ID } from '@/lib/brain/unicycle';
 import { FIRE_PIT_ID, FISHING_ROD_ID, TRADING_STAND_ID, type Prefab } from '@/lib/brain/prefabHouseCatalog';
 
 const EDGE = { stroke: '#1f2937', strokeOpacity: 0.45, strokeWidth: 0.6, strokeLinejoin: 'round' as const };
@@ -103,6 +104,17 @@ const BY_ID: Record<string, ReactNode> = {
     </>
   ),
   [FISHING_ROD_ID]: rod(WOOD),
+  [UNICYCLE_ID]: (
+    <>
+      <circle cx="12" cy="16" r="6.6" stroke="#2b2624" strokeWidth="2" fill="none" />
+      <circle cx="12" cy="16" r="5.3" stroke={WOOD} strokeWidth="1" fill="none" />
+      <path d="M12 10.7v10.6M6.7 16h10.6M8.3 12.3l7.4 7.4M15.7 12.3l-7.4 7.4" stroke={WOOD} strokeWidth="0.6" />
+      <path d="M12 16V3.5" stroke={IRON} strokeWidth="1.7" />
+      <path d="M12 16L15.6 18.2" stroke={IRON} strokeWidth="1.4" />
+      <path d="M14.2 18.6h3.2" stroke={DARK_WOOD} strokeWidth="1.5" strokeLinecap="round" />
+      <path d="M7 1.8Q12 3.4 17 1.2Q17.6 4.4 12 4.6Q7.4 4.6 7 1.8Z" fill={PENNANT} {...EDGE} />
+    </>
+  ),
   [FIRE_PIT_ID]: (
     <>
       <path d="M12 1.5Q18.5 8 17 13.5Q16 17.5 12 17.5Q8 17.5 7 13.5Q6.4 10.5 9 8Q9.4 10 10.6 10.4Q9.8 5.5 12 1.5Z" fill="#f97316" />

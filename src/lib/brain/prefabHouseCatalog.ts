@@ -23,6 +23,7 @@
  * physics engine, or React. Placement flows through
  * `getBuilderBlockEngine().placeBlock(...)`.
  */
+import { UNICYCLE_ID } from './unicycle';
 import type { LabPicture } from '@/lib/world/labPicture';
 import { SHELL_DEFS, INNER_SYMBOLS } from '@/lib/brain/elements';
 import { ELEMENT_COLORS, blendColor } from '@/lib/virtualHub/compoundCatalog';
@@ -360,6 +361,20 @@ const SPECS: PrefabSpec[] = [
     yawSnapStep: Math.PI / 4,
     compositeCost: true,
     extraGoods: { dirt: 1 },
+  },
+  {
+    // Bent ash rim, spokes, fork and seat post (cellulose), a cord-bound tyre
+    // and seat, and an iron axle with its cranks. About 8 kg.
+    id: UNICYCLE_ID,
+    label: 'Unicycle',
+    sectionId: 'tools',
+    formula: 'C₂₀H₁₂Fe₄',
+    constituents: [{ symbol: 'C', count: 20 }, { symbol: 'H', count: 12 }, { symbol: 'Fe', count: 4 }],
+    density: 0.9,
+    width: 0.4, depth: 0.6, height: 0.95,
+    solidFraction: 0.04,
+    yawSnapStep: Math.PI / 4,
+    compositeCost: true,
   },
   // Fire Pit — a ring of fieldstones. Placed from the Tools tab like any
   // build; once standing, anyone nearby can light it with gathered Wood

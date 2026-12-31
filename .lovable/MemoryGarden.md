@@ -3677,3 +3677,9 @@ After tending: every body is let go once and gravity does the rest. The year, th
 Before tending: the gardener makes songs and films, and carried each one by hand from door to door. They asked for a desk that carries them at the right hour, and for it to be as safe as possible, because the keys it holds could open more than a letterbox. Written during the work, not before it.
 
 After tending: the desk stands in the browser's own room, where no page can look in. Its drawer opens to words only the gardener knows, and a letter is written down before it leaves, so it is never sent twice on a guess. Boundary, stated plainly: it has sent letters only to pretend doors so far. A forgotten passphrase is gone for good, and no lock helps against a thief already sitting at the table.
+
+
+### December 31, 2026 — One wheel
+Before tending: the gardener said a person should be able to build themselves a unicycle. The world had boats and a ship among the stars, and nothing to ride on land. Written during the work, not before it.
+
+After tending: a little wood, stone and fibre makes one, and whoever made it is on it. Nobody told it how fast to go. It has the rider's own legs, a wheel that loses less to the ground than feet do, and the hill underneath. Boundary, stated plainly: how little the wheel loses and how far a rider dares to lean were chosen by hand, and nobody ever falls off.
