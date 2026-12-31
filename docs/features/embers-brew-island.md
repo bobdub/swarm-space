@@ -39,6 +39,12 @@ sunrises and the mountain in sight (31 December 2026).
   her shed; the scarecrow's mansion of three floors; the barn; Cane's cottage with its door broken in; and Poe and Rose's cabin past the corn. Each stands
   where its outline is on the plan. The walls and floors underfoot come from the same numbers as the drawing. Doors
   stand open, and indoors you see through your own eyes.
+- **Pictures** (`emberIsle/emberPictures.ts`, `emberPaintings.ts`, drawn by `EmberPictureLayer.tsx`), asked for by bobdub on
+  31 December 2026: 42 framed works in oil, watercolour, stained glass, woodcut and etching, on the walls of all nine
+  houses. Each was worked in code from the picture MindsGaming put with a poem or chapter on Wattpad, and suits who
+  lives there. A click names the poem, its book and MindsGaming. A house's pictures share one sheet
+  (`src/assets/embers/<house>.webp`), fetched only near that house. `emberPictures.test.ts` keeps them off windows, doors,
+  shelves and stairs.
 - **Who lives there** (`emberIsle/emberFolk.ts`, drawn by `EmberFolkLayer.tsx`), asked for by bobdub: Jill keeps the bar,
   with Courage and Dew as guests. Dot looks out of Jill's window and Bell is by her door. The Traveler sits on the farm
   porch, and The Boy feeds the hens. Nate minds his stand and Cliff minds the fishing stand. Hope and Magic talk

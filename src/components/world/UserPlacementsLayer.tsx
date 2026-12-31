@@ -22,6 +22,10 @@ import { idleDays, isMainBrainScope, MAIN_BRAIN_IDLE_MS } from '@/lib/world/plac
 import { FIRE_PIT_DAYS, firePitDaysLeft } from '@/lib/world/firePitLife';
 import { getPrefab, isCarriedPrefab, FIRE_PIT_ID, TRADING_STAND_ID } from '@/lib/brain/prefabHouseCatalog';
 import { BucketModel, isBucket } from '@/components/world/BucketModel';
+import { FishingRodModel, ROD_BUTT_M } from '@/components/world/FishingRodModel';
+import { ToolModel } from '@/components/world/ToolModel';
+import { toolLook } from '@/components/world/toolLook';
+import { isFishingRod } from '@/lib/brain/sea/handRod';
 import { StructurePlacement } from '@/components/world/StructurePlacement';
 import { castMovingId, getPendingCast, subscribeCast, type PendingCast } from '@/lib/world/assetCaster';
 import { crowdedPlacements } from '@/lib/world/standingStructures';
@@ -189,6 +193,10 @@ export function UserPlacementsLayer({
                     />
                   ) : isBucket(prefab.id) ? (
                     <BucketModel glow={selected ? 0.28 : targeted ? 0.2 : 0} />
+                  ) : isFishingRod(prefab.id) ? (
+                    <group position={[0, ROD_BUTT_M, 0]}><FishingRodModel prefabId={prefab.id} /></group>
+                  ) : toolLook(prefab.id) ? (
+                    <ToolModel prefabId={prefab.id} glow={selected ? 0.28 : targeted ? 0.2 : 0} />
                   ) : (
                   <mesh
                     position={[0, prefab.height / 2, 0]}

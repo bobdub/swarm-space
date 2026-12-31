@@ -7,7 +7,8 @@ import { getOwnLand, type MapLandmark } from '@/lib/brain/mapLandmarks';
 import { getNorthFrame, mapToCanvas, projectToMap, type NorthFrame } from '@/lib/brain/mapProjection';
 import { bearingTo, compassPoint, formatDistance, getViewHeading } from '@/lib/brain/navigation';
 import type { Body } from '@/lib/brain/uqrcPhysics';
-import { POOL_BED_M, VERDANE_POOLS } from '@/lib/brain/verdanePools';
+import { PLANET_POOLS, POOL_BED_M } from '@/lib/brain/planetPools';
+import { isPlanet } from '@/lib/brain/planets';
 import { dirOverWorld, worldRadius } from '@/lib/brain/worldGround';
 import type { BlockStatus } from '@/lib/world/boundaryMarker';
 import { landClaimsVersion } from '@/lib/world/landClaimsStore';
@@ -78,7 +79,7 @@ export class GroundMapView {
       return Math.abs(e) > range * 1.05 || Math.abs(nn) > range * 1.05 ? null : mapToCanvas(e, nn, size, range);
     };
 
-    const pools = world === 'verdane' ? VERDANE_POOLS : [];
+    const pools = isPlanet(world) ? PLANET_POOLS[world] : [];
     ctx.fillStyle = 'hsl(190, 70%, 45%)';
     for (const p of pools) {
       const at = toMap(p.n);

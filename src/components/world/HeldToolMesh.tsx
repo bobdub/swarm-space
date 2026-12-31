@@ -12,7 +12,6 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { getHeldTool, subscribeHeldTool, type HeldTool } from '@/lib/world/heldToolStore';
 import { getPrefab } from '@/lib/brain/prefabHouseCatalog';
-import { getToolAny } from '@/lib/brain/toolCatalog';
 import { facingForward } from '@/lib/brain/facing';
 import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
 import { EARTH_RADIUS, EYE_LIFT, earthLocalToWorld, getEarthPose, getEarthPoseTime } from '@/lib/brain/earth';
@@ -22,6 +21,8 @@ import { groundElevationAt } from '@/lib/brain/groundHeight';
 import { waterLevelAt } from '@/lib/brain/waterLevel';
 import { BUCKET_GRIP_Y, BucketModel, isBucket } from '@/components/world/BucketModel';
 import { FishingRodModel, ROD_TIP_M } from '@/components/world/FishingRodModel';
+import { TOOL_HEIGHT, ToolModel } from '@/components/world/ToolModel';
+import { toolLook, type ToolShape } from '@/components/world/toolLook';
 import { subscribeSwingFx } from '@/lib/world/swingFxBus';
 
 interface Props {
@@ -30,6 +31,27 @@ interface Props {
 
 /** Under a metre from the eye, a full-size bucket would hide the ground. */
 const BUCKET_CLOSE_SCALE = 0.5;
+
+/** Seen from behind the avatar, a tool is drawn nearer its real size. */
+const TOOL_FAR_SCALE = 1.6;
+
+/** How far a tool's top stands above the hand (m), whatever its length: high enough to be in view looking level. */
+const TOP_ABOVE_HAND = 0.2;
+
+/**
+ * Length in the hand (m), where a full-size shovel would fill the view and a
+ * knife be lost in it, and the turn that shows its outline: a cutting edge
+ * points ahead and inwards, a flat blade faces the player, and a pennant flies inwards, clear of the buttons.
+ */
+const IN_HAND: Record<ToolShape, { length: number; yaw: number }> = {
+  knife: { length: 0.3, yaw: 2.5 },
+  axe: { length: 0.5, yaw: 2.4 },
+  shovel: { length: 0.66, yaw: 0.35 },
+  pick: { length: 0.54, yaw: 0.6 },
+  sickle: { length: 0.42, yaw: 2.6 },
+  marker: { length: 0.62, yaw: 2.85 },
+  salt: { length: 0.11, yaw: 0.4 },
+};
 
 export function HeldToolMesh({ selfId }: Props) {
   const [held, setHeld] = useState<HeldTool | null>(() => getHeldTool());
@@ -45,17 +67,6 @@ export function HeldToolMesh({ selfId }: Props) {
   }), []);
 
   const prefab = held ? getPrefab(held.prefabId) : null;
-  const tool = held ? getToolAny(held.prefabId) : null;
-
-  const dims = useMemo(() => {
-    const mass = tool?.mass ?? 1;
-    // First-person held scale: the tool sits ~0.6 m from the eye, so it
-    // needs to read at arm's length rather than at world scale.
-    // Held at ~0.8 m from the eye: a 1.5 m handle filled a third of the
-    // screen. Keep it reading as a tool, not a billboard.
-    const handle = Math.max(0.28, Math.min(0.52, 0.24 + mass * 0.03));
-    return { handle, head: Math.max(0.09, Math.min(0.17, 0.08 + mass * 0.012)) };
-  }, [tool]);
 
   useFrame(({ camera }) => {
     const g = groupRef.current;
@@ -102,11 +113,13 @@ export function HeldToolMesh({ selfId }: Props) {
     const bob = Math.sin(performance.now() / 900) * 0.03;
     const OUT = 0.78;   // forward from the eye
     // To the right hand (portrait fov is narrow). Seen over the shoulder, a
-    // bucket goes wider still, or the avatar's own head hides it; close up it
+    // tool goes wider still, or the avatar's own head hides it (a rod
+    // reaches past it); close up a bucket
     // is broader than a handle, so it sits further in.
     const overShoulder = Math.hypot(camera.position.x - anchor[0], camera.position.y - anchor[1], camera.position.z - anchor[2]) > 1;
     const bucket = isBucket(held?.prefabId);
-    const SIDE = bucket ? (overShoulder ? 0.42 : 0.11) : 0.16;
+    const rod = isFishingRod(held?.prefabId);
+    const SIDE = overShoulder && !rod ? 0.42 : bucket ? 0.11 : 0.16;
     const DROP = 0.30 - bob;  // below eye line
     g.position.set(
       anchor[0] + fwd[0] * OUT + (rx / rLen) * SIDE - up[0] * DROP,
@@ -134,6 +147,7 @@ export function HeldToolMesh({ selfId }: Props) {
         p.rotation.x = 0.3 - swing * 1.5;
         p.position.set(0, -swing * 0.06, -swing * 0.18);
       } else {
+        p.scale.setScalar(overShoulder && !rod ? TOOL_FAR_SCALE : 1);
         p.rotation.x = -0.35 - swing * 1.5;
         p.rotation.z = swing * 0.25;
       }
@@ -160,32 +174,16 @@ export function HeldToolMesh({ selfId }: Props) {
       </group>
     );
   }
-  const headColor = prefab.color;
+  const look = toolLook(held.prefabId);
+  if (!look) return null;
+  const { length, yaw } = IN_HAND[look.shape];
 
   return (
     <group ref={groupRef}>
-      <group ref={pivotRef} scale={1.15}>
-        {/* Handle */}
-        <mesh position={[0, -dims.handle / 2, 0]} castShadow>
-          <cylinderGeometry args={[0.022, 0.027, dims.handle, 8]} />
-          <meshStandardMaterial color="#6b4f2a" roughness={0.9} />
-        </mesh>
-        {/* Head */}
-        <mesh position={[0, 0.04, 0]} castShadow>
-          <boxGeometry args={[dims.head * 1.6, dims.head, dims.head * 0.45]} />
-          <meshStandardMaterial
-            color={headColor}
-            roughness={0.35}
-            metalness={0.55}
-            emissive={headColor}
-            emissiveIntensity={0.18}
-          />
-        </mesh>
-        {/* Binding */}
-        <mesh position={[0, -0.08, 0]}>
-          <torusGeometry args={[0.05, 0.014, 6, 12]} />
-          <meshStandardMaterial color="#3d2c18" roughness={1} />
-        </mesh>
+      <group ref={pivotRef}>
+        <group position={[0, TOP_ABOVE_HAND - length, 0]} rotation={[0, yaw, 0]} scale={length / TOOL_HEIGHT[look.shape]}>
+          <ToolModel prefabId={held.prefabId} glow={0.12} />
+        </group>
       </group>
     </group>
   );

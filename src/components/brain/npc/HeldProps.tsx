@@ -2,17 +2,25 @@
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { toolKindOf } from '@/lib/brain/npc/npcTools';
-import { getPrefab } from '@/lib/brain/prefabHouseCatalog';
-import { BUCKET_GRIP_Y, BucketModel } from '@/components/world/BucketModel';
+import { BUCKET_GRIP_Y, BucketModel, isBucket } from '@/components/world/BucketModel';
 import { FishingRodModel } from '@/components/world/FishingRodModel';
+import { TOOL_HEIGHT, ToolModel } from '@/components/world/ToolModel';
+import { toolLook, type ToolShape } from '@/components/world/toolLook';
 import { SHARK_BELLY, SHARK_COLOR, sharkGeometries } from '@/components/brain/sea/sharkShape';
 
 /** Villagers are small: a full-size bucket would drag on the ground. */
 const NPC_BUCKET_SCALE = 0.55;
 const NPC_ROD_SCALE = 0.55;
 
+/** Length in a villager's hand (m), and how far up it the hand holds. */
+const NPC_LONG_TOOL = { length: 0.44, grip: 0.45 };
+const NPC_TOOL: Partial<Record<ToolShape, typeof NPC_LONG_TOOL>> = {
+  knife: { length: 0.22, grip: 0.22 },
+  sickle: { length: 0.32, grip: 0.18 },
+};
+
 export function HeldToolMesh({ prefabId }: { prefabId: string }) {
-  if (toolKindOf(prefabId) === 'carry') {
+  if (isBucket(prefabId)) {
     // Hanging from the hand by its handle.
     return (
       <group position={[0, -0.02 - BUCKET_GRIP_Y * NPC_BUCKET_SCALE, 0]} scale={NPC_BUCKET_SCALE}>
@@ -23,18 +31,13 @@ export function HeldToolMesh({ prefabId }: { prefabId: string }) {
   if (toolKindOf(prefabId) === 'fish') {
     return <group scale={NPC_ROD_SCALE}><FishingRodModel prefabId={prefabId} /></group>;
   }
-  const color = getPrefab(prefabId)?.color ?? '#9ca3af';
+  const look = toolLook(prefabId);
+  if (!look) return null;
+  const { length, grip } = NPC_TOOL[look.shape] ?? NPC_LONG_TOOL;
   return (
-    <>
-      <mesh castShadow>
-        <cylinderGeometry args={[0.014, 0.014, 0.42, 8]} />
-        <meshStandardMaterial color="#8b5a2b" roughness={0.85} />
-      </mesh>
-      <mesh position={[0.03, 0.19, 0]} castShadow>
-        <boxGeometry args={[0.08, 0.05, 0.02]} />
-        <meshStandardMaterial color={color} roughness={0.5} metalness={0.2} />
-      </mesh>
-    </>
+    <group position={[0, -length * grip, 0]} scale={length / TOOL_HEIGHT[look.shape]}>
+      <ToolModel prefabId={prefabId} />
+    </group>
   );
 }
 

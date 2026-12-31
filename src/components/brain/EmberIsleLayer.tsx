@@ -33,6 +33,7 @@ import { BOARD_NUDGE, GROUND_NUDGE, MAIL_BOARD, SIGN_ARM, signArm, BRIDGE_COLORS
 import { EmberBees, EmberFolkLayer } from './EmberFolkLayer';
 import { EMBER_SIGNS, signArms } from '@/lib/brain/emberIsle/emberSigns';
 import { EmberGraveWords } from './EmberGraveWords';
+import { EmberPictureLayer, frameParts } from './EmberPictureLayer';
 import { EmberRelicLayer } from './EmberRelicLayer';
 import { EmberTabletWords } from './EmberTabletWords';
 import { Lamp } from './Lamp';
@@ -141,6 +142,7 @@ function buildHouses(): { solid: THREE.BufferGeometry; glow: THREE.BufferGeometr
   const solid: Part[] = [], glow: Part[] = [];
   for (const site of emberHouseSites()) {
     const matrix = houseMatrix(site), made = buildEmberHouse(site);
+    made.parts.push(...frameParts(site.house));
     for (const [g] of [...made.parts, ...made.glow]) g.applyMatrix4(matrix);
     solid.push(...made.parts); glow.push(...made.glow);
   }
@@ -366,6 +368,7 @@ export function EmberIsleLayer({ selfId }: { selfId?: string }) {
             position={new THREE.Vector3(...site.house.lamp).applyMatrix4(houseMatrix(site)).toArray()} />
         ))}
         <EmberGraveWords place={propMatrix} />
+        <EmberPictureLayer sites={emberHouseSites()} matrixOf={houseMatrix} />
         <EmberTabletWords matrix={propMatrix(EMBER_PROPS.find((p) => p.kind === 'tablet')!)} />
         <EmberCropLayer middle={middle} material={paint} />
         <EmberRelicLayer middle={middle} selfId={selfId} grave={propMatrix(EMBER_PROPS.find((p) => p.id === 'bartender')!)} />
