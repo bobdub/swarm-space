@@ -268,6 +268,7 @@ export class SoftRenderer {
     const many = mesh as THREE.InstancedMesh;
     let own: THREE.Sphere | null;
     if (many.isInstancedMesh) { if (!many.boundingSphere) many.computeBoundingSphere(); own = many.boundingSphere; }
+    else if ((mesh as THREE.SkinnedMesh).boundingSphere) own = (mesh as THREE.SkinnedMesh).boundingSphere;
     else { if (!geometry.boundingSphere) geometry.computeBoundingSphere(); own = geometry.boundingSphere; }
     if (!own) return true;
     return this.frustum.intersectsSphere(this.ball.copy(own).applyMatrix4(mesh.matrixWorld));
@@ -294,12 +295,7 @@ export class SoftRenderer {
     const colours = drawn || paint ? new Float32Array(triangles * 3) : null;
     for (let t = 0; t < triangles; t++) {
       const a = index ? index[t * 3] : t * 3, b = index ? index[t * 3 + 1] : t * 3 + 1, c = index ? index[t * 3 + 2] : t * 3 + 2;
-      const ax = points[a * 3], ay = points[a * 3 + 1], az = points[a * 3 + 2];
-      const ux = points[b * 3] - ax, uy = points[b * 3 + 1] - ay, uz = points[b * 3 + 2] - az;
-      const wx = points[c * 3] - ax, wy = points[c * 3 + 1] - ay, wz = points[c * 3 + 2] - az;
-      const x = uy * wz - uz * wy, y = uz * wx - ux * wz, z = ux * wy - uy * wx;
-      const l = Math.hypot(x, y, z) || 1;
-      normals[t * 3] = x / l; normals[t * 3 + 1] = y / l; normals[t * 3 + 2] = z / l;
+      this.across(points, index, t, normals);
       if (!colours) continue;
       for (let k = 0; k < 3; k++) {
         colours[t * 3 + k] = drawn ? (drawn[a * 3 + k] + drawn[b * 3 + k] + drawn[c * 3 + k]) / 3
@@ -309,6 +305,44 @@ export class SoftRenderer {
     const made = { version, points, index, corners, normals, colours };
     this.faces.set(geometry, made);
     return made;
+  }
+
+  /** A body as its bones hold it now. Worked out each time, because one geometry can be worn by several. */
+  private bent(mesh: THREE.SkinnedMesh, rest: Faces): Faces {
+    const { skinIndex, skinWeight } = mesh.geometry.attributes;
+    mesh.skeleton?.update();
+    const bones = mesh.skeleton?.boneMatrices;
+    if (!bones || !skinIndex || !skinWeight) return rest;
+    // From the body at rest to the body as it stands, once for each bone.
+    const moved = new Float32Array(bones.length), whole = new THREE.Matrix4();
+    for (let b = 0; b < bones.length; b += 16) whole.fromArray(bones, b).premultiply(mesh.bindMatrixInverse).multiply(mesh.bindMatrix).toArray(moved, b);
+    const { index, corners, points: from } = rest;
+    const points = new Float32Array(from.length), normals = new Float32Array(rest.normals.length);
+    for (let i = 0; i < from.length / 3; i++) {
+      const vx = from[i * 3], vy = from[i * 3 + 1], vz = from[i * 3 + 2];
+      let x = 0, y = 0, z = 0;
+      for (let k = 0; k < 4; k++) {
+        const share = skinWeight.getComponent(i, k);
+        if (share === 0) continue;
+        const b = skinIndex.getComponent(i, k) * 16;
+        x += share * (moved[b] * vx + moved[b + 4] * vy + moved[b + 8] * vz + moved[b + 12]);
+        y += share * (moved[b + 1] * vx + moved[b + 5] * vy + moved[b + 9] * vz + moved[b + 13]);
+        z += share * (moved[b + 2] * vx + moved[b + 6] * vy + moved[b + 10] * vz + moved[b + 14]);
+      }
+      points[i * 3] = x; points[i * 3 + 1] = y; points[i * 3 + 2] = z;
+    }
+    for (let t = 0; t < (corners / 3 | 0); t++) this.across(points, index, t, normals);
+    return { ...rest, points, normals };
+  }
+
+  /** The way triangle `t` faces, into `normals`. */
+  private across(points: Float32Array, index: ArrayLike<number> | null, t: number, normals: Float32Array) {
+    const a = (index ? index[t * 3] : t * 3) * 3, b = (index ? index[t * 3 + 1] : t * 3 + 1) * 3, c = (index ? index[t * 3 + 2] : t * 3 + 2) * 3;
+    const ux = points[b] - points[a], uy = points[b + 1] - points[a + 1], uz = points[b + 2] - points[a + 2];
+    const wx = points[c] - points[a], wy = points[c + 1] - points[a + 1], wz = points[c + 2] - points[a + 2];
+    const x = uy * wz - uz * wy, y = uz * wx - ux * wz, z = ux * wy - uy * wx;
+    const l = Math.hypot(x, y, z) || 1;
+    normals[t * 3] = x / l; normals[t * 3 + 1] = y / l; normals[t * 3 + 2] = z / l;
   }
 
   /** The planet's colours as its shader mixes them (EarthBody.tsx), a corner at a time, and the sea as a lid over its bed. */
@@ -531,7 +565,8 @@ export class SoftRenderer {
     if (tint) { r *= tint[0]; g *= tint[1]; b *= tint[2]; }
     if (material.blending === THREE.AdditiveBlending) alpha *= 0.4;
     if (alpha < 0.03) return;
-    const faces = this.facesOf(mesh.geometry, material);
+    const rest = this.facesOf(mesh.geometry, material);
+    const faces = (mesh as THREE.SkinnedMesh).isSkinnedMesh ? this.bent(mesh as THREE.SkinnedMesh, rest) : rest;
     const painted = ground || material.vertexColors ? faces.colours : null;
     const lit = ground || !!plain.emissive;
     let er = 0, eg = 0, eb = 0;

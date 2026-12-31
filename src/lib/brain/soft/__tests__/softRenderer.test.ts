@@ -152,6 +152,25 @@ describe('SoftRenderer', () => {
     expect(v.centre()).not.toEqual(red);
   });
 
+  it('bends a body with its bones', () => {
+    const geometry = new THREE.BoxGeometry(2, 2, 2);
+    const count = geometry.attributes.position.count;
+    geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(new Uint16Array(count * 4), 4));
+    geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(Array.from({ length: count * 4 }, (_, i) => (i % 4 ? 0 : 1)), 4));
+    const body = new THREE.SkinnedMesh(geometry, new THREE.MeshBasicMaterial({ color: '#ff0000', toneMapped: false }));
+    const bone = new THREE.Bone();
+    body.add(bone);
+    body.bind(new THREE.Skeleton([bone]));
+    const scene = new THREE.Scene();
+    scene.add(body);
+    const v = view(scene);
+    expect(v.centre()).toEqual([255, 0, 0]);
+    bone.position.x = 2.5;
+    expect(v.centre()).not.toEqual([255, 0, 0]);
+    const r = v.draw();
+    expect(at(r, 85, 30)).toEqual([255, 0, 0]);
+  });
+
   it('fades stars with the daylight', () => {
     const scene = new THREE.Scene();
     const geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, 0, 0]), 3));
