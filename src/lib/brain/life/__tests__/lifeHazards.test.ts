@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { EARTH_RADIUS, GAME_DAY_SECONDS, type Vec3 } from '@/lib/brain/earth';
-import { DRAGON_GENESIS_S, dragonHabitat } from '@/lib/brain/dragons';
+import { DRAGON_GENESIS_S, dragonFlightAt, dragonHabitat, dragonLivesAt } from '@/lib/brain/dragons';
 import { HUNGER_SECONDS } from '../lifeMetrics';
 import { DRAGON_STRIKE_COOLDOWN_S, _resetLifeHazardsForTest, dragonLocalPosition, tryDragonStrike } from '../lifeHazards';
 
@@ -22,10 +22,18 @@ describe('lifeHazards: polar dragons', () => {
   });
 
   it('breathes on the ground straight below it', () => {
-    const d = dragonLocalPosition(1, T)!;
+    let t = T;
+    while (dragonFlightAt(dragonLivesAt(t)[1], t).resting) t += 60;
+    const d = dragonLocalPosition(1, t)!;
     const r = Math.hypot(...d);
     const ground: Vec3 = [d[0] / r * EARTH_RADIUS, d[1] / r * EARTH_RADIUS, d[2] / r * EARTH_RADIUS];
-    expect(tryDragonStrike(ground, T)).toEqual({ slot: 1, kind: 'breath' });
+    expect(tryDragonStrike(ground, t)).toEqual({ slot: 1, kind: 'breath' });
+  });
+
+  it('strikes nobody while it sleeps on the nest', () => {
+    let t = T;
+    while (!dragonFlightAt(dragonLivesAt(t)[0], t).resting) t += 1;
+    expect(tryDragonStrike(dragonLocalPosition(0, t + 30)!, t + 30)).toBeNull();
   });
 
   it('leaves the village side of the world alone', () => {

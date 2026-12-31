@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { DRAGON_ROOST_TOP_M } from '@/lib/brain/dragons';
 import { GAME_DAY_SECONDS, earthLocalToWorld, getEarthPose, setEarthPoseTime, type EarthPose, type Vec3 } from '@/lib/brain/earth';
 import { EARTH_FRAME, footingById, fromFrame, registerFooting, toFrame, worldToEarthLocal } from '@/lib/brain/footing';
 import { getMapLandmarks } from '@/lib/brain/mapLandmarks';
@@ -109,7 +110,7 @@ describe('the autopilot', () => {
     expect(metresFrom(w.raven.landed()!.pose.up, volcano.n, WORLDS.earth.radius)).toBeLessThan(470);
   });
 
-  it('crosses the highest peak without leaving for space', () => {
+  it("crosses the dragons' mountain without leaving for space", () => {
     const throne = getMapLandmarks().find((m) => m.kind === 'dragonRoost')!.n;
     const w = pilot();
     const m = (w.raven as unknown as { motion: { n: Vec3; h: Vec3; r: number } });
@@ -136,7 +137,7 @@ describe('the autopilot', () => {
       expect(decodeRaven(w.sent().rv, w.now)).not.toBeNull();
       return !w.raven.autopilot();
     });
-    expect(high).toBeGreaterThan(WORLDS.earth.level);
+    expect(high).toBeGreaterThan(DRAGON_ROOST_TOP_M);
     expect(space).toBe(false);
     // The ground around the goal may be under water: the nearest that will do is near enough.
     expect(w.raven.landed()).not.toBeNull();

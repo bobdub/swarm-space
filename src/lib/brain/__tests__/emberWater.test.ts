@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { EARTH_RADIUS } from '../earth';
-import { EMBER_BRIDGES, EMBER_PROPS, EMBER_SHIP, EMBER_TRACES, bridgeAxis, bridgeRiseAt, emberIsleNormal, planMetres, planNormal, traceLine } from '../emberIsle/emberIslePlan';
+import { EMBER_BRIDGES, EMBER_FENCES, EMBER_PROPS, EMBER_SHIP, EMBER_TRACES, bridgeAxis, bridgeRiseAt, emberIsleNormal, fenceLine, planMetres, planNormal, traceLine } from '../emberIsle/emberIslePlan';
 import { EMBER_DRY, EMBER_GRID, STEP_M, emberBankAt, emberLevelMap, emberWater, emberWaterDepthAt, emberWaterGroundAt, emberWaterLevelAt } from '../emberIsle/emberWater';
+import { emberCrops } from '../emberIsle/emberCrops';
+import { BOARD_NUDGE, GRAVE_FACE, GROUND_NUDGE } from '@/components/brain/emberIsleProps';
 import { SHIP, emberBoatDecks, shipHalfBeam } from '../emberIsle/emberBoats';
 import { emberSolidDeck } from '../emberIsle/emberSolids';
 import { emberHouseSites } from '../emberIsle/emberHouses';
@@ -107,5 +109,30 @@ describe("the water of Ember's Brew", () => {
     }
     expect(wet).toBeGreaterThan(20);
     expect(map[0]).toBe(EMBER_DRY);
+  });
+
+  it('keeps every fence, field and crop out of the water, and fences and pumpkins off the paths', () => {
+    const cut = (x: number, z: number) => emberWaterGroundAt(emberIsleNormal(x, z)) !== null;
+    const ways = EMBER_TRACES.filter((t) => t.kind === 'road' || t.kind === 'path').map((t) => ({ t, line: traceLine(t, 0.5) }));
+    const way = (x: number, z: number) => ways.find(({ t, line }) => line.some((p) => Math.hypot(p[0] - x, p[1] - z) < t.widthM / 2 + 0.1))?.t.id;
+    for (const f of EMBER_FENCES) for (const [x, z] of fenceLine(f.points)) {
+      expect(cut(x, z), `${f.id} ${x},${z}`).toBe(false);
+      expect(way(x, z), `${f.id} ${x},${z}`).toBeUndefined();
+    }
+    for (const t of EMBER_TRACES.filter((f) => f.kind === 'field')) {
+      const [[x0, z1], , [x1, z0]] = t.points.map(planMetres);
+      for (let x = x0; x <= x1; x += 0.8) for (let z = z0; z <= z1; z += 0.8) {
+        expect(cut(x, z), `${t.id} ${x},${z}`).toBe(false);
+        // Only the corn has a way through it, to the cabin.
+        if (t.id !== 'corn-field') expect(way(x, z), `${t.id} ${x},${z}`).toBeUndefined();
+      }
+    }
+    for (const [kind, crops] of Object.entries(emberCrops())) for (const c of crops) expect(cut(c.x, c.z), kind).toBe(false);
+  });
+
+  it('writes on a gravestone nearer the eye than the stone is drawn', () => {
+    expect(BOARD_NUDGE.factor).toBeLessThan(GROUND_NUDGE.factor);
+    expect(BOARD_NUDGE.units).toBeLessThan(GROUND_NUDGE.units);
+    expect(GRAVE_FACE.z).toBeGreaterThan(0.09);
   });
 });

@@ -29,7 +29,8 @@ claims, signatures, fences, signs and roads are the same records as at home. Wha
 - They have no water, so every block can be owned.
 - The ground map of each world draws its land and, zoomed in, the lines between blocks (`blockLines` in `src/lib/brain/groundMap.ts`).
 - The space map shows a flag on each piece of your land, with the distance to the nearest. When the nearest is off the map, its flag is pinned to the edge, or beside the pin of its own world when both lie the same way.
-- You can [build there](player-buildings.md#on-the-moon-and-the-planets) on your own land. Nothing can be dug yet.
+- You can [build there](player-buildings.md#on-the-moon-and-the-planets) on your own land, and [reshape its ground](terraforming.md).
+- Land there is marked with boulders instead of a picket fence, with the same ways in and the owner's name on a slab.
 
 ## Known boundaries
 

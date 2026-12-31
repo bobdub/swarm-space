@@ -1,5 +1,6 @@
 /** Draws the ground of the Moon or a planet (`groundMap.ts`) on the mini-map: you in the middle, north up. */
 import { getEarthPose, type Vec3 } from '@/lib/brain/earth';
+import { groundVersion } from '@/lib/brain/globe';
 import {
   blockLines, blockUnder, buildsOn, isOpposite, paintRelief, placeOn, plotsOn, ravenOn, type GroundWorld, type MapBuild, type PlotLook,
 } from '@/lib/brain/groundMap';
@@ -158,7 +159,7 @@ export class GroundMapView {
 
   /** Hills, land and the lines between blocks: painted now and then, and only moved in between. */
   private paintLayer(world: GroundWorld, frame: NorthFrame, range: number): void {
-    const key = `${world}|${range}|${landClaimsVersion()}`;
+    const key = `${world}|${range}|${landClaimsVersion()}|${groundVersion()}`;
     const radius = worldRadius(world);
     if (this.painted?.key === key
       && bearingTo(frame, this.painted.frame.up, radius).distanceM < Math.min(REPAINT_M, range * REPAINT_SHARE)) return;

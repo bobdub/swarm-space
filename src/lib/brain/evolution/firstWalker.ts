@@ -15,21 +15,22 @@
  */
 import { LANDING_EPOCH, LANDING_SHARE, SPECIES_MIN_EPOCHS } from './constants';
 import { shoreEnvOf, type Founder, type NurseryEnv } from './environment';
-import { canSettle, genesisCheckpoint, stepCheckpoint, type Lineage } from './lineage';
+import { canSettle, genesisCheckpoint, stepCheckpoint, type Checkpoint, type Lineage } from './lineage';
 
 /** A lineage found in the sea that can live on land. */
 export interface Lander extends Founder {
   nurseryId: string;
 }
 
-/** The first lineage of any nursery able to settle the land `landOf` makes beside it. */
+/** The first lineage of any nursery able to settle the land `landOf` makes beside it, within `maxEpochs` of where `startOf` begins them all. */
 export function findFirstLander(
   nurseries: ReadonlyArray<{ id: string; env: NurseryEnv }>, maxEpochs: number, landOf: (sea: NurseryEnv) => NurseryEnv,
+  startOf: (sea: NurseryEnv) => Checkpoint = genesisCheckpoint,
 ): Lander | null {
   const seas = nurseries.map((n) => ({
-    id: n.id, env: n.env, land: landOf(n.env), cp: genesisCheckpoint(n.env), tried: new Map<number, boolean>(),
+    id: n.id, env: n.env, land: landOf(n.env), cp: startOf(n.env), tried: new Map<number, boolean>(),
   }));
-  for (let epoch = 1; epoch <= maxEpochs; epoch++) {
+  for (let n = 1; n <= maxEpochs; n++) {
     let found: { id: string; l: Lineage } | null = null;
     for (const s of seas) {
       s.cp = stepCheckpoint(s.cp, s.env);
@@ -46,6 +47,7 @@ export function findFirstLander(
     }
     if (found) {
       const { id, l } = found;
+      const { epoch } = seas[0].cp;
       return {
         nurseryId: id, epoch, lineageId: l.id, speciesId: l.speciesId, generation: l.generation, depth: l.depth,
         genome: Array.from(l.genome), traits: Array.from(l.traits),

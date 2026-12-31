@@ -5,8 +5,10 @@
  * module finds the settled body in reach (`evolution/kin.ts`) and remembers
  * what this player has taken. The colonies themselves are never touched: a
  * taken body goes on living in the shared rules and is only no longer drawn
- * or offered here, until the next epoch founds its place again. Each lineage
- * gives once per place and epoch (10 minutes). That memory is the account's
+ * or offered here, until the next epoch (10 minutes) founds its place again.
+ * There is no quota: every body can be taken, each of them once. Only what
+ * has to grow back rests: the fruit of a tree that was picked, and the honey
+ * of a home that was emptied. That memory is the account's
  * (`accountKept.ts`), so neither a reload nor another of the player's devices
  * refills a beach; other players are never sent it.
  *
@@ -70,6 +72,9 @@ let fraction = 0;
 let cap = 0;
 /** What was taken in the epoch on screen, ready to look up, and the stored value it was made from. */
 let taken: (Taken & { from: Takes; epoch: number }) | null = null;
+/** Who came of whom, in the order they were born: this epoch's, and the last one's in case it is still being caught up on. */
+let births = new Map<string, readonly string[]>();
+let olderBirths: typeof births = new Map();
 /** Cuts landed on each tree-kin body, this session. */
 const cuts = new Map<string, number>();
 /** How far each dragon-kin has left its spot, in its site's metres. */
@@ -78,7 +83,16 @@ let prey: { n: Vec3; swimming: boolean; height: number } | null = null;
 let dragonsRestUntil = -Infinity;
 
 const bodyKey = (siteId: string, id: number) => `${siteId}:${id}`;
-const restKey = (b: Pick<EvolvedBody, 'siteId' | 'lineage'>, what = '') => `${b.siteId}:${b.lineage}${what}`;
+/** A tree whose fruit was picked. */
+const pickedKey = (body: string) => `${body}:picked`;
+/** Bees of a lineage share one home at a place, so its honey is taken from all of them at once. */
+const combKey = (b: Pick<EvolvedBody, 'siteId' | 'lineage'>) => `${b.siteId}:${b.lineage}:comb`;
+
+/** What was taken stays taken in all that comes of it. A picked tree stays picked, but its seedling bears its own fruit. */
+function inherit({ gone, rest }: Taken, from: string, born: readonly string[]): void {
+  if (gone.has(from)) for (const key of born) gone.add(key);
+  if (rest.has(pickedKey(from))) rest.add(pickedKey(born[0]));
+}
 
 function load(): Taken {
   const from = evolvedTakes.now();
@@ -86,6 +100,8 @@ function load(): Taken {
   if (taken?.from !== from || taken.epoch !== epoch) {
     const now = from[epoch];
     taken = { from, epoch, gone: new Set(now?.gone), rest: new Set(now?.rest) };
+    // It may have been taken on another device, before births this one has already seen.
+    for (const seen of [olderBirths, births]) for (const [parent, born] of seen) inherit(taken, parent, born);
   }
   return taken;
 }
@@ -104,6 +120,8 @@ export function publishLife(realized: ReadonlyArray<Realized<Nursery>>, epoch: n
   showEpoch(epoch);
   cuts.clear();
   leans.clear();
+  olderBirths = births;
+  births = new Map();
 }
 
 /** Has this player taken the body? Then it is not drawn. */
@@ -115,11 +133,11 @@ export function isTaken(siteId: string, id: number): boolean {
 export function followLife(siteId: string, e: Parameters<LifeTrace>[0]): void {
   if (e.type !== 'fission') return;
   const from = bodyKey(siteId, e.parentId);
-  const { gone } = load();
   const lean = leans.get(from);
   const cut = cuts.get(from);
   const born = e.daughters.map((id) => bodyKey(siteId, id));
-  if (gone.has(from) && !born.every((key) => gone.has(key))) take(born, []);
+  births.set(from, born);
+  inherit(load(), from, born);
   for (const key of born) {
     if (lean) leans.set(key, { ...lean });
     if (cut) cuts.set(key, cut);
@@ -189,29 +207,27 @@ const WORKS: Record<EvolvedWork, readonly KinKey[]> = {
   other: ['bee'],
 };
 
-const FRUIT = ':fruit';
-
-function rested(b: EvolvedBody, work: EvolvedWork): boolean {
+/** Is there nothing on it to gather until it has grown back? */
+function bare(b: EvolvedBody): boolean {
   const { rest } = load();
-  if (rest.has(restKey(b))) return true;
-  return work === 'gather' && (b.kin === 'tree' || b.kin === 'bee') && rest.has(restKey(b, FRUIT));
+  return b.kin === 'tree' ? rest.has(pickedKey(bodyKey(b.siteId, b.id))) : b.kin === 'bee' && rest.has(combKey(b));
 }
 
 /**
  * The nearest body within reach of feet at `n`, `height` m above mean sea level, that `work`
- * applies to. `spent` is true when all in reach have given what they have.
+ * applies to. `spent` is the kin in reach whose fruit or honey has all been gathered, when there is nothing else.
  */
-export function findEvolved(n: Vec3, height: number, work: EvolvedWork): { body: EvolvedBody | null; spent: boolean } {
+export function findEvolved(n: Vec3, height: number, work: EvolvedWork): { body: EvolvedBody | null; spent: KinKey | null } {
   let best: EvolvedBody | null = null;
   let bestD = Infinity;
-  let spent = false;
+  let spent: KinKey | null = null;
   for (const { body } of bodies(n, EVOLVED_REACH_M)) {
     if (!WORKS[work].includes(body.kin) || Math.abs(body.height - height) > REACH_HEIGHT_M) continue;
-    if (rested(body, work)) { spent = true; continue; }
+    if (work === 'gather' && bare(body)) { spent = body.kin; continue; }
     const d = arc(body.n, n);
     if (d < bestD) { best = body; bestD = d; }
   }
-  return { body: best, spent: !best && spent };
+  return { body: best, spent: best ? null : spent };
 }
 
 /** What stands nearest within reach of a tool that found nothing to do: its kin, or `changing` while it may only be watched. */
@@ -298,14 +314,14 @@ export function traitsOfEvolved(b: Pick<EvolvedBody, 'siteId' | 'id'>): SpeciesT
   return null;
 }
 
-/** The body is gone for this player, and its lineage rests here until the next epoch. */
+/** The body is gone for this player until the next epoch. Others of its kind are still there to take. */
 export function takeEvolved(b: EvolvedBody): void {
-  take([bodyKey(b.siteId, b.id)], [restKey(b)]);
+  take([bodyKey(b.siteId, b.id)], []);
 }
 
-/** Fruit or honey: the body stays, and its lineage has no more here until the next epoch. */
+/** Fruit or honey: the body stays, and that tree or that home has no more until the next epoch. */
 export function pickEvolved(b: EvolvedBody): void {
-  take([], [restKey(b, FRUIT)]);
+  take([], [b.kin === 'bee' ? combKey(b) : pickedKey(bodyKey(b.siteId, b.id))]);
 }
 
 /** The bees' home is broken: the whole colony of that lineage leaves, and settles elsewhere next epoch. */
@@ -316,7 +332,7 @@ export function scatterEvolved(b: EvolvedBody): void {
     const { cells, count } = r.life.colony;
     for (let i = 0; i < count; i++) if (cells.lineage[i] === b.lineage) gone.push(bodyKey(b.siteId, cells.id[i]));
   }
-  take(gone, [restKey(b)]);
+  take(gone, []);
 }
 
 /** One more cut on a tree-kin body; returns how many it has. */
@@ -342,7 +358,7 @@ function nearestCatch(n: Vec3, kin: 'fish' | 'shark', withinM: number, ref?: str
   let best: EvolvedBody | null = null;
   let bestD = Infinity;
   for (const { body, site } of bodies(n, withinM)) {
-    if (body.kin !== kin || rested(body, 'other') || (ref && refOf(body) !== ref)) continue;
+    if (body.kin !== kin || (ref && refOf(body) !== ref)) continue;
     if (land !== undefined && land !== (site.env.land === true)) continue;
     const d = arc(body.n, n);
     if (d < bestD) { best = body; bestD = d; }
@@ -391,7 +407,7 @@ export function strandedCatch(n: Vec3, dir: Vec3, reachM: number): { n: Vec3; re
   let best: EvolvedBody | null = null;
   let bestD = Infinity;
   for (const { body, site } of bodies(n, reachM)) {
-    if (!site.env.land || (body.kin !== 'fish' && body.kin !== 'shark') || rested(body, 'other')) continue;
+    if (!site.env.land || (body.kin !== 'fish' && body.kin !== 'shark')) continue;
     const d = arc(body.n, n);
     const ahead = ((body.n[0] - n[0]) * dir[0] + (body.n[1] - n[1]) * dir[1] + (body.n[2] - n[2]) * dir[2]) * EARTH_RADIUS;
     if (ahead < d * 0.7 || d >= bestD) continue;
@@ -466,6 +482,8 @@ export function _resetEvolvedHarvestForTest(forgetStored = true): void {
   fraction = 0;
   cap = 0;
   taken = null;
+  births = new Map();
+  olderBirths = new Map();
   showEpoch(-1);
   evolvedTakes.forget();
   cuts.clear();

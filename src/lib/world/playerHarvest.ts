@@ -40,6 +40,12 @@ export const HARVEST_LABOUR_PER_UNIT: Record<string, number> = {
   clay: 0.05,
   gold: 0.25,
   salt: 0.03,
+  obsidian: 0.05,
+  firegem: 0.25,
+  copper: 0.05,
+  jade: 0.25,
+  icecrystal: 0.05,
+  silver: 0.25,
 };
 
 const listeners = new Set<(kind: string, qty: number) => void>();

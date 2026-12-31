@@ -7,6 +7,9 @@
  * planets' ground is made with: whole numbers up to the last step, so no
  * graphics card can round a crack to another place. `CINDRA_VEIN_GLSL` must
  * stay the same formula as `veinAt` here and `noise` in `planets.ts`.
+ *
+ * A crack runs where the natural ground has it: digging or raising land there
+ * (`lib/world/terraform.ts`) neither moves it nor covers it.
  */
 import type { Vec3 } from './earth';
 import { BODY_LIFT_M } from './footing';
@@ -58,7 +61,7 @@ const { radius, globe } = PLANETS.cindra;
 export function veinAt(n: Vec3): number {
   const patch = smooth(PATCH.from, PATCH.to, patchAt(n, PATCH.scale));
   if (patch === 0) return 0;
-  return patch * (1 - smooth(0, VEIN_WIDTH, Math.abs(crackAt(n, (radius + globe.groundAt(n)) / VEIN_M) - 0.5)));
+  return patch * (1 - smooth(0, VEIN_WIDTH, Math.abs(crackAt(n, (radius + globe.naturalAt(n)) / VEIN_M) - 0.5)));
 }
 
 /** Is the ground there lava? */
