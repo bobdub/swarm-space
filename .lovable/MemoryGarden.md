@@ -3535,3 +3535,9 @@ After tending: the three doors stand first on the roadmap: a guarded local bridg
 Before tending: a newcomer called out and every relay carried the call, but what reached the others was only a note saying where the call was kept. Nobody could read it. The gardener found the place in the code. Written during the work, not before it.
 
 After tending: the call and the knock now travel as plain words, and old calls from people long gone are let go at the door. Boundary, stated plainly: this needs both sides on the new version and a relay that answers; when no relay does, newcomers still depend on the lobby.
+
+
+### December 31, 2026 — As many as are there
+Before tending: a hunter who met twelve creatures of one kind could take one, and the rest stood by untouchable for ten minutes. The gardener said nothing should stop a hand but nature. Written during the work, not before it.
+
+After tending: every creature and plant that is there can be taken, each once. Fruit and honey still have to grow back, tree by tree and comb by comb, and every place fills again within ten minutes. Boundary, stated plainly: a taken creature is gone only for the one who took it, and the shared life goes on unhurt.

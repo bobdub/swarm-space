@@ -30,6 +30,19 @@ A settled lineage follows the rules of the known life it is closest to
 Fish-kin and shark-kin that went ashore are caught by casting right at them.
 Eggs in the chickens' nests now need a Bucket too.
 
+## How much may be taken
+
+As much as is there. There is no quota on a kind, a place or a player: whoever
+finds twelve creatures can catch all twelve. What limits a catch is natural:
+
+- A body can be taken once, and whatever would have divided from it is gone
+  too. The place fills again when the next epoch founds it.
+- A picked tree bears again with the next epoch. The other trees beside it can
+  be picked meanwhile, and so can its seedlings once they are grown.
+- Bees of one lineage share a home at a place, so its honey is taken once and
+  the comb is full again with the next epoch.
+- Reach, the right tool, and a bite or a fight on the line.
+
 ## Dragon-kin
 
 They see a player 14 m off, run at them up to 12 m from their own spot, and
@@ -42,8 +55,7 @@ left alone.
 Nothing with other players. Yields go through `recordPlayerHarvest`, so offline gathers stay
 local. The colonies stay a pure function of the shared clock: a taken body goes
 on living there and is only no longer drawn or offered on that player's own
-devices until the next epoch. Each lineage gives once per place and epoch, which also
-survives a reload and holds for all devices of the account together. Another player therefore still sees what you took, and can
+devices until the next epoch. That survives a reload and holds for all devices of the account together. Another player therefore still sees what you took, and can
 take it too.
 
 ## What it is called

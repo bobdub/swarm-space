@@ -44,7 +44,7 @@ describe('species of the planets', () => {
     // From the Earth there is nothing there, and no tool works on it.
     expect(evolvedOnRay(from, down)).toBeNull();
     expect(evolvedInReach(n, hit.body.height)).toBeNull();
-    for (const work of ['gather', 'chop', 'hunt', 'other'] as const) expect(findEvolved(n, hit.body.height, work)).toEqual({ body: null, spent: false });
+    for (const work of ['gather', 'chop', 'hunt', 'other'] as const) expect(findEvolved(n, hit.body.height, work)).toEqual({ body: null, spent: null });
 
     // The wiki meets it again, as it looked, by the day it was found.
     const looks = traitsOfEvolved(hit.body)!;

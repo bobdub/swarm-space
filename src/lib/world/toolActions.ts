@@ -612,8 +612,12 @@ function tryWorkEvolved(toolPrefabId: string, selfId?: string): boolean {
   const height = Math.hypot(self.pos[0] - pose.center[0], self.pos[1] - pose.center[1], self.pos[2] - pose.center[2]) - EARTH_RADIUS;
   const { body, spent } = findEvolved(worldPosToLocalNormal(self.pos, pose), height, work);
   if (!body) {
-    if (spent) swingProgress(toolPrefabId, prefab.label, 'Nothing more to take from these for now. Give them a few minutes.');
-    return spent;
+    if (spent) {
+      swingProgress(toolPrefabId, prefab.label, spent === 'bee'
+        ? 'You have emptied this comb. The bees will fill it again in a few minutes.'
+        : 'You have picked this one bare. It will bear again in a few minutes.');
+    }
+    return spent !== null;
   }
   const r = EARTH_RADIUS + body.height + 0.3;
   const w = quatRotate(pose.spinQuat, [body.n[0] * r, body.n[1] * r, body.n[2] * r]);
