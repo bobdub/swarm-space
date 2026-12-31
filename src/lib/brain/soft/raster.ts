@@ -143,6 +143,27 @@ export class Raster {
     }
   }
 
+  /** A line one point wide, between two places on the picture. */
+  line(ax: number, ay: number, aw: number, bx: number, by: number, bw: number, rgba: number, alpha: number) {
+    const { width, height, colour, depth } = this;
+    const dx = bx - ax, dy = by - ay;
+    // One point for each column, or for each row where it is steep, taken in the middle of it so that none is missed.
+    const flat = Math.abs(dx) >= Math.abs(dy);
+    const start = flat ? ax : ay, long = flat ? dx : dy;
+    if (long === 0) return;
+    const first = Math.max(0, Math.ceil(Math.min(start, start + long) - 0.5));
+    const last = Math.min(flat ? width : height, Math.ceil(Math.max(start, start + long) - 0.5));
+    for (let n = first; n < last; n++) {
+      const k = (n + 0.5 - start) / long;
+      const x = flat ? n : Math.floor(ax + dx * k), y = flat ? Math.floor(ay + dy * k) : n;
+      if (x < 0 || y < 0 || x >= width || y >= height) continue;
+      const i = y * width + x, w = aw + (bw - aw) * k;
+      if (w <= depth[i]) continue;
+      const was = colour[i], mix = (shift: number) => ((was >>> shift) & 255) + (((rgba >>> shift) & 255) - ((was >>> shift) & 255)) * alpha;
+      colour[i] = (0xff000000 | (mix(16) << 16) | (mix(8) << 8) | mix(0)) >>> 0;
+    }
+  }
+
   private from = 0;
   private to = 0;
   private top(c: number[]) { return Math.max(0, Math.ceil(Math.min(c[1], c[4], c[7]) - 0.5)); }

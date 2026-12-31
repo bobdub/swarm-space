@@ -18,6 +18,8 @@ const SLOW_MS = 26, QUICK_MS = 12;
 const PACE_FRAMES = 40;
 /** How far off the ground still has its pattern (m, as 1/w). */
 const PATTERN_W = 0.016;
+/** Nearness times this is before all else. */
+const ON_TOP = 1e4;
 /** The ground from underneath: dark rock, as its shader has it. */
 const UNDERGROUND = 0xff0e0c0d;
 
@@ -194,6 +196,8 @@ export class SoftRenderer {
     const clear: { mesh: THREE.Mesh; far: number }[] = [];
     const dots: THREE.Points[] = [];
     const words: Words[] = [];
+    const lines: THREE.Line[] = [];
+    const signs: THREE.Sprite[] = [];
     this.lights = [];
     this.ambient = [0, 0, 0];
     this.hemis = [];
@@ -216,6 +220,8 @@ export class SoftRenderer {
             else solid.push(mesh);
           }
         } else if ((object as THREE.Points).isPoints) dots.push(object as THREE.Points);
+        else if ((object as THREE.Line).isLine) lines.push(object as THREE.Line);
+        else if ((object as THREE.Sprite).isSprite) signs.push(object as THREE.Sprite);
       }
       for (const child of object.children) visit(child);
     };
@@ -225,6 +231,8 @@ export class SoftRenderer {
     for (const mesh of solid) this.mesh(mesh);
     clear.sort((a, b) => b.far - a.far);
     for (const { mesh } of clear) this.mesh(mesh);
+    for (const each of lines) this.line(each);
+    for (const each of signs) this.sign(each, camera as THREE.PerspectiveCamera);
     if (raster.image) this.paper?.putImageData(raster.image, 0, 0);
     for (const text of words) this.text(text);
     stats.triangles = raster.triangles;
@@ -507,6 +515,61 @@ export class SoftRenderer {
     }
   }
 
+  private line(line: THREE.Line) {
+    const { width, height } = this.raster;
+    const position = line.geometry.attributes.position as THREE.BufferAttribute | undefined;
+    const material = line.material as THREE.LineBasicMaterial;
+    if (!position || !material.visible) return;
+    const c = material.color ?? (uniformsOf(material)?.uTint?.value as THREE.Color | undefined);
+    const alpha = material.transparent ? material.opacity : 1;
+    if (!c || alpha < 0.03) return;
+    const rgba = pack(display(c.r), display(c.g), display(c.b));
+    // A line on the ground would sink into it here and there.
+    const nearer = material.depthTest ? 1.004 : ON_TOP;
+    const m = this.full.multiplyMatrices(this.seen, line.matrixWorld).elements;
+    const index = line.geometry.index, range = line.geometry.drawRange;
+    const last = Math.min(index ? index.count : position.count, range.start + range.count);
+    const place = (n: number) => {
+      const i = index ? index.getX(n) : n, x = position.getX(i), y = position.getY(i), z = position.getZ(i);
+      return [m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[3] * x + m[7] * y + m[11] * z + m[15]];
+    };
+    const stretch = (a: number[], b: number[]) => {
+      if (a[2] <= NEAR_W && b[2] <= NEAR_W) return;
+      const ends = [a, b].map((end, i) => {
+        const other = i ? a : b;
+        // Cut off just in front of the eye.
+        const k = end[2] < NEAR_W ? (NEAR_W - end[2]) / (other[2] - end[2]) : 0;
+        const w = 1 / (end[2] + (other[2] - end[2]) * k);
+        return [((end[0] + (other[0] - end[0]) * k) * w + 1) * 0.5 * width, (1 - (end[1] + (other[1] - end[1]) * k) * w) * 0.5 * height, w * nearer];
+      });
+      this.raster.line(ends[0][0], ends[0][1], ends[0][2], ends[1][0], ends[1][1], ends[1][2], rgba, alpha);
+    };
+    const pairs = (line as THREE.LineSegments).isLineSegments;
+    for (let n = range.start; n + 1 < last; n += pairs ? 2 : 1) stretch(place(n), place(n + 1));
+    if ((line as THREE.LineLoop).isLineLoop && last - range.start > 2) stretch(place(last - 1), place(range.start));
+  }
+
+  /** A small sign that always faces the eye. */
+  private sign(sign: THREE.Sprite, camera: THREE.PerspectiveCamera) {
+    const { material, center } = sign;
+    const picture = material.visible && material.opacity > 0.3 && material.map ? this.pictureOf(material.map) : null;
+    if (!picture) return;
+    const w = sign.matrixWorld.elements, e = this.seen.elements, p = camera.projectionMatrix.elements;
+    const far = e[3] * w[12] + e[7] * w[13] + e[11] * w[14] + e[15];
+    if (far <= NEAR_W) return;
+    const { width, height } = this.raster;
+    const x = ((e[0] * w[12] + e[4] * w[13] + e[8] * w[14] + e[12]) / far + 1) * 0.5 * width;
+    const y = (1 - (e[1] * w[12] + e[5] * w[13] + e[9] * w[14] + e[13]) / far) * 0.5 * height;
+    const k = material.sizeAttenuation ? 1 / far : 1;
+    const wide = Math.hypot(w[0], w[1], w[2]) * p[0] * k * 0.5 * width, tall = Math.hypot(w[4], w[5], w[6]) * p[5] * k * 0.5 * height;
+    const left = x - wide * center.x, right = left + wide, low = y + tall * center.y, high = low - tall;
+    const near = (material.depthTest ? 1 : ON_TOP) / far;
+    const { width: pw, height: ph } = picture, { r, g, b } = material.color;
+    const light = [display(r), display(g), display(b)] as const;
+    this.raster.picture([left, high, near, right, high, near, left, low, near], [0, 0, pw, 0, 0, ph], picture, ...light);
+    this.raster.picture([right, high, near, right, low, near, left, low, near], [pw, 0, pw, ph, 0, ph], picture, ...light);
+  }
+
   private mesh(mesh: THREE.Mesh) {
     const many = mesh as THREE.InstancedMesh;
     const list = Array.isArray(mesh.material) ? mesh.material : null;
@@ -623,6 +686,8 @@ export class SoftRenderer {
       if (pw > NEAR_W) { const o = 1 / pw; at[i] = (px * o + 1) * halfW; at[i + 1] = (1 - py * o) * halfH; at[i + 2] = o; }
       else { at[i] = px; at[i + 1] = py; at[i + 2] = pw > 0 ? -1e-6 : pw - 1e-6; }
     }
+    // What asks to be seen through everything is as near as can be.
+    if (!material.depthTest) for (let i = 2; i < count; i += 3) if (at[i] > 0) at[i] *= ON_TOP;
     // Pulled towards the eye, as what lies flat on the ground asks to be.
     if (material.polygonOffset && material.polygonOffsetFactor < 0) {
       const nearer = 1 + Math.min(0.02, -material.polygonOffsetFactor * 0.002);

@@ -171,6 +171,44 @@ describe('SoftRenderer', () => {
     expect(at(r, 85, 30)).toEqual([255, 0, 0]);
   });
 
+  it('draws lines, and shows a marker through the ground when it asks for that', () => {
+    const scene = new THREE.Scene();
+    const material = new THREE.LineBasicMaterial({ color: '#00ff00' });
+    // From behind the eye to far off, through the middle of the picture.
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-50, 0, 0), new THREE.Vector3(50, 0, 0)]), material);
+    scene.add(line);
+    const v = view(scene);
+    const green = () => Array.from(v.draw().colour, rgb).filter((c) => c[1] === 255 && c[0] === 0).length;
+    expect(green()).toBeGreaterThanOrEqual(99);
+    line.geometry.setFromPoints([new THREE.Vector3(0.5, -0.5, 9), new THREE.Vector3(0.5, -0.5, -40)]);
+    expect(green()).toBeGreaterThan(5);
+    scene.add(box(new THREE.MeshBasicMaterial({ color: '#ff0000', toneMapped: false }), 1.5));
+    line.geometry.setFromPoints([new THREE.Vector3(-0.5, 0, 0), new THREE.Vector3(0.5, 0, 0)]);
+    expect(green()).toBe(0);
+    material.depthTest = false;
+    expect(green()).toBeGreaterThan(5);
+  });
+
+  it('turns a label towards the eye, the right way up, and hides it behind a wall', () => {
+    const map = new THREE.Texture();
+    const label = new THREE.Sprite(new THREE.SpriteMaterial({ map }));
+    label.scale.set(4, 2, 1);
+    label.rotation.y = Math.PI / 2;
+    const scene = new THREE.Scene();
+    scene.add(label);
+    const v = view(scene);
+    // Red above, blue below, as a canvas keeps them.
+    const picture = { width: 1, height: 2, data: new Uint32Array([0xff0000ff, 0xffff0000]) };
+    (v.gl as unknown as { pictures: Map<THREE.Texture, unknown> }).pictures.set(map, { version: map.version, picture });
+    let r = v.draw();
+    expect(at(r, 50, 25)[0]).toBeGreaterThan(250);
+    expect(at(r, 50, 34)[2]).toBeGreaterThan(250);
+    expect(at(r, 5, 30)).toEqual([0, 0, 0]);
+    scene.add(box(new THREE.MeshBasicMaterial({ color: '#00ff00', toneMapped: false }), 1.5));
+    r = v.draw();
+    expect(at(r, 50, 25)).toEqual([0, 255, 0]);
+  });
+
   it('fades stars with the daylight', () => {
     const scene = new THREE.Scene();
     const geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, 0, 0]), 3));
