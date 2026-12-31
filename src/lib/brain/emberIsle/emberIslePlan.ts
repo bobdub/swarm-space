@@ -6,7 +6,7 @@
  * dragon's mountain off the top) and laid on the ground at `METRES_PER_UNIT`
  * between the places and at `PLACE_METRES_PER_UNIT` inside each (`SPREAD`),
  * its top towards the mountain. The mountain itself, with Ember's Throne, is the
- * dragons' roost across the water (`dragons.ts`); the road to it ends at the shore. Roads, fields and
+ * dragons' roost at the land's far south (`dragons.ts`); the golden path runs from the gate to the roost's rock. Roads, fields and
  * water are marks on the ground, with a signpost at each place; the houses stand on their outlines here
  * (`emberHouses.ts`). The water is not real.
  */
@@ -336,6 +336,8 @@ export const EMBER_TRACES: readonly Trace[] = [
   { id: 'lake-path', kind: 'path', widthM: 2, points: [[958, 430], [880, 408], [800, 408], [722, 420], [640, 446], [560, 446], [445, 420]] },
   { id: 'cabin-path', kind: 'path', widthM: 1.8, points: [[168, 706], [176, 765], [188, 800], [189, 850], [197, 894]] },
   { id: 'yellow-bricks', kind: 'gold', widthM: 2.2, points: [[966, 184], [958, 150], [945, 112], [936, 78]] },
+  // From the gate over the empty land and up the mountain, as far as the bare rock under the throne.
+  { id: 'golden-path', kind: 'gold', widthM: 2.2, points: [[936, 78], [915, -60], [850, -300], [890, -560], [780, -820], [640, -1040], [590, -1256], [566, -1580]] },
   { id: 'sue-path', kind: 'path', widthM: 2, points: [[694, 638], [695, 603]] },
   { id: 'sons-trail', kind: 'path', widthM: 1.2, points: [[460, 800], [560, 850], [690, 838], [800, 800], [920, 775], [1012, 745], [1022, 714]] },
   building('bar-floor', 990, 683, 62, 40),
@@ -438,7 +440,7 @@ function clearDiscs() {
 export function emberMetres(n: Vec3): [number, number] | null {
   const dot = (v: Vec3) => n[0] * v[0] + n[1] * v[1] + n[2] * v[2];
   const up = dot(EMBER_ISLE_CENTRE);
-  if (up < 0.9) return null;
+  if (up < 0.8) return null; // About 1.1 km, past the end of the golden path.
   // Arc metres from the middle, as `emberIsleNormal` lays them out.
   const [r, f] = [dot(RIGHT), dot(EMBER_ISLE_NORTH)];
   const s = Math.hypot(r, f);

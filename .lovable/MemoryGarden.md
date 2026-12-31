@@ -1,5 +1,13 @@
 ## MemoryGarden
 
+### January 1, 2027 — One land, from the bar to the throne
+Before tending: the gardener said it should be a full continent, with the roost at its extreme south, as on the map from
+the book. This reflection was written while the work was under way.
+
+After tending: the sea between the village and the dragons is land now, thawed and green, and the golden path crosses it
+and climbs to the rock under the throne. The village did not move, so it keeps its sunrises. A boundary, stated plainly:
+the path leads to dragons, and dragons strike.
+
 ### January 1, 2027 — The island nobody could see
 Before tending: the gardener looked for the bigger island and found the old one. This reflection was written while the
 work was under way.

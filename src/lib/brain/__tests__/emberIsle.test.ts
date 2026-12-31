@@ -8,7 +8,7 @@ import { sampleSurfaceClass } from '../surfaceClass';
 import { sampleMapSurface } from '../mapSurface';
 import { getMapLandmarks } from '../mapLandmarks';
 import { skyCadenceAt } from '../skyCadence';
-import { EMBER_ISLE_CENTRE, EMBER_ISLE_LANDS, EMBER_THAW_M } from '../emberIsle/emberIsleSite';
+import { EMBER_ISLE_CENTRE, EMBER_ISLE_LANDS, isPolarIce } from '../emberIsle/emberIsleSite';
 import { emberBankAt } from '../emberIsle/emberWater';
 import {
   PLACE_METRES_PER_UNIT, planPoint, SPREAD, bridgeAxis, bridgeRiseAt, EMBER_BRIDGES, EMBER_ISLE_NORTH, EMBER_PLACES, EMBER_PROPS, EMBER_TRACES, emberIsleNormal, onEmberTrace, planMetres, planNormal, traceLine,
@@ -36,35 +36,51 @@ describe("Ember's Brew island", () => {
     expect(h.filter((s) => s.solarElevation > 0).length / h.length).toBeGreaterThan(0.15);
   });
 
-  it("is well out of the dragons' reach", () => {
-    for (const l of EMBER_ISLE_LANDS) expect(arcM(l.center, dragonHabitat()) - l.radiusM - EMBER_THAW_M[1]).toBeGreaterThan(400);
+  it("has every place well out of the dragons' reach, though the land runs on to their mountain", () => {
+    for (const p of EMBER_PLACES) expect(arcM(planNormal(p.at), dragonHabitat()), p.id).toBeGreaterThan(750);
   });
 
-  it("has the dragons' mountain as solid ground across the water", () => {
-    const [x, y, z] = EMBER_ISLE_CENTRE;
-    const l = Math.hypot(x, z);
-    const from = (m: number): Vec3 => [(x / l) * Math.sin(m / EARTH_RADIUS), y < 0 ? -Math.cos(m / EARTH_RADIUS) : 1, (z / l) * Math.sin(m / EARTH_RADIUS)];
-    expect(seaFloorAt(from(5))).toBeCloseTo(DRAGON_ROOST_TOP_M, 0);
-    expect(groundElevationAt(from(90))).toBeGreaterThan(50);
-    expect(groundElevationAt(from(90))).toBeLessThan(DRAGON_ROOST_TOP_M - 20);
-    expect(groundElevationAt(from(500))).toBeLessThan(-1);
+  it("has the dragons' mountain at its far south, with dry land all the way there", () => {
+    // Straight from the village to the pole, and nothing but sea beyond it.
+    const south = arcM(EMBER_ISLE_CENTRE, dragonHabitat());
+    for (let m = 0; m <= south; m += 10) expect(groundElevationAt(emberIsleNormal(0, m)), `${m} m`).toBeGreaterThan(3);
+    for (let m = south + 290; m <= south + 700; m += 10) expect(groundElevationAt(emberIsleNormal(0, m)), `${m} m`).toBeLessThan(0);
+    expect(seaFloorAt(emberIsleNormal(0, south - 5))).toBeCloseTo(DRAGON_ROOST_TOP_M, 0);
+    expect(groundElevationAt(emberIsleNormal(0, south - 90))).toBeGreaterThan(50);
+    expect(groundElevationAt(emberIsleNormal(0, south - 90))).toBeLessThan(DRAGON_ROOST_TOP_M - 20);
   });
 
-  it('is an island of its own: sea all round, no natural land near', () => {
-    // How far this is outside the island's two discs (m).
-    const past = (n: Vec3) => Math.min(...EMBER_ISLE_LANDS.map((l) => arcM(l.center, n) - l.radiusM));
-    let land = 0;
-    for (let x = -480; x <= 480; x += 10) for (let z = -540; z <= 480; z += 10) {
-      const n = emberIsleNormal(x, z), m = past(n);
-      if (m < 40) expect(sampleBaseContinents(n)).toBeLessThan(COAST_VALUE);
-      if (m > 15 && m < 40) expect(groundElevationAt(n)).toBeLessThan(0);
-      if (m < 40 && groundElevationAt(n) > 0) land += 100;
+  it('lays the golden path from the gate to the bare rock under the throne, no steeper than a walker can climb', () => {
+    const line = traceLine(EMBER_TRACES.find((t) => t.id === 'golden-path')!);
+    expect(Math.hypot(line[0][0] - planMetres([936, 78])[0], line[0][1] - planMetres([936, 78])[1])).toBeLessThan(1);
+    const end = arcM(emberIsleNormal(...line[line.length - 1]), dragonHabitat());
+    expect(end).toBeGreaterThan(104);
+    expect(end).toBeLessThan(135);
+    for (let i = 1; i < line.length; i++) {
+      const run = Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]);
+      expect(Math.abs(groundElevationAt(emberIsleNormal(...line[i])) - groundElevationAt(emberIsleNormal(...line[i - 1]))) / run).toBeLessThan(0.6);
     }
-    // Five times the 87,900 m² it had at first, as the owner asked, with the village at the roost's end.
-    expect(land / 87_900).toBeGreaterThan(4.8);
-    expect(land / 87_900).toBeLessThan(5.3);
-    expect(groundElevationAt(emberIsleNormal(0, 300))).toBeGreaterThan(0);
-    expect(groundElevationAt(emberIsleNormal(0, -400))).toBeGreaterThan(0);
+  });
+
+  it('is a continent of its own: sea between it and every other land but the mountain', () => {
+    // Everything that can be walked to from the bar, on squares of 10 m.
+    const S = 10, seen = new Set<string>(), queue: [number, number][] = [[0, 0]];
+    let village = 0;
+    while (queue.length) {
+      const [i, j] = queue.pop()!, key = `${i},${j}`;
+      if (seen.has(key) || groundElevationAt(emberIsleNormal(i * S, j * S)) <= 0) continue;
+      seen.add(key);
+      if (j * S < 800) village += S * S;
+      queue.push([i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]);
+    }
+    const all = [...seen].map((k) => k.split(',').map((v) => +v * S));
+    // Measured on the way to the mountain's foot: ten times the 87,900 m² it had at first.
+    expect(village / 87_900).toBeGreaterThan(8);
+    expect(village / 87_900).toBeLessThan(12);
+    // It ends on the far side of the mountain, and nowhere else reaches as far south.
+    expect(Math.min(...all.map((p) => p[1]))).toBeGreaterThan(-560);
+    expect(Math.max(...all.map((p) => p[1]))).toBeLessThan(1500);
+    for (const l of EMBER_ISLE_LANDS) expect(sampleBaseContinents(l.center)).toBeLessThan(COAST_VALUE);
   });
 
   it('keeps every place the size it was built to, and no two places run into each other', () => {
@@ -86,6 +102,10 @@ describe("Ember's Brew island", () => {
       if (arcM(l.center, n) < l.radiusM) expect(sampleSurfaceClass(n)).not.toBe('ice');
     }
     expect(sampleMapSurface(EMBER_ISLE_CENTRE)).toBe('land');
+    // The mountain keeps its snow, and so does the pole's other side.
+    expect(isPolarIce(dragonHabitat())).toBe(true);
+    expect(isPolarIce(emberIsleNormal(0, 1400))).toBe(true);
+    expect(isPolarIce([0, 1, 0])).toBe(true);
   });
 
   it('lays the plan with its top towards the dragons and its right hand unmirrored', () => {
