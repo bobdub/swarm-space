@@ -173,6 +173,26 @@ class Signaling(unittest.TestCase):
             file.write('off')
         self.assertEqual(Peer(port, 'peer-eve').status, 403)
 
+    def test_a_yes_taken_back_ends_the_lines_there_are(self):
+        port = self.start('HOME/store', 'PORT', 'HOME/secret', choice='public')
+
+        def choose(choice):
+            with open(self.home + '/.config/swarmos-signaling', 'w') as file:
+                file.write(choice)
+        here, web, other = Peer(port, 'peer-here'), Peer(port, 'peer-web', origin='https://swarm.test'), Peer(port, 'peer-other', origin='https://swarm.test')
+        self.assertEqual([here.next(), web.next(), other.next()], [{'type': 'OPEN'}] * 3)
+        web.say(type='OFFER', dst='peer-other', payload=OFFER)
+        self.assertEqual(other.next()['type'], 'OFFER')
+        choose('local')
+        # At once for what is said, and soon for who says nothing.
+        web.say(type='OFFER', dst='peer-other', payload=OFFER)
+        self.assertEqual([web.next(), other.next()], [1008, 1008])
+        # This computer's own programs stay.
+        here.say(type='OFFER', dst='peer-other', payload=OFFER)
+        self.assertEqual(here.next()['type'], 'EXPIRE')
+        choose('off')
+        self.assertEqual(here.next(), 1008)
+
 
 if __name__ == '__main__':
     unittest.main()

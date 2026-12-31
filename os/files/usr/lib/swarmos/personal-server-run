@@ -72,6 +72,8 @@ MINING_AT_ONCE = 4
 POOL_WAIT_SECONDS = 15
 # Asked this often whether the miner is still there, and given up on after this long without a word.
 PING_SECONDS = 30
+# A yes to signaling that was taken back ends the lines there are within this time.
+CHOICE_SECONDS = 2
 SILENT_SECONDS = 90
 # One line of the miner's, and one of the pool's: a job may be long (parseJob in stratum.ts).
 LARGEST_SAID = 64 * 1024
@@ -281,8 +283,10 @@ def signaling_choice():
 class Line:
     """One peer's line to Signals. Others say things to it from their own threads: what they say waits here."""
 
-    def __init__(self, sock, peer, token):
+    def __init__(self, sock, peer, token, may):
         self.sock, self.peer, self.token = sock, peer, token
+        # Whether what the person chose still lets this line in. It is asked again all along.
+        self.may = may
         self.lock = threading.Lock()
         self.waiting = bytearray()
         self.ended = False
@@ -382,7 +386,7 @@ class Signals:
     def pass_on(self, line, message):
         with self.lock:
             to = self.peers.get(message['dst'])
-        if to:
+        if to and to.may():
             to.say({**message, 'src': line.peer})
         elif message['type'] == 'OFFER':
             line.say({'type': 'EXPIRE', 'src': message['dst'], 'dst': line.peer})
@@ -398,7 +402,9 @@ class Signals:
         left = SIGNALING_BURST
         while not line.ended:
             watch.register(sock, select.POLLIN | (select.POLLOUT if line.waiting else 0))
-            ready = dict(watch.poll(PING_SECONDS * 1000))
+            ready = dict(watch.poll(CHOICE_SECONDS * 1000))
+            if not line.may():
+                return 1008
             now = time.monotonic()
             if line.ear.fileno() in ready:
                 try:
@@ -568,12 +574,15 @@ class Handler(BaseHTTPRequestHandler):
         # From here on the line is no longer one for answers.
         self.close_connection = True
 
+    def may_signal(self):
+        """Until the person lets everybody in, only programs of this computer are. A web page always says where it is from."""
+        choice = self.server.signaling or signaling_choice()
+        return choice == 'public' or choice == 'local' and self.from_here() and not self.headers.get('Origin')
+
     def signal(self):
         """Introduces peers. Nobody is asked who they are, as at every PeerJS server: peers prove that to each other."""
         self.read_body(False)
-        choice = self.server.signaling or signaling_choice()
-        # Until the person lets everybody in, only programs of this computer are. A web page always says where it is from.
-        if choice == 'off' or choice != 'public' and (not self.from_here() or self.headers.get('Origin')):
+        if not self.may_signal():
             return self.answer(403, b'this server introduces nobody')
         at = urlsplit(self.path)
         if self.command != 'GET':
@@ -596,7 +605,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.answer(503, b'too many are here')
         try:
             self.become_websocket(key)
-            line = Line(self.connection, peer, token)
+            line = Line(self.connection, peer, token, self.may_signal)
             refused = None
             if not PEER_ID.fullmatch(peer) or not 0 < len(token) <= 128:
                 refused = {'type': 'ERROR', 'payload': {'msg': 'Not accepted'}}

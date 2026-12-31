@@ -136,7 +136,8 @@ A newer version is written to the stick the same way. The account stays (below),
     outside that takes an `https` address of the person's own, such as a tunnel to port 7776. One address may have 16 lines, all together 200, and
     one line 150 messages at once and then 20 a second. Whoever comes through a tunnel counts as this computer, so there only the 200 hold.
   - **Off**: nothing runs, also not after the next start.
-  - The mounted Personal Server has the same at `/signaling/` and goes by the same choice, but only ever answers its own network.
+  - The mounted Personal Server has the same at `/signaling/` and goes by the same choice, but only ever answers its own network. A yes
+    that is taken back also ends the lines that are open, there within two seconds.
 - **The Personal Server** (`personal-server`), in *Applications*, is a server of the person's own for SWARM's encrypted storage
   ([contract](../runbooks/personal-server-reference.md)). It asks for a name and a password, then shows how to use it: what to paste under
   *Settings, Storage, Personal Servers* in SWARM, with a button to copy each. The password is the bearer token.
