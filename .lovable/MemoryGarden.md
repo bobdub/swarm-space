@@ -64,6 +64,13 @@ his tobacco, Cliff walks to the water's edge, and Hope and Magic stroll to the w
 any chair, stool or bed that nobody sits on. A boundary, stated plainly: they walk only on Game, they follow the clock
 and not their own wishes, and the honey and the pumpkins stay where they are.
 
+### December 31, 2026 — A switch that was called on
+Before tending: SwarmOS crept along in its window on the gardener's own computer. It said that the part of Windows it needs
+was on, and sent the gardener to look in the wrong place. Written during the work, not before it.
+
+After tending: it asks Windows itself, offers to turn the part on when it is off, and names the one thing that is in the way.
+A boundary, stated plainly: the window still has no graphics card, so the 3D Brain stays with Swarm Browser on Windows.
+
 ### December 31, 2026 — Water where the blue paint was
 Before tending: the lake and rivers of the brewer's village were strips of blue on the grass. The gardener said the
 river goes underground behind the troll, and wondered aloud whether story animals belong in a garden where life evolves

@@ -2,6 +2,9 @@ using System;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
+using System.Management;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 namespace SwarmOS.Window;
@@ -13,17 +16,45 @@ namespace SwarmOS.Window;
 /// </summary>
 static class Hypervisor
 {
+    /// <summary>
+    /// Whether the part is turned on. Windows is asked itself, because its file (WinHvPlatform.dll) can be there while the part
+    /// is off: on such a computer SwarmOS once said it was on, and never offered to turn it on.
+    /// </summary>
+    static bool TurnedOn
+    {
+        get
+        {
+            if (!Native.HasHypervisorPlatform) return false;
+            try
+            {
+                using var asking = new ManagementObjectSearcher("SELECT InstallState FROM Win32_OptionalFeature WHERE Name = 'HypervisorPlatform'");
+                using var answers = asking.Get();
+                // 1 is on, 2 off, 3 absent. A Windows that does not say is believed by its file.
+                var states = answers.Cast<ManagementBaseObject>().Select(one => Convert.ToInt32(one["InstallState"])).ToList();
+                Program.Note($"hypervisor platform by Windows: {string.Join(",", states)}");
+                return states.Count == 0 || states.Contains(1);
+            }
+            catch (Exception silent) when (silent is ManagementException or COMException or UnauthorizedAccessException or InvalidCastException or FormatException)
+            {
+                Program.Note($"hypervisor platform: Windows does not say ({silent.Message})");
+                return true;
+            }
+        }
+    }
+
     /// <summary>True for fast, false for slow, null when the person would rather not start.</summary>
     public static bool? Choose()
     {
         if (Native.HypervisorWorks) return true;
-        if (Native.HasHypervisorPlatform)
+        if (TurnedOn)
         {
-            Program.Note("hypervisor platform is on but does not work");
+            Program.Note($"hypervisor platform is on but does not work, virtualization is {(Native.VirtualizationOn ? "on" : "off")}");
             return Program.Ask(
                 "SwarmOS can't run at full speed on this computer yet.\n\n" +
-                "The part of Windows it needs is turned on, but does not work. Either Windows has not been restarted since, or virtualization " +
-                "is switched off in the computer's own settings (BIOS or UEFI), where it is named Intel VT-x, Intel Virtualization Technology, AMD-V or SVM.\n\n" +
+                (Native.VirtualizationOn
+                    ? "The part of Windows it needs is turned on, but does not work yet. Restart Windows, then start SwarmOS again.\n\n"
+                    : "Virtualization is switched off in the computer's own settings (BIOS or UEFI). There it is named Intel VT-x, " +
+                      "Intel Virtualization Technology, AMD-V or SVM. Switch it on, then start SwarmOS again.\n\n") +
                 "Start SwarmOS all the same? It works, but is very slow.") ? false : null;
         }
         Program.Note("hypervisor platform is off");
