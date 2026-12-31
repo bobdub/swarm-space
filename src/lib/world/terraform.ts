@@ -39,6 +39,7 @@ import { SHAPING_M } from '@/lib/world/planetMinerals';
 
 const TYPE = 'land_shape';
 const STORAGE_KEY = 'brain-land-shapes-v1';
+const DEEPEST_KEY = 'brain-land-deepest-v1';
 /** One swing or shovelful moves the ground this far (m), and is one Dirt. */
 export const SHAPE_STEP_M = 0.5;
 /** The furthest a block is raised over its natural ground, and made level under it (m). Dug further down it is a mine. */
@@ -73,6 +74,8 @@ export interface LandShape extends Cell {
 const keyOf = (c: Cell) => `${c.cx}:${c.cz}`;
 const shapes = new Map<string, LandShape>();
 const waiting = new Map<string, LandShape>();
+/** By block, the deepest (m) any valid record of it has said, whichever record's height won: two devices can work one block before they meet. */
+const deepest = new Map<string, number>();
 let hydrated = false;
 let gossip: ((s: LandShape) => void) | null = null;
 let shareSoon: (() => void) | null = null;
@@ -222,6 +225,21 @@ function newer(a: LandShape, b: LandShape | undefined): boolean {
   return a.updatedAt !== b.updatedAt ? a.updatedAt > b.updatedAt : (a.signature ?? '') > (b.signature ?? '');
 }
 
+/** Remember how deep this record says the block was dug. */
+function sink(s: LandShape): void {
+  const key = keyOf(s);
+  const known = deepest.get(key) ?? 0;
+  if (s.dug > known && (known > 0 || deepest.size < MAX_SHAPES * 2)) deepest.set(key, s.dug);
+}
+/** Has this player's own record of a block forgotten how deep it was dug? Say it again with the depth, so that everybody learns it. */
+function mendOwn(c: Cell, now: number): void {
+  const s = shapes.get(keyOf(c));
+  const dug = deepest.get(keyOf(c)) ?? 0;
+  if (!s || s.dug >= dug || s.ownerId !== getCurrentUser()?.id || !onOwnLand(s)) return;
+  shapes.set(keyOf(c), { cx: s.cx, cz: s.cz, ownerId: s.ownerId, height: s.height, dug, updatedAt: Math.max(now, s.updatedAt + 1) });
+  shareSoon?.();
+}
+
 export function hydrateShapes(): void {
   if (hydrated) return;
   hydrated = true;
@@ -230,6 +248,11 @@ export function hydrateShapes(): void {
     // Stored records were verified when they arrived.
     if (Array.isArray(list)) for (const v of list) { const s = readShape(v); if (s) shapes.set(keyOf(s), s); }
   } catch { /* storage blocked or corrupt */ }
+  try {
+    const list = JSON.parse(globalThis.localStorage?.getItem(DEEPEST_KEY) ?? '[]') as [string, number][];
+    if (Array.isArray(list)) for (const [key, dug] of list) if (typeof key === 'string' && Number.isFinite(dug)) deepest.set(key, dug);
+  } catch { /* storage blocked or corrupt */ }
+  for (const s of shapes.values()) sink(s);
   judgeByClaims();
   lay([...shapes.values()]);
 }
@@ -237,6 +260,7 @@ export function hydrateShapes(): void {
 function persist(): void {
   try {
     globalThis.localStorage?.setItem(STORAGE_KEY, JSON.stringify([...shapes.values()]));
+    globalThis.localStorage?.setItem(DEEPEST_KEY, JSON.stringify([...deepest]));
   } catch { /* storage blocked or full */ }
 }
 
@@ -261,7 +285,7 @@ export function shapedHeight(c: Cell): number {
 /** The deepest (m) a block was ever dug under its natural ground. */
 export function deepestDug(c: Cell): number {
   hydrateShapes();
-  return shapes.get(keyOf(c))?.dug ?? 0;
+  return Math.max(deepest.get(keyOf(c)) ?? 0, shapes.get(keyOf(c))?.dug ?? 0);
 }
 export const isReshaped = (c: Cell): boolean => (shapes.get(keyOf(c))?.height ?? null) !== null;
 
@@ -272,9 +296,10 @@ export function reshapeBlock(c: Cell, ownerId: string, height: number | null, no
   if (!old && shapes.size >= MAX_SHAPES) return false;
   shapes.set(keyOf(c), {
     cx: c.cx, cz: c.cz, ownerId, height: height === null ? null : Math.round(height * 1000) / 1000,
-    dug: Math.max(old?.dug ?? 0, height === null ? 0 : Math.round((naturalHeight(c) - height) * 1000) / 1000),
+    dug: Math.max(deepestDug(c), height === null ? 0 : Math.round((naturalHeight(c) - height) * 1000) / 1000),
     updatedAt: Math.max(now, (old?.updatedAt ?? 0) + 1),
   });
+  sink(shapes.get(keyOf(c))!);
   lay([c]);
   persist();
   shareSoon?.();
@@ -297,7 +322,9 @@ export async function acceptPeerShapes(payload: unknown, now = Date.now()): Prom
   hydrateShapes();
   const list = (Array.isArray(payload) ? payload : [payload]).slice(0, MAX_SHAPES);
   const wanted = (s: LandShape) => newer(s, shapes.get(keyOf(s))) && (shapes.has(keyOf(s)) || shapes.size < MAX_SHAPES);
+  const deeper = (s: LandShape) => s.dug > deepestDug(s);
   const fresh: LandShape[] = [];
+  let sunk = false;
   for (const raw of list) {
     const s = readShape(raw);
     if (!s?.signature || !s.signerPublicKey || s.updatedAt - now > FUTURE_SLACK_MS) continue;
@@ -308,13 +335,16 @@ export async function acceptPeerShapes(payload: unknown, now = Date.now()): Prom
       if ((old ? s.updatedAt > old.updatedAt : waiting.size < MAX_WAITING)) waiting.set(slot, s);
       continue;
     }
-    if (!wanted(s)) continue;
+    // An older one may still know of deeper digging.
+    if (!wanted(s) && !deeper(s)) continue;
     if (!(await signedByOwner(payloadOf(s), s.signature, s.signerPublicKey, s.ownerId))) continue;
     // Look again: another record or claim may have landed while verifying.
-    if (!onOwnLand(s) || !wanted(s)) continue;
-    shapes.set(keyOf(s), s);
-    fresh.push(s);
+    if (!onOwnLand(s)) continue;
+    if (deeper(s)) { sink(s); sunk = true; }
+    if (wanted(s)) { shapes.set(keyOf(s), s); fresh.push(s); }
+    mendOwn(s, now);
   }
+  if (sunk && fresh.length === 0) persist();
   if (fresh.length > 0) {
     lay(fresh);
     persist();
@@ -379,6 +409,7 @@ export function _resetShapesForTest(send: ((s: LandShape) => void) | null = null
   shapes.clear();
   lay(all);
   waiting.clear();
+  deepest.clear();
   hydrated = false;
   gossip = send;
 }

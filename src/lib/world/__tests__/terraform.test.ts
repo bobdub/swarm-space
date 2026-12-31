@@ -23,7 +23,7 @@ import { recordPlayerHarvest } from '../playerHarvest';
 import { _resetPlayModeForTest } from '../playMode';
 import {
   SHAPE_REACH_M, _resetShapesForTest, acceptPeerShapes, fixedGround, isReshaped, listShapes, naturalHeight, recheckShapes,
-  reshapeBlock, shapedHeight, shareOwnShapes, type LandShape,
+  deepestDug, reshapeBlock, shapedHeight, shareOwnShapes, type LandShape,
 } from '../terraform';
 import { mayReshape, setRavenOver, workGround } from '../terraformActions';
 import { applyToolToTarget } from '../toolActions';
@@ -232,6 +232,38 @@ describe('sharing it', () => {
     // Its mine is deeper than it says it was ever dug.
     expect(await acceptPeerShapes([{ ...mine, dug: 0 }])).toBe(0);
     expect(await acceptPeerShapes([mine])).toBe(1);
+  });
+
+  it('never forgets how deep a block was mined, whichever of the owner’s devices wrote last', async () => {
+    const claim = await claimFor(me, HOME);
+    device(me, [claim]);
+    reshapeBlock(HOME, me.id, naturalHeight(HOME) - 60, 2000);
+    await shareOwnShapes();
+    const mined = wire();
+    // The other device had not heard of the mine.
+    device(me, [claim]);
+    reshapeBlock(HOME, me.id, naturalHeight(HOME) + 1, 3000);
+    await shareOwnShapes();
+    const raised = wire();
+    expect(raised[0].dug).toBe(0);
+    for (const order of [[mined, raised], [raised, mined]]) {
+      device(other, [claim]);
+      for (const records of order) await acceptPeerShapes(records);
+      expect(shapedHeight(HOME)).toBeCloseTo(naturalHeight(HOME) + 1, 2);
+      expect(deepestDug(HOME)).toBeCloseTo(60, 2);
+    }
+    // It is still known after a reload.
+    const kept = ['brain-land-shapes-v1', 'brain-land-deepest-v1'].map((k) => [k, localStorage.getItem(k)!]);
+    _resetShapesForTest();
+    for (const [k, v] of kept) localStorage.setItem(k, v);
+    expect(deepestDug(HOME)).toBeCloseTo(60, 2);
+    // The owner's device says it again with the depth, for those who only hear the last record.
+    device(me, [claim]);
+    await acceptPeerShapes(raised);
+    await acceptPeerShapes(mined);
+    sent = [];
+    expect(await shareOwnShapes()).toBe(1);
+    expect(wire()[0]).toMatchObject({ height: raised[0].height, dug: mined[0].dug });
   });
 
   it('waits for the land claim it rests on', async () => {
