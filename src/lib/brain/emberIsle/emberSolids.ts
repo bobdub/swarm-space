@@ -19,7 +19,7 @@ const post = (r: number, h: number): Shape[] => [{ x0: 0, x1: 0, z: 0, r, h }];
 export const EMBER_SHAPES: Partial<Record<EmberPropKind, readonly Shape[]>> = {
   grave: [{ x0: -0.4, x1: 0.4, z: 0, r: 0.12, h: 1.1 }], bigTree: post(1.1, 6), fruitTree: post(1, 6), ropeTree: post(0.5, 4), hatchStump: post(0.6, 0.65), stump: post(0.5, 0.6),
   well: post(1, 1), choppedTree: [...post(0.65, 0.9), { x0: 1.4, x1: 5.2, z: 0.6, r: 0.4, h: 0.75 }], still: [...post(0.75, 2), { x0: 1.5, x1: 1.5, z: 0.1, r: 0.35, h: 1 }],
-  cow: [{ x0: 0, x1: 0, z: 0.5, r: 0.45, h: 1.4 }, { x0: 0, x1: 0, z: -0.5, r: 0.45, h: 1.4 }], wolf: post(0.3, 0.8), troll: post(0.7, 2), underworld: [{ x0: -2.6, x1: 2.6, z: -1.9, r: 1.9, h: 4 }, { x0: -2.7, x1: -2.7, z: -0.2, r: 1.2, h: 3 }, { x0: 2.7, x1: 2.7, z: -0.2, r: 1.2, h: 3 }], hive: [{ x0: -1.1, x1: 1.1, z: 0, r: 0.4, h: 1.3 }],
+  troll: post(0.7, 2), underworld: [{ x0: -2.6, x1: 2.6, z: -1.9, r: 1.9, h: 4 }, { x0: -2.7, x1: -2.7, z: -0.2, r: 1.2, h: 3 }, { x0: 2.7, x1: 2.7, z: -0.2, r: 1.2, h: 3 }], hive: [{ x0: -1.1, x1: 1.1, z: 0, r: 0.4, h: 1.3 }],
   tradingStand: [{ x0: -1.5, x1: 1.5, z: 0.9, r: 0.4, h: 1 }], fishingStand: [{ x0: -1.5, x1: 1.5, z: 0.9, r: 0.4, h: 1 }, { x0: -1.6, x1: 1.6, z: -1.1, r: 0.1, h: 1.9 }],
   tablet: [{ x0: -1.3, x1: 1.3, z: 0, r: 0.35, h: 3 }], gateway: [{ x0: -2.3, x1: -2.3, z: 0, r: 0.5, h: 4 }, { x0: 2.3, x1: 2.3, z: 0, r: 0.5, h: 4 }],
   farmGate: [{ x0: -2, x1: -2, z: 0, r: 0.15, h: 1.5 }, { x0: 2, x1: 2, z: 0, r: 0.15, h: 1.5 }], iceRose: post(0.5, 1.2), mailbox: post(0.2, 1.3), signpost: post(0.12, 3),
@@ -27,7 +27,8 @@ export const EMBER_SHAPES: Partial<Record<EmberPropKind, readonly Shape[]>> = {
   ship: [
     ...[-1, 1].flatMap((s): Shape[] => [{ x0: s * 1.8, x1: s * 1.85, z: -5.7, z1: 1, r: 0.12, h: 2.5 }, { x0: s * 1.85, x1: s * 0.7, z: 1, z1: 5.2, r: 0.12, h: 2.5 }, { x0: s * 1.42, x1: s * 1.42, z: -5.6, z1: -2.7, r: 0.1, h: 5 }, { x0: s * 1.42, x1: s * 0.75, z: -2.7, r: 0.1, h: 5 }]),
     { x0: -1.4, x1: 1.4, z: -5.6, r: 0.1, h: 5 }, { x0: -0.9, x1: 0.9, z: -4.5, z1: -4.5, r: 0.7, h: 3.3 }, { x0: 0, x1: 0, z: -1.35, r: 0.15, h: 4 }, { x0: 0, x1: 0, z: 0.9, r: 0.18, h: 9 },
-  ], frog: post(0.45, 0.6), toad: post(0.45, 0.6),
+  // Their stone and stump: the beasts themselves move about (`emberAnimals.ts`).
+  ], frog: post(0.5, 0.25), toad: post(0.45, 0.4),
 };
 
 export interface Solid { ax: number; az: number; bx: number; bz: number; r: number; h: number; /** A living tree, or the skeps: nothing stands here while it is felled or broken. */ down?: () => boolean }

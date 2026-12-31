@@ -60,6 +60,7 @@ import { weatherCurvatureBoost } from '@/lib/world/weather';
 import { isBeachAt } from '@/lib/brain/beach';
 import { getVolcanoOrgan, SHARED_VOLCANO_ANCHOR_ID } from '@/lib/brain/volcanoOrgan';
 import { tryCatchNearbyHen, tryTakeNestEgg } from '@/lib/world/henHunting';
+import { tryCatchEmberAnimal } from '@/lib/world/emberHunting';
 import {
   cutEvolved, evolvedInReach, findEvolved, pickEvolved, scatterEvolved, takeEvolved, type EvolvedBody, type EvolvedWork,
 } from '@/lib/world/evolvedHarvest';
@@ -752,7 +753,7 @@ export async function applyToolToTarget(toolPrefabId: string, target: ToolTarget
   if (await knifeAtShark(toolPrefabId, selfId)) return true;
   // A knife swung within reach of a free-range hen catches her, unless it
   // is aimed at something the player built.
-  if (target?.kind !== 'placement' && tryCatchNearbyHen(toolPrefabId, selfId)) return true;
+  if (target?.kind !== 'placement' && (tryCatchNearbyHen(toolPrefabId, selfId) || tryCatchEmberAnimal(toolPrefabId, selfId))) return true;
   // Standing at a flock's nest with an egg in it: a bucket collects the egg.
   if (target?.kind !== 'placement' && verbFor(toolPrefabId) === 'gather' && tryTakeNestEgg(toolPrefabId, selfId)) return true;
   // Evolved life in reach is worked by the rules of what it most resembles.

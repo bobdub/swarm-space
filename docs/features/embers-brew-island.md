@@ -86,6 +86,14 @@ close to the dragons (31 December 2026), and on 1 January 2027 for a full contin
   both parents, sleeps on a mat in the cabin, plays, grows up in some days, helps in the fields, has children of its own,
   and lives 14 to 17 days. All of it follows from names and the shared clock: nothing is sent or stored, and none of it
   enters the home village's roster. A seat is taken only while somebody sits there.
+- **The beasts** (`emberIsle/emberAnimals.ts`, drawn by `EmberAnimalLayer.tsx`): Jill's four cows, Dot's wolf with two of
+  "his pack", and the frog and the toad with two more of each. They look and stay as in the books, and live like the land's
+  hens. Cows graze inside their fence by day and lie down at night. The wolves prowl from dusk to morning, and the frog and
+  the toad hop about their bridges by night and sit on their stone and stump by day. Each has a young one when it is old,
+  which grows up beside it and takes its place: every 20 days for a cow, 14 for a wolf, 8 for a frog or toad. A knife
+  catches a grown one for Food (`world/emberHunting.ts`): it is gone for everyone, one is born there after 10 minutes and
+  is grown after 50. The catch travels as the hens' `hen-caught` event with the anchor `ember-animals`, so older devices
+  pass it on. Cows and wolves are solid where they are now.
 - **Honey bees:** three skeps by the trail from the farm to the bar. They hold a real colony, settled with a daughter of the
   village's queen, and give 3 Honey a day to a Bucket. Broken, they are mended and the bees are back after an hour. The
   people keep them, so the colony is never lost, as in the village. bobdub asked for this on 1 January 2027.
