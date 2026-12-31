@@ -16,25 +16,34 @@ const OS_PORT = 7776
 
 const isPrivate = (host) => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)\d+\.\d+(\.\d+)?$/.test(host)
 
-/** The address as it is kept, or null for one that is not taken. Only a server in one's own home may do without encryption. */
+/**
+ * { address, url } of a server, or null for one that is not taken. People write and see `address`, which is
+ * swarm://<name>; only this program knows the `url` behind it. It is encrypted on the internet, always. In one's own
+ * home there is nobody to certify an address such as 192.168.1.4, so there it is not. An address copied from elsewhere
+ * (https://, wss://) is taken too, unless it asks for less, or for more than there is.
+ */
 function toServer(said) {
   if (typeof said !== 'string') return null
+  const [, scheme = 'swarm', rest] = /^(?:([a-z]+):\/\/)?(.*)$/is.exec(said.trim()) ?? []
+  const asks = { swarm: 'any', https: 'encrypted', wss: 'encrypted', http: 'plain', ws: 'plain' }[scheme.toLowerCase()]
+  if (!asks || !rest) return null
   let url
   try {
-    const words = said.trim()
-    url = new URL(/^[a-z]+:\/\//i.test(words) ? words : `wss://${words}`)
+    url = new URL(`wss://${rest}`)
+    // Read again, for the port each kind has when none is named.
+    if (isPrivate(url.hostname)) url = new URL(`ws://${rest}`)
   } catch {
     return null
   }
-  if (url.protocol === 'https:' || url.protocol === 'http:') url = new URL(url.href.replace(/^http/, 'ws'))
   const { protocol, hostname: host } = url
   if (url.username || url.password || url.search || url.hash) return null
-  if (protocol !== 'wss:' && !(protocol === 'ws:' && isPrivate(host))) return null
+  if (asks === (protocol === 'wss:' ? 'plain' : 'encrypted')) return null
   // This computer's own is found without being added.
   if (host === 'localhost' || host.endsWith('.localhost') || /^(127|0|169\.254)\./.test(host) || host.startsWith('[')) return null
   if (url.pathname === '/') url.pathname = PATH
   if (!url.pathname.endsWith('/')) url.pathname += '/'
-  return url.href.length <= 300 ? url.href : null
+  if (url.href.length > 300) return null
+  return { address: `swarm://${url.host}${url.pathname.slice(0, -1)}`, url: url.href }
 }
 
 const toName = (said) => String(said ?? '').replace(/[\p{C}\s]+/gu, ' ').trim().slice(0, 40)
@@ -44,13 +53,13 @@ class SignalingServers {
     this.file = file
   }
 
-  /** [{ name, url }], checked again each time: the file is only a file. */
+  /** [{ name, address, url }], checked again each time: the file is only a file. */
   list() {
     try {
       const said = JSON.parse(fs.readFileSync(this.file, 'utf8'))
       return said.flatMap((each) => {
-        const url = toServer(each?.url)
-        return url ? [{ name: toName(each?.name) || new URL(url).hostname, url }] : []
+        const server = toServer(each?.address)
+        return server ? [{ name: toName(each?.name) || new URL(server.url).hostname, ...server }] : []
       }).slice(0, MOST)
     } catch {
       return []
@@ -59,21 +68,21 @@ class SignalingServers {
 
   /** Adds one, and gives back what is wrong, or nothing. */
   add({ name, address } = {}) {
-    const url = toServer(address)
+    const server = toServer(address)
     const all = this.list()
-    if (!url) return 'That is no address of a SWARM server. It looks like wss://signal.example.org. Only a server in your own home may start with ws://.'
-    if (all.some((each) => each.url === url)) return 'That server is on the list already.'
+    if (!server) return 'That is no address of a SWARM server. It looks like swarm://signal.example.org.'
+    if (all.some((each) => each.url === server.url)) return 'That server is on the list already.'
     if (all.length >= MOST) return `There is room for ${MOST} servers. Remove one first.`
-    return this.save([...all, { name: toName(name), url }])
+    return this.save([...all, { name: toName(name), address: server.address }])
   }
 
-  remove(url) {
-    return this.save(this.list().filter((each) => each.url !== url))
+  remove(address) {
+    return this.save(this.list().filter((each) => each.address !== address))
   }
 
   save(all) {
     try {
-      fs.writeFileSync(`${this.file}.new`, JSON.stringify(all))
+      fs.writeFileSync(`${this.file}.new`, JSON.stringify(all.map(({ name, address }) => ({ name, address }))))
       fs.renameSync(`${this.file}.new`, this.file)
       return ''
     } catch {

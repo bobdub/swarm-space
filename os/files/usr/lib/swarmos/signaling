@@ -45,6 +45,6 @@ exec yad --title="$title" --window-icon=network-server --image=network-server --
 
 In your own home, others add this address in Swarm Browser, under More, SWARM servers:
 
-ws://${here:-the address of this computer}:$port
+swarm://${here:-the address of this computer}:$port
 
-From outside it can only be reached through an address with https, such as a Cloudflare Tunnel to port $port. SwarmOS opens nothing in your router.")"
+From outside it can only be reached through a name with https, such as a Cloudflare Tunnel to port $port. Others then add swarm:// and that name. SwarmOS opens nothing in your router.")"

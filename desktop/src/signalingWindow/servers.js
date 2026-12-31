@@ -6,19 +6,19 @@ const form = document.getElementById('form')
 
 async function show() {
   const all = await window.servers.list()
-  list.replaceChildren(...all.map(({ name, url }) => {
+  list.replaceChildren(...all.map(({ name, address: at }) => {
     const row = document.createElement('li')
     const words = document.createElement('div')
     const address = document.createElement('small')
     const remove = document.createElement('button')
     words.textContent = name
-    address.textContent = url
+    address.textContent = at
     words.append(address)
     remove.type = 'button'
     remove.textContent = 'Remove'
     remove.setAttribute('aria-label', `Remove ${name}`)
     remove.addEventListener('click', async () => {
-      said.textContent = await window.servers.remove(url) || 'Removed. It counts from the next time SWARM connects.'
+      said.textContent = await window.servers.remove(at) || 'Removed. It counts from the next time SWARM connects.'
       await show()
     })
     row.append(words, remove)

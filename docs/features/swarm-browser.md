@@ -184,7 +184,8 @@ another. Swarm Browser therefore stands at all of them for the page (`src/nearby
 1. **This computer and its network**: its own pages, and the Swarm Browsers on the same network (`src/nearby/network.cjs`).
 2. **The signaling of this computer's own SwarmOS**, if it is one ([swarmos.md](swarmos.md)).
 3. **SWARM servers**, up to four, which a person adds by name under *More*, *SWARM servers* (`src/signalingWindow/`,
-   `src/signalingServers.cjs`): a friend's or a public one. Only `wss://` is taken, and `ws://` for one in the person's own home.
+   `src/signalingServers.cjs`): a friend's or a public one. People write and see `swarm://signal.example.org`; what is behind it only this program
+   knows. That is always encrypted on the internet, and plain only at a private address (`192.168.…`) in the person's own home.
 4. **PeerJS Cloud**, where every website and phone is. It is always there, so nobody on the web is out of reach.
 
 - A call goes to one door at a time. It goes on to the next when a door says that it doesn't have that peer (`EXPIRE`), when

@@ -6,5 +6,5 @@ contextBridge.exposeInMainWorld('servers', {
   list: () => ipcRenderer.invoke('servers:list'),
   // Both give back what went wrong, or nothing.
   add: (said) => ipcRenderer.invoke('servers:add', said),
-  remove: (url) => ipcRenderer.invoke('servers:remove', url)
+  remove: (address) => ipcRenderer.invoke('servers:remove', address)
 })

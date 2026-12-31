@@ -34,9 +34,9 @@ function showSignalingServers(servers, parent = null) {
   contents.setWindowOpenHandler(() => ({ action: 'deny' }))
   contents.on('will-navigate', (event) => event.preventDefault())
   // contents.ipc only hears this window, unlike the shared ipcMain.
-  contents.ipc.handle('servers:list', () => servers.list())
+  contents.ipc.handle('servers:list', () => servers.list().map(({ name, address }) => ({ name, address })))
   contents.ipc.handle('servers:add', (_event, said) => servers.add(said))
-  contents.ipc.handle('servers:remove', (_event, url) => servers.remove(url))
+  contents.ipc.handle('servers:remove', (_event, address) => servers.remove(address))
   window.once('ready-to-show', () => window.show())
   window.once('closed', () => { open = null })
   window.loadFile(path.join(__dirname, 'servers.html')).catch(() => window.destroy())

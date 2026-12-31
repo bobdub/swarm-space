@@ -201,12 +201,14 @@ test('the way in needs the word and the app’s own page, and a private tab gets
 })
 
 test('only encrypted servers are taken, and plain ones in one’s own home', () => {
-  assert.equal(toServer('signal.example.org'), 'wss://signal.example.org/signaling/')
-  assert.equal(toServer(' https://signal.example.org '), 'wss://signal.example.org/signaling/')
-  assert.equal(toServer('wss://a.example.org:8443/x'), 'wss://a.example.org:8443/x/')
-  assert.equal(toServer('ws://192.168.1.4:7776'), 'ws://192.168.1.4:7776/signaling/')
+  const at = (said) => { const { address, url } = toServer(said); return [address, url] }
+  const signal = ['swarm://signal.example.org/signaling', 'wss://signal.example.org/signaling/']
+  for (const said of ['signal.example.org', 'swarm://signal.example.org', 'SWARM://Signal.example.org/', signal[0], ' https://signal.example.org ', signal[1]]) assert.deepEqual(at(said), signal, said)
+  assert.deepEqual(at('swarm://a.example.org:8443/x'), ['swarm://a.example.org:8443/x', 'wss://a.example.org:8443/x/'])
+  for (const said of ['swarm://192.168.1.4:7776', 'ws://192.168.1.4:7776']) assert.deepEqual(at(said), ['swarm://192.168.1.4:7776/signaling', 'ws://192.168.1.4:7776/signaling/'])
+  assert.deepEqual(at('swarm://192.168.1.4:443'), ['swarm://192.168.1.4:443/signaling', 'ws://192.168.1.4:443/signaling/'])
   for (const wrong of ['ws://signal.example.org', 'ws://8.8.8.8', 'wss://localhost', 'ws://127.0.0.1:7776', 'wss://x.localhost', 'wss://127.1', 'wss://[::1]',
-    'wss://me:word@a.example.org', 'wss://a.example.org/?pool=x', 'file:///etc/passwd', 'ws://10.evil.example.org', '', null]) assert.equal(toServer(wrong), null, String(wrong))
+    'wss://me:word@a.example.org', 'wss://a.example.org/?pool=x', 'file:///etc/passwd', 'swarm://', 'swarm://localhost', 'swarm://127.0.0.1:7777', 'swarm://127.1', 'swarm://me:word@a.example.org', 'wss://192.168.1.4', 'ws://10.evil.example.org', '', null]) assert.equal(toServer(wrong), null, String(wrong))
 })
 
 test('the list keeps what a person added, and SwarmOS’s own and PeerJS Cloud stand around it', () => {
@@ -217,11 +219,12 @@ test('the list keeps what a person added, and SwarmOS’s own and PeerJS Cloud s
     assert.equal(servers.add({ name: 'Ada', address: 'ada.example.org' }), '')
     assert.match(servers.add({ address: 'wss://ada.example.org/' }), /already/)
     assert.match(servers.add({ address: 'ws://ada.example.org/' }), /no address/)
-    assert.deepEqual(servers.list(), [{ name: 'Ada', url: 'wss://ada.example.org/signaling/' }])
+    assert.deepEqual(servers.list(), [{ name: 'Ada', address: 'swarm://ada.example.org/signaling', url: 'wss://ada.example.org/signaling/' }])
+    assert.doesNotMatch(fs.readFileSync(path.join(dir, 'servers.json'), 'utf8'), /wss?:/)
     assert.deepEqual(findDoors(servers, () => ({ id: 'swarmos' })).map(({ id }) => id), ['swarmos', 'wss://ada.example.org/signaling/', 'peerjs-cloud'])
-    fs.writeFileSync(path.join(dir, 'servers.json'), JSON.stringify([{ name: 'x', url: 'ws://localhost:22' }, null, { url: 'wss://b.example.org' }]))
+    fs.writeFileSync(path.join(dir, 'servers.json'), JSON.stringify([{ name: 'x', address: 'swarm://localhost:22' }, null, { address: 'swarm://b.example.org' }]))
     assert.deepEqual(servers.list().map(({ name }) => name), ['b.example.org'])
-    servers.remove('wss://b.example.org/signaling/')
+    servers.remove('swarm://b.example.org/signaling')
     assert.deepEqual(findDoors(servers, () => null).map(({ id }) => id), ['peerjs-cloud'])
 
     if (process.platform !== 'linux') return
