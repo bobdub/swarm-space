@@ -37,6 +37,7 @@ Where the browser has no WebGL (`hasWebGLSupport`), as in a virtual machine, `Br
   colour, unless its `userData` says more: `softGlobe` for a planet's two shades, `softGlow` for light a changed shader adds.
 - It draws 160 to 540 rows, fewer when a picture takes over 26 ms and more when it takes under 12 ms. The canvas has the
   rows and the time in `data-soft`.
+- The ground is cut open where its shader discards it (`openings.ts`): change both together.
 - Missing: shine, waves and reflections, shadows, and the glow of the dragons' roost.
 
 ## Invariants (DO NOT VIOLATE)

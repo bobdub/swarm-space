@@ -104,9 +104,10 @@ export class Raster {
 
   /**
    * Ground close by, with grass and dirt on it. `place` holds the three corners in the ground's own metres, so the pattern
-   * stays where it lies while the eye moves, and `r`, `g`, `b` is the plain colour, 0 to 255.
+   * stays where it lies while the eye moves, and `r`, `g`, `b` is the plain colour, 0 to 255. Without `dirt` it has no pattern, and
+   * nothing is drawn where `open` says the ground is cut away.
    */
-  ground(corners: number[], place: number[], r: number, g: number, b: number, dirt: number[]) {
+  ground(corners: number[], place: number[], r: number, g: number, b: number, dirt: number[] | null, open: ((x: number, y: number, z: number) => boolean) | null = null) {
     const [ax, ay, aw, bx, by, bw, cx, cy, cw] = corners;
     const area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
     if (area === 0) return;
@@ -127,10 +128,11 @@ export class Raster {
       let w = aw + dx * wx + dy * wy, px = dx * xx + dy * xy, py = dx * yx + dy * yy, pz = dx * zx + dy * zy;
       for (let i = y * width + this.from, end = y * width + this.to; i < end; i++, w += wx, px += xx, py += yx, pz += zx) {
         if (w <= depth[i]) continue;
+        const o = 1 / w, X = px * o + ox, Y = py * o + oy, Z = pz * o + oz;
+        if (open?.(X, Y, Z)) continue;
         depth[i] = w;
         // Past this the pattern is finer than the picture.
-        if (w < 0.016) { colour[i] = plain; continue; }
-        const o = 1 / w, X = px * o + ox, Y = py * o + oy, Z = pz * o + oz;
+        if (!dirt || w < 0.016) { colour[i] = plain; continue; }
         const large = cell(X * 0.9, Y * 0.9, Z * 0.9), small = cell(X * 3.1, Y * 3.1, Z * 3.1);
         const fade = w > 0.05 ? 1 : (w - 0.016) / 0.034;
         const k = 1 + ((large * 0.5 + small * 0.5) - 0.5) * 0.7 * fade;

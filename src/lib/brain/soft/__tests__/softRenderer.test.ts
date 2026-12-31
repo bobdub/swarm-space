@@ -109,6 +109,49 @@ describe('SoftRenderer', () => {
     expect(shut.words).toEqual([]);
   });
 
+  it('lets a thing change itself just before it is drawn, as the clocks do', () => {
+    const scene = new THREE.Scene();
+    const face = box(new THREE.MeshBasicMaterial({ color: '#ff0000', toneMapped: false }));
+    face.onBeforeRender = () => { (face.material as THREE.MeshBasicMaterial).color.set('#00ff00'); };
+    scene.add(face);
+    expect(view(scene).centre()).toEqual([0, 255, 0]);
+  });
+
+  it('leaves the ground open over the crater, the pond and a dug pit, and draws what lies in them', () => {
+    const R = 400;
+    const uPitHoles = { value: [new THREE.Vector4(0, 0, 1, 0)] };
+    const uPondHole = { value: new THREE.Vector4(0, 1, 0, 0) };
+    const uCraterHoleCos = { value: 1 };
+    const uniforms = {
+      uEarthR: { value: R }, uSunPos: { value: new THREE.Vector3(0, 0, 1e5) }, uPitHoles, uPondHole, uCraterHoleCos, uVolcCenter: { value: new THREE.Vector3(0, 0, 1) },
+      ...Object.fromEntries(['uColShore', 'uColLand', 'uColVolc', 'uColIce'].map((k) => [k, { value: new THREE.Vector3(0.2, 0.6, 0.2) }])),
+    };
+    const geometry = new THREE.SphereGeometry(R, 64, 48);
+    for (const name of ['aContinents', 'aVolcano']) geometry.setAttribute(name, new THREE.BufferAttribute(new Float32Array(geometry.attributes.position.count).fill(name === 'aContinents' ? 1 : 0), 1));
+    const earth = new THREE.Mesh(geometry, new THREE.ShaderMaterial({ uniforms, side: THREE.DoubleSide }));
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(20, 20), new THREE.MeshBasicMaterial({ color: '#ff0000', toneMapped: false }));
+    earth.position.z = -R;
+    floor.position.z = -3;
+    const scene = new THREE.Scene();
+    scene.add(earth, floor);
+    const v = view(scene);
+    const red = [255, 0, 0];
+    expect(v.centre()).not.toEqual(red);
+    uPitHoles.value[0].w = 1.2;
+    expect(v.centre()).toEqual(red);
+    const r = v.draw();
+    expect(at(r, 5, 30)).not.toEqual(red);
+    uPitHoles.value[0].w = 0;
+    uPondHole.value.set(0, 0, 1, 1.2);
+    expect(v.centre()).toEqual(red);
+    uPondHole.value.w = 0;
+    uCraterHoleCos.value = Math.cos(1.2 / R);
+    expect(v.centre()).toEqual(red);
+    // The bed drawn in the opening has the same colours and numbers, and no opening of its own.
+    (earth.material as THREE.ShaderMaterial).defines = { CRATER_PATCH: 1 };
+    expect(v.centre()).not.toEqual(red);
+  });
+
   it('fades stars with the daylight', () => {
     const scene = new THREE.Scene();
     const geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, 0, 0]), 3));

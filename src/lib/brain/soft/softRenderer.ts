@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Openings } from './openings';
 import { cell, Raster, type Picture } from './raster';
 
 /**
@@ -17,6 +18,8 @@ const SLOW_MS = 26, QUICK_MS = 12;
 const PACE_FRAMES = 40;
 /** How far off the ground still has its pattern (m, as 1/w). */
 const PATTERN_W = 0.016;
+/** The ground from underneath: dark rock, as its shader has it. */
+const UNDERGROUND = 0xff0e0c0d;
 
 interface Faces {
   version: number;
@@ -96,6 +99,7 @@ export class SoftRenderer {
   private frames = 0;
 
   readonly raster = new Raster();
+  private readonly openings = new Openings();
   private readonly paper: CanvasRenderingContext2D | null;
   private width = 300;
   private height = 150;
@@ -206,6 +210,8 @@ export class SoftRenderer {
           if (typeof (object as Words).text === 'string' && 'fontSize' in object) words.push(object as Words);
           else if (uniforms?.uAtmosTint) sky = uniforms;
           else if (material && this.inView(mesh)) {
+            // What a thing does just before it is drawn, such as a clock painting the time on its face.
+            mesh.onBeforeRender(this as unknown as THREE.WebGLRenderer, scene as THREE.Scene, camera, mesh.geometry, material, null as unknown as THREE.Group);
             if (material.transparent) clear.push({ mesh, far: this.v.setFromMatrixPosition(mesh.matrixWorld).distanceToSquared(this.eye) });
             else solid.push(mesh);
           }
@@ -307,7 +313,7 @@ export class SoftRenderer {
 
   /** The planet's colours as its shader mixes them (EarthBody.tsx), a corner at a time, and the sea as a lid over its bed. */
   private sea(points: Float32Array, geometry: THREE.BufferGeometry, u: Uniforms): Float32Array {
-    const land = geometry.attributes.aContinents, lift = geometry.attributes.aVolcano, water = geometry.attributes.aWater;
+    const land = geometry.attributes.aContinents, lift = geometry.attributes.aVolcano;
     const [shore, grass, rock, ice] = ['uColShore', 'uColLand', 'uColVolc', 'uColIce'].map((name) => {
       const v = u[name].value as THREE.Vector3 & THREE.Color;
       return v.isColor ? [v.r, v.g, v.b] : [v.x, v.y, v.z];
@@ -321,7 +327,7 @@ export class SoftRenderer {
       const high = r - level;
       const isLand = smooth(0.48, 0.55, land.getX(i)), isRock = smooth(2, 8, lift?.getX(i) ?? 0), isIce = smooth(0.78, 0.92, Math.abs(y / r));
       const isBeach = (1 - smooth(top - 0.12, top + 0.12, high)) * (1 - isRock) * (1 - isIce);
-      const depth = Math.max(-high, water ? water.getX(i) : 0);
+      const depth = Math.max(-high, 0);
       const deep = smooth(0, 12, depth);
       const wet = smooth(0, 0.3, depth);
       for (let k = 0; k < 3; k++) {
@@ -497,7 +503,8 @@ export class SoftRenderer {
     const earth = !!uniforms?.uColLand;
     const ground = earth || !!globeOf(material);
     // Blending that only adds light, and the water's own surface, are nothing a flat colour could stand for.
-    if (material.blending === THREE.CustomBlending) return;
+    const water = material.userData.softWater as number[] | undefined;
+    if (material.blending === THREE.CustomBlending && !water) return;
     // The window to a web player behind the canvas.
     const hole = material.blending === THREE.NoBlending && !!uniforms;
     const sphere = mesh.geometry.boundingSphere;
@@ -508,7 +515,8 @@ export class SoftRenderer {
       if (far > 0 && (this.ball.radius / far) * height < 0.6) return;
     }
     let r = 1, g = 1, b = 1, alpha = material.transparent ? material.opacity : 1;
-    if (plain.color) ({ r, g, b } = plain.color);
+    if (water) { [r, g, b, alpha] = water; }
+    else if (plain.color) ({ r, g, b } = plain.color);
     else if (uniforms?.uHeat && !uniforms.uFeed) { r = 1; g = 0.3; b = 0.05; } // magma
     else if (uniforms && !ground && !hole) {
       const named = Object.values(uniforms).find(({ value }) => (value as THREE.Color)?.isColor)?.value as THREE.Color | undefined;
@@ -588,6 +596,10 @@ export class SoftRenderer {
     const mirrored = world.determinant() < 0;
     const side = material.side === THREE.DoubleSide ? 0 : (material.side === THREE.BackSide) !== mirrored ? -1 : 1;
     const fog = this.fog && (plain as THREE.Material & { fog?: boolean }).fog !== false && !uniforms ? this.fog : null;
+    // The planet's own surface, not the crater and the beds that are drawn in its openings.
+    const defines = (material as THREE.ShaderMaterial).defines;
+    const whole = earth && !defines?.CRATER_PATCH && !defines?.POND_PATCH;
+    if (whole) this.openings.read(uniforms!, (faces.corners / 3) | 0);
     const last = Math.min(to, faces.corners);
     stats.drawn++;
     stats.faces += (last - from) / 3;
@@ -625,13 +637,14 @@ export class SoftRenderer {
         fr += (fog.r - fr) * k; fg += (fog.g - fg) * k; fb += (fog.b - fb) * k;
       }
       // The ground's shader works in the colours of the screen; everything else in light.
-      const rgba = hole ? 0 : ground ? pack(byte(fr), byte(fg), byte(fb))
+      const rgba = hole ? 0 : whole && behind === 0 && facing > 0 !== mirrored ? UNDERGROUND : ground ? pack(byte(fr), byte(fg), byte(fb))
         : material.toneMapped === false ? pack(display(fr), display(fg), display(fb)) : film(fr, fg, fb);
-      const dirt = earth && (behind > 0 || Math.max(aw, bw, cw) > PATTERN_W) && painted![t * 3 + 1] > painted![t * 3 + 2] ? this.bare(uniforms!, fg, painted![t * 3 + 1]) : null;
-      if (dirt && behind === 0) {
+      const open = whole && this.openings.touches(t, points, ia, ib, ic) ? this.openings.at : null;
+      const dirt = earth && rgba !== UNDERGROUND && (behind > 0 || Math.max(aw, bw, cw) > PATTERN_W) && painted![t * 3 + 1] > painted![t * 3 + 2] ? this.bare(uniforms!, fg, painted![t * 3 + 1]) : null;
+      if ((dirt || open) && behind === 0) {
         raster.ground([ax, ay, aw, bx, by, bw, cx, cy, cw],
           [points[ia], points[ia + 1], points[ia + 2], points[ib], points[ib + 1], points[ib + 2], points[ic], points[ic + 1], points[ic + 2]],
-          rgba & 255, (rgba >>> 8) & 255, (rgba >>> 16) & 255, dirt);
+          rgba & 255, (rgba >>> 8) & 255, (rgba >>> 16) & 255, dirt, open);
       } else if (picture && behind === 0 && uv && plain.map) {
         const { repeat, offset, flipY } = plain.map;
         const at2: number[] = [];
@@ -642,7 +655,7 @@ export class SoftRenderer {
         // The light on it, in the colours of the screen.
         raster.picture([ax, ay, aw, bx, by, bw, cx, cy, cw], at2, picture, rgba & 255, (rgba >>> 8) & 255, (rgba >>> 16) & 255);
       } else if (behind === 0) raster.fill(ax, ay, aw, bx, by, bw, cx, cy, cw, rgba, alpha);
-      else this.cut(points, m, ia, ib, ic, side, rgba, alpha, dirt);
+      else this.cut(points, m, ia, ib, ic, side, rgba, alpha, dirt, open);
     }
   }
 
@@ -690,7 +703,7 @@ export class SoftRenderer {
   }
 
   /** A triangle that reaches behind the eye, cut off just in front of it. */
-  private cut(points: Float32Array, m: number[], ia: number, ib: number, ic: number, side: number, rgba: number, alpha: number, dirt: number[] | null) {
+  private cut(points: Float32Array, m: number[], ia: number, ib: number, ic: number, side: number, rgba: number, alpha: number, dirt: number[] | null, open: Openings['at'] | null) {
     const { width, height } = this.raster;
     const inside: number[] = [];
     const place: number[] = [];
@@ -718,9 +731,9 @@ export class SoftRenderer {
     const facing = (inside[3] - inside[0]) * (inside[7] - inside[1]) - (inside[6] - inside[0]) * (inside[4] - inside[1]);
     if ((side === 1 && facing > 0) || (side === -1 && facing < 0)) return;
     for (let i = 1; i + 1 < n; i++) {
-      if (dirt) {
+      if (dirt || open) {
         const fan = (from: number[]) => [...from.slice(0, 3), ...from.slice(i * 3, i * 3 + 6)];
-        this.raster.ground(fan(inside), fan(place), rgba & 255, (rgba >>> 8) & 255, (rgba >>> 16) & 255, dirt);
+        this.raster.ground(fan(inside), fan(place), rgba & 255, (rgba >>> 8) & 255, (rgba >>> 16) & 255, dirt, open);
         continue;
       }
       this.raster.fill(inside[0], inside[1], inside[2], inside[i * 3], inside[i * 3 + 1], inside[i * 3 + 2], inside[i * 3 + 3], inside[i * 3 + 4], inside[i * 3 + 5], rgba, alpha);
