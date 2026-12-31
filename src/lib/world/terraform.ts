@@ -9,6 +9,9 @@
  * they join up, so equal ones make one level field. The worlds' own meshes take
  * the shape (`Globe.reshape`), so what is drawn is what you walk on.
  *
+ * Dug on past `SHAPE_REACH_M` a block is a mine, down through the Earth's own
+ * layers (`planetMinerals.ts`).
+ *
  * It is shared as dug holes are (`sharedPits.ts`): one record a block, signed
  * with the owner's identity key and kept by a peer only when the block's signed
  * claim is theirs. The newest wins, `height: null` gives the natural ground back,
@@ -30,16 +33,19 @@ import {
 } from '@/lib/world/landGrid';
 import { landRecordsReadable, signWithIdentity, signedByOwner, subscribeLandClaims } from '@/lib/world/landClaimsStore';
 import { PLOT_CELL, tangentToCell } from '@/lib/world/landPlots';
+import { DIG_MAX_DEPTH_M } from '@/lib/world/digStrata';
 import { heldWhen, holdingAt } from '@/lib/world/landSales';
+import { SHAPING_M } from '@/lib/world/planetMinerals';
 
 const TYPE = 'land_shape';
 const STORAGE_KEY = 'brain-land-shapes-v1';
 /** One swing or shovelful moves the ground this far (m), and is one Dirt. */
 export const SHAPE_STEP_M = 0.5;
-/** The furthest a block goes down or up from its natural ground (m). */
-export const SHAPE_REACH_M = 6;
-/** This share of a block, from its middle, is flat; the rest runs to its edges. */
+/** The furthest a block is raised over its natural ground, and made level under it (m). Dug further down it is a mine. */
+export const SHAPE_REACH_M = SHAPING_M;
+/** This share of a block, from its middle, is flat; the rest runs to its edges. In a mine more, so that its floor is wider than the fine triangles. */
 const FLAT = 0.4;
+const MINE_FLAT = 0.6;
 /** So near a pole (m) the ground's mesh is slivers, too thin to cut. */
 const POLE_M = 60;
 /** Half a block's diagonal on the ground, where the grid stretches it most (m). */
@@ -56,6 +62,8 @@ export interface LandShape extends Cell {
   ownerId: string;
   /** Height (m over the world's radius) of the block's middle, or null for its natural ground. */
   height: number | null;
+  /** The deepest (m) it was ever dug under its natural ground. What was above that is taken, and only Dirt when put back. */
+  dug: number;
   updatedAt: number;
   /** Missing while this device has yet to sign its own. */
   signerPublicKey?: string;
@@ -100,7 +108,7 @@ export function fixedGround({ cx, cz }: Cell): string | null {
 /** The height of a point on a block's outline, and 1 where the block may shape it or 0 where it stays natural ground. */
 interface Post { to: number; free: 0 | 1 }
 /** Reshaped blocks as they are laid: whose land each is on now, the mesh cells it lies in, and its outline once worked out. */
-const laid = new Map<string, { height: number; holder: string; cells: number[]; outline: Post[] | null }>();
+const laid = new Map<string, { height: number; flat: number; holder: string; cells: number[]; outline: Post[] | null }>();
 /** By world, how many reshaped blocks lie in each cell of its mesh. */
 const counts = new Map<LandWorldId, Map<number, number>>();
 
@@ -116,7 +124,9 @@ function outlineOf({ cx, cz }: Cell, globe: Globe): Post[] {
   return OUTLINE.map(({ x, z, meet }) => {
     const round = meet.map(([i, k]) => laid.get(`${cx + i}:${cz + k}`));
     if (round.some((b) => b?.holder !== holder)) return { to: globe.naturalAt(wayTo(cx + x, cz + z)), free: 0 };
-    return { to: round.reduce((sum, b) => sum + b!.height, 0) / round.length, free: 1 };
+    const heights = round.map((b) => b!.height);
+    // Half way between them, but a mine does not pull down the land beside it.
+    return { to: Math.max(heights.reduce((sum, h) => sum + h, 0) / heights.length, Math.max(...heights) - SHAPE_REACH_M), free: 1 };
   });
 }
 
@@ -130,7 +140,7 @@ function heightAt(world: LandWorldId, globe: Globe, n: Vec3, natural: number): n
   const x = (tx / PLOT_CELL - cx) * 2 - 1;
   const z = (tz / PLOT_CELL - cz) * 2 - 1;
   const far = Math.max(Math.abs(x), Math.abs(z));
-  if (far <= FLAT) return b.height;
+  if (far <= b.flat) return b.height;
   // Where the way out from the middle meets the outline: between which two of its points, and how far along.
   const [u, v] = [x / far, z / far];
   const round = Math.abs(z) >= Math.abs(x) ? (z < 0 ? 1 + u : 5 - u) : (x > 0 ? 3 + v : 7 - v);
@@ -138,7 +148,7 @@ function heightAt(world: LandWorldId, globe: Globe, n: Vec3, natural: number): n
   const from = Math.floor(round);
   const [p, q] = [outline[from % 8], outline[(from + 1) % 8]];
   const along = round - from;
-  const out = Math.min(1, (far - FLAT) / (1 - FLAT));
+  const out = Math.min(1, (far - b.flat) / (1 - b.flat));
   const mix = (mid: number, i: number, k: number) => mid + (i + (k - i) * along - mid) * out;
   return natural + (mix(b.height, p.to, q.to) - natural) * mix(1, p.free, q.free);
 }
@@ -160,7 +170,7 @@ function lay(cells: Iterable<Cell>): void {
     const s = shapes.get(key);
     if (s && s.height !== null) {
       const over = globe.cellsOver([...cornersOf(c), wayTo(c.cx + 0.5, c.cz + 0.5)]);
-      laid.set(key, { height: s.height, holder: holdingAt(c.cx, c.cz)?.ownerId ?? s.ownerId, cells: over, outline: null });
+      laid.set(key, { height: s.height, flat: naturalHeight(c) - s.height > SHAPE_REACH_M + 0.01 ? MINE_FLAT : FLAT, holder: holdingAt(c.cx, c.cz)?.ownerId ?? s.ownerId, cells: over, outline: null });
       for (const m of over) { marks.add(m); count.set(m, (count.get(m) ?? 0) + 1); }
     }
     // The blocks round it share its outline.
@@ -187,7 +197,7 @@ function lay(cells: Iterable<Cell>): void {
 // ── The records ─────────────────────────────────────────────────────
 
 const onOwnLand = (s: LandShape) => heldWhen(s.cx, s.cz, s.ownerId, s.updatedAt);
-const payloadOf = ({ cx, cz, ownerId, height, updatedAt }: LandShape): Uint8Array => canonicalJsonBytes({ type: TYPE, cx, cz, ownerId, height, updatedAt });
+const payloadOf = ({ cx, cz, ownerId, height, dug, updatedAt }: LandShape): Uint8Array => canonicalJsonBytes({ type: TYPE, cx, cz, ownerId, height, dug, updatedAt });
 const isText = (v: unknown, max: number): v is string => typeof v === 'string' && v.length > 0 && v.length <= max;
 
 /** Read a record field by field, or null when it is not one. */
@@ -195,13 +205,17 @@ function readShape(v: unknown): LandShape | null {
   const s = v as LandShape | null;
   if (!s || !Number.isInteger(s.cx) || !Number.isInteger(s.cz) || !isText(s.ownerId, 200)) return null;
   if (!Number.isFinite(s.updatedAt) || s.updatedAt <= 0 || (s.height !== null && !Number.isFinite(s.height))) return null;
+  if (!Number.isFinite(s.dug) || s.dug < 0) return null;
   const signed = isText(s.signerPublicKey, 1024) && isText(s.signature, 1024);
   return {
-    cx: s.cx, cz: s.cz, ownerId: s.ownerId, height: s.height, updatedAt: s.updatedAt,
+    cx: s.cx, cz: s.cz, ownerId: s.ownerId, height: s.height, dug: s.dug, updatedAt: s.updatedAt,
     ...(signed ? { signerPublicKey: s.signerPublicKey, signature: s.signature } : null),
   };
 }
-const withinReach = (s: LandShape) => s.height === null || Math.abs(s.height - naturalHeight(s)) <= SHAPE_REACH_M + 0.01;
+function withinReach(s: LandShape): boolean {
+  const down = s.height === null ? 0 : naturalHeight(s) - s.height;
+  return down >= -SHAPE_REACH_M - 0.01 && down <= s.dug + 0.01 && s.dug <= DIG_MAX_DEPTH_M + 0.01;
+}
 
 function newer(a: LandShape, b: LandShape | undefined): boolean {
   if (!b || (a.ownerId !== b.ownerId && !onOwnLand(b))) return true;
@@ -244,6 +258,11 @@ export function shapedHeight(c: Cell): number {
   hydrateShapes();
   return shapes.get(keyOf(c))?.height ?? naturalHeight(c);
 }
+/** The deepest (m) a block was ever dug under its natural ground. */
+export function deepestDug(c: Cell): number {
+  hydrateShapes();
+  return shapes.get(keyOf(c))?.dug ?? 0;
+}
 export const isReshaped = (c: Cell): boolean => (shapes.get(keyOf(c))?.height ?? null) !== null;
 
 /** Give one of your own blocks a new height, or its natural ground back. The caller asked `mayReshape`. False when there is no room for another record. */
@@ -253,6 +272,7 @@ export function reshapeBlock(c: Cell, ownerId: string, height: number | null, no
   if (!old && shapes.size >= MAX_SHAPES) return false;
   shapes.set(keyOf(c), {
     cx: c.cx, cz: c.cz, ownerId, height: height === null ? null : Math.round(height * 1000) / 1000,
+    dug: Math.max(old?.dug ?? 0, height === null ? 0 : Math.round((naturalHeight(c) - height) * 1000) / 1000),
     updatedAt: Math.max(now, (old?.updatedAt ?? 0) + 1),
   });
   lay([c]);

@@ -3,6 +3,9 @@
  * planets: a shovel or a pick lowers the block in front of you, a shovel also
  * raises it, or makes it level with the ground you stand on.
  *
+ * Dug on past the shaping depth, a block is a mine: untouched ground gives what
+ * its layer holds on that world (`planetMinerals.ts`), once.
+ *
  * Every half metre is one Dirt, out of the ground or back into it, counted from
  * the block's natural height (`dirtOut`), so no order of digging and filling
  * makes Dirt out of nothing.
@@ -17,7 +20,8 @@ import { getPrefab } from '@/lib/brain/prefabHouseCatalog';
 import { getToolAny } from '@/lib/brain/toolCatalog';
 import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
 import { upAt } from '@/lib/brain/worldGround';
-import { getHarvested, spendHarvestedDraws } from '@/lib/remix/harvestedInventory';
+import { getHarvested, restoreDraws, spendHarvestedDraws } from '@/lib/remix/harvestedInventory';
+import { putFill, takeFill } from '@/lib/world/groundFill';
 import { placementFootprint, type BuildFootprint } from '@/lib/world/landFences';
 import {
   chordMetres, drawnGroundRadius, gridToWorldPoint, landFaceOfTangent, landUnder, landWorldOfBlock, normalToTangent, tangentDirection,
@@ -28,7 +32,9 @@ import { placementWorld } from '@/lib/world/placementController';
 import { recordPlayerHarvest } from '@/lib/world/playerHarvest';
 import { swingProgress, swingSuccess } from '@/lib/world/swingFeedback';
 import { emitImpactFx } from '@/lib/world/swingFxBus';
-import { SHAPE_REACH_M, SHAPE_STEP_M, fixedGround, isReshaped, naturalHeight, reshapeBlock, shapedHeight } from '@/lib/world/terraform';
+import { DIG_MAX_DEPTH_M, isRockShell, shellAtDepth } from '@/lib/world/digStrata';
+import { cutTo, fillTo, goodLabel, isVein, layerName, mineralIn, type FarWorld } from '@/lib/world/planetMinerals';
+import { SHAPE_REACH_M, SHAPE_STEP_M, deepestDug, fixedGround, isReshaped, naturalHeight, reshapeBlock, shapedHeight } from '@/lib/world/terraform';
 import { listPlacements } from '@/lib/world/worldPlacementsStore';
 
 export interface Block { cx: number; cz: number }
@@ -46,7 +52,7 @@ let ravenOver: (world: LandWorldId) => Vec3 | null = () => null;
 export function setRavenOver(fn: (world: LandWorldId) => Vec3 | null): void { ravenOver = fn; }
 
 /** Where the player stands off the Earth, and the block one step ahead. Null on the Earth, or with no ground underfoot. */
-export function groundAheadOffEarth(selfId?: string): { world: LandWorldId; under: Block; ahead: Block } | null {
+export function groundAheadOffEarth(selfId?: string): { world: FarWorld; under: Block; ahead: Block } | null {
   const body = selfId ? getBrainPhysics().getBody(selfId) : undefined;
   if (!body) return null;
   const { world, n, r } = landUnder(body.pos);
@@ -128,32 +134,55 @@ export function workGround(work: GroundWork, toolPrefabId: string, selfId?: stri
 
   const natural = naturalHeight(c);
   const now = shapedHeight(c);
+  const depth = natural - now;
+  const dug = deepestDug(c);
   const held = Math.floor(getHarvested(DIRT_KEY));
-  const [lowest, highest] = [natural - SHAPE_REACH_M, natural + SHAPE_REACH_M];
-  const wish = work === 'dig' ? now - SHAPE_STEP_M : work === 'raise' ? now + SHAPE_STEP_M : shapedHeight(at.under);
-  let to = Math.max(lowest, Math.min(highest, wish));
+  // Ground nobody has dug before, deep down, is worked as on the Earth: rock with a pick, the vein with a Prospector's Pick.
+  const fresh = work === 'dig' && depth + SAME_M >= Math.max(SHAPE_REACH_M, dug);
+  const layer = fresh ? shellAtDepth(depth + SAME_M) : null;
+  if (layer) {
+    const tool = getToolAny(toolPrefabId);
+    if (depth + SAME_M >= DIG_MAX_DEPTH_M) return say('This is solid diamond. Nothing digs through it, so the mine ends here.');
+    if (isVein(depth) && !tool?.oreVeins) return say(`You have reached the ${layerName(at.world, layer.id)}. It needs a Prospector's Pick.`);
+    if (isRockShell(layer.id) && tool?.actionKind !== 'mine') return say('You have hit rock. Use a pick from here down.');
+  }
+  // Levelling stops at the shaping depth: a mine is dug by hand, layer by layer.
+  const lowest = Math.min(now, natural - SHAPE_REACH_M);
+  const highest = natural + SHAPE_REACH_M;
+  const wish = work === 'dig' ? natural - cutTo(depth, SHAPE_STEP_M, dug) : work === 'raise' ? natural - fillTo(depth, SHAPE_STEP_M) : shapedHeight(at.under);
+  let to = work === 'dig' ? wish : Math.max(lowest, Math.min(highest, wish));
   if (Math.abs(to - now) < SAME_M && (work !== 'level' || isReshaped(c))) {
     if (Math.abs(wish - to) < SAME_M) return say('This block is already level with where you stand.');
-    return say(to === lowest ? `You can dig ${SHAPE_REACH_M} m below the natural ground, and no deeper.` : `You can raise land ${SHAPE_REACH_M} m above the natural ground, and no higher.`);
+    return say(to === lowest ? `Level goes down to ${SHAPE_REACH_M} m below the natural ground. Dig to go deeper.` : `You can raise land ${SHAPE_REACH_M} m above the natural ground, and no higher.`);
   }
+  // Earth that was put back, and everything down to the Clay, is Dirt.
+  const found = layer ? mineralIn(at.world, layer.id) : 'dirt';
   const cost = (h: number) => dirtOut(natural, now) - dirtOut(natural, h);
-  // Levelling goes as far as the Dirt lasts.
-  while (cost(to) > held && to - SHAPE_STEP_M > now) to -= SHAPE_STEP_M;
-  const spent = cost(to);
+  // Raising and levelling go as far as the Dirt lasts.
+  while (cost(to) > held && to - SHAPE_STEP_M > now + SAME_M) to -= SHAPE_STEP_M;
+  const spent = found === 'dirt' ? cost(to) : 0;
   if (spent > held) return say('You have no Dirt to raise the ground with. Dig some up first.');
-  if (spent > 0 && !spendHarvestedDraws([{ symbol: DIRT_KEY, count: spent }])) return false;
+  const draws = spent > 0 ? spendHarvestedDraws([{ symbol: DIRT_KEY, count: spent }]) : [];
+  if (!draws) return false;
   // Dug and filled back to where it was, the block is natural ground again. Level ground stays level.
   if (!reshapeBlock(c, selfId, work !== 'level' && Math.abs(to - natural) < SAME_M ? null : to)) {
-    if (spent > 0) recordPlayerHarvest('dirt', spent);
+    restoreDraws(draws);
     return say('This world holds as much reshaped land as it can for now.');
   }
-  // What comes out of the ground. Minerals of a planet's own would be decided here.
-  if (spent < 0) recordPlayerHarvest('dirt', -spent);
+  const key = `${c.cx}:${c.cz}`;
+  if (spent > 0) putFill(key, draws);
+  if (spent < 0) {
+    // Down to the deepest it was ever dug it is earth somebody put there; under that it is new.
+    const deepest = Math.round(dug / SHAPE_STEP_M);
+    const back = Math.min(dirtOut(natural, to), deepest) - Math.min(dirtOut(natural, now), deepest);
+    if (back > 0) takeFill(key, back);
+    if (-spent > back) recordPlayerHarvest('dirt', -spent - back);
+  } else if (found && found !== 'dirt') recordPlayerHarvest(found, 1);
 
   const point = gridToWorldPoint((c.cx + 0.5) * PLOT_CELL, (c.cz + 0.5) * PLOT_CELL, 0.1, getEarthPose());
   emitImpactFx({ point, up: upAt(point), color: getPrefab(toolPrefabId)?.color ?? '#8b6b4a', radius: 1.2, intensity: 0.5, label: work, success: true, material: 'soil' });
-  const did = work === 'dig' ? 'Dug down.' : work === 'raise' ? 'Raised the ground.' : Math.abs(to - wish) < SAME_M ? 'Made it level with where you stand.' : 'Part of the way there.';
-  const dirt = spent === 0 ? '' : ` ${spent > 0 ? '−' : '+'}${Math.abs(spent)} Dirt.`;
-  swingSuccess(toolPrefabId, label, `${did}${dirt} ${standing(to, natural)}`);
+  const did = layer ? `Dug through the ${layerName(at.world, layer.id)}.` : work === 'dig' ? 'Dug down.' : work === 'raise' ? 'Raised the ground.' : Math.abs(to - wish) < SAME_M ? 'Made it level with where you stand.' : 'Part of the way there.';
+  const goods = found && found !== 'dirt' ? ` +1 ${goodLabel(found)}.` : spent === 0 ? '' : ` ${spent > 0 ? '−' : '+'}${Math.abs(spent)} Dirt.`;
+  swingSuccess(toolPrefabId, label, `${did}${goods} ${standing(to, natural)}`);
   return true;
 }

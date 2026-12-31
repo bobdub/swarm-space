@@ -3507,3 +3507,9 @@ After tending: the knife, axe, shovel, picks, sickle, Boundary Marker and salt e
 Before tending: settlers could own land on the far worlds and build on it, but the ground itself was as it was made. Written during the work, not before it.
 
 After tending: they dig it down, raise it and make it level, and everyone walks on the same new ground. Boulders mark whose land it is, where no wood grows for a fence. Boundary, stated plainly: a neighbour's land, the banks of the life pools and Cindra's lava stay as they were, and players on an older version still see the old ground.
+
+
+## December 31, 2026 — Something worth the journey
+Before tending: the far worlds had land to live on, but nothing in the ground that home did not have. The gardener asked for minerals worth traveling for. Written during the work, not before it.
+
+After tending: the layers are the Earth's, and each planet keeps two minerals of its own in them: obsidian and fire gems on Cindra, copper and jade on Verdane, ice crystals and silver on Nivara. The Moon has gold. Boundary, stated plainly: only the owner may dig, each block gives its minerals once, and so far they can be kept and traded but nothing is made from them.

@@ -14,6 +14,7 @@ import { COSMO_COMPOUNDS, hexToRgb01 } from '@/lib/brain/cosmoChemistry';
 import { getEarthPose } from '@/lib/brain/earth';
 import { globeGeometry } from '@/lib/brain/globeGeometry';
 import { MOON_GLOBE, moonAxes } from '@/lib/brain/moon';
+import { strataGlsl } from '@/lib/world/planetMinerals';
 import { ShapedGround } from './ShapedGround';
 import { SUN_SHADOW_GLSL, sunShadowUniforms } from './sunShadowBinding';
 
@@ -24,11 +25,14 @@ const FAR_M = 2900;
 const COARSE = 5;
 
 const vertexShader = /* glsl */ `
+  attribute vec3 natural;
+  varying vec3 vNatural;
   varying vec3 vLocal;
   varying vec3 vNormalW;
   varying vec3 vWorldPos;
   void main() {
     vLocal = position;
+    vNatural = natural;
     vNormalW = normalize(mat3(modelMatrix) * normal);
     vec4 wp = modelMatrix * vec4(position, 1.0);
     vWorldPos = wp.xyz;
@@ -37,6 +41,7 @@ const vertexShader = /* glsl */ `
 `;
 
 const fragmentShader = /* glsl */ `
+  varying vec3 vNatural;
   varying vec3 vLocal;
   varying vec3 vNormalW;
   varying vec3 vWorldPos;
@@ -59,6 +64,7 @@ const fragmentShader = /* glsl */ `
       mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),u.x),
           mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),u.x),u.y),u.z);
   }
+  ${strataGlsl('moon')}
   void main() {
     vec3 n = normalize(vLocal);
     float far = length(vWorldPos - cameraPosition);
@@ -70,6 +76,8 @@ const fragmentShader = /* glsl */ `
     float grit = noise(vLocal * 9.0) * 0.6 + noise(vLocal * 31.0) * 0.4;
     shade += (grit - 0.5) * 0.4 * (1.0 - smoothstep(6.0, 34.0, far));
     vec3 base = mix(uRegolith * 0.55, uRegolith * 1.10, clamp(shade, 0.0, 1.0));
+    // The wall of a mine shows the layers it goes through.
+    base = strata(base, length(vNatural) - length(vLocal), vLocal);
     vec3 N = normalize(vNormalW);
     float diff = max(dot(N, normalize(uSunPos - vWorldPos)), 0.0) * (1.0 - uEclipse);
     if (diff > 0.0 && far < 200.0) diff *= sunShadow(vWorldPos, N);

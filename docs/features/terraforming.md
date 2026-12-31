@@ -6,8 +6,29 @@ On the Moon, Cindra, Verdane and Nivara you can reshape the ground of land you o
 - **Raise** with a shovel: it goes up half a metre for 1 Dirt.
 - **Level** with a shovel: it becomes level with the ground you stand on, for as much Dirt as that takes or gives.
 
+- **Mine**: dig on below 6 m. See below.
+
 A line shows which block you are about to work: green where you may, red where you can't. Press anyway and it says why. A block goes
-at most 6 m below or above its natural ground. The walls of a pit can be walked up, so nobody gets stuck.
+at most 6 m above its natural ground, and Level takes it no more than 6 m below. The walls of a pit can be walked up, so nobody gets stuck.
+On Verdane a fall into a deep one hurts, as every fall there does.
+
+## Mining
+
+The layers are the Earth's, at the same depths and with the same tools (`digStrata.ts`). Below 6 m a swing goes down 3 m, or to
+the end of the layer.
+
+| Depth | Layer | Tool | Moon | Cindra | Verdane | Nivara | From one whole block |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 0 to 10 m | Soil, dirt | Shovel or pick | Dirt | Dirt | Dirt | Dirt | 20 |
+| 10 to 20 m | Mixed earth | Shovel or pick | Clay | Clay | Clay | Clay | 4 |
+| 20 to 36 m | Bedrock | Pick | – | – | – | – | 0 |
+| 36 to 40 m, 43 to 52 m | Seams | Pick | – | Obsidian | Copper | Ice crystals | 5 |
+| 52 to 66 m | Vein | Prospector's Pick | Gold | Fire gems | Jade | Silver | 5 |
+| 66 m | Diamond | – | the bottom | the bottom | the bottom | the bottom | |
+
+- Untouched ground gives its minerals **once**. The record keeps the deepest a block was ever dug (`dug`). Earth put back above
+  that is Dirt, whoever owns the block by then.
+- The minerals go in the bag as goods and trade at the [Trading Stand](village-stand.md). `planetMinerals.ts` says which is where.
 
 ## Rules
 
@@ -25,7 +46,7 @@ at most 6 m below or above its natural ground. The walls of a pit can be walked 
   it only when the block's claim is the signer's. The newest wins, and `height: null` is natural ground.
 - `Globe.reshape` (`src/lib/brain/globe.ts`) lays it over the world's mesh. A cell with reshaped ground in it is cut into triangles
   of half a metre, and those are both drawn (`ShapedGround.tsx`) and stood on. `groundAt` is the ground as it is now, `naturalAt` as it was made.
-- `terraformActions.ts` holds the tools and the rules above. Dirt is counted from the block's natural height, so no order of
+- `terraformActions.ts` holds the tools and the rules above. Dirt put into the ground comes back out to the bag it was spent from (`groundFill.ts`), so offline Dirt stays offline. Dirt is counted from the block's natural height, so no order of
   digging and filling makes any out of nothing.
 
 ## Known boundaries

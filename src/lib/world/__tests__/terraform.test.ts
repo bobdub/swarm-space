@@ -13,12 +13,14 @@ import { FINE } from '@/lib/brain/globe';
 import { fineCellGeometry, globeGeometry, leaveOutCells } from '@/lib/brain/globeGeometry';
 import { PLANET_POOLS } from '@/lib/brain/planetPools';
 import { PLANETS, type PlanetId } from '@/lib/brain/planets';
-import { groundOver, groundToScene } from '@/lib/brain/worldGround';
-import { _resetHarvestedForTest, getHarvested } from '@/lib/remix/harvestedInventory';
+import { groundOver, groundToScene, upAt } from '@/lib/brain/worldGround';
+import { _resetHarvestedForTest, getHarvested, listOfflineHarvested, recordHarvest } from '@/lib/remix/harvestedInventory';
 import { LAND_CLAIM_TYPE, _resetLandClaimsForTest, recordLocalLandClaims, signLandClaim, type LandClaim } from '../landClaimsStore';
-import { landWorldOfBlock, normalToTangent, tangentDirection } from '../landGrid';
+import { DIG_MAX_DEPTH_M } from '../digStrata';
+import { landWorldOfBlock, normalToTangent, tangentDirection, type LandWorldId } from '../landGrid';
 import { PLOT_CELL, tangentToCell } from '../landPlots';
 import { recordPlayerHarvest } from '../playerHarvest';
+import { _resetPlayModeForTest } from '../playMode';
 import {
   SHAPE_REACH_M, _resetShapesForTest, acceptPeerShapes, fixedGround, isReshaped, listShapes, naturalHeight, recheckShapes,
   reshapeBlock, shapedHeight, shareOwnShapes, type LandShape,
@@ -76,9 +78,23 @@ function stand(c: Block): void {
   const world = landWorldOfBlock(c.cx);
   const [from, to] = [groundToScene(at(c), world, BODY_LIFT_M), groundToScene(at({ cx: c.cx + 1, cz: c.cz }), world, BODY_LIFT_M)];
   walker.pos = from;
-  walker.forward = unit(to.map((v, i) => v - from[i]) as Vec3);
+  // Level, however far up or down the next block lies.
+  const up = upAt(from);
+  const way = to.map((v, i) => v - from[i]);
+  const rise = way.reduce((sum, v, i) => sum + v * up[i], 0);
+  walker.forward = unit(way.map((v, i) => v - rise * up[i]) as Vec3);
 }
 const dirt = () => getHarvested('good:dirt');
+/** A block whose ground, and the next one's, may be reshaped. */
+function clearBlock(world: Exclude<LandWorldId, 'earth'>): Block {
+  if (world === 'nivara') return HOME;
+  for (let a = 0.3; a < 6; a += 0.1) {
+    const t = normalToTangent(unit([Math.cos(a), 0.3, Math.sin(a)]), world);
+    const c = tangentToCell(t.tx, t.tz);
+    if (!fixedGround(c) && !fixedGround({ cx: c.cx + 1, cz: c.cz })) return c;
+  }
+  throw new Error(`no clear ground on ${world}`);
+}
 
 let me: Player, other: Player;
 beforeEach(async () => { [me, other] = [await newPlayer(), await newPlayer()]; _resetHarvestedForTest(); });
@@ -204,12 +220,17 @@ describe('sharing it', () => {
     reshapeBlock(HOME, me.id, naturalHeight(HOME) - 2);
     await shareOwnShapes();
     const mine = wire()[0];
-    reshapeBlock(HOME, me.id, naturalHeight(HOME) - SHAPE_REACH_M - 5);
+    reshapeBlock(HOME, me.id, naturalHeight(HOME) - DIG_MAX_DEPTH_M - 5);
     await shareOwnShapes();
     const deep = wire()[1];
+    reshapeBlock(HOME, me.id, naturalHeight(HOME) + SHAPE_REACH_M + 1);
+    await shareOwnShapes();
+    const high = { ...wire()[2], dug: 0 };
     device(other, [claim]);
     expect(await acceptPeerShapes([{ ...mine, height: mine.height! + 1 }])).toBe(0);
-    expect(await acceptPeerShapes([deep])).toBe(0);
+    expect(await acceptPeerShapes([deep, high])).toBe(0);
+    // Its mine is deeper than it says it was ever dug.
+    expect(await acceptPeerShapes([{ ...mine, dug: 0 }])).toBe(0);
     expect(await acceptPeerShapes([mine])).toBe(1);
   });
 
@@ -243,9 +264,31 @@ describe('working the ground', () => {
     expect(isReshaped(NEXT)).toBe(false);
     expect(dirt()).toBe(0);
     expect(workGround('raise', 'tool_shovel_stone', me.id)).toBe(false);
-    for (let i = 0; i < 20; i++) workGround('dig', 'tool_shovel_stone', me.id);
+    for (let i = 0; i < SHAPE_REACH_M * 2; i++) workGround('dig', 'tool_shovel_stone', me.id);
     expect(shapedHeight(NEXT)).toBeCloseTo(naturalHeight(NEXT) - SHAPE_REACH_M, 2);
     expect(dirt()).toBe(SHAPE_REACH_M * 2);
+  });
+
+  it('gives Dirt back to the bag it came from: offline Dirt never comes out of the ground as tradable', async () => {
+    device(me, [await claimFor(me, NEXT)]);
+    stand(HOME);
+    const bags = () => [getHarvested('good:dirt', { onlineOnly: true }), listOfflineHarvested().find((h) => h.symbol === 'good:dirt')?.count ?? 0];
+    recordHarvest('good:dirt', 2, 'offline');
+    recordHarvest('good:dirt', 1, 'online');
+    _resetPlayModeForTest({ online: false });
+    for (let i = 0; i < 3; i++) expect(workGround('raise', 'tool_shovel_stone', me.id)).toBe(true);
+    expect(bags()).toEqual([0, 0]);
+    _resetPlayModeForTest({ online: true });
+    for (let i = 0; i < 3; i++) workGround('dig', 'tool_shovel_stone', me.id);
+    expect(bags()).toEqual([1, 2]);
+    // New ground dug online is online Dirt.
+    workGround('dig', 'tool_shovel_stone', me.id);
+    expect(bags()).toEqual([2, 2]);
+    // Earth somebody else's device put there.
+    reshapeBlock(NEXT, me.id, naturalHeight(NEXT) + 1);
+    workGround('dig', 'tool_shovel_stone', me.id);
+    expect(bags()).toEqual([2, 3]);
+    _resetPlayModeForTest();
   });
 
   it('makes the block ahead level with where you stand', async () => {
@@ -262,6 +305,48 @@ describe('working the ground', () => {
     expect(shapedHeight(NEXT)).toBeCloseTo(shapedHeight(HOME), 2);
     expect(dirt()).toBe(6);
     expect(workGround('level', 'tool_shovel_stone', me.id)).toBe(false);
+  });
+
+  it('goes on down as a mine: each world’s own minerals in the Earth’s layers, with the Earth’s tools, once', async () => {
+    const spots: [Exclude<LandWorldId, 'earth'>, string | null, string][] = [
+      ['nivara', 'icecrystal', 'silver'], ['cindra', 'obsidian', 'firegem'], ['verdane', 'copper', 'jade'], ['moon', null, 'gold'],
+    ];
+    for (const [world, common, rare] of spots) {
+      _resetHarvestedForTest();
+      const from = clearBlock(world);
+      const c = { cx: from.cx + 1, cz: from.cz };
+      device(me, [await claimFor(me, c)]);
+      stand(from);
+      const depth = () => naturalHeight(c) - shapedHeight(c);
+      const digWith = (tool: string) => { while (workGround('dig', tool, me.id)); return depth(); };
+      expect(digWith('tool_shovel_stone')).toBeCloseTo(20, 1);
+      expect([dirt(), getHarvested('good:clay')]).toEqual([20, 4]);
+      expect(digWith('tool_pick_stone')).toBeCloseTo(52, 1);
+      if (common) expect(getHarvested(`good:${common}`)).toBe(5);
+      expect(getHarvested(`good:${rare}`)).toBe(0);
+      expect(digWith('tool_pick_prospector')).toBeCloseTo(DIG_MAX_DEPTH_M, 1);
+      expect(getHarvested(`good:${rare}`)).toBe(5);
+      expect([dirt(), getHarvested('good:clay')]).toEqual([20, 4]);
+      // The floor is where the block says, and walked on there.
+      expect(height(c)).toBeCloseTo(naturalHeight(c) - DIG_MAX_DEPTH_M, 1);
+      // Filled again, it is Dirt all the way: the minerals are gone, and the Dirt is what was put in.
+      recordPlayerHarvest('dirt', 500);
+      while (workGround('raise', 'tool_shovel_stone', me.id));
+      expect(depth()).toBeCloseTo(-SHAPE_REACH_M, 1);
+      expect(digWith('tool_shovel_stone')).toBeCloseTo(DIG_MAX_DEPTH_M, 1);
+      expect(dirt()).toBe(520);
+      expect([getHarvested(`good:${rare}`), getHarvested('good:clay')]).toEqual([5, 4]);
+    }
+  });
+
+  it('a mine does not pull down the owner’s land beside it, nor is it dug by levelling', async () => {
+    device(me, [await claimFor(me, HOME), await claimFor(me, NEXT)]);
+    reshapeBlock(HOME, me.id, naturalHeight(HOME) - 60);
+    reshapeBlock(NEXT, me.id, naturalHeight(NEXT) + 0.5);
+    for (const x of [0.3, 0.5, 0.7, 0.95]) expect(height(NEXT, x)).toBeGreaterThan(naturalHeight(NEXT) - 1);
+    stand(HOME);
+    workGround('level', 'tool_shovel_stone', me.id);
+    expect(shapedHeight(NEXT)).toBeCloseTo(naturalHeight(NEXT) - SHAPE_REACH_M, 1);
   });
 
   it('not under The Raven', async () => {

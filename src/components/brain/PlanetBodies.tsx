@@ -12,6 +12,7 @@ import { getEarthPose, getEarthPoseTime } from '@/lib/brain/earth';
 import { CINDRA_VEIN_GLSL } from '@/lib/brain/cindraLava';
 import { globeGeometry } from '@/lib/brain/globeGeometry';
 import { PLANETS, PLANET_IDS, planetPose, type PlanetId } from '@/lib/brain/planets';
+import { strataGlsl } from '@/lib/world/planetMinerals';
 import { PlanetPools } from './PlanetPools';
 import { ShapedGround } from './ShapedGround';
 import { SUN_SHADOW_GLSL, sunShadowUniforms } from './sunShadowBinding';
@@ -102,6 +103,7 @@ const SURFACE: Record<PlanetId, string> = {
 const fragmentShader = (id: PlanetId) => /* glsl */ `
   ${head}
   ${id === 'cindra' ? CINDRA_VEIN_GLSL : ''}
+  ${strataGlsl(id)}
   void main() {
     vec3 n = normalize(vLocal);
     float h = length(vLocal) - uRadius;
@@ -110,6 +112,8 @@ const fragmentShader = (id: PlanetId) => /* glsl */ `
     float flatness = clamp(dot(normalize(vNormalL), n), 0.0, 1.0);
     vec3 base; vec3 glow = vec3(0.0); vec3 air;
     ${SURFACE[id]}
+    // The wall of a mine shows the layers it goes through.
+    base = strata(base, length(vNatural) - length(vLocal), vLocal);
     // Dust and grit, only as near as an eye could tell them apart.
     float dust = noise(vLocal * 0.6) * 0.5 + noise(vLocal * 2.3) * 0.5;
     float grit = noise(vLocal * 9.0) * 0.6 + noise(vLocal * 31.0) * 0.4;

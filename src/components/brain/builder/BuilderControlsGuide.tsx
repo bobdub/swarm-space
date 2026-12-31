@@ -97,8 +97,11 @@ export const CONTROL_GROUPS: ControlGroup[] = [
     label: 'Gathering and hunting',
     controls: ([
       ['Gather water', 'Stand at the edge of the sea or a pond and use a Bucket. It reaches for the nearest water'],
-      ['Dig and fill holes', 'Only on land you have claimed. A Shovel or Bucket breaks new ground, a Shovel deepens it to the rock (20 m), a Pick breaks the rock, and the Prospector\'s Pick takes the gold (52 m). Diamond under the gold is the bottom'],
+      ['Dig and fill holes on the Earth', 'Only on land you have claimed. A Shovel or Bucket breaks new ground, a Shovel deepens it to the rock (20 m), a Pick breaks the rock, and the Prospector\'s Pick takes the gold (52 m). Diamond under the gold is the bottom'],
       ['Get out of a hole', 'Press Climb out'],
+      ['Dig on the Moon and the planets', 'On your own land, use a Shovel or a Pick: the block in front of you goes down half a metre. A green line shows where you may. Walk up the side to get out'],
+      ['Raise or level ground there', 'Hold a Shovel. Raise puts Dirt under the block in front of you. Level makes it as high as where you stand'],
+      ['Mine there', 'Dig on below 6 m. The rock starts at 20 m and takes a Pick. From 40 m down lie obsidian on Cindra, copper on Verdane and ice crystals on Nivara. At 52 m the Prospector\'s Pick takes fire gems, jade, silver, or gold on the Moon. On Verdane a fall into a mine hurts'],
       ['Scoop salt', 'Use a Shovel on beach sand. No land needed, and the next high tide smooths the mark'],
       ['Pick fruit, flowers and honey, collect eggs', 'Take a Bucket and use it beside them. Eggs in a nest need a Bucket too'],
       ['Fell a tree', 'Use an Axe on it, four cuts'],
