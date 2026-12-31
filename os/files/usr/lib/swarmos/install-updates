@@ -1,0 +1,11 @@
+#!/bin/bash
+# Installs what the Update Manager found: SwarmOS's own files, our apps and Swarm Browser. No new image is needed for them.
+#
+# Runs as root for whoever sits at the computer, and takes nothing from them: it is swarm-get's own update and upgrade,
+# which ask our releases themselves and install only what is newer and carries our signature. A copy of the settings and
+# the account is kept first, by the package itself (snapshot).
+set -uo pipefail
+[ $# = 0 ] || exit 2
+# One place that does not answer doesn't keep the others from being asked.
+env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C.UTF-8 /usr/bin/swarm-get update || :
+exec env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C.UTF-8 /usr/bin/swarm-get upgrade -y

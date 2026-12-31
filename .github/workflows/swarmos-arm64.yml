@@ -23,16 +23,13 @@ on:
       - 'os/files/usr/lib/swarmos/verify-system'
       - 'os/files/usr/lib/swarmos/install-system'
       - 'os/files/usr/lib/swarmos/install-disk'
-      - 'os/files/usr/lib/swarmos/updates'
+      - 'os/image'
       - '.github/workflows/swarmos-arm64.yml'
   push:
     branches: [main]
     paths:
-      - 'os/**'
-      - '!os/windows/**'
-      - '!os/window/**'
-      - '!os/app/**'
-      - '.github/workflows/swarmos-arm64.yml'
+      # Only when a new image is asked for. Everything else reaches people as a small update (swarmos.yml).
+      - 'os/image'
   workflow_dispatch:
 
 permissions:
@@ -49,7 +46,11 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 330
     steps:
+      # The version of the desktop in it is the time its files last changed (os/apps/system).
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
 
       # ipxe-qemu has the network card's own firmware, which the virtual machine asks for.
       - name: Install what the build needs

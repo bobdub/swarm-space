@@ -1,0 +1,7 @@
+# A full SwarmOS image is built and published from main only when the number below was raised.
+#
+# Leave it alone. Menus, set-up, Settings, tools and services reach people as a small update through the Update Manager
+# (os/apps/system). Raise it only when a change can't: another Ubuntu package (os/packages.txt), the kernel or drivers, or
+# what runs before the system is there (data.sh, casper.conf, the initramfs hook, the start menu in build.sh). Then say
+# why to bobdub, who asked for this rule on 1 January 2027.
+1
