@@ -2,25 +2,25 @@
 
 The village of *Ember's Brew* (MindsGaming, Wattpad) traced on land of its own in the Brain, with the dragons' mountain at
 its far south, as the mountain is at the end of the road on the story's map. bobdub first asked for a separate island very
-close to the dragons, with sunrises (31 December 2026), and on 1 January 2027 for a full continent.
+close to the dragons (31 December 2026), and on 1 January 2027 for a full continent.
 
-- **Where and how big:** four discs of land run together (`EMBER_ISLE_LANDS`) and on into the dragons' mountain, 1.8 km
-  from end to end. The land outside the mountain is about 71 ha, eight times the first island's 8.8 ha: bobdub asked for
-  five times, then for a continent that reaches the roost. The way south passes between two natural islets, which stay islets.
-  The village's middle is 1.1 km from the South Pole. Nearer than about 1 km the Sun never clears the horizon. Every house
-  has a sunrise: the Sun is up for about a fifth of a game day at the bar and a ninth at the mansion, and never at the gate
-  or south of it.
+- **Where and how big:** discs of land run together (`EMBER_ISLE_LANDS`) and on into the dragons' mountain: about 1.1 km
+  across and 1.8 km from the far shore to the other side of the mountain. The land has the shape of the story's map, because
+  bobdub asked for "a village that conforms to the map we drew from the book". The right one of two natural islets off its
+  coast is part of it now. bobdub first wanted every house to see the Sun rise, then dropped that (1 January 2027): from the
+  scarecrow's southwards it never does, as long as the Earth has no seasons.
 - **Ice:** the pole's ice has thawed on this land, for the eye and for every rule (`isPolarIce`), so grass, flowers and
-  trees grow there by the ordinary wild rules, and wild hens settle clear of the village (three flocks). The top of the mountain and the pole's other side keep their ice.
+  trees grow there by the ordinary wild rules, and wild hens settle clear of the village (`onEmberTrace`). The top of the mountain and the pole's other side keep their ice.
 - **The golden path** runs from the gate over the empty land and up the mountain, as far as the bare rock under the throne.
-  Whoever takes it comes within the dragons' reach. Every place of the village is more than 750 m from the roost.
+  Whoever takes it comes within the dragons' reach. They strike no farther than 400 m from the pole, and the gate stands about 590 m from it.
 - **Ground:** registered in `earth.ts` like the shared village's island, so the terrain, the map and walking all read
   it. The Earth shader fades to polar ice from about here, and thaws a circle round the island (`EMBER_THAW_GLSL`).
   Trees, flowers and grass grow by the ordinary wild rules, off the roads.
 - **Plan:** `emberIsle/emberIslePlan.ts` holds each place, road, stream, bridge and thing in the units of the story's
   map, its top towards the mountain. Change one there and its mark, what stands there and its clear ground move with it.
-  The plan is spread over the island at 0.47 m a unit, but each place (`SPREAD`, an ellipse) keeps the 0.24 m a unit it
-  was built to, so houses, bridges and what belongs beside them stay as they were and only the ways between them grew.
+  The plan is laid evenly over the whole land (`over`: 0.88 m a unit across, 1.15 m down), but each place (`SPREAD`, an
+  ellipse) keeps the 0.24 m a unit it was built to, so houses, bridges and what belongs beside them stay as they were and
+  only the ways between them grew.
   Read positions through `planMetres` and `planPoint`, never by multiplying.
 - **What stands there** (`emberIsleProps.ts`, `emberIsleThings.ts`): the thing itself at every place, asked for by bobdub
   on 31 December 2026 ("I need the village to be complete"): the stump where Ember hatched, the second stump, the
@@ -105,10 +105,10 @@ The throne is the dragons' roost itself, the white throne under the Magical Eye 
 the South Pole
 (`dragons.ts`, [polar-dragons.md](polar-dragons.md)). The mountain is 90 m high, as high as the volcano: bobdub asked for it
 on 31 December 2026, because at its first 440 m it stood out as a spike from space. The planet is so small that anything
-lower than about 380 m is under the horizon from the middle of the island, so the mountain can't be seen from there; its dragons come to the island instead, and fly round above the village every 11 minutes or so. The gateway and the tablet stand by the
-village instead, about 900 m from the pole, because the dragons strike whoever comes near.
+lower than about 380 m is under the horizon from the middle of the island, so the mountain can't be seen from there; its dragons come to the island instead, and fly round above the village every 11 minutes or so. The gateway and the tablet stand well
+before it instead, about 590 m from the pole, because the dragons strike whoever comes near.
 
 The island is worked out alike on every device; nothing is sent or stored. Wild bees do not settle on it, because their
-shared history began before it was there. The land may be claimed like any other.
+shared history began before it was there; those of the two old islets keep their places (`OLD_ISLET_FLOWERS` in `wildHives.ts`). The land may be claimed like any other.
 
 Distances in the story are miles (60 from the mountain to town); the plan keeps the layout, not the scale.

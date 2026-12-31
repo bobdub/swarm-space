@@ -59,7 +59,7 @@ describe("the finished village of Ember's Brew", () => {
     // Down the main road and up the throne road.
     const walk = emberWalk([430, 641], [955, 640]).metres;
     expect(walk).toBeGreaterThan(180);
-    expect(walk).toBeLessThan(260);
+    expect(walk).toBeLessThan(560);
     for (const id of Object.keys(EMBER_SIGNS)) for (const arm of signArms(id)) {
       // The books' own miles, or nothing: never the island's metres.
       if (arm.far !== undefined) expect(arm.far, `${id} ${arm.name}`).toMatch(/^(just over )?\d+½? miles$/);

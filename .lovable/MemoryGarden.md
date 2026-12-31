@@ -1,5 +1,13 @@
 ## MemoryGarden
 
+### January 1, 2027 — The map laid down on the land
+Before tending: the gardener wanted the town to fill its continent, and then said it plainly: a village that conforms to
+the map we drew from the book. The sunrises are being mended elsewhere. Written while the work was under way.
+
+After tending: the land is as wide as the map, and every place stands where the map has it, coast to coast. Houses and
+bridges kept their size; the ways between them are long now. Fourteen places where bees lived on two old islets would
+have been lost with the growing, and were kept. A boundary, stated plainly: the scarecrow's country is dark until seasons come.
+
 ### January 1, 2027 — One land, from the bar to the throne
 Before tending: the gardener said it should be a full continent, with the roost at its extreme south, as on the map from
 the book. This reflection was written while the work was under way.
@@ -56,6 +64,13 @@ his tobacco, Cliff walks to the water's edge, and Hope and Magic stroll to the w
 any chair, stool or bed that nobody sits on. A boundary, stated plainly: they walk only on Game, they follow the clock
 and not their own wishes, and the honey and the pumpkins stay where they are.
 
+### December 31, 2026 — A switch that was called on
+Before tending: SwarmOS crept along in its window on the gardener's own computer. It said that the part of Windows it needs
+was on, and sent the gardener to look in the wrong place. Written during the work, not before it.
+
+After tending: it asks Windows itself, offers to turn the part on when it is off, and names the one thing that is in the way.
+A boundary, stated plainly: the window still has no graphics card, so the 3D Brain stays with Swarm Browser on Windows.
+
 ### December 31, 2026 — Water where the blue paint was
 Before tending: the lake and rivers of the brewer's village were strips of blue on the grass. The gardener said the
 river goes underground behind the troll, and wondered aloud whether story animals belong in a garden where life evolves
@@ -66,6 +81,11 @@ cave behind the troll, and nothing of it shows above. Cliff's ship lies by the g
 of driftwood waits, and the plug can be seen at the bottom of the lake. The caretaker counted the nurseries, beaches,
 meadows, hens and fish before and after, and none had moved. A boundary, stated plainly: the ship does not sail, the
 plug must stay where it is, and no new beast or plant will be brought here.
+
+### January 1, 2027 — A world drawn by hand
+Before tending: someone opened SwarmOS in a window and was told the 3D world can't be shown there. The gardener asked for our own drawing, built into the browser. Written during the work, not before it.
+
+After tending: where a browser has no 3D graphics, the same world is now drawn by the processor, triangle by triangle: the village, the pub, The Raven, the Moon and the planets. Everything in it still moves and answers as before. Boundary, stated plainly: it is coarser, without shine, waves or shadows, and on a slow computer it is slow; whoever has a graphics card sees no difference at all.
 
 ### December 31, 2026 — Poems by the things they are about
 Before tending: the relics stood in their places and said nothing. The gardener asked that each one
@@ -3577,6 +3597,12 @@ After tending: the call and the knock now travel as plain words, and old calls f
 Before tending: a hunter who met twelve creatures of one kind could take one, and the rest stood by untouchable for ten minutes. The gardener said nothing should stop a hand but nature. Written during the work, not before it.
 
 After tending: every creature and plant that is there can be taken, each once. Fruit and honey still have to grow back, tree by tree and comb by comb, and every place fills again within ten minutes. Boundary, stated plainly: a taken creature is gone only for the one who took it, and the shared life goes on unhurt.
+
+
+### December 31, 2026 — A picture of the moment
+Before tending: the gardener pressed Print Screen in SwarmOS and nothing came, because the key called a program that was never packed. The address bar had no menu for the mouse at all. Written during the work, not before it.
+
+After tending: the key keeps a picture in Pictures and lays it ready to paste, into a chat or a new post, and a right-click pastes in the address, in pages and in members' sites. Boundary, stated plainly: while a menu is open the key does nothing, and the picture goes nowhere until a hand puts it there.
 
 
 ### January 1, 2027 — Dead is dead

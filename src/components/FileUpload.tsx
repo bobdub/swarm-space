@@ -84,6 +84,8 @@ interface FileUploadProps {
   /** Extra line under the limits (e.g. how the post will travel). */
   hint?: string;
   acceptedTypes?: string[];
+  /** Files that came another way than through this box, such as a pasted picture. Each new list is added once. */
+  pasted?: File[];
 }
 
 interface FileWithProgress {
@@ -116,7 +118,8 @@ export const FileUpload = ({
   maxFileSize = 20 * 1024 * 1024, // 20MB
   maxTotalSize,
   hint,
-  acceptedTypes = ["image/*", "video/*", "audio/*", "application/pdf"]
+  acceptedTypes = ["image/*", "video/*", "audio/*", "application/pdf"],
+  pasted
 }: FileUploadProps) => {
   const [files, setFiles] = useState<FileWithProgress[]>([]);
   const [isDragging, setIsDragging] = useState(false);
@@ -142,7 +145,7 @@ export const FileUpload = ({
 
   const limitLabel = formatUploadLimit(maxFileSize);
 
-  const handleFileSelect = async (selectedFiles: FileList | null) => {
+  const handleFileSelect = async (selectedFiles: ArrayLike<File> | null) => {
     if (!selectedFiles) return;
 
     const fileArray = Array.from(selectedFiles);
@@ -205,6 +208,13 @@ export const FileUpload = ({
 
     for (const item of newFiles) enqueue(item);
   };
+
+  const lastPasted = useRef<File[]>();
+  useEffect(() => {
+    if (!pasted?.length || pasted === lastPasted.current) return;
+    lastPasted.current = pasted;
+    void handleFileSelect(pasted);
+  });
 
   const enqueue = (item: FileWithProgress) => {
     pendingRef.current += 1;

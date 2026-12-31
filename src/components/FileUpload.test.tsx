@@ -63,6 +63,18 @@ describe("FileUpload queue", () => {
     });
   });
 
+  it("adds what was pasted once, however often it is drawn", async () => {
+    const box = (pasted?: File[]) => (
+      <TooltipProvider><FileUpload onFilesReady={vi.fn()} pasted={pasted} /></TooltipProvider>
+    );
+    const shot = [new File([new Uint8Array(8)], "image.png", { type: "image/png" })];
+    const { rerender } = render(box(shot));
+    rerender(box(shot));
+    expect(await screen.findAllByText("image.png")).toHaveLength(1);
+    rerender(box([...shot]));
+    await waitFor(() => expect(screen.getAllByText("image.png")).toHaveLength(2));
+  });
+
   it("shows the mesh limit and rejects oversized files", () => {
     const { container } = render(
       <TooltipProvider>

@@ -50,6 +50,9 @@ needs a full WebRTC engine. People get it from `/download`. The Android app is i
 - **The panel** beside the page has bookmarks (Ctrl/Cmd+D, or the star), history (Ctrl+H, Cmd+Y on a
   Mac) and downloads (Ctrl/Cmd+J). A download can be shown in its folder but not opened from here,
   since it may be a program.
+- **The right mouse button** has Cut, Copy, Paste and Select all wherever something can be typed: in the address, in SWARM, on websites
+  and in members' sites and games (`src/menus.cjs`). A site gets only these, never a line for its links. A copied picture, such as a
+  screenshot, can be pasted into a chat or a new post.
 - All of it stays on the computer (`src/library.cjs`: `bookmarks.json`, `history.json`,
   `downloads.json` and `tabs.json` in the app's data folder) and no page can read it. The part of an address
   after `#` is never kept, nor are sign-in, recovery and HotBox invitation pages, because those can carry keys.

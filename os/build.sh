@@ -119,6 +119,11 @@ grep -q 'class="swarm\*"' "$root/etc/xdg/openbox/rc.xml"
 # (os/app), which has that system's own lock.
 sed -i 's#</keyboard>#  <keybind key="W-l"><action name="Execute"><command>/usr/lib/swarmos/lock --say</command></action></keybind>\n</keyboard>#' "$root/etc/xdg/openbox/rc.xml"
 grep -q 'key="W-l"' "$root/etc/xdg/openbox/rc.xml"
+# Ubuntu's openbox gives the Print Screen key to scrot, which is not in the image. Here it takes a picture that can be pasted
+# at once (screenshot), and with Alt only the window in front.
+sed -i -e 's#<command>scrot -s</command>#<command>/usr/lib/swarmos/screenshot --window</command>#' \
+  -e 's#<command>scrot</command>#<command>/usr/lib/swarmos/screenshot</command>#' "$root/etc/xdg/openbox/rc.xml"
+[ "$(grep -A1 -E 'key="(A-)?Print"' "$root/etc/xdg/openbox/rc.xml" | grep -c /usr/lib/swarmos/screenshot)" = 2 ]
 
 # The user has no password until the person chooses one in the set-up (start-password), and is locked until then: sudo
 # gives nothing, so nothing the browser runs as can change the system. With the password the person is the administrator,

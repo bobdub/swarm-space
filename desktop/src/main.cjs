@@ -8,7 +8,7 @@ const { MintMeBridge } = require('./mintmeBridge.cjs')
 const { LocalServices } = require('./localServices.cjs')
 const { SignalingServers, findDoors } = require('./signalingServers.cjs')
 const swarmos = require('./swarmosLink.cjs')
-const { SwarmWindow, connectLibrary, everyWindow, showAnyWindow, windowOfPage } = require('./browserWindow.cjs')
+const { SwarmWindow, connectLibrary, connectSite, everyWindow, showAnyWindow, windowOfPage } = require('./browserWindow.cjs')
 const { getLibrary } = require('./library.cjs')
 const { appMenu } = require('./menus.cjs')
 const { SiteSandbox } = require('./siteSandbox.cjs')
@@ -34,7 +34,10 @@ function guardNavigation(connection, sites) {
   }
   app.on('web-contents-created', (_event, contents) => {
     if (isWebPage(contents)) return
-    if (sites.watch(contents)) return
+    if (sites.watch(contents)) {
+      connectSite(contents)
+      return
+    }
     // A private tab has rules of its own for where it goes (webTabs.cjs), and members' sites as SWARM's tab has them.
     if (isPrivatePage(contents)) return
     contents.setWindowOpenHandler(({ url, disposition }) => {

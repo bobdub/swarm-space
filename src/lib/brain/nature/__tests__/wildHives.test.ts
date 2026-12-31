@@ -12,7 +12,8 @@ import { solarHourAt } from '../wildClock';
 import {
   SWARM_GATHER_S, WIND_RANGE_M, beeGround, flightOf, hostTrees, resolveWildHive, siteNormal, swarmPlaceAt, wildHiveId,
 } from '../wildHives';
-import { syncWildLand, wildPatch, clearWildLand, isWildPieceTaken } from '../wildLand';
+import { syncWildLand, wildPatch, wildPatchesNear, clearWildLand, isWildPieceTaken } from '../wildLand';
+import { EMBER_ISLE_LANDS, isByEmberIsle } from '@/lib/brain/emberIsle/emberIsleSite';
 
 const T0 = EARTH_EPOCH_MS + beeDayStart(30) * 1000;
 const colony = 0xabc123;
@@ -29,6 +30,17 @@ describe('the days bees keep', () => {
       const h = villageSolarHour(beeDayStart(d) + 1);
       expect(Math.min(h, 24 - h)).toBeLessThan(0.05);
     }
+  });
+});
+
+describe("the land of Ember's Brew", () => {
+  it('leaves the bees their places on the old islets as they were, and gives them no new ones', () => {
+    const here = new Set(EMBER_ISLE_LANDS.flatMap((l) => wildPatchesNear(l.center, l.radiusM)));
+    const places = new Set([...here].flatMap((i) => beeGround.near(i, false)).filter((i) => isByEmberIsle(siteNormal(i))));
+    expect(places.size).toBe(14);
+    // What the first of them gave before that land was there: one flower's worth.
+    expect(beeGround.place(12445).forage).toBeCloseTo(0.9, 5);
+    expect(beeGround.place(13086).forage).toBeCloseTo(0.95, 5);
   });
 });
 

@@ -327,6 +327,11 @@ exec bash <<'LOOK'
   check 'a zip opens in the archive manager' opener application/zip xarchiver.desktop
   check 'a song opens in the player' opener audio/mpeg mpv.desktop
   check 'a picture opens in the image viewer' opener image/jpeg gpicview.desktop
+  # The Print Screen key (screenshot). Its picture is kept, and can be pasted.
+  check 'the Print Screen key takes a screenshot' sh -c 'grep -A1 "key=\"Print\"" /etc/xdg/openbox/rc.xml | grep -q "/usr/lib/swarmos/screenshot<"'
+  taken() { local file; file=$(/usr/lib/swarmos/screenshot "$@") && [ -s "$file" ] && case $file in "$HOME"/*/Screenshots/*.png) xclip -o -selection clipboard -t image/png | cmp - "$file" ;; *) false ;; esac; }
+  check 'which is kept in Pictures and can be pasted' taken
+  check 'and one of the window in front' taken --window
   check 'a time for the screen to go dark can be chosen' sh -c '/usr/lib/swarmos/screen-off 30 && xset q | grep -Eq "timeout: +1800 "'
   check 'but not anything' sh -c '! /usr/lib/swarmos/screen-off 5x'
   check 'and never again' sh -c '/usr/lib/swarmos/screen-off 0 && xset q | grep -Eq "timeout: +0 "'
