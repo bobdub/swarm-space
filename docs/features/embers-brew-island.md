@@ -16,6 +16,8 @@ sunrises and the mountain in sight (31 December 2026).
   graves, Cane's big tree, Frog's Bridge with the one-eyed troll under it and the way into the underworld beside it,
   Toad's Bridge, the fishing stand by the lake, and the gateway to Ember's Throne with its stone tablet. The bridges
   carry walkers. The underworld's door is only to look at.
+- **The stone tablet** by the gateway carries the whole song the traveler reads there in "A Myth, A Myth", in the book's
+  words (`emberIsle/tabletWords.ts`), as bobdub asked. In the later books it cracks and shatters; here it is still whole.
 - **Houses you can walk into** (`emberIsle/emberHouses.ts`, drawn by `emberHouseParts.ts`): Potions of Ale with its
   counter, stools and back door; Jill's house with an upper floor; Farmer Bill's farmhouse with a porch; Sue's hut and
   her shed; the scarecrow's mansion of three floors; the barn; and Cane's cottage with its door broken in. Each stands

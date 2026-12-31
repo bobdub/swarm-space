@@ -99,10 +99,14 @@ function gateway(): Part[] {
   return parts;
 }
 
+/** The tablet's written face (m), just proud of the stone, in the tablet's own frame. */
+export const TABLET_FACE = { width: 2.4, height: 2.6 } as const;
+const TABLET_LEAN = -0.06;
+export const tabletFace = (): THREE.BufferGeometry =>
+  new THREE.PlaneGeometry(TABLET_FACE.width, TABLET_FACE.height).translate(0, 0.3 + TABLET_FACE.height / 2, 0.19).rotateX(TABLET_LEAN);
+
 function tablet(): Part[] {
-  const parts: Part[] = [[box(1.7, 2.3, 0.35, 0, -0.1, 0).rotateX(-0.06), '#c9cec6'], [box(2.2, 0.3, 0.9, 0, -0.1, 0), STONE]];
-  for (let i = 0; i < 6; i++) parts.push([box(1.25 - 0.3 * hash01(`line:${i}`), 0.07, 0.03, 0, 1.85 - i * 0.25, 0.1 + 0.017 * i).translate(0, 0, 0.0), DARK_STONE]);
-  return parts;
+  return [[box(2.7, 3.15, 0.35, 0, -0.1, 0).rotateX(TABLET_LEAN), '#c9cec6'], [box(3.2, 0.3, 0.9, 0, -0.1, 0), STONE]];
 }
 
 /** Over the ground, at the middle skep's door (m), and how far it stands out. */

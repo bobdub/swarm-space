@@ -1,5 +1,12 @@
 ## MemoryGarden
 
+### December 31, 2026 — The words on the stone
+Before tending: the tablet by the gateway had scratches where its words should be, and the gardener remembered that the
+book says what they are. This reflection was written while the work was under way.
+
+After tending: the traveler's song stands on the stone as it was written, all five verses. A boundary, stated plainly:
+the book breaks this tablet later on, and the garden keeps it at the hour before.
+
 ### December 31, 2026 — Lamps lit in the brewer's village
 Before tending: the houses on the brewer's island were only lines on the grass, and the gardener asked for walls, and
 for the people the story had left standing there, first of all the one who keeps the bar. This reflection was written
