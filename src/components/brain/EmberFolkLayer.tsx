@@ -69,6 +69,8 @@ function Folk({ folk, middle, animated }: { folk: EmberFolk; middle: THREE.Vecto
     const spot = folkSpot(folk, seconds);
     g.position.copy(at(spot.normal, spot.elevation)).sub(middle);
     g.quaternion.copy(frameQuat(spot.normal, spot.facing.map((v) => -v) as Vec3));
+    // Leaving Game while far off must not leave it hidden.
+    g.visible = true;
     if (animated) {
       const away = eye.setFromMatrixPosition(camera.matrixWorld).distanceTo(g.getWorldPosition(here));
       g.visible = away < VIEW_M;

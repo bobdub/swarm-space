@@ -9,12 +9,13 @@
  * what shines in them, one for the boards, whose names share a single texture, and a few lanterns (`Lamp`), because the
  * days are short this far south. Nothing is sent or stored.
  */
-import { useCallback, useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { EarthLocalGroup, at, frameQuat } from '@/components/brain/sea/JettyMesh';
 import { paintSign } from '@/components/world/NameSign';
 import { groundElevationAt } from '@/lib/brain/groundHeight';
+import { registerSkyBlocker } from '@/lib/brain/skyBlockers';
 import { registerDeckSurface } from '@/lib/brain/sea/deckSupport';
 import type { Vec3 } from '@/lib/brain/earth';
 import { registerClearedGround } from '@/lib/brain/nature/clearedGround';
@@ -258,6 +259,9 @@ export function EmberIsleLayer() {
   useEffect(() => () => {
     for (const it of [marks, boards, houses.solid, houses.glow, inks, paint]) it.dispose();
   }, [marks, boards, houses, inks, paint]);
+  // Nobody finds stars through a wall or a roof.
+  const walls = useRef<THREE.Mesh>(null);
+  useEffect(() => (walls.current ? registerSkyBlocker(walls.current) : undefined), []);
   // The houses' floors, stairs and walls.
   useEffect(() => {
     const offs = emberHouseDecks().map(registerDeckSurface);
@@ -290,7 +294,7 @@ export function EmberIsleLayer() {
         <mesh geometry={marks} receiveShadow>
           <primitive object={inks} attach="material" />
         </mesh>
-        <mesh geometry={houses.solid} material={paint} castShadow receiveShadow dispose={null} />
+        <mesh ref={walls} geometry={houses.solid} material={paint} castShadow receiveShadow dispose={null} />
         <mesh geometry={houses.glow} dispose={null}><meshBasicMaterial vertexColors /></mesh>
         {emberHouseSites().map((site) => site.house.lamp && (
           <Lamp key={site.house.id} color={LANTERN} intensity={16} distance={16} decay={1.4}
