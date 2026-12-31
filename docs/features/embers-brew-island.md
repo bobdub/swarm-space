@@ -2,7 +2,8 @@
 
 The village of *Ember's Brew* (MindsGaming, Wattpad) traced on an island of its own in the Brain, across the water
 from the dragons' mountain. bobdub asked for a separate island for the village, very close to the dragons, with
-sunrises and the mountain in sight (31 December 2026).
+sunrises and the mountain in sight (31 December 2026). The mountain has since been lowered and is no longer in sight
+(see [Ember's Throne](#embers-throne)).
 
 - **Where:** its middle is 1.2 km from the South Pole and the island is about 380 m across. Nearer than about 1 km the
   Sun never clears the horizon. Here it is up for about a fifth of each game day and stays low, so sunrise and sunset
@@ -93,8 +94,9 @@ A gleam floats over each relic. A click or tap on it, or the button that shows w
 
 The throne is the dragons' roost itself, the white throne under the Magical Eye on the flat top of their mountain at
 the South Pole
-(`dragons.ts`, [polar-dragons.md](polar-dragons.md)). The mountain is 440 m high because the planet is small: anything
-lower than about 385 m is under the horizon from the middle of the island. The gateway and the tablet stand on the
+(`dragons.ts`, [polar-dragons.md](polar-dragons.md)). The mountain is 90 m high, as high as the volcano: bobdub asked for it
+on 31 December 2026, because at its first 440 m it stood out as a spike from space. The planet is so small that anything
+lower than about 380 m is under the horizon from the middle of the island, so the mountain can't be seen from there. The gateway and the tablet stand on the
 island's shore instead, about 1 km from the pole, because the dragons strike whoever comes near.
 
 The island is worked out alike on every device; nothing is sent or stored. Wild bees do not settle on it, because their

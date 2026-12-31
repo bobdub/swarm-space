@@ -8,6 +8,7 @@ import {
 import { groundElevationAt, seaFloorAt } from '../groundHeight';
 import { deckElevationAt, registerDeckSurface, _resetDecksForTest } from '../sea/deckSupport';
 import { keelClearance, pushOff, stepMotion, type MotionState } from '../sea/vessel';
+import { getTerrainGrid } from '../terrainMesh';
 import { buildDragonRoostGeometry } from '@/components/brain/dragonRoostGeometry';
 
 const pole: Vec3 = [0, -1, 0];
@@ -30,7 +31,21 @@ describe('Magical Eye polar roost', () => {
     expect(dragonRoostElevation(normal(0, DRAGON_ROOST_TOP_M, 150), pole)).toBeNull();
     expect(dragonRoostElevation([0, 1, 0], pole)).toBeNull();
     // North is still supported if the shared village ever moves there.
-    expect(dragonRoostElevation(normal(0, DRAGON_ROOST_TOP_M - 60, 70, false), [0, 1, 0])).toBeCloseTo(Math.hypot(EARTH_RADIUS + DRAGON_ROOST_TOP_M - 60, 70) - EARTH_RADIUS, 6);
+    expect(dragonRoostElevation(normal(0, DRAGON_ROOST_TOP_M - 28, 70, false), [0, 1, 0])).toBeCloseTo(Math.hypot(EARTH_RADIUS + DRAGON_ROOST_TOP_M - 28, 70) - EARTH_RADIUS, 6);
+  });
+
+  it('is as high as the volcano, not a spike seen from space', () => {
+    const g = getTerrainGrid();
+    let crest = 0;
+    g.volcano.forEach((v, i) => { if (v > 1) crest = Math.max(crest, g.lift[i]); });
+    expect(Math.abs(DRAGON_ROOST_TOP_M - crest)).toBeLessThan(3);
+  });
+
+  it('leaves the summit flat and the slopes walkable from the shore, with no hole or wall', () => {
+    for (let a = 0; a < 360; a += 15) {
+      const at = (r: number) => seaFloorAt(normal(r * Math.sin(a * Math.PI / 180), 0, r * Math.cos(a * Math.PI / 180)));
+      for (let r = 240; r > 1; r -= 1) expect(at(r - 1) - at(r), `bearing ${a}, ${r} m out`).toBeLessThan(1.6);
+    }
   });
 
   it('matches the drawn polygon and slopes, also between the polygon vertices', () => {
@@ -84,7 +99,7 @@ describe('Magical Eye polar roost', () => {
   });
 
   it('is ground to whoever is on it: nobody is ever held under the rock', () => {
-    const climb = normal(0, DRAGON_ROOST_TOP_M - 60, 70), up = dragonRoostElevation(climb, pole)!;
+    const climb = normal(0, DRAGON_ROOST_TOP_M - 28, 70), up = dragonRoostElevation(climb, pole)!;
     registerDeckSurface({ id: 'rock', solid: true, elevationAt: n => dragonRoostElevation(n, pole) });
     try {
       expect(deckElevationAt(climb, up - 5)).toBeCloseTo(up, 6);

@@ -7,15 +7,13 @@ import { confineDragonMonument, dragonMonumentTop, monumentCameraReach, DRAGON_N
 import { seaLevelAt } from '@/lib/brain/sea/seaSurface';
 import { SWIM_FEET_DEPTH } from '@/lib/brain/groundHeight';
 import { registerDeckSurface } from '@/lib/brain/sea/deckSupport';
-import { buildDragonMountainGeometry } from '@/lib/brain/terrainGeometry';
-import { OBSERVATION_PALETTES, detectDefaultChannel } from '@/lib/brain/observationBias';
 import { useGovernedFrame } from './useGovernedFrame';
 import { buildDragonGeometry } from './dragonGeometry';
 import { buildDragonRoostGeometry, buildRoostStoneMaterial } from './dragonRoostGeometry';
 
-/** The mountain is in sight this far off (m): from all of the island of Ember's Brew. */
+/** The roost and its dragons are drawn this near (m): in sight from the air and from low orbit. */
 const VIEW_M = 1700;
-/** Drawn after the sky (−1), whose shell of air is lower than the summit and would cover it.
+/** Drawn after the sky (−1), whose shell of air is lower than the dragons fly and would cover them.
  *  Only transparent materials keep this order. */
 const OVER_SKY = 1;
 
@@ -28,10 +26,6 @@ export function DragonLayer() {
   const habitat = useMemo(dragonHabitat, []);
   const rotation = useMemo(() => new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(...habitat)), [habitat]);
   const geometry = useMemo(buildDragonGeometry, []);
-  const mountain = useMemo(buildDragonMountainGeometry, []);
-  /** The mountain is in Earth-local axes; the rest stands on the pole. */
-  const unturn = useMemo(() => rotation.clone().invert(), [rotation]);
-  const ice = useMemo(() => new THREE.Color().setRGB(...OBSERVATION_PALETTES[detectDefaultChannel()].ice, THREE.SRGBColorSpace), []);
   const roost = useMemo(buildDragonRoostGeometry, []);
   const stone = useMemo(buildRoostStoneMaterial, []);
   const gleam = useMemo(() => new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true }), []);
@@ -58,9 +52,9 @@ export function DragonLayer() {
     ];
     return () => clean.forEach(unregister => unregister());
   }, [habitat]);
-  useEffect(() => () => { geometry.body.dispose(); geometry.wing.dispose(); mountain.dispose(); material.dispose(); roost.rock.dispose(); roost.light.dispose(); roost.halo.dispose(); roost.throne.dispose(); stone.dispose(); gleam.dispose(); aura.dispose(); }, [geometry, mountain, material, roost, stone, gleam, aura]);
+  useEffect(() => () => { geometry.body.dispose(); geometry.wing.dispose(); material.dispose(); roost.rock.dispose(); roost.light.dispose(); roost.halo.dispose(); roost.throne.dispose(); stone.dispose(); gleam.dispose(); aura.dispose(); }, [geometry, material, roost, stone, gleam, aura]);
 
-  // Every frame, like the Earth's own mesh: the mountain lies on it, and a late pose would show through.
+  // Every frame, like the Earth's own mesh: the rock stands in it, and a late pose would show.
   useFrame(({ camera }) => {
     if (!root.current) return;
     const pose = getEarthPose();
@@ -95,10 +89,6 @@ export function DragonLayer() {
     if (egg.current) egg.current.visible = lives.some(l => l.egg);
   });
   return <group ref={root} visible={false} name="Polar dragons">
-    {/* The mountain is ground (`terrainMesh.ts`), drawn again here over the sky. */}
-    <mesh geometry={mountain} quaternion={unturn} renderOrder={OVER_SKY} dispose={null}>
-      <meshStandardMaterial color={ice} emissive={ice} emissiveIntensity={0.12} roughness={0.95} transparent polygonOffset polygonOffsetFactor={-10} polygonOffsetUnits={-40} />
-    </mesh>
     {/* The Magical Eye on its summit: Ember's Throne. */}
     <mesh geometry={roost.rock} material={stone} renderOrder={OVER_SKY} dispose={null} />
     <mesh geometry={roost.throne} material={stone} renderOrder={OVER_SKY} dispose={null} />

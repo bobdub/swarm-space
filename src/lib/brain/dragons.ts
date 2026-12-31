@@ -38,7 +38,7 @@ export function roostRockAt(n: Vec3): number {
 export function dragonMountainLift(n: Vec3, pole: Vec3): number {
   const dot = n[0] * pole[0] + n[1] * pole[1] + n[2] * pole[2];
   const m = Math.acos(Math.max(-1, Math.min(1, dot))) * EARTH_RADIUS;
-  const top = DRAGON_ROOST_TOP_M - 1, shoulder = DRAGON_ROOST_TOP_M - 75;
+  const top = DRAGON_ROOST_TOP_M - 1, shoulder = DRAGON_ROOST_TOP_M - 30;
   if (m <= DRAGON_ROOST_RADIUS_M) return shoulder;
   if (m >= DRAGON_MOUNTAIN_BASE_M) return 0;
   const down = (m - DRAGON_ROOST_RADIUS_M) / (DRAGON_MOUNTAIN_BASE_M - DRAGON_ROOST_RADIUS_M);

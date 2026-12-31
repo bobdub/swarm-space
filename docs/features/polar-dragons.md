@@ -9,8 +9,8 @@ not the antipode of the village.
 The roost is the Magical Eye, on the summit of the dragons' mountain, and is
 also **Ember's Throne** from bobdub's story *Ember's Brew*; the map marks it by
 that name. The mountain is baked into the Earth's terrain
-(`dragonMountainLift`): about 270 m in radius and 440 m high, so that the
-island of Ember's Brew can see it ([embers-brew-island.md](embers-brew-island.md)).
+(`dragonMountainLift`): about 270 m in radius and 90 m high, as high
+as the volcano ([embers-brew-island.md](embers-brew-island.md) says why it was once 440 m).
 Boats run aground on it as on any shore, and can push off again. A faceted dark
 rock crowns it, its foot buried in the mountain, with a flat summit 45 m in
 radius that holds two immense black monoliths, a simple white throne and a
@@ -22,8 +22,8 @@ confinement. The nest is to the side of the throne, leaving the open courtyard
 accessible. This is a landmark, not a new teleporter, throne interaction or
 egg lifecycle rule. The dragons circle above the summit.
 
-The summit stands above the drawn air, whose shell would hide it by day, so
-`DragonLayer` draws the mountain and all that is on it after the sky.
+The dragons fly above the drawn air, whose shell would hide them by day, so
+`DragonLayer` draws them, and the rock and Eye, after the sky. The mountain itself is the Earth's own ground.
 
 The Earth has no seasons: the Sun stays 23° below the horizon at the pole. The
 rock therefore carries its own light, worked out once with its shape
@@ -63,7 +63,7 @@ Device health never changes births or ancestry.
 
 The layer is inside the memoized world layers and uses the existing
 ambiance frame governor. It draws nothing beyond 1,700 m of the roost
-(the island of Ember's Brew has it in view) or
+or
 in a hidden tab. One merged body and two merged wings per dragon keep
 the pair to six animal draw calls; shared resources are disposed on unmount.
 Flight is an absolute-time visual patrol, not a new aerodynamic simulation.

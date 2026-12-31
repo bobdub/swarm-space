@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { EARTH_RADIUS } from './earth';
-import { DRAGON_MOUNTAIN_BASE_M, dragonHabitat } from './dragons';
 import { getTerrainGrid, terrainHitAt } from './terrainMesh';
 import { POND_RIM_M } from './nature/pond';
 import { getPondCarve, pondBowlWeight, pondGroundAt, pondNormal } from './nature/pondCarve';
@@ -32,45 +31,6 @@ export function buildTerrainGeometry(): THREE.BufferGeometry {
   pos.needsUpdate = true;
   geom.setAttribute('aContinents', new THREE.BufferAttribute(continents, 1));
   geom.setAttribute('aVolcano', new THREE.BufferAttribute(volcano, 1));
-  geom.computeVertexNormals();
-  geom.computeBoundingSphere();
-  return geom;
-}
-
-/** The copy lies this far over the ground (m); `DragonLayer` also draws it nearer in depth. */
-const SKIN_M = 0.4;
-
-/**
- * The dragons' mountain: the Earth mesh's own triangles there, taken out as a mesh
- * of their own. Its top stands above the drawn air, whose shell would hide it by
- * day, so `DragonLayer` draws these once more after the sky.
- */
-export function buildDragonMountainGeometry(): THREE.BufferGeometry {
-  const g = getTerrainGrid();
-  const pole = dragonHabitat();
-  const rings = Math.ceil((DRAGON_MOUNTAIN_BASE_M / EARTH_RADIUS / Math.PI) * g.H);
-  const south = pole[1] < 0;
-  const first = south ? g.H - rings : 0;
-  const pos = new Float32Array((rings + 1) * (g.W + 1) * 3);
-  const idx: number[] = [];
-  const id = (ring: number, ix: number) => ring * (g.W + 1) + ix;
-  for (let ring = 0; ring <= rings; ring++) for (let ix = 0; ix <= g.W; ix++) {
-    const from = (first + ring) * (g.W + 1) + ix;
-    const r = EARTH_RADIUS + g.lift[from] + SKIN_M;
-    for (let k = 0; k < 3; k++) pos[id(ring, ix) * 3 + k] = g.dirs[from * 3 + k] * r - pole[k] * EARTH_RADIUS;
-    if (ring === rings || ix === g.W) continue;
-    // Split as three.js splits a sphere; the pole's own ring has one triangle a segment.
-    const [a, b, c, d] = [id(ring, ix + 1), id(ring, ix), id(ring + 1, ix), id(ring + 1, ix + 1)];
-    if (first + ring !== 0) idx.push(a, b, d);
-    if (first + ring !== g.H - 1) idx.push(b, c, d);
-  }
-  // Only what is dry: the sea covers the rest.
-  const lift = (i: number) => g.lift[first * (g.W + 1) + i];
-  const dry: number[] = [];
-  for (let i = 0; i < idx.length; i += 3) if (Math.min(lift(idx[i]), lift(idx[i + 1]), lift(idx[i + 2])) > 1) dry.push(idx[i], idx[i + 1], idx[i + 2]);
-  const geom = new THREE.BufferGeometry();
-  geom.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  geom.setIndex(dry);
   geom.computeVertexNormals();
   geom.computeBoundingSphere();
   return geom;
