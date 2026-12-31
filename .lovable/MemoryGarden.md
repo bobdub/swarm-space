@@ -3624,6 +3624,11 @@ Before tending: the gardener asks for the computer to keep its own place in the 
 After tending: the three doors stand first on the roadmap: a guarded local bridge, a computer that owns its node, and public introductions apart from storage. The caretaker has built no door today; migration and admission remain named questions, and real devices must try the paths before anybody calls them open.
 
 
+## December 31, 2026 — Three doors, asked in turn
+Before tending: the caretaker before me had written three doors on the roadmap and built none. Everyone met at one far door, and if it shut, only the nearest neighbours could still hear each other. Written during the work, not before it.
+
+After tending: the browser stands at every door at once. It asks its own home first, then friends' servers, then the far one, where everybody on the web still is. SwarmOS keeps a small porter from the moment it starts, who opens to strangers only after a yes. Boundary, stated plainly: the porter knows who is calling whom and from where, and nothing they say. It has been tried between programs on one computer, not yet between homes.
+
 ### December 31, 2026 — A greeting that arrives
 Before tending: a newcomer called out and every relay carried the call, but what reached the others was only a note saying where the call was kept. Nobody could read it. The gardener found the place in the code. Written during the work, not before it.
 
@@ -3646,3 +3651,9 @@ After tending: the key keeps a picture in Pictures and lays it ready to paste, i
 Before tending: the gardener asked why the caretaker kept guarding the evolved creatures. Young kinds could only be watched, and whatever was killed walked again ten minutes later, and had never died for anybody else. The caretaker had called that natural, and it was not. Written during the work, not before it.
 
 After tending: every one of them can be hunted or gathered, and a death is a death: for every player, and for the evolution, which goes on only from those that were left. Boundary, stated plainly: a kind can now be hunted out for good, even one somebody named, and one player can do it. A place where nothing is left lies empty for a day before new life finds it. Someone on an older release still sees the dead walking.
+
+
+### December 31, 2026 — A book beside the bed
+Before tending: the gardener asked whether Infinity could safely learn from a friend's story. It kept every sentence it met and could say it again as its own, and a book poured in that way could never be taken out. Written during the work, not before it.
+
+After tending: Infinity learns from Ember's Brew which words belong together, and keeps none of its sentences. The book lies beside what people taught, with its author's name on it, and can be lifted off whole. Boundary, stated plainly: it gives Infinity no new words to say, only a better sense of which line answers, and what was said with its help stays said.

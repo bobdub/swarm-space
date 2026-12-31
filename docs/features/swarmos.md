@@ -45,10 +45,11 @@ beside it, said to be only the desktop, since the app does not start the image o
      not handed over**: the person types it in the sign-up. A link that could fill in a password would let whoever sent a link
      choose someone's password, and the page can't tell SwarmOS's link from another. Without internet the page says how to get
      it, and can be passed.
-  5. **Time and date**: first *Where are you?* (`place`), one window where a country or city is typed or picked from a list that
+  5. **Help others connect**: whether this computer introduces other people's peers too (see *Signaling*). Only *Accept* starts that.
+  6. **Time and date**: first *Where are you?* (`place`), one window where a country or city is typed or picked from a list that
      scrolls. bobdub asked for it on 31 December 2026, in place of a list of every time zone. *Settings*, *Time zone* opens the
      same window. Then whether the network sets the clock. Without that, the date and time by hand.
-  6. **About SWARM**, with *Learn more* for the pages below.
+  7. **About SWARM**, with *Learn more* for the pages below.
   Where a step takes a moment (keeping the password, looking for Wi-Fi or for SWARM), a small window says so (`busy` in `setup`).
 - **A lock** (`lock`): the screen asks for the password again after *Sleep*, once it went dark by itself, from *Lock* in the menu and with the Windows key and L. It is the one password of the set-up, checked by
   `xsecurelock` against the system's own list, which `start-password` fills. `xss-lock` (openbox `autostart`) starts it. Without a
@@ -70,7 +71,7 @@ beside it, said to be only the desktop, since the app does not start the image o
   was GIMP for a PDF and Audacity for a song. A web link clicked in another program, such as one in a document or a program's Help, opens in Swarm Browser in a tab of
   its own: the list names `swarmos-web.desktop` for `http`, `https` and `swarm` links, which starts the browser by its plain name (the browser's own entry starts it by a path with a space in it, which `xdg-open` can't read, so Qt programs such as Krita opened nothing with it), and the browser takes such a link from outside (`linkPlace` in
   `desktop/src/links.cjs`) from the version after 0.453 on. An older browser only comes to the front.
-- **A welcome** (`welcome`): five short pages on what SwarmOS is, how it differs from a regular system and how to arrange
+- **A welcome** (`welcome`): seven short pages on what SwarmOS is, how it differs from a regular system and how to arrange
   it. The set-up's last page leads to them, and the menu has them for later.
 
 ## Trying it
@@ -132,6 +133,20 @@ A newer version is written to the stick the same way. The account stays (below),
   - **A newer SwarmOS brings its own system**, so the snaps a person added go with the old one. Their names stay
     (`swarmos_snaps` in `data.sh`) and they are fetched again at the next start with a network (`snaps`). What they kept in the
     home folder (`~/snap`) was never gone. A name the Snap Store no longer has ends up in `/var/lib/swarmos/snaps.gone`.
+- **Signaling** (`swarmos-signaling.service`, `signaling`), which bobdub asked for on 31 December 2026, starts with SwarmOS and
+  passes on the first messages between peers, so that they can connect: `OFFER`, `ANSWER`, `CANDIDATE`, `LEAVE` and `EXPIRE` with the
+  fields PeerJS gives them, and nothing else. It is `personal-server-run --signal-only 7776`: a server without a folder
+  or a pool, so there is nothing else in it to reach. *Settings, Signaling* and the welcome's page *Help others connect* choose who may use it
+  (`~/.config/swarmos-signaling`):
+  - **Only this computer**, until something else is chosen: it listens on `127.0.0.1`, refuses whatever comes from a web page, and lets in only who knows
+    its password. That is a word made at each start, in a file only this person reads (`$XDG_RUNTIME_DIR/swarmos-signaling`), and Swarm Browser's
+    own program says it, never the page. So a tunnel that still runs from before leads nobody in.
+  - **Everybody**, only after *Accept*: anyone who can reach the computer, without a password. SwarmOS opens nothing in the router, so from
+    outside that takes an `https` address of the person's own, such as a tunnel to port 7776. One address may have 16 lines, all together 200, and
+    one line 150 messages at once and then 20 a second. Whoever comes through a tunnel counts as this computer, so there only the 200 hold.
+  - **Off**: nothing runs, also not after the next start.
+  - The mounted Personal Server has the same at `/signaling/` and goes by the same choice (its own password is the one asked for), but only ever answers its own network. A yes
+    that is taken back also ends the lines that are open, there within two seconds.
 - **The Personal Server** (`personal-server`), in *Applications*, is a server of the person's own for SWARM's encrypted storage
   ([contract](../runbooks/personal-server-reference.md)). It asks for a name and a password, then shows how to use it: what to paste under
   *Settings, Storage, Personal Servers* in SWARM, with a button to copy each. The password is the bearer token.

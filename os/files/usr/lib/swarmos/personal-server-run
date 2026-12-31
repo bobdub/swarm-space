@@ -12,7 +12,18 @@ It is also the MintMe miner's way to its pool, for this computer alone: a WebSoc
 whose lines of text go to that pool and to no other place. Swarm Browser asks for it on behalf of SWARM's page
 (desktop/src/mintmeBridge.cjs), with the same password as for the pieces.
 
+It also introduces peers to each other (PeerJS's signaling, "class Signals"), at
+
+    /signaling/
+
+which passes on peer ids and the setting up of a connection, and knows nothing of the pieces or the pool. Who may use it is
+the person's choice (swarmos/signaling): this computer alone, with the password, or everybody, without one.
+
     personal-server-run <folder> <port> <file with the password on its first line>
+    personal-server-run --signal-only <port> [local | public]
+
+The second is a server that does nothing but introduce peers: it has no folder and no bridge, so there is nothing else in
+it to reach. Its password is a word made at each start, for Swarm Browser on this computer. That one alone answers the internet, and only when it is public.
 
 Without arguments it serves what personal-server mounted, which is how systemd starts it. It then makes the drive too, and
 serves it for as long as it is there: what is unmounted in Files is off, and stays off at the next start.
@@ -27,6 +38,7 @@ import json
 import os
 import pwd
 import re
+import secrets
 import select
 import shutil
 import signal
@@ -60,11 +72,36 @@ MINING_AT_ONCE = 4
 POOL_WAIT_SECONDS = 15
 # Asked this often whether the miner is still there, and given up on after this long without a word.
 PING_SECONDS = 30
+# A yes to signaling that was taken back ends the lines there are within this time.
+CHOICE_SECONDS = 2
 SILENT_SECONDS = 90
 # One line of the miner's, and one of the pool's: a job may be long (parseJob in stratum.ts).
 LARGEST_SAID = 64 * 1024
 LARGEST_LINE = 512 * 1024
 WEBSOCKET = b'258EAFA5-E914-47DA-95CA-C5AB0DC85B11'
+
+SIGNALING = '/signaling'
+# What the person chose: "local" (also without the file), "public" or "off".
+SIGNALING_CHOICE = os.path.expanduser('~/.config/swarmos-signaling')
+# As in PeerJS, and in desktop/src/nearby/server.cjs.
+PEER_ID = re.compile(r'[A-Za-z0-9][A-Za-z0-9_-]{0,127}')
+SAID_OF = {
+    'OFFER': ('sdp', 'type', 'connectionId', 'metadata', 'label', 'reliable', 'serialization'),
+    'ANSWER': ('sdp', 'type', 'connectionId', 'browser'),
+    'CANDIDATE': ('candidate', 'type', 'connectionId'),
+    'LEAVE': (),
+    'EXPIRE': (),
+}
+LARGEST_METADATA = 4096
+# In a Personal Server they take places from the pieces (AT_ONCE). A server for this alone has room for more.
+SIGNALING_AT_ONCE = 12
+SIGNALING_ALONE_AT_ONCE = 200
+SIGNALING_FROM_ONE = 16
+# What one line may say: this many at once, and then this many a second.
+SIGNALING_BURST = 150
+SIGNALING_A_SECOND = 20
+# What waits for somebody who reads slowly.
+SIGNALING_WAITING = 1024 * 1024
 TEXT, BINARY, CLOSE, PING, PONG = 0x1, 0x2, 0x8, 0x9, 0xA
 
 
@@ -234,6 +271,192 @@ class Store:
         return max(0, shutil.disk_usage(self.folder).free - SPARE)
 
 
+def signaling_choice():
+    try:
+        with open(SIGNALING_CHOICE, encoding='utf-8') as file:
+            said = file.read(16).strip()
+    except OSError:
+        said = 'local'
+    return said if said in ('local', 'public') else 'off'
+
+
+class Line:
+    """One peer's line to Signals. Others say things to it from their own threads: what they say waits here."""
+
+    def __init__(self, sock, peer, token, may):
+        self.sock, self.peer, self.token = sock, peer, token
+        # Whether what the person chose still lets this line in. It is asked again all along.
+        self.may = may
+        self.lock = threading.Lock()
+        self.waiting = bytearray()
+        self.ended = False
+        self.ear, self.bell = socket.socketpair()
+        self.ear.setblocking(False)
+        self.bell.setblocking(False)
+
+    def ring(self):
+        try:
+            self.bell.send(b'.')
+        except OSError:
+            pass
+
+    def tell(self, said):
+        with self.lock:
+            if len(self.waiting) + len(said) > SIGNALING_WAITING:
+                self.ended = True
+            else:
+                self.waiting += said
+        self.ring()
+
+    def say(self, message):
+        self.tell(frame(TEXT, json.dumps(message, separators=(',', ':')).encode()))
+
+    def end(self):
+        self.ended = True
+        self.ring()
+
+
+class Signals:
+    """Introduces peers to each other in PeerJS's words. It keeps who is here and nothing else, and only in memory."""
+
+    def __init__(self, most):
+        self.most = most
+        self.lock = threading.Lock()
+        self.peers = {}
+        self.places = {}
+
+    def enter(self, address):
+        """A place for one more line, or not. A tunnel brings everybody from this computer's own address, so that one has no limit
+        of its own."""
+        with self.lock:
+            if sum(self.places.values()) >= self.most or address and self.places.get(address, 0) >= SIGNALING_FROM_ONE:
+                return False
+            self.places[address] = self.places.get(address, 0) + 1
+            return True
+
+    def leave(self, address):
+        with self.lock:
+            self.places[address] -= 1
+            if not self.places[address]:
+                del self.places[address]
+
+    def join(self, line):
+        """Whether the id is this line's now. The same peer coming back takes the place of its own older line."""
+        with self.lock:
+            before = self.peers.get(line.peer)
+            if before and not hmac.compare_digest(before.token.encode(), line.token.encode()):
+                return False
+            self.peers[line.peer] = line
+        if before:
+            before.end()
+        return True
+
+    def part(self, line):
+        with self.lock:
+            if self.peers.get(line.peer) is line:
+                del self.peers[line.peer]
+
+    @staticmethod
+    def read(said):
+        """What was said, with nothing in it but what sets up a connection, or None for anything else."""
+        try:
+            said = json.loads(said)
+        except (ValueError, RecursionError):
+            return None
+        if not isinstance(said, dict) or not isinstance(said.get('type'), str) or said['type'] not in SAID_OF:
+            return None
+        if not isinstance(said.get('dst'), str) or not PEER_ID.fullmatch(said['dst']):
+            return None
+        kind, given = said['type'], said.get('payload')
+        message = {'type': kind, 'dst': said['dst']}
+        if SAID_OF[kind]:
+            if not isinstance(given, dict):
+                return None
+            given = {name: given[name] for name in SAID_OF[kind] if name in given}
+            if kind == 'CANDIDATE':
+                if not isinstance(given.get('candidate'), dict):
+                    return None
+            elif not isinstance(given.get('sdp'), dict) or not isinstance(given['sdp'].get('sdp'), str):
+                return None
+            if len(json.dumps(given.get('metadata'))) > LARGEST_METADATA:
+                return None
+            message['payload'] = given
+        return message
+
+    def pass_on(self, line, message):
+        with self.lock:
+            to = self.peers.get(message['dst'])
+        if to and to.may():
+            to.say({**message, 'src': line.peer})
+        elif message['type'] == 'OFFER':
+            line.say({'type': 'EXPIRE', 'src': message['dst'], 'dst': line.peer})
+
+    def serve(self, line):
+        """Reads and writes for one line until it ends."""
+        sock = line.sock
+        sock.setblocking(False)
+        watch = select.poll()
+        watch.register(line.ear, select.POLLIN)
+        came, parts = bytearray(), None
+        heard = asked = counted = time.monotonic()
+        left = SIGNALING_BURST
+        while not line.ended:
+            watch.register(sock, select.POLLIN | (select.POLLOUT if line.waiting else 0))
+            ready = dict(watch.poll(CHOICE_SECONDS * 1000))
+            if not line.may():
+                return 1008
+            now = time.monotonic()
+            if line.ear.fileno() in ready:
+                try:
+                    line.ear.recv(4096)
+                except BlockingIOError:
+                    pass
+            if line.waiting:
+                with line.lock:
+                    try:
+                        del line.waiting[:sock.send(line.waiting)]
+                    except BlockingIOError:
+                        pass
+            if ready.get(sock.fileno(), 0) & ~select.POLLOUT:
+                try:
+                    more = sock.recv(65536)
+                except BlockingIOError:
+                    more = None
+                if more == b'':
+                    return None
+                if more:
+                    heard = now
+                    came += more
+                for last, kind, said in frames(came):
+                    # Every frame counts, also those that say nothing.
+                    left = min(SIGNALING_BURST, left + (now - counted) * SIGNALING_A_SECOND) - 1
+                    counted = now
+                    if left < 0:
+                        return 1008
+                    if kind == CLOSE:
+                        return 1000
+                    if kind == PING:
+                        line.tell(frame(PONG, said[:125]))
+                    elif kind == PONG:
+                        pass
+                    elif kind == TEXT and parts is None or kind == 0 and parts is not None:
+                        parts = (parts or b'') + said
+                        if len(parts) > LARGEST_SAID:
+                            return 1009
+                        if last:
+                            message, parts = self.read(parts), None
+                            if message:
+                                self.pass_on(line, message)
+                    else:
+                        return 1003 if kind == BINARY else 1002
+            if now - heard > SILENT_SECONDS:
+                return 1001
+            if now - max(heard, asked) >= PING_SECONDS:
+                asked = now
+                line.tell(frame(PING))
+        return 1001
+
+
 class NotWebSocket(Exception):
     """What came is not what a browser sends. `code` is the WebSocket's word for why it ends."""
 
@@ -332,18 +555,99 @@ class Handler(BaseHTTPRequestHandler):
         given = self.headers.get('Authorization', '').encode('latin-1', 'replace')
         return hmac.compare_digest(given, b'Bearer ' + self.server.password)
 
+    def from_here(self):
+        address = ipaddress.ip_address(self.client_address[0].split('%')[0])
+        return (getattr(address, 'ipv4_mapped', None) or address).is_loopback
+
+    def websocket_key(self):
+        """The key of a browser that asks for a WebSocket, or None."""
+        key = self.headers.get('Sec-WebSocket-Key', '')
+        asked = self.headers.get('Upgrade', '').lower() == 'websocket' and self.headers.get('Sec-WebSocket-Version') == '13'
+        return key if asked and re.fullmatch(r'[A-Za-z0-9+/]{22}==', key) else None
+
+    def become_websocket(self, key):
+        self.send_response(101)
+        self.send_header('Upgrade', 'websocket')
+        self.send_header('Connection', 'Upgrade')
+        self.send_header('Sec-WebSocket-Accept', base64.b64encode(hashlib.sha1(key.encode() + WEBSOCKET).digest()).decode())
+        self.end_headers()
+        # From here on the line is no longer one for answers.
+        self.close_connection = True
+
+    def may_signal(self):
+        """Until the person lets everybody in, only their own programs are: those that can read the server's password. That
+        it comes from this computer is not enough, because so does whoever comes through a tunnel that runs here."""
+        choice = self.server.signaling or signaling_choice()
+        return choice == 'public' or choice == 'local' and self.from_here() and not self.headers.get('Origin') and self.allowed()
+
+    def signal(self):
+        """Introduces peers. In public nobody is asked who they are, as at every PeerJS server: peers prove that to each other."""
+        self.read_body(False)
+        if not self.may_signal():
+            if self.headers.get('Authorization'):
+                time.sleep(WRONG_PASSWORD_SECONDS)
+            return self.answer(403, b'this server introduces nobody')
+        at = urlsplit(self.path)
+        if self.command != 'GET':
+            return self.answer(405, b'not here')
+        # PeerJS asks for this, and SWARM looks here whether a server is back (signalingAnswers).
+        if at.path == SIGNALING + '/peerjs/id':
+            return self.answer(200, secrets.token_hex(16).encode())
+        if at.path != SIGNALING + '/peerjs':
+            return self.answer(404, b'not found')
+        key = self.websocket_key()
+        if not key:
+            return self.answer(400, b'this is a place for a WebSocket')
+        try:
+            asked = parse_qs(at.query, max_num_fields=8)
+        except ValueError:
+            asked = {}
+        peer, token = asked.get('id', [''])[0], asked.get('token', [''])[0]
+        address = '' if self.from_here() else self.client_address[0]
+        if not self.server.signals.enter(address):
+            return self.answer(503, b'too many are here')
+        try:
+            self.become_websocket(key)
+            line = Line(self.connection, peer, token, self.may_signal)
+            refused = None
+            if not PEER_ID.fullmatch(peer) or not 0 < len(token) <= 128:
+                refused = {'type': 'ERROR', 'payload': {'msg': 'Not accepted'}}
+            elif not self.server.signals.join(line):
+                refused = {'type': 'ID-TAKEN', 'payload': {'msg': 'ID is taken'}}
+            code = 1000
+            try:
+                if refused:
+                    self.connection.sendall(frame(TEXT, json.dumps(refused).encode()))
+                else:
+                    line.say({'type': 'OPEN'})
+                    code = self.server.signals.serve(line)
+            except NotWebSocket as wrong:
+                code = wrong.code
+            except OSError:
+                code = None
+            finally:
+                self.server.signals.part(line)
+                line.ear.close()
+                line.bell.close()
+            if code:
+                try:
+                    self.connection.settimeout(2)
+                    self.connection.sendall(frame(CLOSE, code.to_bytes(2, 'big')))
+                except OSError:
+                    pass
+        finally:
+            self.server.signals.leave(address)
+
     def bridge(self):
         """The miner's way to its pool. Only this computer may ask, and only for the one pool."""
         self.read_body(False)
-        address = ipaddress.ip_address(self.client_address[0].split('%')[0])
-        if not (getattr(address, 'ipv4_mapped', None) or address).is_loopback:
+        if not self.from_here():
             return self.answer(403, b'only this computer mines through this server')
         if not self.allowed():
             time.sleep(WRONG_PASSWORD_SECONDS)
             return self.answer(401, b'wrong password')
-        key = self.headers.get('Sec-WebSocket-Key', '')
-        if (self.headers.get('Upgrade', '').lower() != 'websocket' or self.headers.get('Sec-WebSocket-Version') != '13'
-                or not re.fullmatch(r'[A-Za-z0-9+/]{22}==', key)):
+        key = self.websocket_key()
+        if not key:
             return self.answer(400, b'this is a place for a WebSocket')
         try:
             asked = parse_qs(urlsplit(self.path).query, keep_blank_values=True, strict_parsing=True, max_num_fields=1)
@@ -359,13 +663,7 @@ class Handler(BaseHTTPRequestHandler):
             except OSError:
                 return self.answer(502, b'the pool does not answer')
             with pool:
-                self.send_response(101)
-                self.send_header('Upgrade', 'websocket')
-                self.send_header('Connection', 'Upgrade')
-                self.send_header('Sec-WebSocket-Accept', base64.b64encode(hashlib.sha1(key.encode() + WEBSOCKET).digest()).decode())
-                self.end_headers()
-                # From here on the line is no longer one for answers.
-                self.close_connection = True
+                self.become_websocket(key)
                 try:
                     self.mine(pool)
                 except OSError:
@@ -442,6 +740,11 @@ class Handler(BaseHTTPRequestHandler):
         if self.command == 'OPTIONS':
             self.read_body(False)
             return self.answer(204)
+        if urlsplit(self.path).path.startswith(SIGNALING + '/'):
+            return self.signal()
+        if self.server.signaling:
+            self.read_body(False)
+            return self.answer(404, b'this server only introduces peers')
         if self.command == 'GET' and urlsplit(self.path).path == BRIDGE:
             return self.bridge()
         known = self.allowed()
@@ -505,12 +808,17 @@ class Server(ThreadingHTTPServer):
 
     store = None
 
-    def __init__(self, port, password):
+    def __init__(self, port, password, signaling=None):
         self.password = password
-        self.places = threading.BoundedSemaphore(AT_ONCE)
+        # "local" or "public" for a server that does nothing else, and None for one that asks each time what was chosen.
+        self.signaling = signaling
+        self.signals = Signals(SIGNALING_ALONE_AT_ONCE if signaling else SIGNALING_AT_ONCE)
+        self.places = threading.BoundedSemaphore(SIGNALING_ALONE_AT_ONCE + AT_ONCE if signaling else AT_ONCE)
         self.mining = threading.BoundedSemaphore(MINING_AT_ONCE)
         # Both kinds of address, because "localhost" can mean either.
-        if socket.has_dualstack_ipv6():
+        if signaling == 'local':
+            super().__init__(('127.0.0.1', port), Handler)
+        elif socket.has_dualstack_ipv6():
             self.address_family = socket.AF_INET6
             super().__init__(('::', port), Handler)
         else:
@@ -525,6 +833,8 @@ class Server(ThreadingHTTPServer):
 
     def verify_request(self, request, client_address):
         """Only this computer and its own network, also where the computer is reachable from outside."""
+        if self.signaling == 'public':
+            return True
         address = ipaddress.ip_address(client_address[0].split('%')[0])
         address = getattr(address, 'ipv4_mapped', None) or address
         return address.is_loopback or address.is_private or address.is_link_local
@@ -544,7 +854,33 @@ class Server(ThreadingHTTPServer):
             self.places.release()
 
 
+def signal_only(port, choice=None):
+    """Only the introducing. Swarm Browser finds it, and its password, in the file it leaves (ownDoor in
+    desktop/src/signalingServers.cjs)."""
+    choice = choice or signaling_choice()
+    if choice not in ('local', 'public'):
+        return
+    said = os.path.join(os.environ.get('XDG_RUNTIME_DIR') or tempfile.mkdtemp(), 'swarmos-signaling')
+    # systemd ends it with this. A finally has to run then.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    os.umask(0o077)
+    word = secrets.token_hex(32)
+    with contextlib.suppress(OSError):
+        os.unlink(said)
+    with Server(port, word.encode(), signaling=choice) as server:
+        try:
+            with open(f'{said}.new', 'w', encoding='utf-8') as file:
+                file.write(f'{server.server_port}\n{word}\n')
+            os.rename(f'{said}.new', said)
+            server.serve_forever()
+        finally:
+            with contextlib.suppress(OSError):
+                os.unlink(said)
+
+
 def main():
+    if sys.argv[1:2] == ['--signal-only']:
+        return signal_only(int(sys.argv[2]), *sys.argv[3:4])
     drive = None
     if len(sys.argv) > 1:
         folder, port, secret = sys.argv[1:]

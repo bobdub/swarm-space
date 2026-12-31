@@ -11,6 +11,7 @@ import { enqueueMemory, flushMemory, hasMemory, isPrivatePost, markLearned, read
 import type { ContentEvent } from '@/lib/p2p/dualLearningFusion';
 import { isLearnable } from './agent/learnConsent';
 import { isNpcEcho } from './npc/talk/echo';
+import { teachApprovedSources } from './sources/teachSources';
 
 export const LEARN_BATCH = 60;
 const BACKFILL_CAP = 400;
@@ -101,6 +102,7 @@ export function startMemoryLearning(): void {
     for (const piece of (await readMemory(256)).reverse()) {
       if (piece.learned && !isNpcEcho(piece.text)) learner.rememberExpressions(piece.text);
     }
+    await teachApprovedSources(learner.semantic);
     tick();
     setInterval(tick, INTERVAL_MS);
   }), FIRST_DELAY_MS);
