@@ -16,7 +16,10 @@ const FAR_M = 150_000;
 /** As wide in the Earth's sky as the real Sun. */
 const SUN_RADIUS = 113_000;
 /** A point is never smaller than this (CSS pixels). */
-const LEAST_PX = 2.6;
+const LEAST_PX = 5;
+/** The Sun's glare reaches this many times its own width, and at least so far across (CSS pixels). */
+const GLARE = 9;
+const GLARE_PX = 46;
 const COLOURS = ['#fff3d6', '#7fb2ea', '#cfcac2', '#e08a5c', '#74c2a0', '#a9d0f5'];
 const RADII = [SUN_RADIUS, EARTH_RADIUS, MOON_RADIUS, ...PLANET_IDS.map((id) => PLANETS[id].radius)];
 
@@ -44,8 +47,13 @@ const fragmentShader = /* glsl */ `
     vec2 p = vec2(gl_PointCoord.x, 1.0 - gl_PointCoord.y) * 2.0 - 1.0;
     float r = length(p);
     if (r >= 1.0 || vBright <= 0.001) discard;
-    // The Sun has no other to light it.
-    float lit = dot(vSun, vSun) < 0.5 ? 1.0 : 0.14 + 0.86 * max(dot(vec3(p, sqrt(1.0 - r * r)), vSun), 0.0);
+    // The Sun has no other to light it: a white disc in its own glare.
+    if (dot(vSun, vSun) < 0.5) {
+      float glare = pow(1.0 - r, 3.0) * 0.55 + (1.0 - smoothstep(${(1 / GLARE).toFixed(3)}, ${(1.5 / GLARE).toFixed(3)}, r));
+      gl_FragColor = vec4(mix(vTint, vec3(1.0), clamp(glare, 0.0, 1.0)), min(glare, 1.0) * vBright);
+      return;
+    }
+    float lit = 0.3 + 0.7 * max(dot(vec3(p, sqrt(1.0 - r * r)), vSun), 0.0);
     gl_FragColor = vec4(vTint * lit, vBright * (1.0 - smoothstep(0.8, 1.0, r)));
   }
 `;
@@ -80,7 +88,8 @@ export function FarWorlds() {
       const d: Vec3 = [at[0] - eye[0], at[1] - eye[1], at[2] - eye[2]];
       const far = Math.hypot(...d);
       set.position.setXYZ(i, eye[0] + (d[0] / far) * FAR_M, eye[1] + (d[1] / far) * FAR_M, eye[2] + (d[2] / far) * FAR_M);
-      set.size.setX(i, Math.max(LEAST_PX * ratio, ((2 * RADII[i]) / far) * perRad));
+      const wide = ((2 * RADII[i]) / far) * perRad;
+      set.size.setX(i, i ? Math.max(LEAST_PX * ratio, wide) : Math.max(GLARE_PX * ratio, wide * GLARE));
       set.bright.setX(i, i === 0 ? spaceMix : far > FAR_M ? starOpacity : 0);
       const s: Vec3 = [pose.sun[0] - at[0], pose.sun[1] - at[1], pose.sun[2] - at[2]];
       const l = i ? Math.hypot(...s) : 1;

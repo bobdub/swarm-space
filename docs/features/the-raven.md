@@ -170,7 +170,7 @@ know of it, and their device may send her home sooner.
 Far past the Moon three small planets go round the same Sun. Choose one on the pilot's line, or let the navigator
 set the course from anywhere, and point her at it. More than 3 km from every world her deep-space drive
 takes over: the farther she is from everything the faster she goes, up to 2,000 km a second, and she slows by herself
-as she nears one, so each is six to eight minutes out. From the Earth they are points of light.
+as she nears one, so each is about eight minutes out. From the Earth they are points of light.
 
 | Planet | What it is | Pull (Earth 9.81) | Its day | From the Earth |
 | --- | --- | --- | --- | --- |
