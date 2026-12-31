@@ -21,13 +21,14 @@ import type { Vec3 } from '@/lib/brain/earth';
 import { registerClearedGround } from '@/lib/brain/nature/clearedGround';
 import {
   EMBER_BRIDGES, EMBER_ISLE_NORTH, EMBER_PLACES, EMBER_PROPS, EMBER_TRACES, bridgeAxis, bridgeRise, bridgeRiseAt, emberIsleNormal, onEmberTrace,
-  planMetres, planNormal, traceRuns, type EmberBridge, type TraceKind,
+  planMetres, planNormal, traceRuns, type EmberBridge, type EmberProp, type TraceKind,
 } from '@/lib/brain/emberIsle/emberIslePlan';
 import { EMBER_ISLE_CENTRE } from '@/lib/brain/emberIsle/emberIsleSite';
 import { emberHouseDecks, emberHouseSites, type HouseSite } from '@/lib/brain/emberIsle/emberHouses';
 import { buildEmberHouse } from './emberHouseParts';
 import { BRIDGE_COLORS, EMBER_PROP_PARTS, type Part } from './emberIsleProps';
 import { EmberBees, EmberFolkLayer } from './EmberFolkLayer';
+import { EmberTabletWords } from './EmberTabletWords';
 import { Lamp } from './Lamp';
 import { useCanvasTexture } from './canvasTexture';
 
@@ -94,7 +95,7 @@ function buildMarks(): THREE.BufferGeometry {
     g.dispose();
   };
   for (const prop of EMBER_PROPS) {
-    const matrix = standMatrix(prop.at).multiply(new THREE.Matrix4().makeRotationY(prop.turn ?? 0));
+    const matrix = propMatrix(prop);
     for (const [g, color] of EMBER_PROP_PARTS[prop.kind]()) add(g.applyMatrix4(matrix), color);
   }
   for (const b of EMBER_BRIDGES) for (const [g, color] of bridgeParts(b)) add(g, color);
@@ -153,6 +154,9 @@ function standMatrix(where: (typeof EMBER_PLACES)[number]['at']): THREE.Matrix4 
     at(normal, groundElevationAt(normal)).sub(middle), frameQuat(normal, EMBER_ISLE_NORTH), new THREE.Vector3(1, 1, 1),
   );
 }
+
+/** Where a prop stands, turned as the plan says. */
+const propMatrix = (prop: EmberProp) => standMatrix(prop.at).multiply(new THREE.Matrix4().makeRotationY(prop.turn ?? 0));
 
 /** A bridge's deck in short planks along its arch, with a rail or a parapet each side. */
 function bridgeParts(b: EmberBridge): [THREE.BufferGeometry, string][] {
@@ -300,6 +304,7 @@ export function EmberIsleLayer() {
           <Lamp key={site.house.id} color={LANTERN} intensity={16} distance={16} decay={1.4}
             position={new THREE.Vector3(...site.house.lamp).applyMatrix4(houseMatrix(site)).toArray()} />
         ))}
+        <EmberTabletWords matrix={propMatrix(EMBER_PROPS.find((p) => p.kind === 'tablet')!)} />
         <EmberFolkLayer middle={middle} />
         <EmberBees middle={middle} />
         {LANTERNS.map((id) => <Lantern key={id} id={id} />)}
