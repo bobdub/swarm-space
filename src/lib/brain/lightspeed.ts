@@ -79,7 +79,7 @@ export function causalConvert(dt: number): number {
 }
 
 function worldToLat(p: number, N: number): number {
-  return ((p / WORLD_SIZE_LOCAL + 0.5) * N + N) % N;
+  return ((((p / WORLD_SIZE_LOCAL + 0.5) * N) % N) + N) % N;
 }
 
 /** Aggregate scalar field potential at a world coord — averaged across axes. */
@@ -195,6 +195,9 @@ export function classifyCausalState(
   return 'live';
 }
 
+/** How far from the Earth's centre (m) light is followed through the field. */
+const FIELD_REACH_M = 10_000;
+
 /** Sun → Earth surface (Sun-facing point) → Sun round-trip probe. */
 export function sunEarthRoundTrip(field: Field3D, pose: EarthPose = getEarthPose()): CausalProbe {
   const sx = pose.sun[0] - pose.center[0];
@@ -206,11 +209,16 @@ export function sunEarthRoundTrip(field: Field3D, pose: EarthPose = getEarthPose
     pose.center[1] + (sy / r) * EARTH_RADIUS,
     pose.center[2] + (sz / r) * EARTH_RADIUS,
   ];
-  const fwd = traceCausalRay(field, pose.sun, surface, 96);
-  const back = traceCausalRay(field, surface, pose.sun, 96);
-  const rayLength = fwd.length + back.length;
+  // The field's window goes with the Earth and ends far short of the Sun. The
+  // light is slowed only inside it; the rest of the way is empty.
+  const near = Math.min(r, FIELD_REACH_M);
+  const edge = [0, 1, 2].map((i) => pose.center[i] + ([sx, sy, sz][i] / r) * near) as [number, number, number];
+  const fwd = traceCausalRay(field, edge, surface, 96);
+  const back = traceCausalRay(field, surface, edge, 96);
+  const empty = 2 * (r - near);
+  const rayLength = fwd.length + back.length + empty;
   const flatDt = rayLength / C_LIGHT;
-  const actualDt = fwd.actualDt + back.actualDt;
+  const actualDt = fwd.actualDt + back.actualDt + empty / C_LIGHT;
   return {
     flatDt,
     actualDt,

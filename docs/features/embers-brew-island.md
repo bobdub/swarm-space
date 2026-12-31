@@ -7,8 +7,9 @@ close to the dragons (31 December 2026), and on 1 January 2027 for a full contin
 - **Where and how big:** discs of land run together (`EMBER_ISLE_LANDS`) and on into the dragons' mountain: about 1.1 km
   across and 1.8 km from the far shore to the other side of the mountain. The land has the shape of the story's map, because
   bobdub asked for "a village that conforms to the map we drew from the book". The right one of two natural islets off its
-  coast is part of it now. bobdub first wanted every house to see the Sun rise, then dropped that (1 January 2027): from the
-  scarecrow's southwards it never does, as long as the Earth has no seasons.
+  coast is part of it now. bobdub first wanted every house to see the Sun rise, then dropped that (1 January 2027). The Earth has
+  seasons now, so every house has it: in the village's middle the Sun is up for between 0.31 and 0.69 of a game day. South of
+  the scarecrow there are times of year when it never rises, and others when it never sets.
 - **Ice:** the pole's ice has thawed on this land, for the eye and for every rule (`isPolarIce`), so grass, flowers and
   trees grow there by the ordinary wild rules, and wild hens settle clear of the village (`onEmberTrace`). The top of the mountain and the pole's other side keep their ice.
 - **The golden path** runs from the gate over the empty land and up the mountain, as far as the bare rock under the throne.

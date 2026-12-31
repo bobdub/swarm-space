@@ -9,7 +9,8 @@
  * Like the Earth's nurseries they are the same for everyone and nothing is
  * sent. Everything here is part of their history from that moment on.
  */
-import { EARTH_RADIUS, getEarthPoseAt, type Vec3 } from '../earth';
+import { EARTH_RADIUS, type Vec3 } from '../earth';
+import { recordPoseAt } from '../recordSky';
 import { PLANETS, PLANET_IDS, isPlanet, planetPose, type PlanetId } from '../planets';
 import { PLANET_POOLS, POOL_DEPTH_M } from '../planetPools';
 import type { LandWorldId } from '../worldGround';
@@ -158,7 +159,7 @@ const q16 = (v: number) => Math.round(clamp01(v) * 16) / 16;
 
 /** Share of its solar day gone (0.5 is noon) at `n` of a planet, at pose time 0. */
 export function solarPhaseAt(id: PlanetId, n: Vec3): number {
-  const pose = getEarthPoseAt(0);
+  const pose = recordPoseAt(0);
   const p = planetPose(id, pose);
   const to = [0, 1, 2].map((k) => pose.sun[k] - p.at[k]);
   const along = (v: Vec3) => v[0] * to[0] + v[1] * to[1] + v[2] * to[2];
