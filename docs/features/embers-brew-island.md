@@ -17,7 +17,7 @@ sunrises and the mountain in sight (31 December 2026).
   scarecrow and his Well of Souls, Nate's stand, the chopped tree, the burnt still, the Tree of Fruit, the rope round
   its tree by the lake, the frog and the toad at their bridges, the troll and the way into the underworld, the fishing
   stand, Jill's cows, Dot's wolf, the farm gate, rail fences, and the gateway with the yellow bricks and the tablet's
-  lost shards. A place has a signpost only while the thing is missing (`signed` in `EMBER_PLACES`): today only the lake.
+  lost shards. A place has a signpost only while the thing is missing (`signed` in `EMBER_PLACES`): today none has one.
   Names are cut into the six gravestones instead.
 - **Fields** (`emberCrops.ts`, drawn by `EmberCropLayer.tsx`): corn and wheat with the way to the cabin between them,
   pumpkins, and tobacco with the last two blueberry bushes beside it. They are to look at and walk through.
@@ -44,12 +44,25 @@ sunrises and the mountain in sight (31 December 2026).
   Light and Base everyone stands still).
 - **Honey bees:** three skeps by the trail from the farm to the bar. Their bees keep the hours of the island. They are no
   colony of the bees' shared history, and give no honey.
-- **What is only drawn:** the lake and the rivers, which run into the sea, are
-  drawn on the ground and hold no real water. Beds, fires and jars are furniture and cannot be used.
+- **What is only drawn:** beds, fires and jars are furniture and cannot be used.
 - **Farmer Bill's chickens** are an ordinary flock (`ember-farm`), added last in `land/chickens.ts` so no other flock's
   name or place depends on it.
 - **Light:** the nights are long this far south, so twelve posts carry a lantern, a lamp hangs in each lived-in house, and
   the marks show faintly.
+
+## The water
+
+`emberIsle/emberWater.ts` cuts the lake and the rivers into the baked ground, as `pondCarve.ts` does the village pond.
+The rivers bend and fall, so their beds are a 0.6 m grid worked out once from the plan's water lines (`EMBER_TRACES`:
+`widthM`, `depthM`, `pools`). Walkers, the map and the drawing all read that one grid; the Earth's mesh is cut open where
+it lies (`EMBER_CUT_GLSL`). You wade the rivers (about 1 m) and swim in the lake (2.4 m) and beside the ship (1.9 m).
+
+- **Frog's river** comes out of the cave behind the troll, under the bridge, and runs to the shore. Above the cave it is
+  underground, as bobdub asked. In *Embers Adventures* Dot follows this river bed under the bridge to the cave.
+- **Cliff's ship** lies behind the bar next to the grave (`emberBoats.ts`, `emberBoatParts.ts`): blue and gold sails, a
+  crow on the flag, cannons, gems in the wheel, a king's bed in the cabin, and a gangplank to walk aboard. She does not sail.
+- **The driftwood ferry** lies on Frog's river, and **the plug** at the bottom of the lake.
+- Bridges stand on the ground as it was before the water (`emberBankAt`), not on the river's bed.
 
 ## Reading a relic
 

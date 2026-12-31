@@ -17,6 +17,8 @@ import { groundElevationAt } from '@/lib/brain/groundHeight';
 import { registerSkyBlocker } from '@/lib/brain/skyBlockers';
 import { registerDeckSurface } from '@/lib/brain/sea/deckSupport';
 import type { Vec3 } from '@/lib/brain/earth';
+import { emberBoatDecks } from '@/lib/brain/emberIsle/emberBoats';
+import { emberBankAt, emberWaterGroundAt } from '@/lib/brain/emberIsle/emberWater';
 import { registerClearedGround } from '@/lib/brain/nature/clearedGround';
 import {
   EMBER_BRIDGES, EMBER_FENCES, EMBER_ISLE_NORTH, EMBER_PLACES, EMBER_PROPS, EMBER_TRACES, bridgeAxis, bridgeRise, bridgeRiseAt, emberIsleNormal, fenceLine, onEmberTrace,
@@ -49,18 +51,12 @@ const SHEET_W = 512;
 /** Positions are kept relative to the island's middle: 1700 m out, 32-bit floats are coarse. */
 const middle = at(EMBER_ISLE_CENTRE, 0);
 
-/** A stream's line, ended where the sea takes over. */
-function toTheSea(run: [number, number][]): [number, number][] {
-  const end = run.findIndex(([x, z]) => groundElevationAt(emberIsleNormal(x, z)) < -0.2);
-  return end < 0 ? run : run.slice(0, end + 1);
-}
-
 function buildMarks(): THREE.BufferGeometry {
   const pos: number[] = [], nor: number[] = [], col: number[] = [], idx: number[] = [];
   const c = new THREE.Color();
   const p = new THREE.Vector3();
   EMBER_TRACES.forEach((t, order) => {
-    if (t.kind === 'building') return; // Its house stands there.
+    if (t.kind === 'building' || t.kind === 'water') return; // Its house stands there, or real water does.
     c.set(COLOR[t.kind]);
     if (t.kind === 'field') {
       // Turned earth, laid in strips that follow the ground.
@@ -77,7 +73,7 @@ function buildMarks(): THREE.BufferGeometry {
     }
     const loop = t.closed && !t.straight;
     for (const run of traceRuns(t)) {
-      const line = t.kind === 'water' ? toTheSea(run) : run;
+      const line = run;
       const last = line.length - 1;
       const base = pos.length / 3;
       line.forEach(([x, z], i) => {
@@ -93,7 +89,9 @@ function buildMarks(): THREE.BufferGeometry {
           nor.push(...n);
           col.push(c.r, c.g, c.b);
         }
-        if (i < last) { const k = base + i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
+        // A bridge carries it over the water: nothing of it lies on the river's bed.
+        const wet = ([a, b]: [number, number]) => emberWaterGroundAt(emberIsleNormal(a, b)) !== null;
+        if (i < last && !wet([x, z]) && !wet(line[i + 1])) { const k = base + i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
       });
     }
   });
@@ -187,7 +185,7 @@ function bridgeParts(b: EmberBridge): [THREE.BufferGeometry, string][] {
   const thick = b.look === 'stone' ? 0.45 : 0.14;
   const point = (along: number) => {
     const n = emberIsleNormal(mx + ax * along, mz + az * along);
-    return at(n, groundElevationAt(n) + bridgeRise(b, along)).sub(middle);
+    return at(n, emberBankAt(n) + bridgeRise(b, along)).sub(middle);
   };
   for (let s = -b.halfM; s < b.halfM - 1e-6; s += step) {
     const [p, q] = [point(s), point(s + step)];
@@ -325,15 +323,15 @@ export function EmberIsleLayer({ selfId }: { selfId?: string }) {
     const offs = emberHouseDecks().map(registerDeckSurface);
     return () => offs.forEach((off) => off());
   }, []);
-  // The bridges hold you up; from below you walk under them.
+  // The two boats and the bridges hold you up; from below you walk under them.
   useEffect(() => {
-    const offs = EMBER_BRIDGES.map((b) => registerDeckSurface({
+    const offs = [...emberBoatDecks().map(registerDeckSurface), ...EMBER_BRIDGES.map((b) => registerDeckSurface({
       id: `ember-isle:${b.id}`,
       elevationAt: (n) => {
         const rise = bridgeRiseAt(b, n);
-        return rise === null ? null : groundElevationAt(n) + rise;
+        return rise === null ? null : emberBankAt(n) + rise;
       },
-    }));
+    }))];
     return () => offs.forEach((off) => off());
   }, []);
   // Trunks, stumps, stalls and fences.

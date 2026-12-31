@@ -23,6 +23,7 @@ import {
   type Vec3,
 } from '../earth';
 import { groundElevationAt } from '../groundHeight';
+import { starboardOf, travel } from './greatCircle';
 import { getVolcanoOrgan, SHARED_VOLCANO_ANCHOR_ID } from '../volcanoOrgan';
 
 /** Walkable top of the jetty planks (m above sea level). */
@@ -76,16 +77,10 @@ function normalize(v: Vec3): Vec3 {
   return [v[0] / l, v[1] / l, v[2] / l];
 }
 
+export { starboardOf, travel };
+
 function dot(a: Vec3, b: Vec3): number {
   return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-}
-
-/** Point `arcM` metres along the great circle from `n` in tangent direction `t`. */
-export function travel(n: Vec3, t: Vec3, arcM: number): Vec3 {
-  const a = arcM / EARTH_RADIUS;
-  const c = Math.cos(a);
-  const s = Math.sin(a);
-  return normalize([n[0] * c + t[0] * s, n[1] * c + t[1] * s, n[2] * c + t[2] * s]);
 }
 
 /** Tangent direction at the end of `travel(n, t, arcM)`. */
@@ -94,17 +89,6 @@ export function travelTangent(n: Vec3, t: Vec3, arcM: number): Vec3 {
   const c = Math.cos(a);
   const s = Math.sin(a);
   return normalize([t[0] * c - n[0] * s, t[1] * c - n[1] * s, t[2] * c - n[2] * s]);
-}
-
-/** Unit tangent at `n` perpendicular to `t`, on its starboard side
- *  (right of a walker facing `t` with `n` up). */
-export function starboardOf(n: Vec3, t: Vec3): Vec3 {
-  // right = forward × up
-  return normalize([
-    t[1] * n[2] - t[2] * n[1],
-    t[2] * n[0] - t[0] * n[2],
-    t[0] * n[1] - t[1] * n[0],
-  ]);
 }
 
 function depthAt(n: Vec3): number {

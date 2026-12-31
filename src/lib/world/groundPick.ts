@@ -14,6 +14,7 @@
 import { EARTH_RADIUS, getEarthPose, quatRotate, type EarthPose, type Vec3 } from '@/lib/brain/earth';
 import { groundElevationAt } from '@/lib/brain/groundHeight';
 import { waterLevelAt } from '@/lib/brain/waterLevel';
+import { emberWaterDepthAt } from '@/lib/brain/emberIsle/emberWater';
 import { pondDepthAt } from '@/lib/brain/nature/pondCarve';
 import { sampleSurfaceClass } from '@/lib/brain/surfaceClass';
 import { isBeachAt } from '@/lib/brain/beach';
@@ -85,11 +86,11 @@ export function rayHitGround(
 }
 
 /**
- * True where water really stands: the pond, or sea ground that lies under
+ * True where water really stands: the pond, the water on Ember's Brew, or sea ground that lies under
  * the tide. The sea's surface class also covers dry sand above the waterline.
  */
 export function isWaterAt(localN: Vec3): boolean {
-  if (pondDepthAt(localN) > 0) return true;
+  if (pondDepthAt(localN) > 0 || emberWaterDepthAt(localN) > 0) return true;
   const surface = sampleSurfaceClass(localN);
   return (surface === 'ocean' || surface === 'shore') && waterLevelAt(localN) > groundElevationAt(localN);
 }

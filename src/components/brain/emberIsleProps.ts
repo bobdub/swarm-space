@@ -6,6 +6,7 @@
  * its front along +Z); `EmberIsleLayer` places them and merges them.
  */
 import * as THREE from 'three';
+import { ferry, plug, ship } from './emberBoatParts';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { hash01 } from '@/lib/brain/npc/npcIdentity';
 import type { EmberPropKind } from '@/lib/brain/emberIsle/emberIslePlan';
@@ -61,27 +62,31 @@ function troll(): Part[] {
   return parts;
 }
 
-/** A mound of rock with a dark mouth, and the troll's wall of old weapons beside it. */
+/** How far the river's bed lies below its banks at the cave (m). */
+const CAVE_BANK_M = 1.3;
+
+/** The cave the river comes out of, standing on its bed: a mound of rock with a dark mouth, and on the banks the troll's wall of old weapons. */
 function underworld(): Part[] {
+  const up = CAVE_BANK_M;
   const parts: Part[] = [
-    [new THREE.IcosahedronGeometry(3, 1).scale(1.25, 1.05, 0.9).translate(0, 0.7, -1.6), DARK_STONE],
-    [box(2.5, 2.3, 0.3, 0, -0.1, 0.95), INK],
-    [new THREE.CylinderGeometry(1.25, 1.25, 0.3, 18).rotateX(Math.PI / 2).translate(0, 2.2, 0.95), INK],
-    [new THREE.TorusGeometry(1.45, 0.24, 6, 16, Math.PI).translate(0, 2.2, 1.05), STONE],
-    [new THREE.TorusGeometry(1.16, 0.05, 5, 20, Math.PI).translate(0, 2.2, 1.14), GLOW],
-    [box(2.3, 0.05, 0.9, 0, 0.02, 1.5), GLOW],
+    [new THREE.IcosahedronGeometry(3.4, 1).scale(1.3, 1.15, 0.85).translate(0, 0.9, -2.2), DARK_STONE],
+    [ball(1.3, -2.9, 1.2, -0.3).scale(1, 1.1, 1), DARK_STONE], [ball(1.2, 3, 1.2, -0.4).scale(1, 1.1, 1), DARK_STONE],
+    // The passage: its walls and roof run back into the dark.
+    [box(2.9, 3.4, 0.2, 0, -0.3, 0.55), INK],
+    [new THREE.TorusGeometry(1.5, 0.3, 6, 16, Math.PI).translate(0, 2, 0.95), STONE],
+    [new THREE.TorusGeometry(1.18, 0.05, 5, 20, Math.PI).translate(0, 2, 1.1), GLOW],
   ];
   // Souls in mason jars, stacked one on another, and the troll's piece of chart.
   for (let row = 0; row < 4; row++) for (let i = 0; i < 5 - row; i++) {
-    const x = 1.95 + i * 0.3 + row * 0.15, y = 0.02 + row * 0.31;
-    parts.push([tube(0.12, 0.12, 0.25, x, y, 2.1), ['#9fe8e0', '#c9b4ff', '#b6d8a8', '#e8c48a'][(i + row) % 4]], [tube(0.1, 0.1, 0.045, x, y + 0.25, 2.1), IRON]);
+    const x = 3.6 + i * 0.3 + row * 0.15, y = up + 0.02 + row * 0.31;
+    parts.push([tube(0.12, 0.12, 0.25, x, y, 1.7), ['#9fe8e0', '#c9b4ff', '#b6d8a8', '#e8c48a'][(i + row) % 4]], [tube(0.1, 0.1, 0.045, x, y + 0.25, 1.7), IRON]);
   }
-  parts.push([box(0.5, 1.1, 0.06, -2.2, 0, 2.1), DARK_WOOD], [box(0.42, 0.52, 0.02, -2.2, 0.5, 2.14), '#d8c48f'], [box(0.2, 0.02, 0.01, -2.24, 0.78, 2.155), '#8a2f2a'], [box(0.02, 0.24, 0.01, -2.14, 0.62, 2.155), '#8a2f2a']);
+  parts.push([box(0.5, 1.1, 0.06, -3.7, up, 1.7), DARK_WOOD], [box(0.42, 0.52, 0.02, -3.7, up + 0.5, 1.74), '#d8c48f'], [box(0.2, 0.02, 0.01, -3.74, up + 0.78, 1.755), '#8a2f2a'], [box(0.02, 0.24, 0.01, -3.64, up + 0.62, 1.755), '#8a2f2a']);
   for (const s of [-1, 1]) {
-    parts.push([box(0.5, 2.3, 0.5, s * 1.45, -0.1, 1.05), STONE], [box(0.06, 2.1, 0.06, s * 1.14, 0, 1.13), GLOW]);
+    parts.push([box(0.6, 2.6, 0.7, s * 1.5, -0.6, 0.85), STONE], [box(0.06, 2.1, 0.06, s * 1.16, 0, 1.1), GLOW]);
     for (let i = 0; i < 4; i++) {
-      const x = s * (2.1 + i * 0.42), lean = (hash01(`blade:${s}:${i}`) - 0.5) * 0.4, h = 1.3 + hash01(`blade:h${s}:${i}`) * 0.6;
-      parts.push([box(0.12, h, 0.03).rotateZ(lean).translate(x, 0, 1.3), IRON], [box(0.42, 0.07, 0.07, 0, h * 0.72, 0).rotateZ(lean).translate(x, 0, 1.3), DARK_WOOD]);
+      const x = s * (3.5 + i * 0.42), lean = (hash01(`blade:${s}:${i}`) - 0.5) * 0.4, h = 1.3 + hash01(`blade:h${s}:${i}`) * 0.6;
+      parts.push([box(0.12, h, 0.03).rotateZ(lean).translate(x, up, 1.1), IRON], [box(0.42, 0.07, 0.07, 0, h * 0.72, 0).rotateZ(lean).translate(x, up, 1.1), DARK_WOOD]);
     }
   }
   return parts;
@@ -160,7 +165,7 @@ function blueberry(): Part[] {
 }
 
 export const EMBER_PROP_PARTS: Partial<Record<EmberPropKind, () => Part[]>> = {
-  ...EMBER_THING_PARTS, grave, bigTree, troll, underworld, fishingStand, gateway, tablet, hive, flower, blueberry,
+  ...EMBER_THING_PARTS, ship, ferry, plug, grave, bigTree, troll, underworld, fishingStand, gateway, tablet, hive, flower, blueberry,
 };
 
 /** Colours of the two kinds of bridge: deck and sides. */

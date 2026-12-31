@@ -1,5 +1,16 @@
 ## MemoryGarden
 
+### December 31, 2026 — Water where the blue paint was
+Before tending: the lake and rivers of the brewer's village were strips of blue on the grass. The gardener said the
+river goes underground behind the troll, and wondered aloud whether story animals belong in a garden where life evolves
+by itself. This reflection was written while the work was under way.
+
+After tending: the beds are cut into the ground and the water in them runs down to the sea. The river comes out of the
+cave behind the troll, and nothing of it shows above. Cliff's ship lies by the grave with her gangplank down, a ferry
+of driftwood waits, and the plug can be seen at the bottom of the lake. The caretaker counted the nurseries, beaches,
+meadows, hens and fish before and after, and none had moved. A boundary, stated plainly: the ship does not sail, the
+plug must stay where it is, and no new beast or plant will be brought here.
+
 ### December 31, 2026 — Poems by the things they are about
 Before tending: the relics stood in their places and said nothing. The gardener asked that each one
 open its own poem, and that the sword come up from the barkeeper's grave. This reflection was written while the work

@@ -10,7 +10,7 @@
  * (`emberHouses.ts`). The water is not real.
  */
 import { EARTH_RADIUS, type Vec3 } from '../earth';
-import { starboardOf, travel } from '../sea/dockSite';
+import { starboardOf, travel } from '../sea/greatCircle';
 import { EMBER_ISLE_CENTRE } from './emberIsleSite';
 
 export type PlanPoint = readonly [x: number, y: number];
@@ -24,6 +24,9 @@ export interface Trace {
   widthM: number;
   closed?: boolean;
   straight?: boolean;
+  /** Water: how deep it is in the middle (m), and where it widens (`emberWater.ts`). */
+  depthM?: number;
+  pools?: readonly { at: readonly [right: number, north: number]; longM: number; widthM: number; depthM: number }[];
 }
 
 /** `signed` while only a signpost can show where it is: each comes down once the place itself stands there. */
@@ -38,7 +41,9 @@ export const EMBER_ISLE_NORTH: Vec3 = (() => {
   const l = Math.hypot(x, z);
   return [(x * y) / l, -l, (z * y) / l];
 })();
-const RIGHT = starboardOf(EMBER_ISLE_CENTRE, EMBER_ISLE_NORTH);
+/** To the plan's right, over the ground at the middle. */
+export const EMBER_ISLE_RIGHT = starboardOf(EMBER_ISLE_CENTRE, EMBER_ISLE_NORTH);
+const RIGHT = EMBER_ISLE_RIGHT;
 
 /** Earth-local unit normal `right` and `north` metres from the island's middle. */
 export function emberIsleNormal(right: number, north: number): Vec3 {
@@ -61,7 +66,9 @@ export const EMBER_PLACES: readonly EmberPlace[] = [
   { id: 'jill', label: "Jill's house", at: [889, 748] },
   { id: 'bar', label: 'Potions of Ale', at: [955, 662] },
   { id: 'bartender', label: "Bartender's grave", at: [1048, 668] },
-  { id: 'lake', label: 'The lake', at: [868, 530], signed: true },
+  { id: 'lake', label: 'The lake', at: [860, 520] },
+  { id: 'ship', label: "Cliff's ship", at: [1068, 706] },
+  { id: 'ferry', label: 'The ferry', at: [255, 704] },
   { id: 'fishing-stand', label: 'Fishing stand', at: [752, 535] },
   { id: 'toad-bridge', label: "Toad's bridge", at: [735, 395] },
   { id: 'stump', label: 'The stump', at: [752, 445] },
@@ -77,7 +84,7 @@ export const EMBER_PLACES: readonly EmberPlace[] = [
   { id: 'stand', label: "Nate's stand", at: [466, 612] },
   { id: 'farm', label: "Farmer Bill's farm", at: [438, 738] },
   { id: 'frog-bridge', label: "Frog's bridge", at: [325, 610] },
-  { id: 'underworld', label: 'The underworld', at: [238, 690] },
+  { id: 'underworld', label: 'The underworld', at: [262, 612] },
   { id: 'forest-path', label: 'Forest path', at: [248, 590] },
   { id: 'chopped-tree', label: 'Chopped tree', at: [205, 603] },
   { id: 'still', label: 'The still', at: [132, 722] },
@@ -94,9 +101,13 @@ export const EMBER_PLACES: readonly EmberPlace[] = [
 /** The scarecrow's own spot, and what it looks towards (`nature/scarecrowSite.ts`). */
 export const EMBER_SCARECROW: { at: PlanPoint; watches: PlanPoint } = { at: [480, 386], watches: [605, 392] };
 
+/** Where Cliff's ship lies, behind the bar and next to the grave, and how deep the water is there (m). */
+export const EMBER_SHIP: PlanPoint = [1094, 690];
+export const EMBER_SHIP_DEPTH_M = 1.9;
+
 export type EmberPropKind = 'grave' | 'bigTree' | 'troll' | 'underworld' | 'fishingStand' | 'gateway' | 'tablet' | 'hive' | 'flower' | 'blueberry'
   | 'hatchStump' | 'stump' | 'well' | 'tradingStand' | 'choppedTree' | 'still' | 'mushroom' | 'frog' | 'toad' | 'cow' | 'wolf' | 'fruitTree' | 'ropeTree'
-  | 'farmGate' | 'jugs' | 'blackFlower' | 'iceRose' | 'shards' | 'sword' | 'cane' | 'flask' | 'shovel';
+  | 'farmGate' | 'jugs' | 'blackFlower' | 'iceRose' | 'shards' | 'sword' | 'cane' | 'flask' | 'shovel' | 'ship' | 'ferry' | 'plug';
 
 /** What stands on the island (`components/brain/emberIsleProps.ts`). `turn` is from facing down the plan, anticlockwise (radians). */
 export interface EmberProp {
@@ -122,7 +133,12 @@ export const EMBER_PROPS: readonly EmberProp[] = [
   { id: 'roses-father', kind: 'grave', at: [246, 918], turn: Math.PI, clearM: 1.5, name: "Rose's Father" },
   { id: 'cane-tree', kind: 'bigTree', at: [66, 760], clearM: 5 },
   { id: 'troll', kind: 'troll', at: [285, 636], clearM: 1.5 },
-  { id: 'underworld', kind: 'underworld', at: [246, 668], turn: Math.PI * 0.72, clearM: 5 },
+  // Under the bridge, behind the troll: the river comes out of it.
+  { id: 'underworld', kind: 'underworld', at: [285, 617.5], clearM: 5 },
+  // These three stand on the bed of their water (`emberBoats.ts`).
+  { id: 'ship', kind: 'ship', at: EMBER_SHIP, turn: -0.156, clearM: 7 },
+  { id: 'ferry', kind: 'ferry', at: [276.5, 704], turn: -0.2, clearM: 3 },
+  { id: 'plug', kind: 'plug', at: [840, 478], clearM: 2 },
   { id: 'fishing-stand', kind: 'fishingStand', at: [775, 528], turn: Math.PI * 0.8, clearM: 4 },
   // At the island's end of the way to the throne: the dragons strike only round their mountain.
   { id: 'gateway', kind: 'gateway', at: [945, 116], clearM: 4 },
@@ -203,10 +219,12 @@ const field = (id: string, x: number, y: number, w: number, h: number): Trace =>
 
 /** Drawn in this order, so a road lies over the water it crosses. */
 export const EMBER_TRACES: readonly Trace[] = [
-  { id: 'frog-stream', kind: 'water', widthM: 3.5, points: [[272, 500], [290, 570], [285, 640], [272, 740], [300, 880], [330, 1080], [350, 1450]] },
-  { id: 'bar-stream', kind: 'water', widthM: 3.5, points: [[1118, 430], [1092, 520], [1098, 610], [1062, 740], [1050, 860], [1090, 1040], [1160, 1300]] },
-  { id: 'lake', kind: 'water', widthM: 3, closed: true, points: ring(840, 478, 78, 36) },
-  { id: 'lake-stream', kind: 'water', widthM: 2.6, points: [[764, 474], [736, 440], [712, 400], [690, 335], [610, 304], [520, 300], [440, 282], [392, 230], [366, 120], [330, -60], [230, -420]] },
+  // Out of the cave behind the troll, under Frog's bridge and down to the shore: above the cave it runs underground.
+  { id: 'frog-stream', kind: 'water', widthM: 3.5, depthM: 0.95, points: [[285, 619], [285, 646], [272, 740], [300, 880], [330, 1080], [350, 1450]] },
+  // It widens behind the bar, where Cliff's ship lies.
+  { id: 'bar-stream', kind: 'water', widthM: 3.5, depthM: 0.95, pools: [{ at: planMetres(EMBER_SHIP), longM: 6, widthM: 8.4, depthM: EMBER_SHIP_DEPTH_M }], points: [[1118, 430], [1106, 520], [1107, 610], [1094, 690], [1080, 775], [1062, 860], [1090, 1040], [1160, 1300]] },
+  { id: 'lake', kind: 'water', widthM: 3, depthM: 2.4, closed: true, points: ring(840, 478, 78, 36) },
+  { id: 'lake-stream', kind: 'water', widthM: 2.6, depthM: 0.8, points: [[764, 474], [736, 440], [712, 400], [690, 335], [610, 304], [520, 300], [440, 282], [392, 230], [366, 120], [330, -60], [230, -420]] },
   field('corn-field', 185, 825, 110, 76),
   field('pumpkin-field', 605, 392, 180, 74),
   field('blueberry-field', 598, 602, 92, 34),
@@ -287,7 +305,15 @@ function clearDiscs() {
     const list = clear!.get(key);
     if (list) list.push([x, z, r]); else clear!.set(key, [[x, z, r]]);
   };
-  for (const t of EMBER_TRACES) for (const [x, z] of traceLine(t)) add(x, z, t.widthM / 2 + 0.6);
+  for (const t of EMBER_TRACES) for (const [x, z] of traceLine(t)) add(x, z, t.widthM / 2 + (t.kind === 'water' ? 1.5 : 0.6));
+  for (const t of EMBER_TRACES) {
+    for (const p of t.pools ?? []) add(...p.at, p.longM + 4);
+    // Nothing grows in the lake.
+    if (t.kind !== 'water' || !t.closed) continue;
+    const line = traceLine(t), xs = line.map((p) => p[0]), zs = line.map((p) => p[1]);
+    const [cx, cz] = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...zs) + Math.max(...zs)) / 2];
+    for (const [x, z] of line) for (const k of [0, 0.25, 0.5, 0.75]) add(cx + (x - cx) * k, cz + (z - cz) * k, 3);
+  }
   for (const t of EMBER_TRACES) {
     if (t.kind !== 'building') continue;
     // Under the house too, and at its doors.
