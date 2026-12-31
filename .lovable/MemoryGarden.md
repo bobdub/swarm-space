@@ -3519,3 +3519,9 @@ After tending: the layers are the Earth's, and each planet keeps two minerals of
 Before tending: the dragons' mountain stood 440 metres tall on a small world, so from space it looked like a thorn. The gardener said it looked silly. Written during the work, not before it.
 
 After tending: it is 90 metres, as high as the volcano, and the throne, the Eye, the nest and the dragons came down with it. The shore still leads up to the seat. Boundary, stated plainly: it had been made that tall to be seen from Ember's island, and from there it is now under the horizon.
+
+
+## December 31, 2026 — A nest that is slept in
+Before tending: the dragons had a nest and never once came down to it. They circled day and night. The gardener said they need to roost. Written during the work, not before it.
+
+After tending: they take turns. One glides down beside the throne, folds its wings and sleeps, while the other keeps the sky, and everyone sees the same landing. Each also flies out to Ember's Brew and round above the village, whose people could no longer see the mountain. Boundary, stated plainly: a sleeping dragon hurts nobody, nor does one over the island, but one landing on or circling the mountain still can, and a walker can pass through a sleeper as if it were not there.

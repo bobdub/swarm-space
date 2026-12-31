@@ -34,9 +34,14 @@ function bone(a: number[], b: number[], ra: number, rb: number, color: string) {
   const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.clone().normalize());
   return tint(new THREE.CylinderGeometry(rb, ra, direction.length(), 8).applyQuaternion(q).translate(...start.add(end).multiplyScalar(0.5).toArray()), color);
 }
+/** Where the legs join the body (m from its middle), and how far a sleeper draws them up. */
+export const DRAGON_HIP_Y = -0.4;
+export const DRAGON_LEG_TUCK = 0.45;
+
 export function buildDragonGeometry() {
   const skin = '#738c9c', belly = '#b2c0c4', horn = '#d5d0bc';
   const parts = [ellipsoid(0, 0, 0, 2.5, 2.1, 5.2, skin), ellipsoid(0, -1.1, -0.8, 2.1, 1.1, 4.1, belly)];
+  const legs: THREE.BufferGeometry[] = [];
   // Neck arches into a long muzzle, rather than a human/avatar silhouette.
   parts.push(bone([0, 0.8, -3], [0, 2.2, -7], 1.65, 1.0, skin));
   parts.push(ellipsoid(0, 2.4, -7.8, 1.35, 1.2, 2.2, skin), ellipsoid(0, 2, -9.7, 1.05, 0.6, 1.9, skin));
@@ -44,9 +49,9 @@ export function buildDragonGeometry() {
   for (const side of [-1, 1]) {
     parts.push(bone([side * 0.9, 3, -7], [side * 1.7, 4.7, -5.5], 0.48, 0.025, horn));
     for (const z of [-2.6, 2.8]) {
-      parts.push(bone([side * 1.8, -0.4, z], [side * 2.2, -2.7, z + 1], 0.8, 0.4, skin));
-      parts.push(bone([side * 2.2, -2.7, z + 1], [side * 1.9, -3.6, z], 0.4, 0.2, skin));
-      for (let toe = -1; toe <= 1; toe++) parts.push(bone([side * 1.9 + toe * 0.22, -3.6, z], [side * 1.9 + toe * 0.28, -3.8, z - 0.9], 0.15, 0.015, horn));
+      legs.push(bone([side * 1.8, DRAGON_HIP_Y, z], [side * 2.2, -2.7, z + 1], 0.8, 0.4, skin));
+      legs.push(bone([side * 2.2, -2.7, z + 1], [side * 1.9, -3.6, z], 0.4, 0.2, skin));
+      for (let toe = -1; toe <= 1; toe++) legs.push(bone([side * 1.9 + toe * 0.22, -3.6, z], [side * 1.9 + toe * 0.28, -3.8, z - 0.9], 0.15, 0.015, horn));
     }
   }
   let last = [0, 0, 3.5];
@@ -82,5 +87,5 @@ export function buildDragonGeometry() {
   membrane.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
   membrane.computeVertexNormals();
   wingParts.push(tint(membrane, '#506a7b'));
-  return { body: merge(parts), wing: merge(wingParts) };
+  return { body: merge(parts), legs: merge(legs).translate(0, -DRAGON_HIP_Y, 0), wing: merge(wingParts) };
 }
