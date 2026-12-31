@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { getEarthLocalSiteFrame, SHARED_VILLAGE_ISLAND_ANCHOR, type Vec3 } from '../earth';
+import { emberWaterDepthAt } from '../emberIsle/emberWater';
 import { groundElevationAt } from '../groundHeight';
 import { sampleMapSurface } from '../mapSurface';
 
@@ -13,7 +14,8 @@ describe('sampleMapSurface', () => {
       const n: Vec3 = [r * Math.cos(a), z, r * Math.sin(a)];
       const kind = sampleMapSurface(n);
       const wet = kind === 'deep' || kind === 'shallow';
-      expect(wet).toBe(groundElevationAt(n) < 0);
+      // Or where a river of Ember's Brew runs over it.
+      expect(wet).toBe(groundElevationAt(n) < 0 || emberWaterDepthAt(n) > 0);
       checked++;
     }
     expect(checked).toBe(400);

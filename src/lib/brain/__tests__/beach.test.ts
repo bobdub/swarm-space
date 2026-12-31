@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BEACH_LOW_M, BEACH_TOP_M, isBeachAt, isBeachElevation } from '../beach';
+import { emberWaterDepthAt } from '../emberIsle/emberWater';
 import { groundElevationAt } from '../groundHeight';
 import { sampleMapSurface } from '../mapSurface';
 import type { Vec3 } from '../earth';
@@ -22,7 +23,7 @@ describe('beach band', () => {
       const e = groundElevationAt(n);
       if (!isBeachAt(n)) continue;
       beach++;
-      if (e >= 0) expect(sampleMapSurface(n)).toBe('beach');
+      if (e >= 0 && emberWaterDepthAt(n) === 0) expect(sampleMapSurface(n)).toBe('beach');
     }
     expect(beach).toBeGreaterThan(100);
   });

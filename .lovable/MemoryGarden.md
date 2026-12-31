@@ -1,11 +1,13 @@
 ## MemoryGarden
 
-### December 31, 2026 — A switch that was called on
-Before tending: SwarmOS crept along in its window on the gardener's own computer. It said that the part of Windows it needs
-was on, and sent the gardener to look in the wrong place. Written during the work, not before it.
+### January 1, 2027 — Room between the houses
+Before tending: the gardener asked for the brewer's island to be five times as big, growing towards the roost, with the
+village at that end, and then remembered the sunrises. This reflection was written while the work was under way.
 
-After tending: it asks Windows itself, offers to turn the part on when it is off, and names the one thing that is in the way.
-A boundary, stated plainly: the window still has no graphics card, so the 3D Brain stays with Swarm Browser on Windows.
+After tending: the island has five times its land. The roads between the places are about twice as long, while every
+house, bridge and grave kept its size and its neighbours. The village went as near the dragons as leaves each house a
+sunrise. A boundary, stated plainly: at the gate itself the Sun no longer clears the horizon, the land behind the
+village is still wild and empty, and a few shoals that swam where the new land rose are gone.
 
 ### December 31, 2026 — As far as the story says
 Before tending: the new signposts counted the metres of the little island. The gardener said the distances were wrong and
@@ -37,6 +39,13 @@ After tending: Jill goes along her bar, Bell plays before her house, the Boy goe
 his tobacco, Cliff walks to the water's edge, and Hope and Magic stroll to the well and back. A visitor can sit down on
 any chair, stool or bed that nobody sits on. A boundary, stated plainly: they walk only on Game, they follow the clock
 and not their own wishes, and the honey and the pumpkins stay where they are.
+
+### December 31, 2026 — A switch that was called on
+Before tending: SwarmOS crept along in its window on the gardener's own computer. It said that the part of Windows it needs
+was on, and sent the gardener to look in the wrong place. Written during the work, not before it.
+
+After tending: it asks Windows itself, offers to turn the part on when it is off, and names the one thing that is in the way.
+A boundary, stated plainly: the window still has no graphics card, so the 3D Brain stays with Swarm Browser on Windows.
 
 ### December 31, 2026 — Water where the blue paint was
 Before tending: the lake and rivers of the brewer's village were strips of blue on the grass. The gardener said the
@@ -3542,3 +3551,9 @@ After tending: the three doors stand first on the roadmap: a guarded local bridg
 Before tending: a newcomer called out and every relay carried the call, but what reached the others was only a note saying where the call was kept. Nobody could read it. The gardener found the place in the code. Written during the work, not before it.
 
 After tending: the call and the knock now travel as plain words, and old calls from people long gone are let go at the door. Boundary, stated plainly: this needs both sides on the new version and a relay that answers; when no relay does, newcomers still depend on the lobby.
+
+
+### December 31, 2026 — As many as are there
+Before tending: a hunter who met twelve creatures of one kind could take one, and the rest stood by untouchable for ten minutes. The gardener said nothing should stop a hand but nature. Written during the work, not before it.
+
+After tending: every creature and plant that is there can be taken, each once. Fruit and honey still have to grow back, tree by tree and comb by comb, and every place fills again within ten minutes. Boundary, stated plainly: a taken creature is gone only for the one who took it, and the shared life goes on unhurt.

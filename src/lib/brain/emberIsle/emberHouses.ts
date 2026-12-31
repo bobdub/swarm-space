@@ -15,7 +15,7 @@ import { groundElevationAt } from '../groundHeight';
 import { FLOOR_RISE_M, type SolidBox } from '@/lib/world/structureShape';
 import { pushOutOfBoxes } from '@/lib/world/structureDeck';
 import { floorBulge, normalToSite, siteToNormal, structureFrame, yawFacing, type StructureFrame } from '@/lib/world/structureFrame';
-import { EMBER_ISLE_NORTH, EMBER_TRACES, METRES_PER_UNIT, planNormal, type PlanPoint } from './emberIslePlan';
+import { EMBER_ISLE_NORTH, EMBER_TRACES, planMetres, planNormal, type PlanPoint } from './emberIslePlan';
 
 export type Side = 'front' | 'back' | 'left' | 'right';
 /** A doorway (`sill` 0) or window: its middle along the wall (x, or z on a side wall), and its height span over its floor. */
@@ -57,10 +57,10 @@ const door = (side: Side, at: number, half = 0.6, top = 2.15): Opening => ({ sid
 const pane = (side: Side, at: number, level = 0, half = 0.55): Opening => ({ side, at, half, sill: 0.95, top: 2, level });
 
 function footprint(id: string): { at: PlanPoint; halfW: number; halfD: number } {
-  const p = EMBER_TRACES.find((t) => t.id === id)!.points;
+  const p = EMBER_TRACES.find((t) => t.id === id)!.points, [a, , c] = p.map(planMetres);
   return {
     at: [(p[0][0] + p[2][0]) / 2, (p[0][1] + p[2][1]) / 2],
-    halfW: ((p[2][0] - p[0][0]) / 2) * METRES_PER_UNIT, halfD: ((p[2][1] - p[0][1]) / 2) * METRES_PER_UNIT,
+    halfW: (c[0] - a[0]) / 2, halfD: (a[1] - c[1]) / 2,
   };
 }
 const house = (h: Omit<EmberHouse, 'halfW' | 'halfD' | 'stairs' | 'partitions' | 'floors' | 'wallT'> & Partial<EmberHouse>): EmberHouse => {
