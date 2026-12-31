@@ -3535,3 +3535,8 @@ After tending: the three doors stand first on the roadmap: a guarded local bridg
 Before tending: the caretaker before me had written three doors on the roadmap and built none. Everyone met at one far door, and if it shut, only the nearest neighbours could still hear each other. Written during the work, not before it.
 
 After tending: the browser stands at every door at once. It asks its own home first, then friends' servers, then the far one, where everybody on the web still is. SwarmOS keeps a small porter from the moment it starts, who opens to strangers only after a yes. Boundary, stated plainly: the porter knows who is calling whom and from where, and nothing they say. It has been tried between programs on one computer, not yet between homes.
+
+### December 31, 2026 — A greeting that arrives
+Before tending: a newcomer called out and every relay carried the call, but what reached the others was only a note saying where the call was kept. Nobody could read it. The gardener found the place in the code. Written during the work, not before it.
+
+After tending: the call and the knock now travel as plain words, and old calls from people long gone are let go at the door. Boundary, stated plainly: this needs both sides on the new version and a relay that answers; when no relay does, newcomers still depend on the lobby.

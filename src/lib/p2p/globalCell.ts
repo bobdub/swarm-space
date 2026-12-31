@@ -203,6 +203,43 @@ interface PresenceBeacon {
   helper?: boolean;
 }
 
+const BEACON_PEER_ID = /^peer-[A-Za-z0-9_-]{4,64}$/;
+
+/**
+ * A Gun payload as an object. Beacons and knocks are written as JSON text,
+ * because Gun stores an object as a separate node and the receiver gets only a
+ * link to it. Objects still arrive whole from the BroadcastChannel fallback.
+ */
+function readGunPayload(payload: unknown): Record<string, unknown> | null {
+  let value = payload;
+  if (typeof value === 'string') {
+    try { value = JSON.parse(value); } catch { return null; }
+  }
+  return value && typeof value === 'object' ? value as Record<string, unknown> : null;
+}
+
+/**
+ * Read a presence beacon from Gun field by field: anyone can write to a public
+ * relay. A relay also replays the beacons of everyone who was ever here, so one
+ * outside the stale window is dropped before it can fill the library.
+ */
+export function readGunBeacon(payload: unknown, nowTs = Date.now()): PresenceBeacon | null {
+  const b = readGunPayload(payload);
+  if (!b || typeof b.peerId !== 'string' || !BEACON_PEER_ID.test(b.peerId)) return null;
+  if (typeof b.ts !== 'number' || !(Math.abs(nowTs - b.ts) <= GLOBAL_CELL_STALE_THRESHOLD)) return null;
+  return {
+    peerId: b.peerId,
+    trustScore: typeof b.trustScore === 'number' ? clamp01(b.trustScore) : 0,
+    ts: b.ts,
+    ...(typeof b.location === 'string' ? { location: b.location.slice(0, 64) } : {}),
+    ...(typeof b.conns === 'number' && b.conns >= 0 ? { conns: b.conns } : {}),
+    ...(b.helper === true ? { helper: true } : {}),
+    ...(Array.isArray(b.roles)
+      ? { roles: b.roles.slice(0, 8).filter((r): r is string => typeof r === 'string' && r.length <= 64) }
+      : {}),
+  };
+}
+
 interface BusWaitingNode {
   peerId: string;
   firstSeenAt: number;
@@ -297,7 +334,7 @@ class GlobalCell {
     // Each caller→target knock gets its own registry slot, so the next presence
     // beacon (or another knock) cannot overwrite it before the relay syncs.
     let sent = false;
-    try { sent = adapter.broadcastToAll('invite-knock', knock, { slot: inviteKnockSlot(this.localPeerId, targetPeerId) }) === true; } catch { sent = false; }
+    try { sent = adapter.broadcastToAll('invite-knock', JSON.stringify(knock), { slot: inviteKnockSlot(this.localPeerId, targetPeerId) }) === true; } catch { sent = false; }
     if (sent) this.pendingKnocks.delete(targetPeerId);
     else this.pendingKnocks.set(targetPeerId, requestedAt);
     return sent;
@@ -370,9 +407,9 @@ class GlobalCell {
   }
 
   private handleInviteKnock(payload: unknown): void {
-    const k = payload as { id?: string; from?: string; to?: string; at?: number };
+    const k = readGunPayload(payload) as { id?: string; from?: string; to?: string; at?: number } | null;
     if (!acceptInviteKnock(k, this.localPeerId, this.seenKnocks, Date.now())) return;
-    this.knockListeners.forEach(fn => { try { fn(k.from!); } catch { /* ignore */ } });
+    this.knockListeners.forEach(fn => { try { fn(k!.from!); } catch { /* ignore */ } });
   }
   private localPeerId: string | null = null;
   private lastBeaconAt = 0;
@@ -658,8 +695,8 @@ class GlobalCell {
       // Listen for presence messages via Gun
       adapter.onMessage('presence', (_fromPeerId: string, payload: unknown) => {
         if (this.gunAdapter !== adapter) return;
-        const beacon = payload as PresenceBeacon;
-        if (beacon && beacon.peerId && beacon.peerId !== this.localPeerId) {
+        const beacon = readGunBeacon(payload);
+        if (beacon && beacon.peerId !== this.localPeerId) {
           this.recordPresence(beacon);
         }
       });
@@ -751,7 +788,7 @@ class GlobalCell {
     // Broadcast via Gun.js (cross-device)
     if (this.gunAdapter) {
       try {
-        this.gunAdapter.broadcastToAll('presence', beacon);
+        this.gunAdapter.broadcastToAll('presence', JSON.stringify(beacon));
       } catch { /* ignore */ }
     }
 
