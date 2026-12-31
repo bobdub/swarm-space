@@ -60,9 +60,11 @@ WORDS
 
 opened() { cat "$1"/backup.* | seal "$2" --decrypt -o - | zstd -dqc; }
 # Prints how many files a backup has and their bytes, once all of it was read: gpg says at its end whether it is whole.
+# Each file and its size goes to $work/names.
 look_through() {
   local said
-  said=$(opened "$1" "$2" 2> "$work/gpg" | tar -tvf - 2> /dev/null | awk '{ n++; bytes += $3 } END { print n + 0, bytes + 0 }'; [ "${PIPESTATUS[*]}" = "0 0 0" ]) || {
+  said=$(opened "$1" "$2" 2> "$work/gpg" | tar --quoting-style=literal -tvf - 2> /dev/null |
+    awk -v names="$work/names" '{ n++; bytes += $3 } /^-/ { size = $3; sub(/^[^ ]+ +[^ ]+ +[0-9]+ +[^ ]+ +[^ ]+ /, ""); print size, $0 > names } END { print n + 0, bytes + 0 }'; [ "${PIPESTATUS[*]}" = "0 0 0" ]) || {
     ! grep -qi 'bad session key\|decryption failed: bad' "$work/gpg" || return 2
     return 1
   }
@@ -70,18 +72,21 @@ look_through() {
 }
 
 put_back() { # <backup> <file with the password>
-  local files bytes free has browser code zone
+  local files free more code zone
   echo "Reading it through"
-  read -r files bytes <<< "$(look_through "$1" "$2"; echo $? > "$work/code")"
+  read -r files _ <<< "$(look_through "$1" "$2"; echo $? > "$work/code")"
   code=$(cat "$work/code")
   [ "$code" = 0 ] || return "$code"
   [ "$files" -gt 0 ] || return 1
-  # Files that are there already make room for those that take their place, one by one. The browser's folder does not: the one
-  # of now stays until the other is whole.
+  # A file that is there already makes room only for the one that takes its place, and what is not in the backup stays. The
+  # browser's folder makes none: the one of now stays until the other is whole.
   free=$(df --output=avail -B1 "$HOME" | tail -n 1)
-  has=$(du -sxb "$HOME" 2> /dev/null | cut -f1)
-  browser=$(du -sxb "$profile" 2> /dev/null | cut -f1)
-  [ $((free + has - ${browser:-0})) -gt $((bytes + 300000000)) ] && [ "$free" -gt 300000000 ] || return 3
+  more=$({ find "$HOME" -xdev -path "$profile" -prune -o -type f -printf 'here %b ./%P\n' 2> /dev/null; sed 's/^/new /' "$work/names"; } | awk '
+    { kind = $1; size = $2; sub(/^[a-z]+ [0-9]+ /, "") }
+    kind == "here" { there[$0] = size * 512; next }
+    kind == "new" { grows = int((size + 4095) / 4096) * 4096 - there[$0]; if (grows > 0) more += grows }
+    END { printf "%.0f\n", more }')
+  [ "$free" -gt $((more + 300000000)) ] || return 3
   close_browser || return 5
   # Two databases must not mix, so the browser's folder comes whole. The one of now waits beside it until that is done.
   rm -rf "${HOME:?}/.config/Swarm Browser.before-backup"
