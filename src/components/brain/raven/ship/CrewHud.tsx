@@ -222,8 +222,13 @@ function sayPlace(pose: ShipPose, { label, n }: Pick<MapLandmark, 'label' | 'n'>
   return world ? saySight(label, sightOf(pose, world)) : sayBearing(bearingTo(pose, n));
 }
 
+/** A finger that moved further than this (px) was scrolling. */
+const TAP_PX = 10;
+
 /** A button for each place there is to go. `on`: the one she is bound for. */
 export function PlacePicks({ raven, marks, on, onPick }: { raven: RavenFlight; marks: ReturnType<typeof places>; on?: string; onPick: (m: ReturnType<typeof places>[number]) => void }) {
+  /** A press, not a click: a phone makes no click for a second finger. It counts when let go where it began, so the list can still be scrolled. */
+  const pressed = useRef<{ id: number; x: number; y: number } | null>(null);
   const { pose } = raven.now();
   return (
     <div data-no-look="true" className="pointer-events-auto flex max-h-36 flex-wrap justify-center gap-1.5 overflow-y-auto overscroll-contain">
@@ -233,7 +238,18 @@ export function PlacePicks({ raven, marks, on, onPick }: { raven: RavenFlight; m
           type="button"
           aria-pressed={on === m.label}
           title={sayPlace(pose, m)}
-          onClick={(e) => { onPick(m); e.currentTarget.blur(); }}
+          onPointerDown={(e) => { if (e.button <= 0) pressed.current = { id: e.pointerId, x: e.clientX, y: e.clientY }; }}
+          onPointerUp={(e) => {
+            const p = pressed.current;
+            if (p?.id !== e.pointerId) return;
+            pressed.current = null;
+            if (Math.hypot(e.clientX - p.x, e.clientY - p.y) > TAP_PX) return;
+            onPick(m);
+            e.currentTarget.blur();
+          }}
+          onPointerCancel={(e) => { if (pressed.current?.id === e.pointerId) pressed.current = null; }}
+          // A click with no pointer behind it is a key or a screen reader.
+          onClick={(e) => { if (e.detail === 0) onPick(m); }}
           className={`min-h-11 rounded-lg border px-3 text-xs font-semibold sm:min-h-9 ${on === m.label ? 'border-[#ffc56a] bg-[#4a3a26] text-[#ffc56a]' : 'border-[#6b5230] bg-[#2d241a]/95 text-[#ffd9a0]'}`}
         >
           {m.label}

@@ -96,7 +96,7 @@ describe('the autopilot', () => {
     w.run(1200, w.landed);
     expect(w.raven.world().id).toBe('earth');
     expect(metresFrom(w.raven.landed()!.pose.up, berth.pose.up, WORLDS.earth.radius)).toBeLessThan(150);
-  }, 120000);
+  });
 
   it('flies to a place on the Earth and lands beside it', () => {
     const volcano = getMapLandmarks().find((m) => m.kind === 'volcano')!;
@@ -107,7 +107,7 @@ describe('the autopilot', () => {
     expect(space).toBe(false);
     expect(w.raven.landed()).not.toBeNull();
     expect(metresFrom(w.raven.landed()!.pose.up, volcano.n, WORLDS.earth.radius)).toBeLessThan(470);
-  }, 60000);
+  });
 
   it('crosses the highest peak without leaving for space', () => {
     const throne = getMapLandmarks().find((m) => m.kind === 'dragonRoost')!.n;
@@ -141,7 +141,7 @@ describe('the autopilot', () => {
     // The ground around the goal may be under water: the nearest that will do is near enough.
     expect(w.raven.landed()).not.toBeNull();
     expect(metresFrom(at().n, goal, WORLDS.earth.radius)).toBeLessThan(470);
-  }, 60000);
+  });
 
   it('gives up over open sea, and hovers', () => {
     let sea: Vec3 | null = null;
@@ -166,7 +166,7 @@ describe('the autopilot', () => {
     w.run(8);
     expect(w.raven.landed()).toBeNull();
     expect(w.raven.readout().speed).toBe(0);
-  }, 60000);
+  });
 
   it('gives her back the moment the pilot steers, or presses the button', () => {
     const w = pilot();
@@ -235,7 +235,7 @@ describe('the autopilot', () => {
     expect(a.sent().rv.b).toBe('bob');
     b.run(400, b.landed);
     expect(b.raven.landed()?.world).toBe(WORLDS.moon);
-  }, 60000);
+  });
 
   it('stays on for whoever sits down, until they steer', () => {
     const w = pilot();

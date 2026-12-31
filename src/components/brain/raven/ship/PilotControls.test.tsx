@@ -35,6 +35,19 @@ describe('the autopilot button', () => {
     expect(raven.autopilot()).toBeNull();
   });
 
+  it('takes a second finger’s press, which makes no click, but not a scroll', () => {
+    const raven = seated();
+    render(<><ActionDock /><PilotControls raven={raven} mobile /></>);
+    press('Autopilot');
+    const moon = screen.getByRole('button', { name: 'The Moon' });
+    fireEvent.pointerDown(moon, { pointerId: 2, clientX: 50, clientY: 50 });
+    fireEvent.pointerUp(moon, { pointerId: 2, clientX: 50, clientY: 90 });
+    expect(raven.autopilot()).toBeNull();
+    fireEvent.pointerDown(moon, { pointerId: 2, clientX: 50, clientY: 50 });
+    fireEvent.pointerUp(moon, { pointerId: 2, clientX: 52, clientY: 51 });
+    expect(raven.autopilot()).toMatchObject({ k: 'moon' });
+  });
+
   it('gives way to the joystick', async () => {
     const raven = seated();
     render(<><ActionDock /><PilotControls raven={raven} mobile /></>);
