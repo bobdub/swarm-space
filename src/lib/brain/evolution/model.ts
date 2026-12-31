@@ -18,6 +18,7 @@ import {
   AXES, CHEM_COUNT, GAMMA0, GENOME_LENGTH, LAND_MAX_LOSS, LAND_MIN_MASS, LAND_MIN_STRIDE, LAND_STAND, LAND_STAND_PER_MASS,
 } from './constants';
 import { MEAN_DAYLIGHT, type NurseryEnv } from './environment';
+import { EARTH_LIFE } from './lifeWorld';
 import { clamp01 } from './operators';
 
 export const BASE_GENOME: readonly number[] = [
@@ -103,9 +104,10 @@ export function derive(g: Float64Array, off: number, env: NurseryEnv, out: Float
     out[outOff + D_VIABLE] = Math.min(lysis, thermal, LAND_MIN_STRIDE - loc, mass - LAND_MIN_MASS);
     out[outOff + D_INTAKE] *= 0.9 + 0.3 * liftOf(density);
   } else if (env.land) {
-    // In air a body must keep its water in, hold itself up and carry itself, or else stay rooted.
+    // In air a body must keep its water in, hold its weight up and carry itself, or else stay rooted.
+    const { pull } = env.world ?? EARTH_LIFE;
     const skin = LAND_MAX_LOSS - perm * (1 - 0.8 * wall);
-    const stand = out[outOff + D_PHENO + 2] - (LAND_STAND + LAND_STAND_PER_MASS * mass);
+    const stand = out[outOff + D_PHENO + 2] - (LAND_STAND + LAND_STAND_PER_MASS * mass * pull);
     const stride = env.rooted ? LAND_MIN_STRIDE - loc : loc - LAND_MIN_STRIDE;
     out[outOff + D_VIABLE] = Math.min(skin, stand, thermal, stride, mass - LAND_MIN_MASS);
   } else {

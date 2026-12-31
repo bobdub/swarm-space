@@ -9,12 +9,12 @@
  * shrinks until it is gone. New lineages branch from living ones by the
  * UQRC mutation operator, most of all at curvature excursions.
  *
- * Every lineage descends from the one base cell (`rootId`); landmarks are
+ * Every lineage descends from its world's one base cell (`rootId`); landmarks are
  * never parents. A branch becomes a new species only after its genome has
  * moved far enough from its branch ancestor and it has held a viable
  * population for several epochs.
  *
- * From SETTLING_EPOCH on all of this runs slower, so a species lasts, and
+ * From its world's settling epoch on all of this runs slower, so a species lasts, and
  * one that has lived well for STABLE_EPOCHS becomes stable: its largest
  * lineage keeps its genome, its name and a refuge, whatever luck, hard
  * seasons or newcomers bring. It still branches now and then, and a branch
@@ -23,10 +23,11 @@
 import {
   BRANCH_BASE, BRANCH_FRACTION, BRANCH_MIN_SHARE, BRANCH_SPIKE, LAND_BRANCH_BASE, LAND_MIN_SHARE, LAND_PACE, LAND_SHARE_DRIFT, LAND_SIGMA,
   LAND_SPECIES_DIVERGENCE, LAND_SPECIES_MIN_EPOCHS, SIGMA_MAX, CHEM_GAIN, COMPETE, EPOCH_TICKS, HAZARD,
-  HET_GAIN, KAPPA, LANDING_SHARE, MAX_LINEAGES, MIN_SHARE, PREDATION, REPRO_RATE, SEA_PACE, SELECT, SETTLING_EPOCH, SHARE_DRIFT,
+  HET_GAIN, KAPPA, LANDING_SHARE, MAX_LINEAGES, MIN_SHARE, PREDATION, REPRO_RATE, SEA_PACE, SELECT, SHARE_DRIFT,
   SPECIES_DIVERGENCE, SPECIES_MIN_EPOCHS, STABLE_EPOCHS, STABLE_MIN_SHARE, STABLE_REFUGE, VIABLE_SHARE,
 } from './constants';
 import { MEAN_DAYLIGHT, remainsAt, type Founder, type NurseryEnv } from './environment';
+import { EARTH_LIFE } from './lifeWorld';
 import {
   D_CHEM, D_CHEMFLUX, D_EFIS, D_EMIN, D_GAMMA, D_HET, D_INTAKE, D_LIFESPAN, D_LIGHT, D_RISK, D_VIABLE,
   DERIVED, baseGenome, derive,
@@ -35,14 +36,12 @@ import { curvatureAt, excursion, genomeDistance, genomeHash, hash32, mutateGenom
 import { exposureTo, hardSeasonAt } from './seasons';
 import { BASE_TRAITS, applyTraits } from './traits';
 
-/** The one ancestor of all life. */
-export const BASE_CELL_ID = 0xba5ece11;
-export const ROOT_SPECIES_ID = 0x0ce11000;
+export { BASE_CELL_ID, ROOT_SPECIES_ID } from './lifeWorld';
 
 export interface Lineage {
   id: number;
   parentId: number;
-  /** Always BASE_CELL_ID. */
+  /** Always its world's one base cell. */
   rootId: number;
   speciesId: number;
   speciesParentId: number;
@@ -62,7 +61,7 @@ export interface Lineage {
   divergence: number;
   /** Consecutive epochs holding a viable population. */
   viableEpochs: number;
-  /** Epochs since SETTLING_EPOCH that its species has lived well in this line. */
+  /** Epochs since the settling epoch that its species has lived well in this line. */
   provenEpochs: number;
   /** True once its species is stable here and this lineage carries it on. */
   stable: boolean;
@@ -81,14 +80,15 @@ export interface Checkpoint {
 }
 
 function baseLineage(env: NurseryEnv, epoch: number): Lineage {
+  const { baseCellId, rootSpeciesId } = env.world ?? EARTH_LIFE;
   const genome = baseGenome();
   const traits = Float64Array.from(BASE_TRAITS);
   return {
-    id: hash32(BASE_CELL_ID, env.seed, epoch, 0xba5e),
-    parentId: BASE_CELL_ID,
-    rootId: BASE_CELL_ID,
-    speciesId: ROOT_SPECIES_ID,
-    speciesParentId: ROOT_SPECIES_ID,
+    id: hash32(baseCellId, env.seed, epoch, 0xba5e),
+    parentId: baseCellId,
+    rootId: baseCellId,
+    speciesId: rootSpeciesId,
+    speciesParentId: rootSpeciesId,
     genome,
     ancestor: genome,
     traits,
@@ -111,7 +111,7 @@ function landedLineage(env: NurseryEnv, f: Founder, epoch: number): Lineage {
   return {
     id: hash32(f.lineageId, env.seed, epoch, 0x1a2d),
     parentId: f.lineageId,
-    rootId: BASE_CELL_ID,
+    rootId: (env.world ?? EARTH_LIFE).baseCellId,
     speciesId: f.speciesId,
     speciesParentId: f.speciesId,
     genome,
@@ -215,7 +215,7 @@ export function stepCheckpoint(cp: Checkpoint, env: NurseryEnv): Checkpoint {
   const { fP, fC, fH } = foodFields(env, dP, dC, dH, occupancy);
 
   const land = env.land === true;
-  const settling = epoch >= SETTLING_EPOCH;
+  const settling = epoch >= (env.world ?? EARTH_LIFE).settlingEpoch;
   const pace = !settling ? 1 : land ? LAND_PACE : SEA_PACE;
   // Chance adds up by its square, so this slows wandering by `pace`.
   const luck = (land ? LAND_SHARE_DRIFT : SHARE_DRIFT) * Math.sqrt(pace);

@@ -3,7 +3,8 @@
  * nursery is seeded, so the kernel reads only exact numbers.
  */
 import { hash32 } from './operators';
-import { CHEM_COUNT, EPOCH_SECONDS, GAME_DAY_S, LIFE_GENESIS_S, LITTER, POND_LEFTOVERS, TICK_SECONDS } from './constants';
+import { CHEM_COUNT, EPOCH_SECONDS, LITTER, POND_LEFTOVERS, TICK_SECONDS } from './constants';
+import { EARTH_LIFE, type LifeWorld } from './lifeWorld';
 
 /** The lineage a shore or meadow descends from: the sea's first walker or first plant, not a landmark. */
 export interface Founder {
@@ -19,6 +20,8 @@ export interface Founder {
 }
 
 export interface NurseryEnv {
+  /** The world it is on. Left out, the Earth. */
+  world?: LifeWorld;
   /** Seed of this nursery's lineages. */
   seed: number;
   /** Water depth (m). */
@@ -69,8 +72,9 @@ export const MEAN_DAYLIGHT = 1 / 3;
 
 /** Solar hour in [0, 24) at a nursery, from the life clock alone. */
 export function solarHourOf(env: NurseryEnv, epoch: number, tick: number): number {
-  const t = LIFE_GENESIS_S + epoch * EPOCH_SECONDS + tick * TICK_SECONDS;
-  const u = t / GAME_DAY_S + env.solarPhase;
+  const { genesisS, dayS } = env.world ?? EARTH_LIFE;
+  const t = genesisS + epoch * EPOCH_SECONDS + tick * TICK_SECONDS;
+  const u = t / dayS + env.solarPhase;
   return (u - Math.floor(u)) * 24;
 }
 

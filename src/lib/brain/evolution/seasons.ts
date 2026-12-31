@@ -5,8 +5,9 @@
  * function of the shore's seed and the epoch: every device has the same
  * ones, and none aims at a species by name.
  */
-import { HARD_SEASON_CHANCE, LAND_PACE, SETTLING_EPOCH } from './constants';
+import { HARD_SEASON_CHANCE, LAND_PACE } from './constants';
 import type { NurseryEnv } from './environment';
+import { EARTH_LIFE } from './lifeWorld';
 import { D_PHENO, D_RISK } from './model';
 import { clamp01, hash32, u01 } from './operators';
 import { T_SPINES, showinessOf, sightOf } from './traits';
@@ -21,7 +22,7 @@ export interface HardSeason {
 }
 
 export function hardSeasonAt(env: NurseryEnv, epoch: number): HardSeason | null {
-  const chance = epoch >= SETTLING_EPOCH ? HARD_SEASON_CHANCE * LAND_PACE : HARD_SEASON_CHANCE;
+  const chance = epoch >= (env.world ?? EARTH_LIFE).settlingEpoch ? HARD_SEASON_CHANCE * LAND_PACE : HARD_SEASON_CHANCE;
   if (!env.land || u01(hash32(env.seed, epoch, 0x5ea5)) >= chance) return null;
   return {
     kind: KINDS[hash32(env.seed, epoch, 0x5ea6) & 3],
