@@ -1,5 +1,13 @@
 ## MemoryGarden
 
+### January 1, 2027 — Words given back to those who said them
+Before tending: the gardener asked whether the people of the brewer's village could learn how they speak from the book,
+each by name, and said that its author had given leave. This reflection was written while the work was under way.
+
+After tending: Jill, Nate, the Traveler and The Boy say their own lines from the book when they answer you, with the
+author's name under them, and lean on their own words when they don't. A boundary, stated plainly: the other ten are
+given no line in these chapters, so they only borrow the book's words until their own books may be read.
+
 ### January 1, 2027 — Beasts that get up in the morning
 Before tending: the gardener said that everything on the brewer's island must conform to the rules, and that nothing may
 contradict the story. This reflection was written while the work was under way.
