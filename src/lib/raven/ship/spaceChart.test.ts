@@ -3,9 +3,9 @@ import { EARTH_RADIUS, MOON_ORBIT_RADIUS, setEarthPoseTime, type Vec3 } from '@/
 import { getHomeNormal } from '@/lib/brain/mapLandmarks';
 import { logFind } from '@/lib/brain/starHuntStore';
 import { starboardOf } from '@/lib/brain/sea/dockSite';
-import { chartFrom, getSpaceChart, stanceOn } from './spaceChart';
+import { chartFrom, mapWorld } from './spaceChart';
 import type { ShipPose } from './berth';
-import { WORLDS } from './worlds';
+import { WORLDS, WORLD_IDS } from './worlds';
 
 afterEach(() => setEarthPoseTime(null));
 
@@ -47,14 +47,8 @@ describe('the chart of space', () => {
     expect(chartFrom(pose).sky.map((s) => s.id)).toEqual(['sun', 'cat']);
   });
 
-  it('hangs from the Moon under your feet when you walk there, and leaves the Earth to its own map', () => {
-    setEarthPoseTime(5000);
-    const { origin, y } = WORLDS.moon.frame();
-    const at = origin.map((v, i) => v + y[i] * WORLDS.moon.radius) as Vec3;
-    const chart = chartFrom(stanceOn(WORLDS.moon, at, null));
-    expect(chart.worlds[1].above).toBeCloseTo(-WORLDS.moon.radius, 1);
-    expect(Math.hypot(chart.worlds[1].x, chart.worlds[1].ahead)).toBeLessThan(0.01);
-    expect(getSpaceChart(at, 'moon', null)).not.toBeNull();
-    expect(getSpaceChart([0, EARTH_RADIUS, 0], undefined, null)).toBeNull();
+  it('gives way to the ground of the world you stand on', () => {
+    expect(mapWorld(undefined)).toBe('earth');
+    for (const id of WORLD_IDS) expect(mapWorld(id)).toBe(id);
   });
 });

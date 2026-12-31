@@ -124,14 +124,6 @@ export function drawSpaceChart(ctx: CanvasRenderingContext2D, chart: SpaceChart,
     ctx.fillText('🚩', x, y);
     if (i === 0) write(ctx, formatDistance(far(p)), x, y + (y > size / 2 ? 13 : -13), size);
   });
-  if (chart.ship) {
-    const [x, y] = at(chart.ship);
-    if (x > 0 && x < size && y > 0 && y < size) {
-      ctx.fillStyle = 'hsl(45, 95%, 60%)';
-      ctx.beginPath(); ctx.arc(x, y, 4, 0, Math.PI * 2); ctx.fill();
-      write(ctx, 'The Raven', x, y + 12, size);
-    } else pin(ctx, chart.ship, size, '🐦‍⬛', 45, formatDistance(Math.hypot(chart.ship.x, chart.ship.ahead, chart.ship.above)));
-  }
 
   // You, the bow up.
   ctx.fillStyle = 'hsl(180, 90%, 65%)';

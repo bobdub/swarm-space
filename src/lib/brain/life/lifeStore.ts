@@ -44,6 +44,7 @@ let lastSavedAt = 0;
 /** When living last went on here. */
 let livedAt = -Infinity;
 let swimmingNow = false;
+let coldNow = false;
 const listeners = new Set<Listener>();
 const deathListeners = new Set<DeathListener>();
 const rebirthListeners = new Set<Listener>();
@@ -107,6 +108,11 @@ export function isSwimmingNow(): boolean {
   return swimmingNow;
 }
 
+/** Was the body out in Nivara's cold at the last tick? */
+export function isColdNow(): boolean {
+  return coldNow;
+}
+
 export function subscribeLife(fn: Listener): () => void {
   listeners.add(fn);
   try { fn(state); } catch { /* listener error */ }
@@ -133,6 +139,7 @@ export function tickLife(input: LifeStepInput): void {
   if (!userId || resting) return;
   const dt = Math.min(MAX_TICK_S, Math.max(0, input.dt));
   swimmingNow = input.swimming;
+  coldNow = !!input.cold;
   livedAt = Date.now();
   commit(stepLife(state, { ...input, dt }));
 }
@@ -227,6 +234,7 @@ export function _resetLifeForTest(): void {
   lastSavedAt = 0;
   livedAt = -Infinity;
   swimmingNow = false;
+  coldNow = false;
   resting = false;
   listeners.clear();
   deathListeners.clear();
