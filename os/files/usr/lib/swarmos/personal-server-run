@@ -16,14 +16,14 @@ It also introduces peers to each other (PeerJS's signaling, "class Signals"), at
 
     /signaling/
 
-which passes on peer ids and the setting up of a connection, asks for no password, and knows nothing of the pieces or the
-pool. Who may use it is the person's choice (swarmos/signaling): this computer alone, or everybody.
+which passes on peer ids and the setting up of a connection, and knows nothing of the pieces or the pool. Who may use it is
+the person's choice (swarmos/signaling): this computer alone, with the password, or everybody, without one.
 
     personal-server-run <folder> <port> <file with the password on its first line>
     personal-server-run --signal-only <port> [local | public]
 
-The second is a server that does nothing but introduce peers: it has no folder, no password and no bridge, so there is
-nothing else in it to reach. That one alone answers the internet, and only when it is public.
+The second is a server that does nothing but introduce peers: it has no folder and no bridge, so there is nothing else in
+it to reach. Its password is a word made at each start, for Swarm Browser on this computer. That one alone answers the internet, and only when it is public.
 
 Without arguments it serves what personal-server mounted, which is how systemd starts it. It then makes the drive too, and
 serves it for as long as it is there: what is unmounted in Files is off, and stays off at the next start.
@@ -575,14 +575,17 @@ class Handler(BaseHTTPRequestHandler):
         self.close_connection = True
 
     def may_signal(self):
-        """Until the person lets everybody in, only programs of this computer are. A web page always says where it is from."""
+        """Until the person lets everybody in, only their own programs are: those that can read the server's password. That
+        it comes from this computer is not enough, because so does whoever comes through a tunnel that runs here."""
         choice = self.server.signaling or signaling_choice()
-        return choice == 'public' or choice == 'local' and self.from_here() and not self.headers.get('Origin')
+        return choice == 'public' or choice == 'local' and self.from_here() and not self.headers.get('Origin') and self.allowed()
 
     def signal(self):
-        """Introduces peers. Nobody is asked who they are, as at every PeerJS server: peers prove that to each other."""
+        """Introduces peers. In public nobody is asked who they are, as at every PeerJS server: peers prove that to each other."""
         self.read_body(False)
         if not self.may_signal():
+            if self.headers.get('Authorization'):
+                time.sleep(WRONG_PASSWORD_SECONDS)
             return self.answer(403, b'this server introduces nobody')
         at = urlsplit(self.path)
         if self.command != 'GET':
@@ -852,17 +855,23 @@ class Server(ThreadingHTTPServer):
 
 
 def signal_only(port, choice=None):
-    """Only the introducing. Swarm Browser finds it by the file it leaves (ownDoor in desktop/src/signalingServers.cjs)."""
+    """Only the introducing. Swarm Browser finds it, and its password, in the file it leaves (ownDoor in
+    desktop/src/signalingServers.cjs)."""
     choice = choice or signaling_choice()
     if choice not in ('local', 'public'):
         return
     said = os.path.join(os.environ.get('XDG_RUNTIME_DIR') or tempfile.mkdtemp(), 'swarmos-signaling')
     # systemd ends it with this. A finally has to run then.
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
-    with Server(port, b'', signaling=choice) as server:
+    os.umask(0o077)
+    word = secrets.token_hex(32)
+    with contextlib.suppress(OSError):
+        os.unlink(said)
+    with Server(port, word.encode(), signaling=choice) as server:
         try:
-            with open(said, 'w', encoding='utf-8') as file:
-                file.write(f'{server.server_port}\n')
+            with open(f'{said}.new', 'w', encoding='utf-8') as file:
+                file.write(f'{server.server_port}\n{word}\n')
+            os.rename(f'{said}.new', said)
             server.serve_forever()
         finally:
             with contextlib.suppress(OSError):

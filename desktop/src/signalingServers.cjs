@@ -91,15 +91,19 @@ class SignalingServers {
   }
 }
 
-/** The signaling of this computer's own SwarmOS: the service that starts with it, or else the mounted Personal Server's. */
+/**
+ * The signaling of this computer's own SwarmOS: the service that starts with it, or else the mounted Personal Server's.
+ * Its `password` shows that we are this person's own program. The page is never told it.
+ */
 function ownDoor({ run = process.env.XDG_RUNTIME_DIR, find = mountedServer } = {}) {
   if (process.platform !== 'linux') return null
-  let port = null
+  let found = null
   try {
-    if (run && fs.readFileSync(path.join(run, 'swarmos-signaling'), 'utf8').trim() === String(OS_PORT)) port = OS_PORT
+    const [port, password] = run ? fs.readFileSync(path.join(run, 'swarmos-signaling'), 'utf8').split('\n') : []
+    if (port === String(OS_PORT) && /^[0-9a-f]{64}$/.test(password)) found = { port, password }
   } catch { /* the service does not run */ }
-  port ??= find()?.port ?? null
-  return port && { id: 'swarmos', url: `ws://127.0.0.1:${port}${PATH}`, local: true }
+  found ??= find()
+  return found && { id: 'swarmos', url: `ws://127.0.0.1:${found.port}${PATH}`, local: true, password: found.password }
 }
 
 /** Every door after this computer and its network, in the order they are asked in. PeerJS Cloud is always there, and last. */

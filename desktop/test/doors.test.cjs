@@ -20,10 +20,12 @@ async function cloud(t, { expires = true, taken = [] } = {}) {
   const peers = new Map()
   const heard = []
   const tokens = []
+  const passwords = []
   server.on('connection', (socket, request) => {
     const asked = new URL(request.url, 'ws://x').searchParams
     const id = asked.get('id')
     tokens.push(asked.get('token'))
+    passwords.push(request.headers.authorization)
     if (taken.includes(id) || peers.has(id)) return socket.send(JSON.stringify({ type: 'ID-TAKEN' }))
     peers.set(id, socket)
     socket.on('close', () => { if (peers.get(id) === socket) peers.delete(id) })
@@ -39,7 +41,7 @@ async function cloud(t, { expires = true, taken = [] } = {}) {
   await once(server, 'listening')
   const stop = () => { for (const each of server.clients) each.terminate(); server.close() }
   t.after(stop)
-  return { url: `ws://127.0.0.1:${server.address().port}/`, peers, heard, tokens, stop }
+  return { url: `ws://127.0.0.1:${server.address().port}/`, peers, heard, tokens, passwords, stop }
 }
 
 const doorsOf = (home, ...others) => [...others.map((other, i) => ({ id: `swarm-${i}`, url: other.url })), { id: 'home', url: home.url, home: true }]
@@ -124,10 +126,11 @@ test('a server that keeps a call to itself does not hide anybody', async (t) => 
 
 test('a newcomer at PeerJS Cloud alone meets a device whose first doors are its own, in the lobby', async (t) => {
   const [home, friend] = [await cloud(t), await cloud(t)]
-  const server = await device(t, [{ id: 'swarmos', url: friend.url, local: true }, ...doorsOf(home)])
+  const server = await device(t, [{ id: 'swarmos', url: friend.url, local: true, password: 'own' }, ...doorsOf(home)])
   // The older device holds the slot at every door, so also where the newcomer is.
   const holder = await page(t, server.offer().url, 'swarm-lobby-v1-0')
   await holder.next('OPEN')
+  assert.deepEqual([friend.passwords, home.passwords], [['Bearer own'], [undefined]], 'only this computer’s own server is told its password')
   const newcomer = await page(t, home.url, 'probe-1', { origin: '' })
   await newcomer.next('OPEN')
   newcomer.say({ type: 'OFFER', dst: 'swarm-lobby-v1-0', payload: {} })
@@ -229,10 +232,11 @@ test('the list keeps what a person added, and SwarmOS’s own and PeerJS Cloud s
 
     if (process.platform !== 'linux') return
     assert.equal(ownDoor({ run: dir, find: () => null }), null)
-    assert.equal(ownDoor({ run: dir, find: () => ({ port: 7778 }) }).url, 'ws://127.0.0.1:7778/signaling/')
-    fs.writeFileSync(path.join(dir, 'swarmos-signaling'), '7776\n')
-    assert.equal(ownDoor({ run: dir, find: () => null }).url, 'ws://127.0.0.1:7776/signaling/')
-    fs.writeFileSync(path.join(dir, 'swarmos-signaling'), '22\n')
+    assert.equal(ownDoor({ run: dir, find: () => ({ port: 7778, password: 'own' }) }).password, 'own')
+    const word = 'a'.repeat(64)
+    fs.writeFileSync(path.join(dir, 'swarmos-signaling'), `7776\n${word}\n`)
+    assert.deepEqual(ownDoor({ run: dir, find: () => null }), { id: 'swarmos', url: 'ws://127.0.0.1:7776/signaling/', local: true, password: word })
+    fs.writeFileSync(path.join(dir, 'swarmos-signaling'), `22\n${word}\n`)
     assert.equal(ownDoor({ run: dir, find: () => null }), null)
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })

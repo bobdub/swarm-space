@@ -43,7 +43,7 @@ const remember = (map, key, value) => {
  * Names that anybody may take, such as the lobby's (src/lib/p2p/lobbyBeacon.ts), are asked for at PeerJS Cloud first: a
  * newcomer has to meet everybody there, and not whoever took the same name at a smaller server.
  *
- * A door is { id, url, home, local }. `home` is where everybody meets (CLOUD): only its word that an id is taken counts, so
+ * A door is { id, url, home, local, password }. `home` is where everybody meets (CLOUD): only its word that an id is taken counts, so
  * no other server can keep this device off the network. A `local` one is on this computer, and is no way to the internet.
  */
 class Doors {
@@ -75,7 +75,9 @@ class Doors {
     const at = new URL('peerjs', door.url)
     at.search = new URLSearchParams({ key: 'peerjs', id: this.id, token: door.token, version: '1.5.5' }).toString()
     const socket = new WebSocket(at, {
-      maxPayload: LARGEST_MESSAGE, perMessageDeflate: false, followRedirects: false, handshakeTimeout: this.times.patience
+      maxPayload: LARGEST_MESSAGE, perMessageDeflate: false, followRedirects: false, handshakeTimeout: this.times.patience,
+      // For this computer's own alone (ownDoor).
+      headers: door.local && door.password ? { Authorization: `Bearer ${door.password}` } : {}
     })
     door.socket = socket
     door.heardAt = Date.now()

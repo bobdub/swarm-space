@@ -135,15 +135,17 @@ A newer version is written to the stick the same way. The account stays (below),
     home folder (`~/snap`) was never gone. A name the Snap Store no longer has ends up in `/var/lib/swarmos/snaps.gone`.
 - **Signaling** (`swarmos-signaling.service`, `signaling`), which bobdub asked for on 31 December 2026, starts with SwarmOS and
   passes on the first messages between peers, so that they can connect: `OFFER`, `ANSWER`, `CANDIDATE`, `LEAVE` and `EXPIRE` with the
-  fields PeerJS gives them, and nothing else. It is `personal-server-run --signal-only 7776`: a server without a folder, a password
+  fields PeerJS gives them, and nothing else. It is `personal-server-run --signal-only 7776`: a server without a folder
   or a pool, so there is nothing else in it to reach. *Settings, Signaling* and the welcome's page *Help others connect* choose who may use it
   (`~/.config/swarmos-signaling`):
-  - **Only this computer**, until something else is chosen: it listens on `127.0.0.1`, and refuses whatever comes from a web page.
+  - **Only this computer**, until something else is chosen: it listens on `127.0.0.1`, refuses whatever comes from a web page, and lets in only who knows
+    its password. That is a word made at each start, in a file only this person reads (`$XDG_RUNTIME_DIR/swarmos-signaling`), and Swarm Browser's
+    own program says it, never the page. So a tunnel that still runs from before leads nobody in.
   - **Everybody**, only after *Accept*: anyone who can reach the computer, without a password. SwarmOS opens nothing in the router, so from
     outside that takes an `https` address of the person's own, such as a tunnel to port 7776. One address may have 16 lines, all together 200, and
     one line 150 messages at once and then 20 a second. Whoever comes through a tunnel counts as this computer, so there only the 200 hold.
   - **Off**: nothing runs, also not after the next start.
-  - The mounted Personal Server has the same at `/signaling/` and goes by the same choice, but only ever answers its own network. A yes
+  - The mounted Personal Server has the same at `/signaling/` and goes by the same choice (its own password is the one asked for), but only ever answers its own network. A yes
     that is taken back also ends the lines that are open, there within two seconds.
 - **The Personal Server** (`personal-server`), in *Applications*, is a server of the person's own for SWARM's encrypted storage
   ([contract](../runbooks/personal-server-reference.md)). It asks for a name and a password, then shows how to use it: what to paste under
