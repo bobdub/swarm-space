@@ -32,7 +32,8 @@ root=$work/root
 mkdir "$root"
 cp -r --no-preserve=ownership "$os/files/usr" "$root/usr"
 rm "$root/usr/lib/swarmos/data.sh" "$root/usr/share/swarmos/system-from" "$root/usr/lib/swarmos/personal-server" \
-  "$root/usr/lib/swarmos/personal-server-run" "$root/usr/lib/systemd/user/swarmos-personal-server.service"
+  "$root/usr/lib/swarmos/personal-server-run" "$root/usr/lib/systemd/user/swarmos-personal-server.service" \
+  "$root/usr/lib/systemd/user/swarmos-signaling.service"
 etc=$root/usr/share/swarmos/etc
 cp -r --no-preserve=ownership "$os/files/etc" "$etc"
 rm -r "$etc/casper.conf" "$etc/initramfs-tools"

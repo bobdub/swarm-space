@@ -15,6 +15,8 @@ test("SWARM's page mines through the Personal Server on this computer, and nobod
 
   assert.deepEqual(seen.offered, [200, true])
   assert.equal(seen.sameAgain, true)
+  assert.equal(seen.byName, true, 'swarm://local/mintme-bridge is the same place')
+  assert.deepEqual(seen.unknown, [404, 404, 404, 404], 'only what is on the list is offered')
   assert.equal(seen.posted, 405)
   assert.equal(seen.mined, 'pool heard login')
   assert.deepEqual(seen.asked, [[`/mintme-bridge?pool=${encodeURIComponent(POOL)}`, null, null]], 'the server is asked for its one pool, by the app and not the page')

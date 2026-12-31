@@ -247,6 +247,25 @@ exec bash <<'LOOK'
     rm "$HOME/snap-added"
   fi
   [ ! -e /etc/swarmos-test-update ] || [ ! -d /snap/swarmos-test-snap ] || date > "$HOME/snap-added"
+  # Signaling runs from the start, for this computer alone. Everybody is let in only after a yes, and off stays off.
+  own() { echo "Authorization: Bearer $(sed -n 2p "$XDG_RUNTIME_DIR/swarmos-signaling")"; }
+  introduces() { [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$@" http://127.0.0.1:7776/signaling/peerjs/id)" = "$code" ]; }
+  if [ ! -e "$HOME/kept" ]; then
+    check 'signaling starts with SwarmOS' within 60 test -s "$XDG_RUNTIME_DIR/swarmos-signaling"
+    code=200; check 'and lets the browser in' introduces -H "$(own)"
+    check 'and the browser finds it' grep -qx 7776 "$XDG_RUNTIME_DIR/swarmos-signaling"
+    code=403; check 'but not a web page' introduces -H "$(own)" -H 'Origin: https://example.org'
+    check 'nor whoever comes through a tunnel on this computer' introduces
+    check 'nor the network' sh -c '! curl -s --max-time 5 "http://$(hostname -I | cut -d" " -f1):7776/signaling/peerjs/id"'
+    check 'and there is nothing else in it' sh -c '[ "$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:7776/health)" = 404 ]'
+    /usr/lib/swarmos/signaling choose public
+    code=200; check 'after a yes everybody is let in' within 30 introduces -H 'Origin: https://example.org'
+    /usr/lib/swarmos/signaling choose off
+    silent() { ! curl -s --max-time 5 http://127.0.0.1:7776/ && [ ! -e "$XDG_RUNTIME_DIR/swarmos-signaling" ]; }
+    check 'it can be turned off' within 30 silent
+  else
+    check 'signaling that was turned off stays off' sh -c '[ "$(/usr/lib/swarmos/signaling choice)" = off ] && ! curl -s --max-time 5 http://127.0.0.1:7776/'
+  fi
   # A Personal Server is set up at the first start, and must be back by itself at every later one, with what it holds.
   server=/usr/lib/swarmos/personal-server
   piece=$(printf swarm | sha256sum | cut -d' ' -f1)
@@ -256,7 +275,8 @@ exec bash <<'LOOK'
   how_to() { pgrep -f '^yad --title=Personal Server.*To use it in SWARM.*To unmount it' && shown 'Personal Server'; }
   holds() { [ "$(ask_server "http://localhost:7777/chunks/$piece")" = swarm ]; }
   check 'the desktop is a package of its own, which an update can renew' sh -c 'dpkg-query -W -f "\${Version}" swarm-system | grep -Eq "^20[0-9.]+$"'
-  check 'and its files are as it brought them' sh -c '[ -z "$(dpkg --verify swarm-system | grep -v -e /usr/share/swarmos/signing-key.pem -e /usr/share/swarmos/system-from)" ]'
+  # One file in it is for root's eyes only, and is looked at below, with the password.
+  check 'and its files are as it brought them' sh -c '[ -z "$(dpkg --verify swarm-system | grep -v -e /usr/share/swarmos/signing-key.pem -e /usr/share/swarmos/system-from -e /usr/share/swarmos/etc/netplan/01-network-manager.yaml)" ]'
   check 'what /etc needs is in place' sh -c 'cd /usr/share/swarmos/etc && find . ! -type d ! -path "./netplan/*" ! -path "./polkit-1/*" | while read -r file; do cmp "$file" "/etc/$file" || exit 1; done'
   check 'no update of it is still on trial' within 60 sh -c '[ ! -e /var/lib/swarmos/parts/trying ]'
   check 'the settings can be kept, and put back' sh -c 'echo 7 > "$HOME/.config/swarmos-test" && pkexec /usr/lib/swarmos/snapshot take && echo 8 > "$HOME/.config/swarmos-test" && pkexec /usr/lib/swarmos/snapshot back settings && grep -qx 7 "$HOME/.config/swarmos-test"'
@@ -371,6 +391,7 @@ exec bash <<'LOOK'
   check 'and opens nothing then' closed
   # The one password is the administrator's too. At a later start, and in a newer image, it has to be there again.
   check 'sudo takes the password' sh -c 'echo zyx87654 | sudo -S -k id -u | grep -qx 0'
+  check 'and root finds the network settings of the desktop whole too' sh -c 'echo zyx87654 | sudo -S -k dpkg --verify swarm-system > /tmp/verified && ! grep netplan /tmp/verified && echo zyx87654 | sudo -S -k cmp /usr/share/swarmos/etc/netplan/01-network-manager.yaml /etc/netplan/01-network-manager.yaml'
   check 'and no other' sh -c '! echo zyx87655 | sudo -S -k true && ! echo | sudo -S -k true'
   check 'and asks under the user name' sh -c 'echo | sudo -S -k true 2>&1 | grep -q "password for tester-1"'
   # The terminal words. They take the administrator's password, and nothing that names a program or a file.

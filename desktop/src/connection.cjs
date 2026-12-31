@@ -22,10 +22,10 @@ const HOST_WAIT_MS = 15_000
  * it, and lose their CORS checks, cookies rules, redirects and streaming.
  */
 class Connection {
-  constructor(session, { bundledDir, savedDir, version, bridge = null, swarmos = null }) {
+  constructor(session, { bundledDir, savedDir, version, services = null, swarmos = null }) {
     this.session = session
-    /** Where the MintMe miner reaches the Personal Server on this computer (mintmeBridge.cjs), if this app has one. */
-    this.bridge = bridge
+    /** What the page may reach on this computer (localServices.cjs), if this app has any. */
+    this.services = services
     /** Where the page says who signed in, on a SwarmOS (swarmosLink.cjs), if this app has it. */
     this.swarmos = swarmos
     this.bundledDir = bundledDir
@@ -53,9 +53,9 @@ class Connection {
     if (searchParams.has('clock')) return this.clock()
     if (searchParams.has('swarmos-link') && !isPage) return this.link(method, origin, body, isPrivate)
     if (method !== 'GET' && method !== 'HEAD') return new Response(null, { status: 405 })
-    // Asked by the miner (LOCAL_BRIDGE_ASK in src/lib/blockchain/mintmeMiner/stratum.ts). Only a page at this address gets to read it.
-    if (searchParams.has('mintme-bridge')) {
-      const offer = await this.bridge?.offer()
+    // swarm://local/<service>. Releases from before 31 December 2026 ask for the miner's by its own name. Only a page at this address gets to read it.
+    if ((searchParams.has('local') || searchParams.has('mintme-bridge')) && !isPage) {
+      const offer = await this.services?.offer(searchParams.get('local') ?? 'mintme-bridge', { isPrivate })
       return Response.json(offer ?? { url: null }, { status: offer ? 200 : 404, headers: { 'cache-control': 'no-store' } })
     }
     const isVersion = pathname === '/version.json'

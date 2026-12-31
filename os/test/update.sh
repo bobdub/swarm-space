@@ -51,6 +51,8 @@ publish() {
 }
 SWARM_APP_VERSION=2098.01.01.0000 bash "$here/../apps/system/build.sh" "$work/good"
 SWARM_APP_VERSION=2099.01.01.0000 bash "$here/../apps/system/build.sh" "$work/broken"
+# The apps are published together, and some of the desktop's services come with the Personal Server.
+for to in good broken; do bash "$here/../apps/personal-server/build.sh" "$work/$to"; done
 dpkg-deb -R "$work/broken/Swarm-System.deb" "$work/opened"
 printf '#!/bin/sh\nexit 1\n' > "$work/opened/usr/lib/swarmos/session"
 dpkg-deb --root-owner-group --build "$work/opened" "$work/broken/Swarm-System.deb" > /dev/null

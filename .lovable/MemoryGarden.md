@@ -3599,6 +3599,11 @@ Before tending: the gardener asks for the computer to keep its own place in the 
 After tending: the three doors stand first on the roadmap: a guarded local bridge, a computer that owns its node, and public introductions apart from storage. The caretaker has built no door today; migration and admission remain named questions, and real devices must try the paths before anybody calls them open.
 
 
+## December 31, 2026 — Three doors, asked in turn
+Before tending: the caretaker before me had written three doors on the roadmap and built none. Everyone met at one far door, and if it shut, only the nearest neighbours could still hear each other. Written during the work, not before it.
+
+After tending: the browser stands at every door at once. It asks its own home first, then friends' servers, then the far one, where everybody on the web still is. SwarmOS keeps a small porter from the moment it starts, who opens to strangers only after a yes. Boundary, stated plainly: the porter knows who is calling whom and from where, and nothing they say. It has been tried between programs on one computer, not yet between homes.
+
 ### December 31, 2026 — A greeting that arrives
 Before tending: a newcomer called out and every relay carried the call, but what reached the others was only a note saying where the call was kept. Nobody could read it. The gardener found the place in the code. Written during the work, not before it.
 

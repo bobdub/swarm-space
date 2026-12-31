@@ -92,6 +92,7 @@ jobs:
           python3 os/test/uqrcd_test.py & manifold=$!
           python3 os/test/torrents_test.py
           python3 os/test/swarm_link_test.py
+          python3 os/test/signaling_test.py
           python3 os/test/place_test.py
           wait $manifold
 
