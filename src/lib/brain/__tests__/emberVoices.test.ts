@@ -1,7 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EARTH_EPOCH_MS } from '../earth';
 import { EMBER_FOLK } from '../emberIsle/emberFolk';
-import { EMBER_FIRST_BIRTH_MS, emberPeopleAt } from '../emberIsle/emberLife';
+import { EMBER_BIRTH_EVERY_H, EMBER_FIRST_BIRTH_MS, emberChildrenAt, emberPeopleAt } from '../emberIsle/emberLife';
 import { bookAnswer, emberVoiceOf, soundsLike } from '../emberIsle/emberVoices';
 import spoken from '../emberIsle/voices/embersBrew.json';
 import { npcActivity } from '../npc/talk/activity';
@@ -51,6 +51,29 @@ describe("how the people of Ember's Brew speak", () => {
     const v = emberVoiceOf(child.npc.id, (EMBER_FIRST_BIRTH_MS + 1000 - EARTH_EPOCH_MS) / 1000)!;
     expect(v.lines).toEqual([]);
     expect(v.smooth).toBeGreaterThan(0);
+  });
+
+  it('hands a voice on through the generations, whoever is spoken to first', async () => {
+    const births = Array.from({ length: 60 }, (_, i) => EMBER_FIRST_BIRTH_MS + i * EMBER_BIRTH_EVERY_H * 3_600_000 + 1000);
+    const born = births.map((ms) => emberChildrenAt(ms).find((c) => c.bornMs === ms - 1000)!);
+    const bornNamed = (name: string) => born.find((c) => c.name === name);
+    // A grandchild of somebody with lines of their own (Nate), through a parent born here.
+    const grandchild = born.find((c) => c.parents.some((p) => bornNamed(p)?.parents.includes('Nate')))!;
+    const parent = born.find((c) => grandchild.parents.includes(c.name) && c.parents.includes('Nate'))!;
+    const heard = async (order: typeof born) => {
+      vi.resetModules();
+      const { emberVoiceOf: voiceOf } = await import('../emberIsle/emberVoices');
+      const out: Record<string, unknown> = {};
+      for (const c of order) {
+        const s = (c.bornMs + 1000 - EARTH_EPOCH_MS) / 1000;
+        const v = voiceOf(emberPeopleAt(s).find((f) => f.npc.name === c.name)!.npc.id, s)!;
+        out[c.name] = [v.smooth, v.words.get('tobacco')];
+      }
+      return out;
+    };
+    const childFirst = await heard([grandchild, parent]);
+    expect(childFirst).toEqual(await heard([parent, grandchild]));
+    expect((childFirst[parent.name] as number[])[0]).toBeGreaterThan(0.25);
   });
 
   it('leaves everybody else alone, and is gone when the book is switched off', () => {

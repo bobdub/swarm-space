@@ -41,7 +41,8 @@ const SHARED_SMOOTH = 0.25;
 const linesOf = (name: string): BookLine[] => ((spoken as unknown as Record<string, [string, string][]>)[name] ?? []).map(([chapter, text]) => ({ chapter, text }));
 
 const voices = new Map<string, EmberVoice>();
-function voiceNamed(name: string, parents: readonly string[] = []): EmberVoice {
+/** The voice of somebody living at epoch `ms`, with all it has from those before it. */
+function voiceNamed(name: string, ms: number): EmberVoice {
   const held = voices.get(name);
   if (held) return held;
   const lines = linesOf(name), counts = new Map<string, number>();
@@ -51,7 +52,9 @@ function voiceNamed(name: string, parents: readonly string[] = []): EmberVoice {
   // The words of the whole book lie under everybody's own.
   const most = Math.max(...(lesson.words as [string, number][]).map(([, n]) => n));
   for (const [w, n] of lesson.words as [string, number][]) words.set(w, 0.3 * Math.sqrt(n / most));
-  const from = parents.map((p) => voiceNamed(p));
+  // Its parents are looked up at its birth, when both lived: they may be gone by now.
+  const child = emberChildrenAt(ms).find((c) => c.name === name);
+  const from = child ? child.parents.map((p) => voiceNamed(p, child.bornMs)) : [];
   for (const v of from) for (const [w, k] of v.words) words.set(w, Math.max(words.get(w) ?? 0, k * 0.8));
   for (const [w, n] of counts) words.set(w, Math.max(words.get(w) ?? 0, n / (n + 1) + 0.2));
   const inherited = from.reduce((sum, v) => sum + v.smooth, 0) / (from.length || 1);
@@ -64,8 +67,7 @@ function voiceNamed(name: string, parents: readonly string[] = []): EmberVoice {
 export function emberVoiceOf(npcId: string, seconds = getEarthPoseTime()): EmberVoice | null {
   const islander = emberFolkOf(npcId, seconds);
   if (!islander || !isBookOn(VOICE_BOOK.id)) return null;
-  const child = emberChildrenAt(EARTH_EPOCH_MS + seconds * 1000).find((c) => c.name === islander.npc.name);
-  return voiceNamed(islander.npc.name, child?.parents);
+  return voiceNamed(islander.npc.name, EARTH_EPOCH_MS + seconds * 1000);
 }
 
 /** How much a sentence sounds like it, 0 to 1. */
