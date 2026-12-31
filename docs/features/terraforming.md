@@ -45,7 +45,7 @@ the end of the layer.
 - `src/lib/world/terraform.ts` keeps one signed record a block, the height of its middle, on the channel `land:shape`. A peer keeps
   it only when the block's claim is the signer's. The newest wins, and `height: null` is natural ground.
 - `Globe.reshape` (`src/lib/brain/globe.ts`) lays it over the world's mesh. A cell with reshaped ground in it is cut into triangles
-  of half a metre, and those are both drawn (`ShapedGround.tsx`) and stood on. `groundAt` is the ground as it is now, `naturalAt` as it was made.
+  of about a third of a metre, and those are both drawn (`ShapedGround.tsx`) and stood on. `groundAt` is the ground as it is now, `naturalAt` as it was made.
 - `terraformActions.ts` holds the tools and the rules above. Dirt put into the ground comes back out to the bag it was spent from (`groundFill.ts`), so offline Dirt stays offline. Dirt is counted from the block's natural height, so no order of
   digging and filling makes any out of nothing.
 

@@ -56,8 +56,10 @@ export interface Globe {
   fineHalf(cell: number, half: 0 | 1): { natural: Vec3[]; drawn: Vec3[] };
 }
 
-/** A reshaped cell's triangles are cut into this many along each side: about half a metre. */
-export const FINE = 20;
+/** A reshaped cell's triangles are cut into this many along each side, so that none is longer than `FINE_REACH_M`. */
+export const FINE = 36;
+/** The longest side of a fine triangle on the ground (m), on the world with the widest cells. */
+export const FINE_REACH_M = 0.45;
 /** Place of the fine corner `i` steps from the first corner and `j` across, in the list of a half's corners. */
 export const fineAt = (i: number, j: number): number => (i * (i + 1)) / 2 + j;
 

@@ -22,7 +22,7 @@
  */
 import { getCachedPrivateKey, getCurrentUser } from '@/lib/auth';
 import type { Vec3 } from '@/lib/brain/earth';
-import type { Globe } from '@/lib/brain/globe';
+import { FINE_REACH_M, type Globe } from '@/lib/brain/globe';
 import { MOON_GLOBE } from '@/lib/brain/moon';
 import { PLANET_POOLS, POOL_WATER_M } from '@/lib/brain/planetPools';
 import { PLANETS, isPlanet } from '@/lib/brain/planets';
@@ -47,6 +47,8 @@ export const SHAPE_REACH_M = SHAPING_M;
 /** This share of a block, from its middle, is flat; the rest runs to its edges. In a mine more, so that its floor is wider than the fine triangles. */
 const FLAT = 0.4;
 const MINE_FLAT = 0.6;
+/** Beside ground that must not move, the slope down or up is this wide (m). */
+const RIM_M = 0.3;
 /** So near a pole (m) the ground's mesh is slivers, too thin to cut. */
 const POLE_M = 60;
 /** Half a block's diagonal on the ground, where the grid stretches it most (m). */
@@ -108,10 +110,10 @@ export function fixedGround({ cx, cz }: Cell): string | null {
 
 // ── The ground it makes ─────────────────────────────────────────────
 
-/** The height of a point on a block's outline, and 1 where the block may shape it or 0 where it stays natural ground. */
-interface Post { to: number; free: 0 | 1 }
-/** Reshaped blocks as they are laid: whose land each is on now, the mesh cells it lies in, and its outline once worked out. */
-const laid = new Map<string, { height: number; flat: number; holder: string; cells: number[]; outline: Post[] | null }>();
+/** The heights of eight points round a block where it meets its holder's others, and the blocks round it whose ground must not move. */
+interface Edges { outline: number[]; still: (readonly [number, number])[] }
+/** Reshaped blocks as they are laid: whose land each is on now, the mesh cells it lies in, and its edges once worked out. */
+const laid = new Map<string, { height: number; flat: number; holder: string; cells: number[]; edges: Edges | null }>();
 /** By world, how many reshaped blocks lie in each cell of its mesh. */
 const counts = new Map<LandWorldId, Map<number, number>>();
 
@@ -122,38 +124,46 @@ const OUTLINE = ([[0, 0], [0.5, 0], [1, 0], [1, 0.5], [1, 1], [0.5, 1], [0, 1], 
     .filter(([i, k]) => x >= i && x <= i + 1 && z >= k && z <= k + 1),
 }));
 
-function outlineOf({ cx, cz }: Cell, globe: Globe): Post[] {
-  const holder = laid.get(`${cx}:${cz}`)?.holder;
-  return OUTLINE.map(({ x, z, meet }) => {
-    const round = meet.map(([i, k]) => laid.get(`${cx + i}:${cz + k}`));
-    if (round.some((b) => b?.holder !== holder)) return { to: globe.naturalAt(wayTo(cx + x, cz + z)), free: 0 };
-    const heights = round.map((b) => b!.height);
+const ROUND = [-1, 0, 1].flatMap((i) => [-1, 0, 1].map((k) => [i, k] as const)).filter(([i, k]) => i !== 0 || k !== 0);
+
+function edgesOf({ cx, cz }: Cell): Edges {
+  const holder = laid.get(`${cx}:${cz}`)!.holder;
+  const mine = ([i, k]: readonly [number, number]) => { const b = laid.get(`${cx + i}:${cz + k}`); return b?.holder === holder ? b : null; };
+  const outline = OUTLINE.map(({ meet }) => {
+    const heights = meet.flatMap((at) => mine(at)?.height ?? []);
     // Half way between them, but a mine does not pull down the land beside it.
-    return { to: Math.max(heights.reduce((sum, h) => sum + h, 0) / heights.length, Math.max(...heights) - SHAPE_REACH_M), free: 1 };
+    return Math.max(heights.reduce((sum, h) => sum + h, 0) / heights.length, Math.max(...heights) - SHAPE_REACH_M);
   });
+  return { outline, still: ROUND.filter((at) => !mine(at)) };
 }
 
 /** The height of reshaped ground at `n`, whose natural height is `natural`. */
-function heightAt(world: LandWorldId, globe: Globe, n: Vec3, natural: number): number {
+function heightAt(world: LandWorldId, n: Vec3, natural: number): number {
   const { tx, tz } = normalToTangent(n, world);
   const { cx, cz } = tangentToCell(tx, tz);
   const b = laid.get(`${cx}:${cz}`);
   if (!b) return natural;
-  // -1 to 1 across the block. Past the flat it runs to the outline.
-  const x = (tx / PLOT_CELL - cx) * 2 - 1;
-  const z = (tz / PLOT_CELL - cz) * 2 - 1;
+  const { outline, still } = b.edges ??= edgesOf({ cx, cz });
+  const [px, pz] = [tx / PLOT_CELL - cx, tz / PLOT_CELL - cz];
+  // Beside ground that must not move it starts a fine triangle further in: one corner of
+  // a triangle over there would otherwise be drawn down by the two in here.
+  let clear = Infinity;
+  for (const [i, k] of still) clear = Math.min(clear, Math.hypot(i && (i < 0 ? px : 1 - px), k && (k < 0 ? pz : 1 - pz)) * PLOT_CELL);
+  const share = Math.max(0, Math.min(1, (clear - FINE_REACH_M) / RIM_M));
+  if (share === 0) return natural;
+  // -1 to 1 across the block. Past the flat it runs to where it meets the next.
+  const [x, z] = [px * 2 - 1, pz * 2 - 1];
   const far = Math.max(Math.abs(x), Math.abs(z));
-  if (far <= b.flat) return b.height;
-  // Where the way out from the middle meets the outline: between which two of its points, and how far along.
-  const [u, v] = [x / far, z / far];
-  const round = Math.abs(z) >= Math.abs(x) ? (z < 0 ? 1 + u : 5 - u) : (x > 0 ? 3 + v : 7 - v);
-  const outline = b.outline ??= outlineOf({ cx, cz }, globe);
-  const from = Math.floor(round);
-  const [p, q] = [outline[from % 8], outline[(from + 1) % 8]];
-  const along = round - from;
-  const out = Math.min(1, (far - b.flat) / (1 - b.flat));
-  const mix = (mid: number, i: number, k: number) => mid + (i + (k - i) * along - mid) * out;
-  return natural + (mix(b.height, p.to, q.to) - natural) * mix(1, p.free, q.free);
+  let to = b.height;
+  if (far > b.flat) {
+    // Where the way out from the middle meets the outline: between which two of its points, and how far along.
+    const [u, v] = [x / far, z / far];
+    const round = Math.abs(z) >= Math.abs(x) ? (z < 0 ? 1 + u : 5 - u) : (x > 0 ? 3 + v : 7 - v);
+    const from = Math.floor(round);
+    const [p, q] = [outline[from % 8], outline[(from + 1) % 8]];
+    to += (p + (q - p) * (round - from) - b.height) * Math.min(1, (far - b.flat) / (1 - b.flat));
+  }
+  return natural + (to - natural) * share;
 }
 
 /** Bring the ground into line with the records of these blocks. */
@@ -173,7 +183,7 @@ function lay(cells: Iterable<Cell>): void {
     const s = shapes.get(key);
     if (s && s.height !== null) {
       const over = globe.cellsOver([...cornersOf(c), wayTo(c.cx + 0.5, c.cz + 0.5)]);
-      laid.set(key, { height: s.height, flat: naturalHeight(c) - s.height > SHAPE_REACH_M + 0.01 ? MINE_FLAT : FLAT, holder: holdingAt(c.cx, c.cz)?.ownerId ?? s.ownerId, cells: over, outline: null });
+      laid.set(key, { height: s.height, flat: naturalHeight(c) - s.height > SHAPE_REACH_M + 0.01 ? MINE_FLAT : FLAT, holder: holdingAt(c.cx, c.cz)?.ownerId ?? s.ownerId, cells: over, edges: null });
       for (const m of over) { marks.add(m); count.set(m, (count.get(m) ?? 0) + 1); }
     }
     // The blocks round it share its outline.
@@ -181,7 +191,7 @@ function lay(cells: Iterable<Cell>): void {
       for (let z = -1; z <= 1; z++) {
         const next = laid.get(`${c.cx + x}:${c.cz + z}`);
         if (!next) continue;
-        next.outline = null;
+        next.edges = null;
         for (const m of next.cells) marks.add(m);
       }
     }
@@ -193,7 +203,7 @@ function lay(cells: Iterable<Cell>): void {
     const [open, bare]: [number[], number[]] = [[], []];
     for (const m of marks) (count.get(m) ? open : bare).push(m);
     if (bare.length > 0) globe.reshape(bare, null);
-    if (open.length > 0) globe.reshape(open, (n, natural) => heightAt(world, globe, n, natural));
+    if (open.length > 0) globe.reshape(open, (n, natural) => heightAt(world, n, natural));
   }
 }
 

@@ -118,6 +118,32 @@ describe('reshaped ground', () => {
     expect([...PLANETS.nivara.globe.reshaped()]).toHaveLength(0);
   });
 
+  it('never moves ground that is not the owner’s, by a hair, on any world and however deep', async () => {
+    let looked = 0;
+    for (const world of ['moon', 'cindra', 'verdane', 'nivara'] as const) {
+      for (let i = 0; i < 12; i++) {
+        const y = 0.85 - i * 0.15, a = i * 2.4 + 0.3, s = Math.sqrt(1 - y * y);
+        const t = normalToTangent([s * Math.cos(a), y, s * Math.sin(a)], world);
+        const c = tangentToCell(t.tx, t.tz);
+        // Three of a square of four, so that a neighbour lies in the crook of a mine as well.
+        const mine = [[0, 0], [1, 0], [0, 1]].map(([x, z]) => ({ cx: c.cx + x, cz: c.cz + z }));
+        if (mine.some((m) => fixedGround(m))) continue;
+        device(me, await Promise.all(mine.map((m) => claimFor(me, m))));
+        const around: Vec3[] = [];
+        for (let x = -1; x <= 3; x += 0.09) for (let z = -1; z <= 3; z += 0.09) {
+          if (!mine.some((m) => x >= m.cx - c.cx && x <= m.cx - c.cx + 1 && z >= m.cz - c.cz && z <= m.cz - c.cz + 1)) around.push(at(c, x, z));
+        }
+        const before = around.map((n) => groundOver(n, world));
+        for (const m of mine) reshapeBlock(m, me.id, naturalHeight(m) - DIG_MAX_DEPTH_M);
+        for (const m of mine) expect(height(m)).toBeCloseTo(naturalHeight(m) - DIG_MAX_DEPTH_M, 1);
+        const moved = Math.max(...around.map((n, k) => Math.abs(groundOver(n, world) - before[k])));
+        expect(moved).toBeLessThan(0.001);
+        looked += 1;
+      }
+    }
+    expect(looked).toBeGreaterThan(20);
+  });
+
   it('is one level field where a settler’s blocks have one height, but not across to another’s', async () => {
     const mine = [0, 1, 2].flatMap((x) => [0, 1, 2].map((z) => beside(x, z)));
     const theirs = beside(3, 1);
