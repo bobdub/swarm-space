@@ -1,6 +1,6 @@
 /**
  * relicPoems — the poems of the relics in Ember's Brew, word for word as
- * their author MindsGaming published them on Wattpad, and asked for
+ * their author MindsGaming published them on Wattpad. bobdub asked for
  * them to be read here. Never reword one. Each poem is its stanzas; the
  * relics that show them are in `emberRelics.ts`. Loaded only when a scroll
  * is first opened.
