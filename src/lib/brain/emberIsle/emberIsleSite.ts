@@ -1,16 +1,18 @@
 /**
- * emberIsleSite — where the island of Ember's Brew lies: in the open sea off
- * the dragons' mountain.
+ * emberIsleSite — where the land of Ember's Brew lies: a continent of its own
+ * with the dragons' mountain at its far south.
  *
  * On 1 January 2027 the owner asked for five times the land, growing towards
- * the roost, with the village at that end: so it is two discs run together,
- * the village's and a wild one behind it (`EMBER_ISLE_LANDS`). The village's
+ * the roost, and then for a full continent with the roost at its extreme south,
+ * as on the story's map: so it is discs run together (`EMBER_ISLE_LANDS`), a
+ * wild one, the village's, and two that reach the mountain's foot. The village's
  * middle is `FROM_POLE_M` from the South Pole, as near as leaves it a real
  * sunrise, which the owner asked for too. Nearer than about 1 km the Sun never
  * clears the horizon; it is so close that it stands lower than its direction
  * from the Earth's centre says.
- * The Earth shader fades to polar ice from here southwards, so it thaws a
- * circle round each (`EMBER_THAW_GLSL`); no rule of the ice reaches them.
+ * The Earth is polar ice from here southwards, so it thaws a circle round each,
+ * for the eye (`EMBER_THAW_GLSL`) and for every rule of the ice (`isPolarIce`).
+ * The top of the mountain keeps its snow.
  *
  * Constants only, so `earth.ts` can register the island without a cycle.
  */
@@ -21,9 +23,10 @@ const PLANET_RADIUS_M = 1700;
 const FROM_POLE_M = 1100;
 /** Bearing round the pole with the most open water. */
 const BEARING = (175 * Math.PI) / 180;
-const offPole = (m: number): Vec3 => {
-  const a = m / PLANET_RADIUS_M;
-  return [Math.sin(a) * Math.cos(BEARING), -Math.cos(a), Math.sin(a) * Math.sin(BEARING)];
+/** `m` metres from the South Pole, and `aside` metres to the plan's right of the line from there to the village. */
+const offPole = (m: number, aside = 0): Vec3 => {
+  const a = m / PLANET_RADIUS_M, b = BEARING + aside / (PLANET_RADIUS_M * Math.sin(a));
+  return [Math.sin(a) * Math.cos(b), -Math.cos(a), Math.sin(a) * Math.sin(b)];
 };
 
 export const EMBER_ISLE_NAME = "Ember's Brew";
@@ -35,6 +38,9 @@ export const EMBER_ISLE_CENTRE: Vec3 = offPole(FROM_POLE_M);
 export const EMBER_ISLE_LANDS: readonly { center: Vec3; radiusM: number }[] = [
   { center: EMBER_ISLE_CENTRE, radiusM: 366 },
   { center: offPole(1290), radiusM: 313 },
+  // On to the mountain, between the two islets off this coast.
+  { center: offPole(790, 50), radiusM: 330 },
+  { center: offPole(490, 20), radiusM: 325 },
 ];
 
 /** The ice has gone completely this far past a disc's waterline, and is whole again from the second distance (m). */
@@ -44,6 +50,16 @@ const NEAR = EMBER_ISLE_LANDS.map((l) => Math.cos((l.radiusM + EMBER_THAW_M[1]) 
 /** Is this Earth-local unit normal on the island, or in the water round it? */
 export function isByEmberIsle(n: Vec3): boolean {
   return EMBER_ISLE_LANDS.some(({ center: c }, i) => n[0] * c[0] + n[1] * c[1] + n[2] * c[2] > NEAR[i]);
+}
+
+/** |n.y| at and above which dry ground is polar ice. */
+const ICE_LATITUDE_ABS = 0.92;
+const HALF_THAWED = EMBER_ISLE_LANDS.map((l) => Math.cos((l.radiusM + (EMBER_THAW_M[0] + EMBER_THAW_M[1]) / 2) / PLANET_RADIUS_M));
+
+/** Is this Earth-local unit normal on the polar ice (from latitude |n.y| = `from`)? Not where Ember's Brew has thawed it. */
+export function isPolarIce(n: Vec3, from = ICE_LATITUDE_ABS): boolean {
+  if (Math.abs(n[1]) < from) return false;
+  return !EMBER_ISLE_LANDS.some(({ center: c }, i) => n[0] * c[0] + n[1] * c[1] + n[2] * c[2] > HALF_THAWED[i]);
 }
 
 /** `emberThaw(n)`: 1 where the ice has gone, 0 where it is whole. */
