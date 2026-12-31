@@ -104,4 +104,14 @@ describe("the crops of Ember's Brew", () => {
     const [x, z] = planMetres([66, 760]);
     expect(cropInReach(emberIsleNormal(x, z), groundElevationAt(emberIsleNormal(x, z)), now)).toBeNull();
   });
+
+  it('forgets no pick before the plant has grown back, however many are picked, and keeps none that is no plant', () => {
+    const now = Date.now(), all: Record<string, number> = {};
+    for (const kind of LIVING_CROPS) emberCrops()[kind].forEach((_, i) => { all[`${kind}:${i}`] = now - 1000; });
+    const count = Object.keys(all).length;
+    expect(count).toBeGreaterThan(4000);
+    const { read, join } = cropsPicked.kind;
+    expect(Object.keys(join(read({ ...all, 'corn:999999': now, 'corn:x': now, 'gold:1': now })!, {}))).toHaveLength(count);
+    expect(join({ 'corn:1': now - CROP_GROW_MS - 1000 }, {})).toEqual({});
+  });
 });

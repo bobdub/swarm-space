@@ -37,19 +37,22 @@ export const CROP_LIFE_MS = Math.round(6 * DAY_MS);
 const REACH_M = 2.8, REACH_UP_M = 2;
 
 type Picked = Record<string, number>;
-const PICKED_CAP = 4000;
+/** Only plants that stand there: their number is the limit, so no pick is forgotten before the plant has grown back. */
+function isPlant(id: string): boolean {
+  const [kind, i] = id.split(':');
+  return LIVING_CROPS.includes(kind as LivingCrop) && String(Number(i)) === i && emberCrops()[kind as LivingCrop][Number(i)] !== undefined;
+}
 /** Plant → when this player picked it, by the network clock. */
 export const cropsPicked = new AccountKept<Picked>({
   key: 'brain.emberCropsPicked.v1',
   empty: {},
   read: (raw) => (raw && typeof raw === 'object' && !Array.isArray(raw)
-    ? Object.fromEntries(Object.entries(raw).filter(([, at]) => Number.isFinite(at))) as Picked : null),
+    ? Object.fromEntries(Object.entries(raw).filter(([id, at]) => isPlant(id) && Number.isFinite(at))) as Picked : null),
   join: (a, b) => {
     const now = networkNow();
     const all: Picked = { ...a };
     for (const [id, at] of Object.entries(b)) if (!(all[id] >= at)) all[id] = at;
-    return Object.fromEntries(Object.entries(all).filter(([, at]) => now - at <= CROP_GROW_MS && at <= now + 60_000)
-      .sort(([ka, x], [kb, y]) => y - x || (ka < kb ? -1 : 1)).slice(0, PICKED_CAP));
+    return Object.fromEntries(Object.entries(all).filter(([, at]) => now - at <= CROP_GROW_MS && at <= now + 60_000));
   },
 });
 
