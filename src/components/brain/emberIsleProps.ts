@@ -21,8 +21,40 @@ const box = (w: number, h: number, d: number, x = 0, y = 0, z = 0) => new THREE.
 const tube = (top: number, bottom: number, h: number, x = 0, y = 0, z = 0, sides = 10) => new THREE.CylinderGeometry(top, bottom, h, sides).translate(x, y + h / 2, z);
 const ball = (r: number, x: number, y: number, z: number) => new THREE.SphereGeometry(r, 12, 9).translate(x, y, z);
 
-/** Where a gravestone's name is cut (m): a plate just proud of the stone. */
-export const GRAVE_NAME = { width: 0.94, height: 0.235, y: 0.42, z: 0.095 } as const;
+/** Where a gravestone's words are cut (m): a plate just proud of the stone, from the turned earth to the cross. */
+export const GRAVE_FACE = { width: 0.98, height: 0.53, y: 0.375, z: 0.105 } as const;
+
+/**
+ * How far each is drawn towards the eye. The marks are, to lie on the grass, and the gravestones are
+ * in the same mesh. No more than it takes: seen from low down, the nudged soil covers the foot of
+ * whatever grows in it (pumpkins looked half buried at four times this). Whatever is written on a stone must come further still, or the stone covers it.
+ */
+export const GROUND_NUDGE = { factor: -1, units: -8 }, BOARD_NUDGE = { factor: -10, units: -40 };
+
+const signpost = (): Part[] => [[tube(0.06, 0.085, 3.2, 0, -0.35, 0, 8), DARK_WOOD], [new THREE.ConeGeometry(0.1, 0.14, 8).translate(0, 2.92, 0), WOOD]];
+/** An arm of a signpost: from the post to its point, and the face its words are on (m). */
+export const SIGN_ARM = { length: 1.62, height: 0.34, thick: 0.05, top: 2.6, step: 0.4, face: { width: 1.28, height: 0.32, x: 0.78 } } as const;
+/** It points along +X, its middle at the origin's height. */
+export function signArm(): THREE.BufferGeometry {
+  const { length: l, height: h, thick } = SIGN_ARM, s = new THREE.Shape();
+  s.moveTo(-0.14, -h / 2); s.lineTo(l - h / 2, -h / 2); s.lineTo(l, 0); s.lineTo(l - h / 2, h / 2); s.lineTo(-0.14, h / 2); s.closePath();
+  return new THREE.ExtrudeGeometry(s, { depth: thick, bevelEnabled: false }).translate(0, 0, 0.07);
+}
+
+/** The board under a mailbox with its owner's name on both sides (m). */
+export const MAIL_BOARD = { width: 0.8, height: 0.2, y: 0.86, z: 0.031 } as const;
+
+/** A mailbox on a post, its little door to the front and its flag up. */
+function mailbox(): Part[] {
+  return [
+    [box(0.09, 1.05, 0.09, 0, -0.25, 0), WOOD],
+    [box(MAIL_BOARD.width + 0.05, MAIL_BOARD.height + 0.05, 0.05, 0, MAIL_BOARD.y - MAIL_BOARD.height / 2 - 0.025, 0), DARK_WOOD],
+    [box(0.26, 0.14, 0.48, 0, 1, 0.02), '#7d8f9c'],
+    [new THREE.CylinderGeometry(0.13, 0.13, 0.48, 14, 1, false, 0, Math.PI).rotateX(Math.PI / 2).rotateZ(Math.PI / 2).translate(0, 1.14, 0.02), '#7d8f9c'],
+    [box(0.2, 0.17, 0.02, 0, 1.02, 0.265), '#9db0bd'], [box(0.05, 0.025, 0.03, 0, 1.15, 0.285), '#3a4248'],
+    [box(0.015, 0.24, 0.03, 0.14, 1.1, 0.06), '#c8372d'], [box(0.015, 0.08, 0.13, 0.14, 1.28, 0.01), '#c8372d'],
+  ];
+}
 
 function grave(): Part[] {
   return [
@@ -165,7 +197,7 @@ function blueberry(): Part[] {
 }
 
 export const EMBER_PROP_PARTS: Partial<Record<EmberPropKind, () => Part[]>> = {
-  ...EMBER_THING_PARTS, ship, ferry, plug, grave, bigTree, troll, underworld, fishingStand, gateway, tablet, hive, flower, blueberry,
+  ...EMBER_THING_PARTS, ship, ferry, plug, mailbox, signpost, grave, bigTree, troll, underworld, fishingStand, gateway, tablet, hive, flower, blueberry,
 };
 
 /** Colours of the two kinds of bridge: deck and sides. */

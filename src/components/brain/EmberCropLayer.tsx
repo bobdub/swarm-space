@@ -9,8 +9,10 @@ import { at, frameQuat } from '@/components/brain/sea/JettyMesh';
 import { emberCrops, type Crop, type CropKind } from '@/lib/brain/emberIsle/emberCrops';
 import { EMBER_ISLE_NORTH, emberIsleNormal } from '@/lib/brain/emberIsle/emberIslePlan';
 import { groundElevationAt } from '@/lib/brain/groundHeight';
-import { mergeParts, type Part } from './emberIsleProps';
+import { GROUND_NUDGE, mergeParts, type Part } from './emberIsleProps';
 
+/** The turned earth lies this far over the ground (`EmberIsleLayer`): what rests on it lies on top. */
+const SOIL_M = 0.08;
 const GREEN = '#5f9a3a', DEEP = '#3f7d34', STRAW = '#d8b455', EAR = '#e8c24a';
 
 /** A long thin leaf that rises from the stem and bends over: two flat halves. */
@@ -53,7 +55,7 @@ function pumpkin(): Part[] {
       p.setXYZ(i, p.getX(i) * k * 1.12, p.getY(i) * 0.78 - (y > 0.8 ? (y - 0.8) * r * 0.8 : 0), p.getZ(i) * k * 1.12);
     }
     g.computeVertexNormals();
-    parts.push([g.translate(x, r * 0.68, z), c], [new THREE.CylinderGeometry(0.03, 0.045, 0.17, 6).rotateZ(0.3).translate(x, r * 1.38, z), '#5a7a34']);
+    parts.push([g.translate(x, r * 0.76, z), c], [new THREE.CylinderGeometry(0.03, 0.045, 0.17, 6).rotateZ(0.3).translate(x, r * 1.46, z), '#5a7a34']);
   };
   one(0, 0, 0.36, '#e07b22'); one(0.95, 0.35, 0.24, '#e8912e'); one(-0.5, 0.75, 0.19, '#d96f1c');
   const vine = new THREE.CatmullRomCurve3([[-1, 0.04, 0.9], [-0.4, 0.09, 0.45], [0, 0.05, 0.42], [0.5, 0.1, 0.1], [1.2, 0.04, 0.25]].map((v) => new THREE.Vector3(...v)));
@@ -85,7 +87,7 @@ function plant(kind: CropKind, crops: readonly Crop[], material: THREE.Material,
   const m = new THREE.Matrix4(), turn = new THREE.Matrix4();
   crops.forEach((c, i) => {
     const n = emberIsleNormal(c.x, c.z);
-    m.compose(at(n, groundElevationAt(n)).sub(middle), frameQuat(n, EMBER_ISLE_NORTH), new THREE.Vector3(c.size, c.size, c.size));
+    m.compose(at(n, groundElevationAt(n) + (kind === 'pumpkin' ? SOIL_M : 0)).sub(middle), frameQuat(n, EMBER_ISLE_NORTH), new THREE.Vector3(c.size, c.size, c.size));
     // On the plan, turned from facing up it towards its right: the same way round as a compass.
     mesh.setMatrixAt(i, m.multiply(turn.makeRotationY(-c.turn)));
   });
@@ -100,6 +102,10 @@ export function EmberCropLayer({ middle, material }: { middle: THREE.Vector3; ma
     const m = material.clone();
     m.onBeforeCompile = material.onBeforeCompile;
     m.side = THREE.DoubleSide;
+    // As near the eye as the soil it grows in, or the soil would cover its foot.
+    m.polygonOffset = true;
+    m.polygonOffsetFactor = GROUND_NUDGE.factor * 2;
+    m.polygonOffsetUnits = GROUND_NUDGE.units * 2;
     return m;
   }, [material]);
   // The road lies pulled towards the eye (`makeInks`), and the bricks over it.

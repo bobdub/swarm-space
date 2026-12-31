@@ -1,5 +1,15 @@
 ## MemoryGarden
 
+### December 31, 2026 — Names where people look for them
+Before tending: the gardener walked the brewer's island and found every gravestone blank, a fence standing in the stream
+and the pumpkins half under the soil, and asked for mailboxes and for signposts with distances. This reflection was
+written while the work was under way.
+
+After tending: the stones had been drawn over their own names, and the soil over the pumpkins, by one and the same nudge.
+The names are back, with the words the traveler spoke over three of the graves. The pumpkin field keeps to its bank, every
+house has a mailbox, and the crossings say which way and how far. A boundary, stated plainly: the book gives no words
+for Sue, Little Ember or Rose's father, so their stones carry a name and nothing made up, and no letters come yet.
+
 ### December 31, 2026 — People with somewhere to go
 Before tending: the brewer's villagers stood where they had been put, and the chairs were only to look at. The gardener
 wanted the village complete. This reflection was written while the work was under way.
