@@ -81,12 +81,28 @@ close to the dragons (31 December 2026), and on 1 January 2027 for a full contin
   evening at the bar. It walks between them by door, stairs and road (`emberPaths.ts`), through no wall, stall, fence or
   water. Hope and Magic sleep in the barn, since nobody lives in the mansion, and Hope and Magic, and Poe and Rose, keep
   together. The troll keeps to its bridge, and sits down there to eat and sleep.
+- **How they speak** (`emberIsle/emberVoices.ts`): by name, from the book. MindsGaming gave bobdub the text of *Ember's Brew*
+  and said it could be used. The lines it gives Jill, Nate, the Traveler and The Boy are kept word for word in
+  `voices/embersBrew.json`, each with its chapter. When one of them has a line that shares a word with what you said, it
+  says that, once in a talk, with the book, chapter, author and link under it. Otherwise it answers as any villager does,
+  from what people taught the network, and leans towards its own words: the more the book lets it say, the smoother and
+  stronger that voice. The others lean on the words of the whole book, and a child on those of both parents. Left out are
+  the songs, one long set of directions, and lines about killing, dying and burying. The learner never sees these lines.
+  Switching the book off in Infinity's profile takes the voices away.
 - **Their children:** the people of the story do not age or die, like the founders of the home village. From 3 January
   2027 a child is born every four days. Poe and Rose are the first parents. Later Nate, Cliff, Courage and Dew may have
   children too, but only with somebody born there, so nobody the story keeps apart becomes a couple. A child takes after
   both parents, sleeps on a mat in the cabin, plays, grows up in some days, helps in the fields, has children of its own,
   and lives 14 to 17 days. All of it follows from names and the shared clock: nothing is sent or stored, and none of it
   enters the home village's roster. A seat is taken only while somebody sits there.
+- **The beasts** (`emberIsle/emberAnimals.ts`, drawn by `EmberAnimalLayer.tsx`): Jill's four cows, Dot's wolf with two of
+  "his pack", and the frog and the toad with two more of each. They look and stay as in the books, and live like the land's
+  hens. Cows graze inside their fence by day and lie down at night. The wolves prowl from dusk to morning, and the frog and
+  the toad hop about their bridges by night and sit on their stone and stump by day. Each has a young one when it is old,
+  which grows up beside it and takes its place: every 20 days for a cow, 14 for a wolf, 8 for a frog or toad. A knife
+  catches a grown one for Food (`world/emberHunting.ts`): it is gone for everyone, one is born there after 10 minutes and
+  is grown after 50. The catch travels as the hens' `hen-caught` event with the anchor `ember-animals`, so older devices
+  pass it on. Cows and wolves are solid where they are now.
 - **Honey bees:** three skeps by the trail from the farm to the bar. They hold a real colony, settled with a daughter of the
   village's queen, and give 3 Honey a day to a Bucket. Broken, they are mended and the bees are back after an hour. The
   people keep them, so the colony is never lost, as in the village. bobdub asked for this on 1 January 2027.

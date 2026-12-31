@@ -73,19 +73,23 @@ function blocked(x: number, z: number): boolean {
   return emberWaterDepthAt(n) > 0 && !EMBER_BRIDGES.some((b) => bridgeRiseAt(b, n) !== null);
 }
 
-function clear(a: readonly number[], b: readonly number[]): boolean {
+/** Can one go straight from `a` to `b` out of doors? Nothing within `free` is in the way. */
+export function isClearWay(a: readonly number[], b: readonly number[], free?: (x: number, z: number) => boolean): boolean {
   const steps = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.35);
-  for (let i = 1; i < steps; i++) if (blocked(a[0] + ((b[0] - a[0]) * i) / steps, a[1] + ((b[1] - a[1]) * i) / steps)) return false;
+  for (let i = 1; i < steps; i++) {
+    const [x, z] = [a[0] + ((b[0] - a[0]) * i) / steps, a[1] + ((b[1] - a[1]) * i) / steps];
+    if (!free?.(x, z) && blocked(x, z)) return false;
+  }
   return true;
 }
 
 /** Across the grass if nothing is in the way, else by road. Null when no road can be reached. */
 function outside(a: [number, number], b: [number, number]): [number, number][] | null {
   const across = Math.hypot(a[0] - b[0], a[1] - b[1]);
-  if (across < STRAIGHT_M && clear(a, b)) return [a, b];
+  if (across < STRAIGHT_M && isClearWay(a, b)) return [a, b];
   const { at } = roads();
   const reach = (p: [number, number]) => at.map((q, k) => ({ k, d: Math.hypot(q[0] - p[0], q[1] - p[1]) }))
-    .filter(({ d }) => d < ROAD_WITHIN_M).sort((x, y) => x.d - y.d).find(({ k }) => clear(p, at[k]))?.k;
+    .filter(({ d }) => d < ROAD_WITHIN_M).sort((x, y) => x.d - y.d).find(({ k }) => isClearWay(p, at[k]))?.k;
   const [start, end] = [reach(a), reach(b)];
   if (start === undefined || end === undefined) return null;
   const { far, toward } = roadsTo(end, start);

@@ -1,5 +1,21 @@
 ## MemoryGarden
 
+### January 1, 2027 — Words given back to those who said them
+Before tending: the gardener asked whether the people of the brewer's village could learn how they speak from the book,
+each by name, and said that its author had given leave. This reflection was written while the work was under way.
+
+After tending: Jill, Nate, the Traveler and The Boy say their own lines from the book when they answer you, with the
+author's name under them, and lean on their own words when they don't. A boundary, stated plainly: the other ten are
+given no line in these chapters, so they only borrow the book's words until their own books may be read.
+
+### January 1, 2027 — Beasts that get up in the morning
+Before tending: the gardener said that everything on the brewer's island must conform to the rules, and that nothing may
+contradict the story. This reflection was written while the work was under way.
+
+After tending: Jill's cows graze, walk and lie down, Dot's wolf prowls with two of its pack, and the frog and the toad
+hop at night and sit where the book has them by day. They have young, grow old and can be hunted. A boundary, stated
+plainly: like the hens, they are always replaced, so they can never die out, and they do not evolve.
+
 ### January 1, 2027 — The brewer's people go home at night
 Before tending: the gardener chose that the people of the book live like the founders of the home village, and said that
 nothing should contradict the story. This reflection was written while the work was under way.
@@ -3663,3 +3679,9 @@ After tending: Infinity learns from Ember's Brew which words belong together, an
 Before tending: the Earth sat where a formula put it and the Sun was carried round it. At the dragons' roost the Sun never rose. The gardener asked why anything was fixed at all, and said the first thing is that the Earth orbits the Sun. The plan was written before the work, this note during it.
 
 After tending: every body is let go once and gravity does the rest. The year, the seasons and half a year of light at the pole came out of it, and nobody set them. What lives here kept its history: hens, hives, fish and evolved life are where they were. Boundary, stated plainly: the Sun's weight, the first instant, the Earth's spin and the height of the tide are still chosen by hand.
+
+
+### January 1, 2027 — A desk with a lock
+Before tending: the gardener makes songs and films, and carried each one by hand from door to door. They asked for a desk that carries them at the right hour, and for it to be as safe as possible, because the keys it holds could open more than a letterbox. Written during the work, not before it.
+
+After tending: the desk stands in the browser's own room, where no page can look in. Its drawer opens to words only the gardener knows, and a letter is written down before it leaves, so it is never sent twice on a guess. Boundary, stated plainly: it has sent letters only to pretend doors so far. A forgotten passphrase is gone for good, and no lock helps against a thief already sitting at the table.
