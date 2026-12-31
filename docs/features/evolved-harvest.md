@@ -70,8 +70,9 @@ is dead for every player (bobdub asked, 1 January 2027), and its death is part o
 `src/lib/world/evolvedDeaths.ts` keeps one record per place, epoch and lineage:
 who died, and how many thousandths of the lineage were left. Copies join by the
 lower number and all the dead, so peers agree in whatever order they hear. Whoever
-lives an epoch through counts again who survived all the deaths known (`keptIn`),
-so two hunters out of touch who between them killed the last have ended it. They
+lives an epoch through in which hunters were out of touch counts again who survived
+them all (`keptIn`, within the frame's tick budget), so two who between them killed
+the last have ended it. They
 go out live and are caught up on connecting and every two minutes (only when the
 two devices' digests differ). Late news makes a device work that place out
 again. Nothing before 31 December 2026, 19:00 UTC can be changed by a death.

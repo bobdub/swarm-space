@@ -117,12 +117,37 @@ describe('evolution goes on from who was left', () => {
     expect(ids.length).toBeGreaterThan(1);
     const half = ids.length >> 1;
     const mine = death({ lineage, dead: ids.slice(0, half) }), theirs = death({ lineage, dead: ids.slice(half) });
+    const counted = (cp: Checkpoint) => keptIn(place, cp, { ticks: Infinity });
     acceptDeaths([mine]);
-    expect(keptIn(place, life.checkpoint)?.get(lineage)).toBeGreaterThan(0);
+    expect(counted(life.checkpoint)?.get(lineage)).toBeGreaterThan(0);
     acceptDeaths([theirs]);
-    expect(keptIn(place, life.checkpoint)?.get(lineage)).toBe(0);
+    // Never more ticks at once than there is room for.
+    const budget = { ticks: 8 };
+    expect(keptIn(place, life.checkpoint, budget)).toBeNull();
+    expect(budget.ticks).toBe(0);
+    expect(counted(life.checkpoint)?.get(lineage)).toBe(0);
     expect(listDeaths()[0].kept).toBe(0);
-    expect(stepCheckpoint(life.checkpoint, place.env, keptIn(place, life.checkpoint)).lineages.some((l) => l.id === lineage)).toBe(false);
+    expect(stepCheckpoint(life.checkpoint, place.env, counted(life.checkpoint)).lineages.some((l) => l.id === lineage)).toBe(false);
+  });
+
+  it('counts again when deaths in an epoch before changed who lived', () => {
+    const place = { id: 'shore-1', env: defaultEnv(7) };
+    const life = new NurseryLife(place.env);
+    life.advanceTo(EPOCH, 0, { epochs: Infinity, ticks: Infinity });
+    const { lineage, id } = life.colony.cells;
+    for (const i of [0, 1]) acceptDeaths([death({ lineage: lineage[0], dead: [id[i]], kept: 900 })]);
+    const all = () => ({ ticks: Infinity });
+    keptIn(place, life.checkpoint, all());
+    // Done: the same life is not counted twice.
+    expect(keptIn(place, life.checkpoint, { ticks: 0 })).toBeTruthy();
+    const other = { ...life.checkpoint, lineages: life.checkpoint.lineages.map((l, i) => ({ ...l, share: l.share / (i + 2) })) };
+    expect(keptIn(place, other, { ticks: 0 })).toBeNull();
+  });
+
+  it('a lone hunter needs no counting', () => {
+    recordDeath('shore-1', EPOCH, 7, 1, 2, 3);
+    recordDeath('shore-1', EPOCH, 7, 2, 1, 3);
+    expect(listDeaths()).toEqual([death({ kept: 333, dead: [1, 2] })]);
   });
 
   it('a device that hears of it late arrives at the same life as the one that hunted', () => {

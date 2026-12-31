@@ -340,6 +340,12 @@ export interface LifeBudget {
  * Brings one nursery to a given (epoch, tick) within a budget. Holds one
  * checkpoint and one colony: nothing else is remembered.
  */
+/**
+ * What players left alive in the epoch a checkpoint begins (`stepCheckpoint`).
+ * Null while that is still being counted, with ticks taken from `budget`.
+ */
+export type KeptOf = (cp: Checkpoint, budget: { ticks: number }) => ReadonlyMap<number, number> | null | undefined;
+
 export class NurseryLife {
   checkpoint: Checkpoint;
   readonly colony = createColony();
@@ -358,9 +364,14 @@ export class NurseryLife {
     // Before anything came ashore there is nothing to show.
     if (this.checkpoint.epoch > epoch) return false;
     let epochs = budget.epochs;
+    const left = { ticks: budget.ticks };
     while (this.checkpoint.epoch < epoch) {
       if (epochs-- <= 0) return false;
-      this.checkpoint = stepCheckpoint(this.checkpoint, this.env, this.kept?.(this.checkpoint));
+      const before = left.ticks;
+      const kept = this.kept?.(this.checkpoint, left);
+      if (left.ticks < before) this.ops.ticks += before - left.ticks;
+      if (kept === null) return false;
+      this.checkpoint = stepCheckpoint(this.checkpoint, this.env, kept);
       this.ops.epochSteps++;
     }
     const colony = this.colony;
@@ -368,7 +379,7 @@ export class NurseryLife {
       foundColony(colony, this.checkpoint, this.env);
       this.ops.foundings++;
     }
-    let ticks = budget.ticks;
+    let { ticks } = left;
     while (colony.tick < tick) {
       if (ticks-- <= 0) return false;
       this.ops.cellTicks += stepTick(colony, this.env, trace);
@@ -381,26 +392,35 @@ export class NurseryLife {
 /**
  * How many of each lineage are alive at the end of the epoch `cp` begins, of
  * how many, when the bodies in `killed` and all that came of them are dead.
+ * Lives the whole epoch through, a few ticks at a time.
  */
-export function survivorsOf(cp: Checkpoint, env: NurseryEnv, killed: ReadonlySet<number>): Map<number, { alive: number; total: number }> {
-  const colony = createColony();
-  foundColony(colony, cp, env);
-  const dead = new Set(killed);
-  while (colony.tick < EPOCH_TICKS) {
-    stepTick(colony, env, (e) => { if (e.type === 'fission' && dead.has(e.parentId)) for (const id of e.daughters) dead.add(id); });
-  }
-  const out = new Map<number, { alive: number; total: number }>();
-  for (let i = 0; i < colony.count; i++) {
-    const n = out.get(colony.cells.lineage[i]) ?? { alive: 0, total: 0 };
-    n.total++;
-    if (!dead.has(colony.cells.id[i])) n.alive++;
-    out.set(colony.cells.lineage[i], n);
-  }
-  return out;
-}
+export class SurvivorCount {
+  private readonly colony = createColony();
+  private readonly dead: Set<number>;
 
-/** What players left alive in the epoch a checkpoint begins (`stepCheckpoint`). */
-export type KeptOf = (cp: Checkpoint) => ReadonlyMap<number, number> | undefined;
+  constructor(cp: Checkpoint, private readonly env: NurseryEnv, killed: Iterable<number>) {
+    this.dead = new Set(killed);
+    foundColony(this.colony, cp, env);
+  }
+
+  /** Go on for as long as `budget` has ticks, which this takes from it. Null while it isn't done. */
+  advance(budget: { ticks: number }): Map<number, { alive: number; total: number }> | null {
+    const { colony, dead } = this;
+    while (colony.tick < EPOCH_TICKS) {
+      if (budget.ticks <= 0) return null;
+      budget.ticks--;
+      stepTick(colony, this.env, (e) => { if (e.type === 'fission' && dead.has(e.parentId)) for (const id of e.daughters) dead.add(id); });
+    }
+    const out = new Map<number, { alive: number; total: number }>();
+    for (let i = 0; i < colony.count; i++) {
+      const n = out.get(colony.cells.lineage[i]) ?? { alive: 0, total: 0 };
+      n.total++;
+      if (!dead.has(colony.cells.id[i])) n.alive++;
+      out.set(colony.cells.lineage[i], n);
+    }
+    return out;
+  }
+}
 
 /** Run a nursery all the way to (epoch, tick) with no budget. For tests and tools. */
 export function lifeAt(env: NurseryEnv, epoch: number, tick: number): NurseryLife {

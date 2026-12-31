@@ -16,7 +16,7 @@
  */
 import { MAX_DRAWN, MAX_LIFE_SITES } from './constants';
 import type { NurseryEnv } from './environment';
-import { NurseryLife, type LifeClock, type LifeTrace } from './lifecycle';
+import { NurseryLife, type KeptOf, type LifeClock, type LifeTrace } from './lifecycle';
 import type { Checkpoint } from './lineage';
 
 /** 0 full · 1 reduced · 2 minimal · 3 suspended */
@@ -112,7 +112,7 @@ export class LifeRuntime {
   private checkpoints = new Map<string, Checkpoint>();
 
   /** `keptAt` tells what players left alive at a place in an epoch (`lib/world/evolvedDeaths.ts`). */
-  constructor(private readonly keptAt?: (site: NurseryRef, cp: Checkpoint) => ReadonlyMap<number, number> | undefined) {}
+  constructor(private readonly keptAt?: (site: NurseryRef, ...of: Parameters<KeptOf>) => ReturnType<KeptOf>) {}
 
   /** Deaths in `epoch` became known here only now: anything worked out since then is worked out again. */
   relive(siteId: string, epoch: number): void {
@@ -142,7 +142,7 @@ export class LifeRuntime {
     for (const nursery of keep) {
       let life = this.lives.get(nursery.id);
       if (!life) {
-        life = new NurseryLife(nursery.env, this.checkpoints.get(nursery.id), (cp) => this.keptAt?.(nursery, cp));
+        life = new NurseryLife(nursery.env, this.checkpoints.get(nursery.id), (cp, ticks) => this.keptAt?.(nursery, cp, ticks));
         this.lives.set(nursery.id, life);
       }
       const before = { e: life.ops.epochSteps, t: life.ops.ticks };

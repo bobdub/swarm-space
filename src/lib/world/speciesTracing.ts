@@ -44,6 +44,8 @@ export interface SpeciesTrace {
 const SLACK_EPOCHS = 1;
 /** Work done in one go (ms). */
 const SLICE_MS = 6;
+/** Colony ticks lived through between two looks at the clock. */
+const SLICE_TICKS = 10;
 /** How often an open tab looks whether a new epoch began, and with it who lives where. */
 const EPOCH_CHECK_MS = 15_000;
 
@@ -92,7 +94,12 @@ export function* traceSpecies(
         if (!held || off < held.off || gap < held.gap) best.set(lineage.speciesId, { site, epoch: cp.epoch, lineage, off, gap });
       }
       if (cp.epoch >= nowEpoch) break;
-      cp = stepCheckpoint(cp, site.env, keptIn(site, cp));
+      let kept = keptIn(site, cp, { ticks: SLICE_TICKS });
+      while (kept === null) {
+        yield;
+        kept = keptIn(site, cp, { ticks: SLICE_TICKS });
+      }
+      cp = stepCheckpoint(cp, site.env, kept);
       yield;
     }
     // Only a line that founds a body this epoch can be seen.
