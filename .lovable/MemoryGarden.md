@@ -8,6 +8,14 @@ After tending: the small things of SwarmOS arrive in an envelope now, and the ho
 copy of who lives there is put in a drawer. If the door will not open twice, the old lock goes back by itself. A boundary,
 stated plainly: the envelope can't carry the foundations, and a house that burns down needs the full backup.
 
+### January 1, 2027 — Fields that ripen
+Before tending: the gardener said that the continent has to follow the same rules as everywhere else, and asked for all
+that does not to be found. This reflection was written while the work was under way.
+
+After tending: the story's trees can be felled and stand again, their fruit ripens, and the corn, wheat, pumpkins, berries
+and tobacco come up from seed, ripen, are picked and come up once more. The blueberry patch, which had twelve bushes, is full. A boundary, stated plainly: these plants were
+planted for a story and do not evolve; the bees, the people and the beasts of that land are still to be brought to life.
+
 ### January 1, 2027 — Mushrooms that came by themselves
 Before tending: the gardener reached for a mushroom on the brewer's paths and could not gather it, and said that
 everything must be governed by evolution. This reflection was written while the work was under way.

@@ -113,7 +113,7 @@ function buildMarks(): THREE.BufferGeometry {
   };
   for (const prop of EMBER_PROPS) {
     const matrix = propMatrix(prop);
-    for (const [g, color] of EMBER_PROP_PARTS[prop.kind]!()) add(g.applyMatrix4(matrix), color);
+    for (const [g, color] of EMBER_PROP_PARTS[prop.kind]?.() ?? []) add(g.applyMatrix4(matrix), color);
   }
   for (const { matrix } of signArmsStanding()) add(signArm().applyMatrix4(matrix), '#8a5a30');
   for (const b of EMBER_BRIDGES) for (const [g, color] of bridgeParts(b)) add(g, color);

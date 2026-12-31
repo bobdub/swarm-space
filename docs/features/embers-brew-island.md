@@ -30,7 +30,16 @@ close to the dragons (31 December 2026), and on 1 January 2027 for a full contin
   lost shards. A place has a signpost only while the thing is missing (`signed` in `EMBER_PLACES`): today none has one.
   Names are cut into the six gravestones instead.
 - **Fields** (`emberCrops.ts`, drawn by `EmberCropLayer.tsx`): corn and wheat with the way to the cabin between them,
-  pumpkins, and tobacco with the last two blueberry bushes beside it. They are to look at and walk through.
+  pumpkins, and tobacco with the last two blueberry bushes beside it, and the
+  blueberry patch in close rows. They live (`cropGrowth.ts`):
+  each plant comes up from seed, ripens in the time the villagers' gardens take (about two hours), stands ripe for some
+  days, dies and seeds again, each in its own time by the shared clock. A Bucket picks a ripe one for 1 Food (corn, wheat,
+  pumpkin, blueberries) or 1 Fibre (tobacco, the grass along the trail), and it grows again from seed for that player.
+- **The story's trees and flowers** (`emberPlants.ts`, drawn by `StoryPlant.tsx`): the Tree of Fruit, the big tree by Cane's
+  grave, the rope tree, the black flower and the flowers by the hives are ordinary wild plants with the story's look, as
+  bobdub asked on 1 January 2027 ("we have to follow the same rules as everywhere else"). An axe fells a tree for everyone
+  and it stands again after an hour; a Bucket picks its fruit when ripe, or the flower. The frozen rose is a relic in ice,
+  not a living plant.
 - **Words out of doors:** the graves carry their names, and Jack's, Cane's and the bartender's what the traveler says over
   them in *Embers Brew* (`words` in the plan, `EmberGraveWords.tsx`). Each house has a mailbox with a name (`mailbox-…`).
   Seven signposts stand at the crossings (`emberSigns.ts`): the way each arm points is worked out from the plan's roads,

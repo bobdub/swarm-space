@@ -45,7 +45,9 @@ describe("the finished village of Ember's Brew", () => {
   });
 
   it('has no more blueberry bushes than it was given: twelve in the patch and the last two by the tobacco', () => {
-    expect(EMBER_PROPS.filter((p) => p.kind === 'blueberry').length).toBe(14);
+    expect(EMBER_PROPS.filter((p) => p.kind === 'blueberry').length).toBe(2);
+    // The owner found the patch sparse with twelve bushes (1 January 2027).
+    expect(emberCrops().blueberry.length).toBeGreaterThan(80);
   });
 
   it('names who lies in every grave', () => {
@@ -94,10 +96,11 @@ describe("the finished village of Ember's Brew", () => {
 
   it('grows its crops inside their fields and off the way to the cabin', () => {
     const crops = emberCrops();
-    for (const [kind, ...ids] of [['corn', 'corn-field'], ['wheat', 'corn-field'], ['pumpkin', 'pumpkin-field', 'road-pumpkins'], ['tobacco', 'tobacco-field']] as const) {
+    for (const [kind, ...ids] of [['corn', 'corn-field'], ['wheat', 'corn-field'], ['pumpkin', 'pumpkin-field', 'road-pumpkins'], ['tobacco', 'tobacco-field'], ['blueberry', 'blueberry-field']] as const) {
       const fields = ids.map((id) => trace(id).points.map(planMetres));
       expect(crops[kind].length, kind).toBeGreaterThan(60);
-      for (const c of crops[kind]) {
+      // The last two bushes stand by the tobacco, not in the patch.
+      for (const c of crops[kind].slice(kind === 'blueberry' ? 2 : 0)) {
         expect(fields.some((p) => c.x > p[0][0] && c.x < p[2][0] && c.z < p[0][1] && c.z > p[2][1]), kind).toBe(true);
         expect(groundElevationAt(emberIsleNormal(c.x, c.z))).toBeGreaterThan(1);
       }
