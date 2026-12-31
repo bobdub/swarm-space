@@ -194,12 +194,8 @@ export const EMBER_BEE_FLOWERS: readonly PlanPoint[] = Array.from({ length: 14 }
   return [EMBER_HIVE[0] + Math.cos(a) * r, EMBER_HIVE[1] + Math.sin(a) * r];
 });
 
-/** The blueberry patch, between Nate's stand and Sue's: its corners, and where its bushes stand in two rows of six. */
+/** The blueberry patch, between Nate's stand and Sue's: its corners. Its bushes stand in rows (`emberCrops.ts`). */
 const BLUEBERRIES: readonly [PlanPoint, PlanPoint] = [[584, 590], [634, 612]];
-const blueberryAt = (column: number, row: number): PlanPoint => {
-  const [[x0, z1], [x1, z0]] = [planMetres(BLUEBERRIES[0]), planMetres(BLUEBERRIES[1])];
-  return planPoint([x0 + ((x1 - x0) * (column + 0.5)) / 6, z1 + ((z0 - z1) * (row + 0.5)) / 2]);
-};
 
 /**
  * Where mushrooms grow: by the still, where the paths to the forest and the cabin start, and at the cabin's door.
@@ -266,8 +262,6 @@ export const EMBER_PROPS: readonly EmberProp[] = [
     .map(([id, x, y]): EmberProp => ({ id: `signpost-${id}`, kind: 'signpost', at: [x, y], clearM: 1.4 })),
   // The last two bushes, beside the tobacco.
   ...([[456, 574], [469, 588]] as const).map(([x, y], i): EmberProp => ({ id: `last-bush-${i}`, kind: 'blueberry', at: [x, y], turn: i * 2, clearM: 0.9 })),
-  // Two rows of bushes in the blueberry patch.
-  ...Array.from({ length: 12 }, (_, i): EmberProp => ({ id: `blueberry-${i}`, kind: 'blueberry', at: blueberryAt(i % 6, Math.floor(i / 6)), turn: i * 1.9, clearM: 0.9 })),
 ];
 
 export interface EmberBridge {

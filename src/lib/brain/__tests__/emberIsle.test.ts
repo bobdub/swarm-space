@@ -164,7 +164,7 @@ describe("Ember's Brew island", () => {
         expect(off, p.id).toBeLessThan(4.5);
         continue;
       }
-      expect(Math.min(...EMBER_PLACES.map((s) => arcM(planNormal(s.at), n))), p.id).toBeLessThan(p.id === 'plug' ? 60 : p.kind === 'blueberry' ? 22 : 12); // the plug: in the middle of the lake; the bushes: all over their patch
+      expect(Math.min(...EMBER_PLACES.map((s) => arcM(planNormal(s.at), n))), p.id).toBeLessThan(p.id === 'plug' ? 60 : 12); // the plug: in the middle of the lake
     }
     for (const at of EMBER_MUSHROOMS) {
       const [x, z] = planMetres(at);

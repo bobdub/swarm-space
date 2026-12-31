@@ -23,10 +23,10 @@ export function hasClearedGround(): boolean {
   return footprints.size > 0;
 }
 
-/** May a plant or boulder of this kind not stand at `n`? */
-export function isGroundCleared(n: Vec3, kind: string): boolean {
+/** May a plant or boulder of this kind not stand at `n`? One that has its place on some ground leaves `own` out. */
+export function isGroundCleared(n: Vec3, kind: string, own?: FootprintTest): boolean {
   const margin = MARGIN[kind];
   if (margin === undefined) return false;
-  for (const test of footprints) if (test(n, margin)) return true;
+  for (const test of footprints) if (test !== own && test(n, margin)) return true;
   return false;
 }
