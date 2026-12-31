@@ -6,21 +6,23 @@ import { seaLevelAt } from './sea/seaSurface';
 import { waterLevelAt } from './waterLevel';
 import { roostRockAt } from './dragons';
 import { pondGroundAt, pondLevelAt } from './nature/pondCarve';
+import { emberWaterGroundAt, emberWaterLevelAt } from './emberIsle/emberWater';
 
 /** Water this deep over the pond's bed gives its full drag (m). */
 const POND_WADE_M = 0.6;
 
 /** Solid ground, with everything that is carved into the baked terrain. */
 function solidGroundAt(localN: [number, number, number], feet?: number): number {
-  return pondGroundAt(localN) ?? craterGroundAt(localN, undefined, feet);
+  return pondGroundAt(localN) ?? emberWaterGroundAt(localN) ?? craterGroundAt(localN, undefined, feet);
 }
 
 /** Water drag follows the same baked ground as the walker and renderer. */
 export function groundWalkScaleAt(localN: [number, number, number], feet?: number): number {
   // Planks are dry: full walking speed on a jetty or deck.
   if (deckElevationAt(localN, feet) > -Infinity) return 1;
-  const pond = pondLevelAt(localN);
-  if (pond !== null) {
+  // Still water inland: the village pond's, or the lake's and rivers' on Ember's Brew.
+  const pond = pondLevelAt(localN) ?? emberWaterLevelAt(localN);
+  if (pond !== null && pond > seaLevelAt(localN)) {
     const wade = Math.min(1, Math.max(0, (pond - groundElevationAt(localN)) / POND_WADE_M));
     return 1 - (1 - WATER_WALK_SCALE) * wade;
   }
@@ -38,7 +40,8 @@ export function groundWalkScaleAt(localN: [number, number, number], feet?: numbe
  * walk down into, and over the vent no ground until the magma head far
  * down the shaft. Solid everywhere else, so nothing can fall into the
  * planet. The village pond's bed is carved into it too
- * (`nature/pondCarve.ts`).
+ * (`nature/pondCarve.ts`), and so are the lake and rivers of Ember's Brew
+ * (`emberIsle/emberWater.ts`).
  */
 export function groundElevationAt(localN: [number, number, number]): number {
   return solidGroundAt(localN);

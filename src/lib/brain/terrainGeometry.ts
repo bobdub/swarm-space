@@ -4,6 +4,9 @@ import { DRAGON_MOUNTAIN_BASE_M, dragonHabitat } from './dragons';
 import { getTerrainGrid, terrainHitAt } from './terrainMesh';
 import { POND_RIM_M } from './nature/pond';
 import { getPondCarve, pondBowlWeight, pondGroundAt, pondNormal } from './nature/pondCarve';
+import { EMBER_GRID, STEP_M, emberWater } from './emberIsle/emberWater';
+import { EMBER_ISLE_CENTRE } from './emberIsle/emberIsleSite';
+import { EMBER_ISLE_NORTH, EMBER_ISLE_RIGHT, emberIsleNormal } from './emberIsle/emberIslePlan';
 import { carvedGroundAt, getCraterCarve } from './craterCarve';
 import { getVolcanoOrgan, SHARED_VOLCANO_ANCHOR_ID, sampleVolcanoElevation } from './volcanoOrgan';
 import { sampleContinents } from './surfaceProfile';
@@ -263,4 +266,106 @@ export function buildPondSurfaceGeometry(): THREE.BufferGeometry {
   geom.computeVertexNormals();
   geom.computeBoundingSphere();
   return geom;
+}
+
+/** The grid squares of Ember's Brew's water that `keep` wants, as triangles facing up over the nodes they need. */
+function emberSquares(keep: (ids: readonly number[]) => boolean): { nodes: number[]; index: number[] } {
+  const { index: grid } = emberWater();
+  const nodes: number[] = [], index: number[] = [];
+  const known = new Map<number, number>();
+  const id = (node: number) => {
+    let at = known.get(node);
+    if (at === undefined) { known.set(node, at = nodes.length); nodes.push(node); }
+    return at;
+  };
+  // East then north is anticlockwise from above when east × north points up.
+  const [r, f, u] = [EMBER_ISLE_RIGHT, EMBER_ISLE_NORTH, EMBER_ISLE_CENTRE].map((v) => new THREE.Vector3(...v));
+  const ccw = r.cross(f).dot(u) > 0;
+  const tri = (a: number, b: number, c: number) => index.push(id(a), id(ccw ? b : c), id(ccw ? c : b));
+  for (let j = 0; j < EMBER_GRID - 1; j++) for (let i = 0; i < EMBER_GRID - 1; i++) {
+    const at = j * EMBER_GRID + i;
+    const [a, b, c, d] = [grid[at], grid[at + 1], grid[at + EMBER_GRID], grid[at + EMBER_GRID + 1]];
+    if (a < 0 || b < 0 || c < 0 || d < 0 || !keep([a, b, c, d])) continue;
+    tri(a, b, c);
+    tri(d, c, b);
+  }
+  return { nodes, index };
+}
+
+/**
+ * The beds and banks of the lake and rivers on Ember's Brew
+ * (`emberIsle/emberWater.ts`), with the Earth mesh's attributes and the depth
+ * of water over each corner (`aWater`, m). Earth-local, like `pondCarve`'s.
+ */
+export function buildEmberBedGeometry(earth: THREE.BufferGeometry): THREE.BufferGeometry {
+  const w = emberWater();
+  const { nodes, index } = emberSquares((ids) => ids.some((i) => w.weight[i] > 0));
+  const count = nodes.length;
+  const positions = new Float32Array(count * 3), normals = new Float32Array(count * 3);
+  const continents = new Float32Array(count), volcano = new Float32Array(count), depth = new Float32Array(count);
+  const at = { normal: earth.getAttribute('normal'), continents: earth.getAttribute('aContinents'), volcano: earth.getAttribute('aVolcano') };
+  const right = new THREE.Vector3(...EMBER_ISLE_RIGHT), north = new THREE.Vector3(...EMBER_ISLE_NORTH);
+  const n = new THREE.Vector3(), corner = new THREE.Vector3();
+  const half = (EMBER_GRID - 1) / 2;
+  const cutAt = (x: number, z: number, di: number, dj: number) => {
+    const k = w.index[(Math.round(z / STEP_M) + half + dj) * EMBER_GRID + Math.round(x / STEP_M) + half + di];
+    return k < 0 ? 0 : w.ground[k] - w.baked[k];
+  };
+  nodes.forEach((node, i) => {
+    const [x, z] = [w.x[node], w.z[node]];
+    const d = emberIsleNormal(x, z);
+    const r = EARTH_RADIUS + w.ground[node];
+    positions.set([d[0] * r, d[1] * r, d[2] * r], i * 3);
+    const hit = terrainHitAt(d)!;
+    n.set(0, 0, 0);
+    hit.ids.forEach((id, j) => {
+      const share = hit.weights[j];
+      n.addScaledVector(corner.fromBufferAttribute(at.normal, id), share);
+      continents[i] += share * at.continents.getX(id);
+      volcano[i] += share * at.volcano.getX(id);
+    });
+    n.normalize()
+      .addScaledVector(right, (cutAt(x, z, -1, 0) - cutAt(x, z, 1, 0)) / (2 * STEP_M))
+      .addScaledVector(north, (cutAt(x, z, 0, -1) - cutAt(x, z, 0, 1)) / (2 * STEP_M)).normalize();
+    normals.set([n.x, n.y, n.z], i * 3);
+    depth[i] = w.weight[node] > 0 ? w.level[node] - w.ground[node] : -1;
+  });
+  const geom = new THREE.BufferGeometry();
+  geom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geom.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+  geom.setAttribute('aContinents', new THREE.BufferAttribute(continents, 1));
+  geom.setAttribute('aVolcano', new THREE.BufferAttribute(volcano, 1));
+  geom.setAttribute('aWater', new THREE.BufferAttribute(depth, 1));
+  geom.setIndex(index);
+  geom.computeBoundingSphere();
+  return geom;
+}
+
+/** The surface of that water. It runs on under the bank, which hides its edge. */
+export function buildEmberSurfaceGeometry(): THREE.BufferGeometry {
+  const w = emberWater();
+  const { nodes, index } = emberSquares((ids) => ids.some((i) => w.level[i] > w.ground[i]) && ids.every((i) => w.weight[i] > 0 || w.baked[i] > w.level[i]));
+  const positions = new Float32Array(nodes.length * 3);
+  nodes.forEach((node, i) => {
+    const d = emberIsleNormal(w.x[node], w.z[node]), r = EARTH_RADIUS + w.level[node];
+    positions.set([d[0] * r, d[1] * r, d[2] * r], i * 3);
+  });
+  const geom = new THREE.BufferGeometry();
+  geom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geom.setIndex(index);
+  geom.computeVertexNormals();
+  geom.computeBoundingSphere();
+  return geom;
+}
+
+/** Where the Earth mesh is cut open for it: 1 well inside a bank, 0 outside, a texel a grid square. */
+export function buildEmberWaterMask(): THREE.DataTexture {
+  const w = emberWater();
+  const data = new Uint8Array(EMBER_GRID * EMBER_GRID);
+  w.index.forEach((node, i) => { if (node >= 0) data[i] = Math.round(255 * Math.min(1, w.weight[node] * 20)); });
+  const mask = new THREE.DataTexture(data, EMBER_GRID, EMBER_GRID, THREE.RedFormat);
+  mask.minFilter = mask.magFilter = THREE.LinearFilter;
+  mask.unpackAlignment = 1;
+  mask.needsUpdate = true;
+  return mask;
 }

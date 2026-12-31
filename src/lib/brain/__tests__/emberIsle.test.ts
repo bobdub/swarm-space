@@ -9,6 +9,7 @@ import { sampleMapSurface } from '../mapSurface';
 import { getMapLandmarks } from '../mapLandmarks';
 import { skyCadenceAt } from '../skyCadence';
 import { EMBER_ISLE_CENTRE, EMBER_THAW_OUTER_M } from '../emberIsle/emberIsleSite';
+import { emberBankAt } from '../emberIsle/emberWater';
 import {
   bridgeAxis, bridgeRiseAt, EMBER_BRIDGES, EMBER_ISLE_NORTH, EMBER_PLACES, EMBER_PROPS, EMBER_TRACES, emberIsleNormal, onEmberTrace, planMetres, planNormal, traceLine,
 } from '../emberIsle/emberIslePlan';
@@ -95,7 +96,7 @@ describe("Ember's Brew island", () => {
   it('stands everything on dry land, each by one of the named places', () => {
     for (const p of EMBER_PROPS) {
       const n = planNormal(p.at);
-      expect(groundElevationAt(n), p.id).toBeGreaterThan(0.8);
+      expect(emberBankAt(n), p.id).toBeGreaterThan(0.8);
       expect(Math.min(...EMBER_PLACES.map((s) => arcM(planNormal(s.at), n))), p.id).toBeLessThan(12);
     }
   });
@@ -107,7 +108,7 @@ describe("Ember's Brew island", () => {
   it('runs every river that leaves the island down to the sea', () => {
     for (const id of ['frog-stream', 'bar-stream', 'lake-stream']) {
       const line = traceLine(EMBER_TRACES.find((t) => t.id === id)!);
-      expect(groundElevationAt(emberIsleNormal(...line[0])), id).toBeGreaterThan(1);
+      expect(emberBankAt(emberIsleNormal(...line[0])), id).toBeGreaterThan(1);
       expect(groundElevationAt(emberIsleNormal(...line[line.length - 1])), id).toBeLessThan(-0.5);
     }
   });

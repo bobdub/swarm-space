@@ -13,7 +13,7 @@ import {
   worldPosToLocalNormal,
 } from '@/lib/brain/earth';
 import { getVolcanoOrgan, SHARED_VOLCANO_ANCHOR_ID } from '@/lib/brain/volcanoOrgan';
-import { buildCraterPatchGeometry, buildPondPatchGeometry, buildPondSurfaceGeometry, buildTerrainGeometry } from '@/lib/brain/terrainGeometry';
+import { buildCraterPatchGeometry, buildEmberBedGeometry, buildEmberSurfaceGeometry, buildEmberWaterMask, buildPondPatchGeometry, buildPondSurfaceGeometry, buildTerrainGeometry } from '@/lib/brain/terrainGeometry';
 import { getCraterCarve } from '@/lib/brain/craterCarve';
 import { POND_RIM_M } from '@/lib/brain/nature/pond';
 import { getPondCarve } from '@/lib/brain/nature/pondCarve';
@@ -37,6 +37,7 @@ import {
 import { seaStateFor } from '@/lib/brain/sea/vessel';
 import { weatherCurvatureBoost, windAt } from '@/lib/world/weather';
 import { EMBER_THAW_GLSL } from '@/lib/brain/emberIsle/emberIsleSite';
+import { EMBER_CUT_GLSL } from '@/lib/brain/emberIsle/emberWater';
 import { BEACH_LOW_M, BEACH_TOP_M } from '@/lib/brain/beach';
 
 /**
@@ -58,6 +59,10 @@ const earthVertex = /* glsl */ `
   // the physics floor around coastlines (you stood inside drawn hills).
   attribute float aContinents;
   attribute float aVolcano;
+#ifdef EMBER_PATCH
+  attribute float aWater;
+  varying float vWater;
+#endif
 
   void main() {
     vNormalLocal = normalize(position);
@@ -66,6 +71,9 @@ const earthVertex = /* glsl */ `
     vContinents = aContinents;
     vVolcano = aVolcano;
     vLocalPos = position;
+#ifdef EMBER_PATCH
+    vWater = aWater;
+#endif
     vec4 wp = modelMatrix * vec4(position, 1.0);
     vWorldPos = wp.xyz;
     gl_Position = projectionMatrix * viewMatrix * wp;
@@ -110,6 +118,12 @@ const earthFragment = /* glsl */ `
   // heights physics walks on (craterCarve.ts). The village pond likewise
   // (POND_PATCH, nature/pondCarve.ts).
   uniform float uCraterHoleCos;
+  // The lake and rivers of Ember's Brew (EMBER_PATCH, emberIsle/emberWater.ts):
+  // each bend has a level of its own, so the depth comes with the bed.
+#ifdef EMBER_PATCH
+  varying float vWater;
+#endif
+  uniform sampler2D uEmberMask;
   uniform vec4 uPondHole; // centre (Earth-local unit normal), radius (m)
   // Holes dug in the ground, cut open so their layers show.
   ${PIT_HOLE_GLSL}
@@ -117,6 +131,7 @@ const earthFragment = /* glsl */ `
   ${CELESTIAL_RAY_GLSL}
   ${WATER_OPTICS_GLSL}
   ${EMBER_THAW_GLSL}
+  ${EMBER_CUT_GLSL}
 
   // Cheap value noise — enough for a believable continents pattern.
   float hash(vec3 p) {
@@ -140,6 +155,7 @@ const earthFragment = /* glsl */ `
 #if !defined(CRATER_PATCH) && !defined(POND_PATCH)
     if (dot(n, uVolcCenter) > uCraterHoleCos) discard;
     if (distance(n, uPondHole.xyz) * uEarthR < uPondHole.w) discard;
+    if (emberCut(normalize(vLocalPos), uEmberMask)) discard;
     // By the drawn point's own direction, so the cut matches the hole's walls.
     if (inPitHole(normalize(vLocalPos), uEarthR, 0.0)) discard;
     // From underneath the ground is dark rock, never the map of the planet.
@@ -166,7 +182,11 @@ const earthFragment = /* glsl */ `
 #ifdef POND_PATCH
     // The pond's bed: turf to the waterline, then wet sand, then the dark
     // silt that settles where still water is deep.
+#ifdef EMBER_PATCH
+    float pondDepth = vWater;
+#else
     float pondDepth = uwDepth(fromCenter);
+#endif
     landMask *= 1.0 - smoothstep(-0.05, 0.08, pondDepth);
     seaFloor = mix(uColShore * 0.75, uColShore * 0.38, smoothstep(0.1, 1.5, pondDepth));
 #endif
@@ -242,6 +262,9 @@ const earthFragment = /* glsl */ `
     // Polar ice floats: it is seen dry, whatever lies under it.
     water = max(0.0, uwDepth(fromCenter)) * (1.0 - polar);
 #endif
+#ifdef EMBER_PATCH
+    water = max(water, vWater);
+#endif
     vec3 toSurface = vec3(0.0);
     if (water > 0.0) {
       vec3 toLight = mix(lightDir, normalize(uMoonPos - vWorldPos), uRayMoon);
@@ -304,6 +327,12 @@ export function EarthBody() {
   useEffect(() => () => pondBed.dispose(), [pondBed]);
   const pondSurface = useMemo(() => buildPondSurfaceGeometry(), []);
   useEffect(() => () => pondSurface.dispose(), [pondSurface]);
+  const emberBed = useMemo(() => buildEmberBedGeometry(terrainGeometry), [terrainGeometry]);
+  useEffect(() => () => emberBed.dispose(), [emberBed]);
+  const emberSurface = useMemo(() => buildEmberSurfaceGeometry(), []);
+  useEffect(() => () => emberSurface.dispose(), [emberSurface]);
+  const emberMask = useMemo(() => buildEmberWaterMask(), []);
+  useEffect(() => () => emberMask.dispose(), [emberMask]);
   const seaGeometry = useMemo(() => new THREE.SphereGeometry(EARTH_RADIUS, EARTH_SPHERE_SEGMENTS, EARTH_SPHERE_RINGS), []);
   useEffect(() => () => seaGeometry.dispose(), [seaGeometry]);
   // The Moon is placed from the shared-epoch pose (earth.ts), never from
@@ -343,6 +372,7 @@ export function EarthBody() {
         uBeachLow: { value: BEACH_LOW_M },
         // Hole a little inside the rim: the patch overlaps the mesh there.
         uPondHole: { value: new THREE.Vector4(...getPondCarve().center, POND_RIM_M - POND_HOLE_OVERLAP_M) },
+        uEmberMask: { value: emberMask },
         uCraterHoleCos: { value: Math.cos((getCraterCarve().rimR - CRATER_HOLE_OVERLAP_M) / EARTH_RADIUS) },
         // Observation channel palette — per-channel colors for each
         // physics SurfaceClass. Switching the channel never alters the
@@ -353,7 +383,7 @@ export function EarthBody() {
         uColIce:   { value: v3(palette.ice) },
       };
     },
-    [initialPose, lavaSite],
+    [initialPose, lavaSite, emberMask],
   );
   // The carved crater: drawn by the Earth shader itself (shared uniforms,
   // so Sun and lava glow stay in step), without the crater hole.
@@ -381,6 +411,13 @@ export function EarthBody() {
     polygonOffsetUnits: -1,
   }), [uniforms]);
   useEffect(() => () => pondMat.dispose(), [pondMat]);
+  const emberMat = useMemo(() => {
+    const mat = pondMat.clone();
+    mat.uniforms = uniforms;
+    mat.defines = { POND_PATCH: 1, EMBER_PATCH: 1 };
+    return mat;
+  }, [pondMat, uniforms]);
+  useEffect(() => () => emberMat.dispose(), [emberMat]);
   // Moon shader: cratered grey lit by the same Sun. Direction recomputed
   // each frame against the moon's live world position.
   const sea = useMemo(() => makeSeaMaterial(), []);
@@ -392,10 +429,10 @@ export function EarthBody() {
   const seaRef = useRef<THREE.Mesh>(null);
   useEffect(() => { setSeaMesh(seaRef.current); return () => setSeaMesh(null); }, []);
   useEffect(() => {
-    const ground = [matRef.current, craterMat, pondMat].filter((m): m is THREE.ShaderMaterial => !!m);
+    const ground = [matRef.current, craterMat, pondMat, emberMat].filter((m): m is THREE.ShaderMaterial => !!m);
     ground.forEach((m) => groundMaterials.add(m));
     return () => ground.forEach((m) => groundMaterials.delete(m));
-  }, [craterMat, pondMat]);
+  }, [craterMat, pondMat, emberMat]);
   const seaStateAt = useRef(-Infinity);
   const swellPhase = useMemo<number[]>(() => [], []);
   const camWorld = useMemo(() => new THREE.Vector3(), []);
@@ -477,6 +514,9 @@ export function EarthBody() {
         {/* The village pond: its bed, and the still water over it. */}
         <mesh geometry={pondBed} material={pondMat} renderOrder={1} />
         <mesh ref={pondRef} geometry={pondSurface} material={pondWater.mat} renderOrder={1} onBeforeRender={pondWater.onBeforeRender} />
+        {/* The lake and rivers of Ember's Brew, the same way. */}
+        <mesh geometry={emberBed} material={emberMat} renderOrder={1} />
+        <mesh geometry={emberSurface} material={pondWater.mat} renderOrder={1} onBeforeRender={pondWater.onBeforeRender} />
       </mesh>
       {/* Sea surface at sea level, raised and lowered by the shared tide
           (sea/seaSurface.ts) — the same tide swimmers and boats float on. Out at sea the terrain below is the sea

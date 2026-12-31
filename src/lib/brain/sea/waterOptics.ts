@@ -15,6 +15,7 @@
  * so another liquid is another entry. Pure: no three.js, no clock. The
  * three.js side is `components/brain/sea/underwaterBinding.ts`.
  */
+import { EMBER_LEVEL_GLSL } from '../emberIsle/emberWater';
 import { COSMO_COMPOUNDS, type OpticalProperties } from '../cosmoChemistry';
 
 export type Rgb = [number, number, number];
@@ -56,7 +57,7 @@ const vec3 = (v: readonly number[]) => `vec3(${v.map((x) => x.toFixed(6)).join('
 /**
  * Positions are world metres relative to the planet's centre.
  * `uwDepth(p)`: metres of water over `p` (negative above it): the pond's
- * water inside the pond, the sea's everywhere else, and none down a dug
+ * water inside the pond, the lake's and rivers' on Ember's Brew, the sea's everywhere else, and none down a dug
  * hole (`uUwPits`: world direction and radius of the holes nearest by).
  * `uwPath(depth, cosAir)`: length of the refracted ray.
  * `uwToSurface(up, toLight, depth)`: from a point `depth` under the sea to
@@ -71,10 +72,14 @@ uniform vec3 uUwCenter;
 uniform float uUwLevel;  // radius of the sea surface at the viewer
 uniform vec3 uUwPond;     // direction of the pond's centre
 uniform vec2 uUwPondSize; // radius of its water surface, and of its rim (m)
+uniform highp sampler2D uUwIsle; // level of Ember's Brew's own water (m over the mean sea)
+uniform mat3 uUwIsleFrame; // its right, north and up
+uniform float uUwRadius;  // of the mean sea
 uniform vec4 uUwPits[${MAX_DRY_PITS}];  // dug holes: direction and radius (m)
 const vec3 UW_K = ${vec3(attenuation())};
 const vec3 UW_DEEP = ${vec3(deepReflectance())};
 const float UW_ETA2 = ${(1 / SEA_OPTICS.ior ** 2).toFixed(6)};
+${EMBER_LEVEL_GLSL}
 float uwDepth(vec3 p) {
   float r = length(p);
   for (int i = 0; i < ${MAX_DRY_PITS}; i++) {
@@ -82,7 +87,8 @@ float uwDepth(vec3 p) {
     float along = dot(p, pit.xyz);
     if (pit.w > 0.0 && along > 0.0 && distance(p, pit.xyz * along) < pit.w) return -1.0;
   }
-  return (distance(p, uUwPond * r) < uUwPondSize.y ? uUwPondSize.x : uUwLevel) - r;
+  if (distance(p, uUwPond * r) < uUwPondSize.y) return uUwPondSize.x - r;
+  return max(uUwLevel, uUwRadius + emberLevel((p / r) * uUwIsleFrame, uUwIsle)) - r;
 }
 float uwPath(float depth, float cosAir) {
   return depth / sqrt(1.0 - (1.0 - cosAir * cosAir) * UW_ETA2);

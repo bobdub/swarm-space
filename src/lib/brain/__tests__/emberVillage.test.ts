@@ -39,7 +39,7 @@ describe("the finished village of Ember's Brew", () => {
       const near = Math.min(...things.map((t) => Math.hypot(planMetres(t)[0] - x, planMetres(t)[1] - z)), ...crops.map((c) => Math.hypot(c.x - x, c.z - z)));
       expect(near, p.id).toBeLessThan(12);
     }
-    expect(EMBER_PLACES.filter((p) => p.signed).map((p) => p.id)).toEqual(['lake']);
+    expect(EMBER_PLACES.filter((p) => p.signed).map((p) => p.id)).toEqual([]);
   });
 
   it('names who lies in every grave', () => {
