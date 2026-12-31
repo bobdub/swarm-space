@@ -48,6 +48,9 @@ export function makeSeaMaterial({ pond = false }: { pond?: boolean } = {}) {
     shininess: 80,
     depthWrite: false,
   });
+  // Still water as a plain colour and how much it covers, for a browser that can't run the shader (lib/brain/soft). The sea has
+  // its colour from the ground's own drawing there.
+  if (pond) mat.userData.softWater = [0.012, 0.075, 0.12, 0.75];
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms, reflection.uniforms, pitHoleUniforms);
     shader.vertexShader = shader.vertexShader

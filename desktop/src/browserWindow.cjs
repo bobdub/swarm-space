@@ -7,7 +7,7 @@ const { APP_ORIGIN, NEW_TAB, isAppUrl, toAppUrl, readAddress, showAddress, showP
 const { Tabs, PageHistory } = require('./tabs.cjs')
 const { WebTabs, showsWeb, newPrivate } = require('./webTabs.cjs')
 const { getLibrary } = require('./library.cjs')
-const { showContextMenu, showMainMenu } = require('./menus.cjs')
+const { showContextMenu, showEditMenu, showMainMenu } = require('./menus.cjs')
 const { staysOpen, stayedOpen } = require('./keepSharing.cjs')
 const { barAtBottom, whenBarMoves } = require('./barPlace.cjs')
 const { showTray, hideTray } = require('./tray.cjs')
@@ -357,6 +357,7 @@ class SwarmWindow {
       if (Object.hasOwn(actions, name)) actions[name](value)
     })
     this.window.webContents.on('did-finish-load', () => this.tell())
+    this.window.webContents.on('context-menu', (_event, params) => showEditMenu(this.window, this.window.webContents, params))
   }
 
   tell() {
@@ -624,4 +625,18 @@ function windowOfPage(contents) {
   return byPage.get(contents) ?? null
 }
 
-module.exports = { SwarmWindow, connectLibrary, everyWindow, showAnyWindow, windowOfPage }
+/** Gives a member's site or game, shown inside SWARM's page, its right-click menu. */
+function connectSite(contents) {
+  contents.on('context-menu', async (_event, params) => {
+    const host = contents.hostWebContents
+    const window = windowOfPage(host)?.window
+    if (!window) return
+    // The left button takes the focus into a site, the right one does not, and Paste would then reach nothing.
+    await host.executeJavaScript(
+      `[...document.querySelectorAll('webview')].find((each) => each.getWebContentsId() === ${contents.id})?.focus()`
+    ).catch(() => {})
+    if (!window.isDestroyed() && !contents.isDestroyed()) showEditMenu(window, contents, params)
+  })
+}
+
+module.exports = { SwarmWindow, connectLibrary, connectSite, everyWindow, showAnyWindow, windowOfPage }

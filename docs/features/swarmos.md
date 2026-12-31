@@ -53,6 +53,11 @@ beside it, said to be only the desktop, since the app does not start the image o
 - **A lock** (`lock`): the screen asks for the password again after *Sleep*, once it went dark by itself, from *Lock* in the menu and with the Windows key and L. It is the one password of the set-up, checked by
   `xsecurelock` against the system's own list, which `start-password` fills. `xss-lock` (openbox `autostart`) starts it. Without a
   password nothing is locked, and *Lock* says to choose one.
+- **Screenshots** (`screenshot`): the Print Screen key takes a picture of the whole screen, with Alt only of the window in front. It is
+  kept in *Pictures*, *Screenshots*, and is on the clipboard at once, so it can be pasted into a chat, a new post or a drawing program.
+  It goes nowhere else. Openbox runs it (`build.sh` puts it in the place of `scrot`, which Ubuntu's settings name and the image doesn't have). While
+  a menu is open, or the screen is locked, the keyboard belongs to that, and the key does nothing. `SwarmOS.deb`, `SwarmOS.rpm` and
+  `SwarmOS-Overlay.exe` leave the key to the system they run on.
 - **The screen stays on** (`screen-off`): X would turn it dark after ten minutes without a key or the mouse, and lock it, also in a
   call or while a gamepad is used. Behind the lock Chromium counts the browser's page as hidden and slows it down. So the screen
   goes dark by itself only after a time chosen under *Settings*, *When the screen goes dark* (kept in
@@ -420,7 +425,7 @@ list is uploaded after the packages. Never rename it, its fields or the three pa
 - The menu, the settings, the bar and the look come from `os/files/`, so the two stay the same. The menu leaves out what belongs to the
   system underneath: the Software Manager, the Update Manager, the App Center and the Personal Server (`start-menu-list`).
 - How: a screen inside the screen (`os/app/files/usr/bin/swarmos`). On Wayland, as on Ubuntu, that is Xwayland and the graphics chip can draw. On an X11
-  desktop it is Xephyr and the processor draws, so 3D worlds are slow there. SwarmOS chosen at the login has no such limit.
+  desktop it is Xephyr and the processor draws, so 3D worlds are slow there. Where the browser gets no WebGL at all, as in `SwarmOS.exe`, the Brain draws itself with the processor, coarser (`docs/BRAIN_UNIVERSE.md`, *Without WebGL*). SwarmOS chosen at the login has no such limit.
 
 ## On top of Windows
 

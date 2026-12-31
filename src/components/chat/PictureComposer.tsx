@@ -6,11 +6,10 @@ import {
   addPictures, getPictureDraft, removePicture, returnPictures, subscribePictureDrafts, takePictures,
 } from '@/lib/chat/pictures/pictureDraft';
 import type { PictureRef } from '@/lib/chat/pictures/pictureLine';
+import { pastedPictures, picturesIn } from '@/lib/chat/pictures/pastedPictures';
 import { loadPicture } from '@/lib/chat/pictures/chatPictures';
 import { PICTURE_ACCEPT } from '@/lib/chat/pictures/pictureSeal';
 import { cn } from '@/lib/utils';
-
-const picturesIn = (data: DataTransfer | null): File[] => [...data?.files ?? []].filter((f) => f.type.startsWith('image/'));
 
 /**
  * Pictures for a chat's next message, by button, paste or drop. Spread `zone`
@@ -27,9 +26,7 @@ export function usePictureComposer(key: string | null | undefined) {
 
   const zone = useMemo(() => ({
     onPaste: (e: React.ClipboardEvent) => {
-      // Office programs put a picture of the text beside the text: the words are meant.
-      if (e.clipboardData.types.includes('text/plain')) return;
-      const files = picturesIn(e.clipboardData);
+      const files = pastedPictures(e.clipboardData);
       if (files.length) { e.preventDefault(); add(files); }
     },
     onDragOver: (e: React.DragEvent) => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); },

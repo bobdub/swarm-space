@@ -302,6 +302,7 @@ function makeInks(onGround: boolean): THREE.MeshStandardMaterial {
     vertexColors: true, roughness: 0.95, emissive: '#ffffff', emissiveIntensity: 0.14,
     polygonOffset: onGround, polygonOffsetFactor: GROUND_NUDGE.factor, polygonOffsetUnits: GROUND_NUDGE.units,
   });
+  m.userData.softGlow = 'emissive';
   m.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance *= vColor.rgb;',
