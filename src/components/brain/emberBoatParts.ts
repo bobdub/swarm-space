@@ -15,7 +15,7 @@ const rod = (r: number, h: number, x = 0, y = 0, z = 0) => new THREE.CylinderGeo
 
 /** The hull's skin, seen from outside and from the deck. */
 function hull(): THREE.BufferGeometry {
-  const LONG = 22, ROUND = 8, keel = 0.14, rail = SHIP.deck + 0.42;
+  const LONG = 22, ROUND = 8, keel = 0.14, rail = SHIP.deck + SHIP.rail;
   const pos: number[] = [], idx: number[] = [];
   for (const outer of [true, false]) {
     const base = pos.length / 3;

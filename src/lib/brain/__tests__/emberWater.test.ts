@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { EARTH_RADIUS } from '../earth';
 import { EMBER_BRIDGES, EMBER_PROPS, EMBER_SHIP, EMBER_TRACES, bridgeAxis, bridgeRiseAt, emberIsleNormal, planMetres, planNormal, traceLine } from '../emberIsle/emberIslePlan';
 import { EMBER_DRY, EMBER_GRID, STEP_M, emberBankAt, emberLevelMap, emberWater, emberWaterDepthAt, emberWaterGroundAt, emberWaterLevelAt } from '../emberIsle/emberWater';
 import { SHIP, emberBoatDecks, shipHalfBeam } from '../emberIsle/emberBoats';
@@ -78,9 +79,19 @@ describe("the water of Ember's Brew", () => {
       const n = at(...p), next = Math.max(groundElevationAt(n), deck.elevationAt(n) ?? -Infinity);
       expect(Math.abs(next - feet), String(p)).toBeLessThan(0.4);
       feet = next;
-      expect(walls.confine!(n, feet, 0.3), String(p)).toBeNull();
+      for (const w of [walls, deck]) expect(w.confine!(n, feet, 0.3), String(p)).toBeNull();
     }
     expect(feet).toBeGreaterThan(waterLevelAt(at(0, 0)) + 0.8);
+    // Her rail keeps you aboard all the way round, but for the gangplank; over it you may jump.
+    const metres = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) * EARTH_RADIUS;
+    for (let z = SHIP.stern; z <= SHIP.bow; z += 0.2) for (const k of [-1, 1]) {
+      if (k < 0 && z >= SHIP.plank.z0 && z <= SHIP.plank.z1) continue;
+      const edge = at(k * shipHalfBeam(z), z), stop = deck.confine!(edge, feet, 0.3);
+      expect(stop, String(z)).not.toBeNull();
+      expect(deck.elevationAt(stop!), String(z)).not.toBeNull();
+      expect(metres(stop!, edge), String(z)).toBeGreaterThan(0.25);
+      expect(deck.confine!(edge, feet + 0.6, 0.3)).toBeNull();
+    }
     // She floats clear of both banks, with water under all of her.
     for (let z = SHIP.stern; z <= SHIP.bow; z += 0.5) for (const k of [-1, 1]) expect(emberWaterDepthAt(at(k * shipHalfBeam(z), z)), String(z)).toBeGreaterThan(0.4);
   });
