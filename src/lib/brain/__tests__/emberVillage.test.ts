@@ -35,7 +35,7 @@ describe("the finished village of Ember's Brew", () => {
       const p = trace(s.house.id).points;
       return [(p[0][0] + p[2][0]) / 2, (p[0][1] + p[2][1]) / 2] as const;
     }), ...EMBER_BRIDGES.map((b) => b.at), [480, 386] as const];
-    const crops = Object.values(emberCrops()).flat();
+    const crops = [...Object.values(emberCrops()).flat(), ...traceLine(trace('lake')).map(([x, z]) => ({ x, z }))];
     for (const p of EMBER_PLACES.filter((q) => !q.signed)) {
       const [x, z] = planMetres(p.at);
       const near = Math.min(...things.map((t) => Math.hypot(planMetres(t)[0] - x, planMetres(t)[1] - z)), ...crops.map((c) => Math.hypot(c.x - x, c.z - z)));
@@ -54,8 +54,8 @@ describe("the finished village of Ember's Brew", () => {
     expect(Object.keys(EMBER_SIGNS)).toEqual(EMBER_PROPS.filter((p) => p.kind === 'signpost').map((p) => p.id));
     // Down the main road and up the throne road.
     const walk = emberWalk([430, 641], [955, 640]).metres;
-    expect(walk).toBeGreaterThan(126);
-    expect(walk).toBeLessThan(132);
+    expect(walk).toBeGreaterThan(180);
+    expect(walk).toBeLessThan(260);
     for (const id of Object.keys(EMBER_SIGNS)) for (const arm of signArms(id)) {
       // The books' own miles, or nothing: never the island's metres.
       if (arm.far !== undefined) expect(arm.far, `${id} ${arm.name}`).toMatch(/^(just over )?\d+½? miles$/);
@@ -160,7 +160,7 @@ describe('wild rocks and trees', () => {
         return t.kind === 'field' && m[0] > p[0][0] && m[0] < p[2][0] && m[1] < p[0][1] && m[1] > p[2][1];
       });
     };
-    for (const i of wildPatchesNear(EMBER_ISLE_CENTRE, 260)) {
+    for (const i of wildPatchesNear(EMBER_ISLE_CENTRE, 420)) {
       const patch = wildPatch(i);
       if (!patch) continue;
       for (const piece of patch.pieces) {

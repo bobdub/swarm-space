@@ -8,10 +8,10 @@ import { sampleSurfaceClass } from '../surfaceClass';
 import { sampleMapSurface } from '../mapSurface';
 import { getMapLandmarks } from '../mapLandmarks';
 import { skyCadenceAt } from '../skyCadence';
-import { EMBER_ISLE_CENTRE, EMBER_THAW_OUTER_M } from '../emberIsle/emberIsleSite';
+import { EMBER_ISLE_CENTRE, EMBER_ISLE_LANDS, EMBER_THAW_M } from '../emberIsle/emberIsleSite';
 import { emberBankAt } from '../emberIsle/emberWater';
 import {
-  bridgeAxis, bridgeRiseAt, EMBER_BRIDGES, EMBER_ISLE_NORTH, EMBER_PLACES, EMBER_PROPS, EMBER_TRACES, emberIsleNormal, onEmberTrace, planMetres, planNormal, traceLine,
+  PLACE_METRES_PER_UNIT, planPoint, SPREAD, bridgeAxis, bridgeRiseAt, EMBER_BRIDGES, EMBER_ISLE_NORTH, EMBER_PLACES, EMBER_PROPS, EMBER_TRACES, emberIsleNormal, onEmberTrace, planMetres, planNormal, traceLine,
 } from '../emberIsle/emberIslePlan';
 
 const arcM = (a: Vec3, b: Vec3) => Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))) * EARTH_RADIUS;
@@ -30,14 +30,14 @@ describe("Ember's Brew island", () => {
 
   it('has a day and a night, so the Sun rises on it', () => {
     const h = skies();
-    // Full daylight by noon, and a dark night to rise from.
-    expect(Math.max(...h.map((s) => s.daylight))).toBeGreaterThan(0.9);
+    // Low, golden daylight at noon, so near the pole, and a dark night to rise from.
+    expect(Math.max(...h.map((s) => s.daylight))).toBeGreaterThan(0.65);
     expect(Math.min(...h.map((s) => s.solarElevation))).toBeLessThan(-0.2);
-    expect(h.filter((s) => s.solarElevation > 0).length / h.length).toBeGreaterThan(0.18);
+    expect(h.filter((s) => s.solarElevation > 0).length / h.length).toBeGreaterThan(0.15);
   });
 
   it("is well out of the dragons' reach", () => {
-    expect(arcM(EMBER_ISLE_CENTRE, dragonHabitat()) - EMBER_THAW_OUTER_M).toBeGreaterThan(400);
+    for (const l of EMBER_ISLE_LANDS) expect(arcM(l.center, dragonHabitat()) - l.radiusM - EMBER_THAW_M[1]).toBeGreaterThan(400);
   });
 
   it("has the dragons' mountain as solid ground across the water", () => {
@@ -51,12 +51,40 @@ describe("Ember's Brew island", () => {
   });
 
   it('is an island of its own: sea all round, no natural land near', () => {
-    for (const n of round(260)) expect(groundElevationAt(n)).toBeLessThan(-1);
-    for (let m = 0; m <= 400; m += 20) for (const n of round(m)) expect(sampleBaseContinents(n)).toBeLessThan(COAST_VALUE);
+    // How far this is outside the island's two discs (m).
+    const past = (n: Vec3) => Math.min(...EMBER_ISLE_LANDS.map((l) => arcM(l.center, n) - l.radiusM));
+    let land = 0;
+    for (let x = -480; x <= 480; x += 10) for (let z = -540; z <= 480; z += 10) {
+      const n = emberIsleNormal(x, z), m = past(n);
+      if (m < 40) expect(sampleBaseContinents(n)).toBeLessThan(COAST_VALUE);
+      if (m > 15 && m < 40) expect(groundElevationAt(n)).toBeLessThan(0);
+      if (m < 40 && groundElevationAt(n) > 0) land += 100;
+    }
+    // Five times the 87,900 m² it had at first, as the owner asked, with the village at the roost's end.
+    expect(land / 87_900).toBeGreaterThan(4.8);
+    expect(land / 87_900).toBeLessThan(5.3);
+    expect(groundElevationAt(emberIsleNormal(0, 300))).toBeGreaterThan(0);
+    expect(groundElevationAt(emberIsleNormal(0, -400))).toBeGreaterThan(0);
+  });
+
+  it('keeps every place the size it was built to, and no two places run into each other', () => {
+    const m = (p: readonly [number, number]) => planMetres(p);
+    for (const [x, y, a, b] of SPREAD) {
+      const [l, r, u, d] = [m([x - a, y]), m([x + a, y]), m([x, y - b]), m([x, y + b])];
+      expect(r[0] - l[0], `${x},${y}`).toBeCloseTo(2 * a * PLACE_METRES_PER_UNIT, 3);
+      expect(u[1] - d[1], `${x},${y}`).toBeCloseTo(2 * b * PLACE_METRES_PER_UNIT, 3);
+    }
+    for (let x = 40; x <= 1140; x += 13) for (let y = 60; y <= 940; y += 13) {
+      expect(SPREAD.filter(([u, v, a, b]) => Math.hypot((x - u) / a, (y - v) / b) < 1).length).toBeLessThan(2);
+      const back = planPoint(planMetres([x, y]));
+      expect(Math.hypot(back[0] - x, back[1] - y), `${x},${y}`).toBeLessThan(1e-6);
+    }
   });
 
   it('is green ground, not polar ice', () => {
-    for (let m = 0; m <= 260; m += 20) for (const n of round(m)) expect(sampleSurfaceClass(n)).not.toBe('ice');
+    for (const l of EMBER_ISLE_LANDS) for (let m = 0; m <= 420; m += 20) for (const n of round(m)) {
+      if (arcM(l.center, n) < l.radiusM) expect(sampleSurfaceClass(n)).not.toBe('ice');
+    }
     expect(sampleMapSurface(EMBER_ISLE_CENTRE)).toBe('land');
   });
 
@@ -98,7 +126,12 @@ describe("Ember's Brew island", () => {
         expect(off, p.id).toBeLessThan(4.5);
         continue;
       }
-      expect(Math.min(...EMBER_PLACES.map((s) => arcM(planNormal(s.at), n))), p.id).toBeLessThan(12);
+      if (p.kind === 'mushroom') {
+        const [x, z] = planMetres(p.at);
+        expect(Math.min(...ways.flat().map((w) => Math.hypot(w[0] - x, w[1] - z))), p.id).toBeLessThan(9); // each marks where a path goes off
+        continue;
+      }
+      expect(Math.min(...EMBER_PLACES.map((s) => arcM(planNormal(s.at), n))), p.id).toBeLessThan(p.id === 'plug' ? 25 : 12); // the plug: in the middle of the lake
     }
   });
 

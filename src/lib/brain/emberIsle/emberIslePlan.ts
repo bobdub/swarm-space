@@ -3,7 +3,8 @@
  * on its island: each place, road and stream of the story's map.
  *
  * The plan is written in the units of that map (x to the right, y down, the
- * dragon's mountain off the top) and laid on the ground at `METRES_PER_UNIT`,
+ * dragon's mountain off the top) and laid on the ground at `METRES_PER_UNIT`
+ * between the places and at `PLACE_METRES_PER_UNIT` inside each (`SPREAD`),
  * its top towards the mountain. The mountain itself, with Ember's Throne, is the
  * dragons' roost across the water (`dragons.ts`); the road to it ends at the shore. Roads, fields and
  * water are marks on the ground, with a signpost at each place; the houses stand on their outlines here
@@ -32,8 +33,67 @@ export interface Trace {
 /** `signed` while only a signpost can show where it is: each comes down once the place itself stands there. */
 export interface EmberPlace { id: string; label: string; at: PlanPoint; signed?: true }
 
-const MIDDLE: PlanPoint = [560, 480];
-export const METRES_PER_UNIT = 0.24;
+const MIDDLE: PlanPoint = [560, 510];
+/** Between the places the plan is spread over the whole island; at a place it keeps the size people and houses have. */
+export const METRES_PER_UNIT = 0.47;
+export const PLACE_METRES_PER_UNIT = 0.24;
+
+/**
+ * The places, each an ellipse of the plan [x, y, half width, half height]. Inside one, everything lies as far apart
+ * in metres as it was built to. In the ring round it the ground catches up, so lines run on without a break and never
+ * cross where they did not. Houses, bridges and all that belongs together must be inside one, and no two overlap (tested).
+ */
+export const SPREAD: readonly (readonly [x: number, y: number, a: number, b: number])[] = [
+  [436, 380, 134, 105], // the scarecrow's: well, mansion, barn and Little Ember's grave
+  [728, 395, 74, 70], // Toad's bridge and the stumps
+  [946, 436, 20, 18], // the turn to the lake
+  [904, 515, 26, 26], // the rope tree and its shore
+  [778, 526, 34, 22], // the fishing stand and its shore
+  [743, 600, 85, 38], // Sue's
+  [500, 572, 70, 58], // Nate's stand and the tobacco
+  [392, 645, 20, 20], // the turn to the farm
+  [429, 779, 125, 88], // the farm
+  [245, 652, 100, 75], // Frog's bridge and the chopped tree
+  [194, 541, 24, 24], // the Tree of Fruit
+  [98, 768, 58, 74], // Cane's and the still
+  [212, 908, 46, 38], // Poe and Rose's
+  [750, 802, 34, 26], // the honey bees
+  [985, 738, 145, 104], // Potions of Ale, Jill's and the ship
+  [950, 130, 62, 62], // the gate
+];
+const INNER = PLACE_METRES_PER_UNIT / METRES_PER_UNIT;
+/** The ring reaches this many times as far as the place itself; less where another place is nearer (`outer`). */
+const RING = 1.7;
+/** Shares of the way from the places' middles at which two ellipses would touch: how far `i` may reach. */
+const outer = SPREAD.map(([x, y, a, b], i) => SPREAD.reduce((m, [u, v, c, d], j) => {
+  if (i === j) return m;
+  const l = Math.hypot(u - x, v - y), [dx, dy] = [(u - x) / l, (v - y) / l];
+  // Half widths of both across the line between them.
+  const [p, q] = [Math.hypot(a * dx, b * dy), Math.hypot(c * dx, d * dy)];
+  return Math.min(m, 1 + ((l / (p + q)) - 1) * 0.98);
+}, RING));
+/** The plan drawn out between the places, still in plan units. */
+function spread([x, y]: PlanPoint): PlanPoint {
+  for (let i = 0; i < SPREAD.length; i++) {
+    const [cx, cy, a, b] = SPREAD[i];
+    const d = Math.hypot((x - cx) / a, (y - cy) / b);
+    if (d >= outer[i]) continue;
+    const k = d <= 1 ? INNER : (INNER + ((outer[i] - INNER) * (d - 1)) / (outer[i] - 1)) / d;
+    return [cx + (x - cx) * k, cy + (y - cy) * k];
+  }
+  return [x, y];
+}
+/** The point of the plan that `spread` puts here. */
+function gather([x, y]: PlanPoint): PlanPoint {
+  for (let i = 0; i < SPREAD.length; i++) {
+    const [cx, cy, a, b] = SPREAD[i];
+    const d = Math.hypot((x - cx) / a, (y - cy) / b);
+    if (d >= outer[i]) continue;
+    const k = d <= INNER ? 1 / INNER : (1 + ((d - INNER) * (outer[i] - 1)) / (outer[i] - INNER)) / d;
+    return [cx + (x - cx) * k, cy + (y - cy) * k];
+  }
+  return [x, y];
+}
 
 /** Earth-local tangent at the island's middle, towards the dragons' roost (the South Pole). */
 export const EMBER_ISLE_NORTH: Vec3 = (() => {
@@ -54,8 +114,13 @@ export function emberIsleNormal(right: number, north: number): Vec3 {
 }
 
 /** Metres right of and north of the island's middle for a point of the plan. */
-export const planMetres = ([x, y]: PlanPoint): [number, number] =>
-  [(x - MIDDLE[0]) * METRES_PER_UNIT, (MIDDLE[1] - y) * METRES_PER_UNIT];
+export const planMetres = (p: PlanPoint): [number, number] => {
+  const [x, y] = spread(p);
+  return [(x - MIDDLE[0]) * METRES_PER_UNIT, (MIDDLE[1] - y) * METRES_PER_UNIT];
+};
+/** The point of the plan at these metres right of and north of the middle. */
+export const planPoint = ([right, north]: readonly [number, number]): PlanPoint =>
+  gather([right / METRES_PER_UNIT + MIDDLE[0], MIDDLE[1] - north / METRES_PER_UNIT]);
 
 export const planNormal = (p: PlanPoint): Vec3 => emberIsleNormal(...planMetres(p));
 
@@ -72,7 +137,7 @@ export const EMBER_PLACES: readonly EmberPlace[] = [
   { id: 'fishing-stand', label: 'Fishing stand', at: [752, 535] },
   { id: 'toad-bridge', label: "Toad's bridge", at: [735, 395] },
   { id: 'stump', label: 'The stump', at: [682, 419] },
-  { id: 'pumpkins', label: 'Pumpkin patch', at: [605, 448] },
+  { id: 'pumpkins', label: 'Pumpkin patch', at: [587, 412] },
   { id: 'scarecrow', label: 'Scarecrow', at: [484, 368] },
   { id: 'well', label: 'Well of Souls', at: [462, 398] },
   { id: 'mansion', label: "Scarecrow's mansion", at: [425, 322] },
@@ -80,7 +145,7 @@ export const EMBER_PLACES: readonly EmberPlace[] = [
   { id: 'ember-grave', label: "Little Ember's grave", at: [512, 335] },
   { id: 'sue', label: "Sue's hut", at: [668, 588] },
   { id: 'graves', label: 'Jack and Sue', at: [806, 588] },
-  { id: 'blueberries', label: 'Blueberry patch', at: [595, 572] },
+  { id: 'blueberries', label: 'Blueberry patch', at: [609, 601] },
   { id: 'stand', label: "Nate's stand", at: [466, 612] },
   { id: 'farm', label: "Farmer Bill's farm", at: [438, 738] },
   { id: 'frog-bridge', label: "Frog's bridge", at: [325, 610] },
@@ -125,6 +190,13 @@ export const EMBER_BEE_FLOWERS: readonly PlanPoint[] = Array.from({ length: 14 }
   return [EMBER_HIVE[0] + Math.cos(a) * r, EMBER_HIVE[1] + Math.sin(a) * r];
 });
 
+/** The blueberry patch, between Nate's stand and Sue's: its corners, and where its bushes stand in two rows of twelve. */
+const BLUEBERRIES: readonly [PlanPoint, PlanPoint] = [[584, 590], [634, 612]];
+const blueberryAt = (column: number, row: number): PlanPoint => {
+  const [[x0, z1], [x1, z0]] = [planMetres(BLUEBERRIES[0]), planMetres(BLUEBERRIES[1])];
+  return planPoint([x0 + ((x1 - x0) * (column + 0.5)) / 12, z1 + ((z0 - z1) * (row + 0.5)) / 2]);
+};
+
 export const EMBER_PROPS: readonly EmberProp[] = [
   // The bartender lies behind the bar, where the overgrown trail starts and the ship docks.
   { id: 'jack', kind: 'grave', at: [775, 584], clearM: 1.5, name: 'Jack',
@@ -165,7 +237,7 @@ export const EMBER_PROPS: readonly EmberProp[] = [
   { id: 'rope-tree', kind: 'ropeTree', at: [903, 512], turn: -Math.PI * 0.62, clearM: 3 },
   { id: 'frog', kind: 'frog', at: [306, 617], turn: 0.7, clearM: 1 },
   { id: 'toad', kind: 'toad', at: [742, 401], turn: -0.6, clearM: 1 },
-  ...([[886, 822, 0.4], [921, 812, 2.2], [945, 815, -1.1], [905, 834, 1.5]] as const).map(([x, y, turn], i): EmberProp => ({ id: `cow-${i}`, kind: 'cow', at: [x, y], turn, clearM: 1.6 })),
+  ...([[893, 812, 0.4], [921, 812, 2.2], [945, 815, -1.1], [908, 826, 1.5]] as const).map(([x, y, turn], i): EmberProp => ({ id: `cow-${i}`, kind: 'cow', at: [x, y], turn, clearM: 1.6 })),
   { id: 'farm-gate', kind: 'farmGate', at: [411, 722], clearM: 2.5 },
   { id: 'jugs', kind: 'jugs', at: [447, 770], clearM: 0.8 },
   { id: 'ice-rose', kind: 'iceRose', at: [228, 893], turn: Math.PI, clearM: 1.2 },
@@ -187,7 +259,7 @@ export const EMBER_PROPS: readonly EmberProp[] = [
   // The last two bushes, beside the tobacco.
   ...([[456, 574], [469, 588]] as const).map(([x, y], i): EmberProp => ({ id: `last-bush-${i}`, kind: 'blueberry', at: [x, y], turn: i * 2, clearM: 0.9 })),
   // Two rows of bushes in the blueberry patch.
-  ...Array.from({ length: 12 }, (_, i): EmberProp => ({ id: `blueberry-${i}`, kind: 'blueberry', at: [563 + (i % 6) * 14, 595 + Math.floor(i / 6) * 13], turn: i * 1.9, clearM: 0.9 })),
+  ...Array.from({ length: 24 }, (_, i): EmberProp => ({ id: `blueberry-${i}`, kind: 'blueberry', at: blueberryAt(i % 12, Math.floor(i / 12)), turn: i * 1.9, clearM: 0.9 })),
 ];
 
 export interface EmberBridge {
@@ -210,10 +282,17 @@ export const EMBER_BRIDGES: readonly EmberBridge[] = [
 /** Height of a bridge's deck over the ground, `along` metres from its middle. */
 export const bridgeRise = (b: EmberBridge, along: number): number => b.crownM * (0.5 + 0.5 * Math.cos((Math.PI * along) / b.halfM));
 
+/** The pumpkin patch, from the scarecrow to the stump: its corners, and the fence behind it and at its far end. */
+const PUMPKINS: readonly [PlanPoint, PlanPoint] = [[462, 352], [664, 402]];
+function pumpkinFence(): readonly PlanPoint[] {
+  const [[, north], [east, south]] = PUMPKINS.map(planMetres), west = planMetres([511, 352])[0];
+  return ([[west, north + 1.2], [east + 1, north + 1.2], [east + 1, south]] as const).map(planPoint);
+}
+
 /** Rail fences: posts and two rails along each line, open where the line is. */
 export const EMBER_FENCES: readonly { id: string; points: readonly PlanPoint[] }[] = [
   { id: 'pasture', points: [[899, 797], [850, 806], [858, 846], [972, 830], [962, 784], [918, 793]] },
-  { id: 'pumpkins', points: [[511, 351], [679, 351], [679, 410]] },
+  { id: 'pumpkins', points: pumpkinFence() },
   { id: 'farm-west', points: [[402, 722], [338, 722], [338, 838], [396, 838]] },
   { id: 'farm-east', points: [[420, 722], [520, 722], [520, 800]] },
   { id: 'jack-and-sue', points: [[767, 594], [767, 575], [793, 575], [793, 594]] },
@@ -229,23 +308,26 @@ const ring = (x: number, y: number, rx: number, ry: number): readonly PlanPoint[
   Array.from({ length: 12 }, (_, i): PlanPoint => [x + Math.cos((i * Math.PI) / 6) * rx, y + Math.sin((i * Math.PI) / 6) * ry]);
 const building = (id: string, x: number, y: number, w: number, h: number): Trace =>
   ({ id, kind: 'building', points: rect(x, y, w, h), widthM: 0.5, closed: true, straight: true });
-const field = (id: string, x: number, y: number, w: number, h: number): Trace =>
-  ({ id, kind: 'field', points: rect(x, y, w, h), widthM: 0.6, closed: true, straight: true });
+/** Square on the ground between two corners, top left and bottom right, wherever those lie. */
+const field = (id: string, from: PlanPoint, to: PlanPoint): Trace => {
+  const [[x0, z1], [x1, z0]] = [planMetres(from), planMetres(to)];
+  return { id, kind: 'field', points: [[x0, z1], [x1, z1], [x1, z0], [x0, z0]].map((m) => planPoint([m[0], m[1]])), widthM: 0.6, closed: true, straight: true };
+};
 
 /** Drawn in this order, so a road lies over the water it crosses. */
 export const EMBER_TRACES: readonly Trace[] = [
   // Out of the cave behind the troll, under Frog's bridge and down to the shore: above the cave it runs underground.
-  { id: 'frog-stream', kind: 'water', widthM: 3.5, depthM: 0.95, points: [[285, 619], [285, 646], [272, 740], [300, 880], [330, 1080], [350, 1450]] },
+  { id: 'frog-stream', kind: 'water', widthM: 3.5, depthM: 0.95, points: [[285, 619], [285, 646], [272, 740], [300, 880], [285, 965], [180, 1015], [0, 1045], [-200, 1060], [-420, 1065]] },
   // It widens behind the bar, where Cliff's ship lies.
-  { id: 'bar-stream', kind: 'water', widthM: 3.5, depthM: 0.95, pools: [{ at: planMetres(EMBER_SHIP), longM: 6, widthM: 8.4, depthM: EMBER_SHIP_DEPTH_M }], points: [[1118, 430], [1106, 520], [1107, 610], [1094, 690], [1080, 775], [1062, 860], [1090, 1040], [1160, 1300]] },
-  { id: 'lake', kind: 'water', widthM: 3, depthM: 2.4, closed: true, points: ring(840, 478, 78, 36) },
-  { id: 'lake-stream', kind: 'water', widthM: 2.6, depthM: 0.8, points: [[764, 474], [736, 440], [712, 400], [690, 335], [610, 304], [520, 300], [440, 282], [392, 230], [366, 120], [330, -60], [230, -420]] },
-  field('corn-field', 185, 825, 110, 76),
+  { id: 'bar-stream', kind: 'water', widthM: 3.5, depthM: 0.95, pools: [{ at: planMetres(EMBER_SHIP), longM: 6, widthM: 8.4, depthM: EMBER_SHIP_DEPTH_M }], points: [[1118, 430], [1106, 520], [1107, 610], [1094, 690], [1080, 775], [1062, 860], [1090, 945], [1200, 1000], [1380, 1030], [1590, 1040]] },
+  { id: 'lake', kind: 'water', widthM: 3, depthM: 4, closed: true, points: ring(840, 478, 78, 36) },
+  { id: 'lake-stream', kind: 'water', widthM: 2.6, depthM: 0.8, points: [[764, 474], [736, 440], [712, 400], [690, 335], [610, 304], [520, 300], [440, 282], [330, 262], [200, 240], [20, 230], [-160, 215], [-420, 210]] },
+  field('corn-field', [152, 787], [240, 860]),
   // The scarecrow stands among them, and a few lie by the way up to the throne, where a left leads to the lake.
-  field('pumpkin-field', 568.5, 385.5, 213, 61),
-  field('road-pumpkins', 916, 388, 42, 22),
-  field('blueberry-field', 598, 602, 92, 34),
-  field('tobacco-field', 505, 556, 84, 50),
+  field('pumpkin-field', ...PUMPKINS),
+  field('road-pumpkins', [895, 377], [935, 397]),
+  field('blueberry-field', BLUEBERRIES[0], BLUEBERRIES[1]),
+  field('tobacco-field', [463, 531], [547, 581]),
   { id: 'main-road', kind: 'road', widthM: 4, points: [[60, 640], [180, 630], [285, 633], [430, 641], [560, 640], [760, 641], [955, 640], [990, 642]] },
   { id: 'throne-road', kind: 'road', widthM: 3, points: [[955, 640], [980, 530], [960, 440], [950, 392], [985, 350], [1022, 310], [985, 270], [945, 235], [965, 180], [945, 112]] },
   { id: 'farm-lane', kind: 'path', widthM: 2.4, points: [[400, 638], [400, 690], [430, 762]] },
@@ -269,24 +351,27 @@ export const EMBER_TRACES: readonly Trace[] = [
 
 /** A trace as ground points about `stepM` apart, in metres right and north of the middle. */
 export function traceLine(t: Trace, stepM = 2): [number, number][] {
-  const p = t.points.map(planMetres);
+  // A curve is drawn on the plan and laid on the ground point by point, so it keeps its shape at every place.
+  const p = t.straight ? t.points.map(planMetres) : t.points;
+  const lay = t.straight ? (q: PlanPoint): [number, number] => [q[0], q[1]] : planMetres;
+  const scale = t.straight ? 1 : METRES_PER_UNIT * 1.4;
   const n = p.length;
   const get = (i: number) => (t.closed ? p[(i + n) % n] : p[Math.max(0, Math.min(n - 1, i))]);
   const out: [number, number][] = [];
   const legs = t.closed ? n : n - 1;
   for (let i = 0; i < legs; i++) {
     const [a, b, c, d] = [get(i - 1), get(i), get(i + 1), get(i + 2)];
-    const steps = Math.max(1, Math.ceil(Math.hypot(c[0] - b[0], c[1] - b[1]) / stepM));
+    const steps = Math.max(1, Math.ceil((Math.hypot(c[0] - b[0], c[1] - b[1]) * scale) / stepM));
     for (let k = 0; k < steps; k++) {
       const u = k / steps;
       // Catmull-Rom through the points, or the straight side of a building.
       const mix = (j: 0 | 1) => t.straight
         ? b[j] + (c[j] - b[j]) * u
         : 0.5 * (2 * b[j] + (c[j] - a[j]) * u + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * u * u + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * u * u * u);
-      out.push([mix(0), mix(1)]);
+      out.push(lay([mix(0), mix(1)]));
     }
   }
-  out.push(t.closed ? out[0] : p[n - 1]);
+  out.push(t.closed ? out[0] : lay(p[n - 1]));
   return out;
 }
 
@@ -353,7 +438,7 @@ function clearDiscs() {
 export function emberMetres(n: Vec3): [number, number] | null {
   const dot = (v: Vec3) => n[0] * v[0] + n[1] * v[1] + n[2] * v[2];
   const up = dot(EMBER_ISLE_CENTRE);
-  if (up < 0.98) return null;
+  if (up < 0.9) return null;
   // Arc metres from the middle, as `emberIsleNormal` lays them out.
   const [r, f] = [dot(RIGHT), dot(EMBER_ISLE_NORTH)];
   const s = Math.hypot(r, f);

@@ -11,11 +11,12 @@
  * mined-out pit is never free and a crowded planet never runs away.
  */
 /**
- * Dry blocks on the Earth (no ocean, no beach), counted once over 400,000
- * evenly spread points and written down, so every device uses one number and
- * nothing is scanned at buy time. `realEstatePricing.test.ts` counts it again.
+ * Dry blocks on the Earth (no ocean, no beach), counted once and
+ * written down, so every device uses one number and nothing is scanned at buy
+ * time. `realEstatePricing.test.ts` counts it again: last taken from there on
+ * 1 January 2027, when Ember's Brew grew.
  */
-export const BUILDABLE_BLOCKS = 1_513_000;
+export const BUILDABLE_BLOCKS = 1_558_000;
 
 export const PRICE_FLOOR = 0.25;
 export const PRICE_CEILING = 10;

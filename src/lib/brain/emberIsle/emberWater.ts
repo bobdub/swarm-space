@@ -20,7 +20,7 @@ export const BANK_M = 1.3;
 /** How far the water stands below the lowest ground beside it (m). */
 const FREEBOARD_M = 0.3;
 /** Grid squares each way from the island's middle. */
-const HALF = 380;
+const HALF = 760;
 export const EMBER_GRID = HALF * 2 + 1;
 /** A river's bed runs this far out under the sea before it ends. */
 const SEA_END_M = -0.9;
@@ -171,7 +171,7 @@ const PER_RADIAN = (EARTH_RADIUS / STEP_M).toFixed(4), TO_EDGE = (HALF + 0.5).to
 /** `emberLevel(v, map)`: the level under a direction given as its shares along the island's right, north and up. */
 export const EMBER_LEVEL_GLSL = /* glsl */ `
   float emberLevel(vec3 v, highp sampler2D map) {
-    if (v.z < 0.985) return ${EMBER_DRY.toFixed(1)};
+    if (v.z < 0.96) return ${EMBER_DRY.toFixed(1)};
     float s = max(length(v.xy), 1e-7);
     vec2 at = (v.xy * (atan(s, v.z) * ${PER_RADIAN} / s) + ${TO_EDGE}) / ${EMBER_GRID.toFixed(1)};
     if (at.x < 0.0 || at.y < 0.0 || at.x > 1.0 || at.y > 1.0) return ${EMBER_DRY.toFixed(1)};
@@ -184,7 +184,7 @@ const glsl = (v: Vec3) => `vec3(${v.map((x) => x.toFixed(8)).join(', ')})`;
 export const EMBER_CUT_GLSL = /* glsl */ `
   bool emberCut(vec3 n, sampler2D mask) {
     float up = dot(n, ${glsl(EMBER_ISLE_CENTRE)});
-    if (up < 0.985) return false;
+    if (up < 0.96) return false;
     vec2 m = vec2(dot(n, ${glsl(EMBER_ISLE_RIGHT)}), dot(n, ${glsl(EMBER_ISLE_NORTH)}));
     float s = max(length(m), 1e-7);
     m *= atan(s, up) * ${PER_RADIAN} / s;

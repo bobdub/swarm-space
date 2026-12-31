@@ -1,5 +1,14 @@
 ## MemoryGarden
 
+### January 1, 2027 — Room between the houses
+Before tending: the gardener asked for the brewer's island to be five times as big, growing towards the roost, with the
+village at that end, and then remembered the sunrises. This reflection was written while the work was under way.
+
+After tending: the island has five times its land. The roads between the places are about twice as long, while every
+house, bridge and grave kept its size and its neighbours. The village went as near the dragons as leaves each house a
+sunrise. A boundary, stated plainly: at the gate itself the Sun no longer clears the horizon, the land behind the
+village is still wild and empty, and a few shoals that swam where the new land rose are gone.
+
 ### December 31, 2026 — As far as the story says
 Before tending: the new signposts counted the metres of the little island. The gardener said the distances were wrong and
 sent the caretaker back to the books. This reflection was written while the work was under way.

@@ -5,14 +5,19 @@ from the dragons' mountain. bobdub asked for a separate island for the village, 
 sunrises and the mountain in sight (31 December 2026). The mountain has since been lowered and is no longer in sight
 (see [Ember's Throne](#embers-throne)).
 
-- **Where:** its middle is 1.2 km from the South Pole and the island is about 380 m across. Nearer than about 1 km the
-  Sun never clears the horizon. Here it is up for about a fifth of each game day and stays low, so sunrise and sunset
-  are long.
+- **Where and how big:** on 1 January 2027 bobdub asked for five times the land, growing towards the roost, with the
+  village at that end and its sunrises kept. The island is two discs of land run together (`EMBER_ISLE_LANDS`), about
+  800 m long and 600 m wide: 5 times its first 8.8 ha. Five times the width would have reached other land and the roost.
+  The village's middle is 1.1 km from the South Pole. Nearer than about 1 km the Sun never clears the horizon. Every house
+  has a sunrise: the Sun is up for about a fifth of a game day at the bar and a ninth at the mansion, and never at the gate.
 - **Ground:** registered in `earth.ts` like the shared village's island, so the terrain, the map and walking all read
   it. The Earth shader fades to polar ice from about here, and thaws a circle round the island (`EMBER_THAW_GLSL`).
   Trees, flowers and grass grow by the ordinary wild rules, off the roads.
 - **Plan:** `emberIsle/emberIslePlan.ts` holds each place, road, stream, bridge and thing in the units of the story's
   map, its top towards the mountain. Change one there and its mark, what stands there and its clear ground move with it.
+  The plan is spread over the island at 0.47 m a unit, but each place (`SPREAD`, an ellipse) keeps the 0.24 m a unit it
+  was built to, so houses, bridges and what belongs beside them stay as they were and only the ways between them grew.
+  Read positions through `planMetres` and `planPoint`, never by multiplying.
 - **What stands there** (`emberIsleProps.ts`, `emberIsleThings.ts`): the thing itself at every place, asked for by bobdub
   on 31 December 2026 ("I need the village to be complete"): the stump where Ember hatched, the second stump, the
   scarecrow and his Well of Souls, Nate's stand, the chopped tree, the burnt still, the Tree of Fruit, the rope round
