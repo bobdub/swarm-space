@@ -82,6 +82,11 @@ of driftwood waits, and the plug can be seen at the bottom of the lake. The care
 meadows, hens and fish before and after, and none had moved. A boundary, stated plainly: the ship does not sail, the
 plug must stay where it is, and no new beast or plant will be brought here.
 
+### January 1, 2027 — A world drawn by hand
+Before tending: someone opened SwarmOS in a window and was told the 3D world can't be shown there. The gardener asked for our own drawing, built into the browser. Written during the work, not before it.
+
+After tending: where a browser has no 3D graphics, the same world is now drawn by the processor, triangle by triangle: the village, the pub, The Raven, the Moon and the planets. Everything in it still moves and answers as before. Boundary, stated plainly: it is coarser, without shine, waves or shadows, and on a slow computer it is slow; whoever has a graphics card sees no difference at all.
+
 ### December 31, 2026 — Poems by the things they are about
 Before tending: the relics stood in their places and said nothing. The gardener asked that each one
 open its own poem, and that the sword come up from the barkeeper's grave. This reflection was written while the work

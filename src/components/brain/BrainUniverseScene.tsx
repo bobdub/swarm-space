@@ -282,13 +282,17 @@ import { enqueueMemory } from '@/lib/brain/infinityMemory';
 import { causalNow, networkNow } from '@/lib/time/networkClock';
 import { splitLine } from '@/lib/chat/pictures/pictureLine';
 import { hasWebGLSupport } from '@/lib/brain/webglSupport';
+import { SoftRenderer } from '@/lib/brain/soft/softRenderer';
 import { BrainCanvasBoundary } from '@/components/brain/BrainCanvasBoundary';
-import { BrainNoWorldNotice } from '@/components/brain/BrainNoWorldNotice';
 import {
   isOverheadView,
   SPECTATOR_BACK_M,
   SPECTATOR_UP_M,
 } from '@/lib/pub/spectatorCameraStore';
+
+/** Where there is no WebGL the world is drawn with the processor: plainer and slower, but there. */
+const drawSoftly = (canvas: HTMLCanvasElement | OffscreenCanvas) => new SoftRenderer(canvas as HTMLCanvasElement) as unknown as THREE.WebGLRenderer;
+const WITH_WEBGL = { antialias: true, alpha: true };
 
 /** Field snapshot cadence — the project's 2.5 min throttled-write rule. */
 const BRAIN_FIELD_SAVE_MS = 2.5 * 60 * 1000;
@@ -3048,10 +3052,9 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
       {/* A relic of Ember's Brew: its poem on a scroll. */}
       <RelicScroll />
 
-      {/* 3-D scene. Without WebGL (or if the world throws) only this view is
-          replaced, so chat, voice and an incoming invite keep running. */}
-      {ready && !webglSupported && <BrainNoWorldNotice reason="no-webgl" />}
-      {ready && webglSupported && <BrainCanvasBoundary><Canvas
+      {/* 3-D scene. Without WebGL it is drawn with the processor (lib/brain/soft).
+          If the world throws, only this view is replaced, so chat, voice and an incoming invite keep running. */}
+      {ready && <BrainCanvasBoundary><Canvas
         // The world keeps running behind a full-size screen share. Pausing
         // and resuming it on every open and close stalled the browser.
         dpr={canvasDpr}
@@ -3064,7 +3067,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
         // alpha: the pub's screen (PubScreen) plays its video on the page
         // behind the world and clears a window in the canvas to show it, so
         // walls and avatars in front cover it. The page behind is black.
-        gl={{ antialias: true, alpha: true }}
+        gl={webglSupported ? WITH_WEBGL : drawSoftly}
         onCreated={handleCanvasCreated}
       >
         {/* Anything in the 3D scene that waits on a download must wait

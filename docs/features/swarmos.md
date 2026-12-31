@@ -420,7 +420,7 @@ list is uploaded after the packages. Never rename it, its fields or the three pa
 - The menu, the settings, the bar and the look come from `os/files/`, so the two stay the same. The menu leaves out what belongs to the
   system underneath: the Software Manager, the Update Manager, the App Center and the Personal Server (`start-menu-list`).
 - How: a screen inside the screen (`os/app/files/usr/bin/swarmos`). On Wayland, as on Ubuntu, that is Xwayland and the graphics chip can draw. On an X11
-  desktop it is Xephyr and the processor draws, so 3D worlds are slow there. SwarmOS chosen at the login has no such limit.
+  desktop it is Xephyr and the processor draws, so 3D worlds are slow there. Where the browser gets no WebGL at all, as in `SwarmOS.exe`, the Brain draws itself with the processor, coarser (`docs/BRAIN_UNIVERSE.md`, *Without WebGL*). SwarmOS chosen at the login has no such limit.
 
 ## On top of Windows
 

@@ -26,6 +26,19 @@ The Brain Universe is the visible, walkable body of the Imagination Network. It 
 - `src/components/brain/InfinityBody.tsx` — basin-driven size, qScore-driven colour.
 - `src/components/brain/PortalDefect.tsx` — project portals as moons at `r=4` above Earth's surface.
 
+### Without WebGL
+
+Where the browser has no WebGL (`hasWebGLSupport`), as in a virtual machine, `BrainUniverseScene` gives the same Canvas a
+`SoftRenderer` (`src/lib/brain/soft/`), which draws the same scene with the processor. Only the drawing differs.
+
+- `raster.ts` fills triangles into an array, with a depth for every point. `softRenderer.ts` stands where three's
+  `WebGLRenderer` would and works out the colour of each triangle from its material, its vertex colours and the lights.
+- It can't run shaders. The sky, the ground, the stars and the names are redone by hand. Any other material gets its plain
+  colour, unless its `userData` says more: `softGlobe` for a planet's two shades, `softGlow` for light a changed shader adds.
+- It draws 160 to 540 rows, fewer when a picture takes over 26 ms and more when it takes under 12 ms. The canvas has the
+  rows and the time in `data-soft`.
+- Missing: shine, waves and reflections, shadows, and the glow of the dragons' roost.
+
 ## Invariants (DO NOT VIOLATE)
 
 1. **Pins only.** All structure (galaxy, Earth, elements, round universe) writes via `pinTemplate`. No layer writes raw axes. Enforced by `src/lib/brain/__tests__/uqrcConformance.test.ts`.
