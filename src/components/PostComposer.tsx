@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
+import { pastedPictures } from "@/lib/chat/pictures/pastedPictures";
 import { FileUpload, type MediaCoinEncryptor, type RoutedAttachment } from "@/components/FileUpload";
 import { AccountSetupModal } from "@/components/AccountSetupModal";
 import { PostCard } from "@/components/PostCard";
@@ -62,6 +63,8 @@ export const PostComposer = ({
   const [mentions, setMentions] = useState<MentionBinding[]>([]);
   const [loading, setLoading] = useState(false);
   const [showFileUpload, setShowFileUpload] = useState(false);
+  /** Pictures pasted into the text, such as a screenshot. They are attached as if they had been picked. */
+  const [pasted, setPasted] = useState<File[]>();
   const [attachments, setAttachments] = useState<RoutedAttachment[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState<string>(defaultProjectId ?? "");
   const [userProjects, setUserProjects] = useState<Project[]>([]);
@@ -315,6 +318,7 @@ export const PostComposer = ({
       setWallUnlockPrice("");
       setWallSelectedAssetId("SWARM");
       setShowFileUpload(false);
+      setPasted(undefined);
 
       void loadUserPosts();
       onPostCreated?.(signedPost);
@@ -358,6 +362,14 @@ export const PostComposer = ({
     </div>
   );
 
+  const handlePaste = (event: React.ClipboardEvent) => {
+    const files = pastedPictures(event.clipboardData);
+    if (!files.length) return;
+    event.preventDefault();
+    setPasted(files);
+    setShowFileUpload(true);
+  };
+
   return (
     <div className={wrapperClasses}>
       <AccountSetupModal
@@ -384,6 +396,7 @@ export const PostComposer = ({
               id="content"
               value={content}
               onChange={(event) => { setMentions((m) => rebaseMentions(content, event.target.value, m)); setContent(event.target.value); }}
+              onPaste={handlePaste}
               placeholder="Share your thoughts... Use @username to mention peers"
               className="min-h-[200px] border-[hsla(174,59%,56%,0.2)] bg-[hsla(245,70%,10%,0.6)]"
             />
@@ -569,6 +582,7 @@ export const PostComposer = ({
 
           {showFileUpload ? (
             <FileUpload
+              pasted={pasted}
               encryptForMediaCoin={encryptForMediaCoin}
               onAttachmentsReady={handleAttachmentsReady}
               onAttachmentRemoved={handleAttachmentRemoved}

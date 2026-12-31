@@ -119,7 +119,7 @@ describe("the plants on the pond's bed", () => {
     const { cells, count } = life.colony;
     const i = Array.from({ length: count }, (_, j) => j).find((j) => cells.lineage[j] === kin)!;
     const n = placeOf(cells.x[i], cells.z[i]);
-    expect(evolvedInReach(n, getPondCarve().level)).not.toBeNull();
+    expect(evolvedInReach(n, getPondCarve().level)).toBe('flower');
     for (const dir of [bed.e1, bed.e2, bed.e1.map((v) => -v) as Vec3, bed.e2.map((v) => -v) as Vec3]) {
       expect(strandedCatch(n, dir, 12)).toBeNull();
     }

@@ -16,7 +16,7 @@
  * time. `realEstatePricing.test.ts` counts it again: last taken from there on
  * 1 January 2027, when Ember's Brew grew.
  */
-export const BUILDABLE_BLOCKS = 1_558_000;
+export const BUILDABLE_BLOCKS = 1_605_600;
 
 export const PRICE_FLOOR = 0.25;
 export const PRICE_CEILING = 10;

@@ -3,8 +3,8 @@
  * on its island: each place, road and stream of the story's map.
  *
  * The plan is written in the units of that map (x to the right, y down, the
- * dragon's mountain off the top) and laid on the ground at `METRES_PER_UNIT`
- * between the places and at `PLACE_METRES_PER_UNIT` inside each (`SPREAD`),
+ * dragon's mountain off the top), spread over the whole continent between the
+ * places (`over`) and laid at `PLACE_METRES_PER_UNIT` inside each (`SPREAD`),
  * its top towards the mountain. The mountain itself, with Ember's Throne, is the
  * dragons' roost at the land's far south (`dragons.ts`); the golden path runs from the gate to the roost's rock. Roads, fields and
  * water are marks on the ground, with a signpost at each place; the houses stand on their outlines here
@@ -33,10 +33,17 @@ export interface Trace {
 /** `signed` while only a signpost can show where it is: each comes down once the place itself stands there. */
 export interface EmberPlace { id: string; label: string; at: PlanPoint; signed?: true }
 
-const MIDDLE: PlanPoint = [560, 510];
-/** Between the places the plan is spread over the whole island; at a place it keeps the size people and houses have. */
-export const METRES_PER_UNIT = 0.47;
+/** At a place the plan keeps the size people and houses have. */
 export const PLACE_METRES_PER_UNIT = 0.24;
+/**
+ * Between the places the map is laid evenly over the whole land, coast to coast and from the far shore to the gate
+ * before the mountain (the owner, 1 January 2027: "a village that conforms to the map we drew from the book").
+ */
+const ACROSS_M = 0.88, DOWN_M = 1.15;
+/** The point of the plan at the land's middle line, how far left of the frame's middle that is (m), and the plan's height there. */
+const MIDDLE: PlanPoint = [595, 627], LEFT_M = 20;
+/** Metres right and north of the frame's middle for a point of the plan, before the places are drawn together. */
+const over = ([x, y]: PlanPoint): [number, number] => [(x - MIDDLE[0]) * ACROSS_M - LEFT_M, (MIDDLE[1] - y) * DOWN_M];
 
 /**
  * The places, each an ellipse of the plan [x, y, half width, half height]. Inside one, everything lies as far apart
@@ -61,7 +68,6 @@ export const SPREAD: readonly (readonly [x: number, y: number, a: number, b: num
   [985, 738, 145, 104], // Potions of Ale, Jill's and the ship
   [950, 130, 62, 62], // the gate
 ];
-const INNER = PLACE_METRES_PER_UNIT / METRES_PER_UNIT;
 /** The ring reaches this many times as far as the place itself; less where another place is nearer (`outer`). */
 const RING = 1.7;
 /** Shares of the way from the places' middles at which two ellipses would touch: how far `i` may reach. */
@@ -72,29 +78,6 @@ const outer = SPREAD.map(([x, y, a, b], i) => SPREAD.reduce((m, [u, v, c, d], j)
   const [p, q] = [Math.hypot(a * dx, b * dy), Math.hypot(c * dx, d * dy)];
   return Math.min(m, 1 + ((l / (p + q)) - 1) * 0.98);
 }, RING));
-/** The plan drawn out between the places, still in plan units. */
-function spread([x, y]: PlanPoint): PlanPoint {
-  for (let i = 0; i < SPREAD.length; i++) {
-    const [cx, cy, a, b] = SPREAD[i];
-    const d = Math.hypot((x - cx) / a, (y - cy) / b);
-    if (d >= outer[i]) continue;
-    const k = d <= 1 ? INNER : (INNER + ((outer[i] - INNER) * (d - 1)) / (outer[i] - 1)) / d;
-    return [cx + (x - cx) * k, cy + (y - cy) * k];
-  }
-  return [x, y];
-}
-/** The point of the plan that `spread` puts here. */
-function gather([x, y]: PlanPoint): PlanPoint {
-  for (let i = 0; i < SPREAD.length; i++) {
-    const [cx, cy, a, b] = SPREAD[i];
-    const d = Math.hypot((x - cx) / a, (y - cy) / b);
-    if (d >= outer[i]) continue;
-    const k = d <= INNER ? 1 / INNER : (1 + ((d - INNER) * (outer[i] - 1)) / (outer[i] - INNER)) / d;
-    return [cx + (x - cx) * k, cy + (y - cy) * k];
-  }
-  return [x, y];
-}
-
 /** Earth-local tangent at the island's middle, towards the dragons' roost (the South Pole). */
 export const EMBER_ISLE_NORTH: Vec3 = (() => {
   const [x, y, z] = EMBER_ISLE_CENTRE;
@@ -114,13 +97,34 @@ export function emberIsleNormal(right: number, north: number): Vec3 {
 }
 
 /** Metres right of and north of the island's middle for a point of the plan. */
-export const planMetres = (p: PlanPoint): [number, number] => {
-  const [x, y] = spread(p);
-  return [(x - MIDDLE[0]) * METRES_PER_UNIT, (MIDDLE[1] - y) * METRES_PER_UNIT];
-};
-/** The point of the plan at these metres right of and north of the middle. */
-export const planPoint = ([right, north]: readonly [number, number]): PlanPoint =>
-  gather([right / METRES_PER_UNIT + MIDDLE[0], MIDDLE[1] - north / METRES_PER_UNIT]);
+export function planMetres(p: PlanPoint): [number, number] {
+  for (let i = 0; i < SPREAD.length; i++) {
+    const [cx, cy, a, b] = SPREAD[i];
+    const [x, y] = [p[0] - cx, p[1] - cy], d = Math.hypot(x / a, y / b);
+    if (d >= outer[i]) continue;
+    const [mx, mz] = over([cx, cy]), k = PLACE_METRES_PER_UNIT / Math.max(1, d);
+    const edge: [number, number] = [mx + x * k, mz - y * k];
+    if (d <= 1) return edge;
+    // In the ring, straight out from the place's edge to where the open land begins.
+    const [ox, oz] = over([cx + (x * outer[i]) / d, cy + (y * outer[i]) / d]), t = (d - 1) / (outer[i] - 1);
+    return [edge[0] + (ox - edge[0]) * t, edge[1] + (oz - edge[1]) * t];
+  }
+  return over(p);
+}
+/** The point of the plan at these metres right of and north of the middle: found by halving, for the few that are laid out in metres. */
+export function planPoint([right, north]: readonly [number, number]): PlanPoint {
+  let best: PlanPoint = MIDDLE, off = Infinity;
+  const near = (p: PlanPoint) => { const m = planMetres(p), d = Math.hypot(m[0] - right, m[1] - north); if (d < off) { off = d; best = p; return true; } return false; };
+  // From where it would be without the places, which draw it in by less than their own ring.
+  near([MIDDLE[0] + (right + LEFT_M) / ACROSS_M, MIDDLE[1] - north / DOWN_M]);
+  for (let step = 32; step > 1e-8;) {
+    const [x, y] = best;
+    let better = false;
+    for (let k = 0; k < 16; k++) if (near([x + Math.cos((k * Math.PI) / 8) * step, y + Math.sin((k * Math.PI) / 8) * step])) better = true;
+    if (!better) step /= 2;
+  }
+  return best;
+}
 
 export const planNormal = (p: PlanPoint): Vec3 => emberIsleNormal(...planMetres(p));
 
@@ -137,7 +141,7 @@ export const EMBER_PLACES: readonly EmberPlace[] = [
   { id: 'fishing-stand', label: 'Fishing stand', at: [752, 535] },
   { id: 'toad-bridge', label: "Toad's bridge", at: [735, 395] },
   { id: 'stump', label: 'The stump', at: [682, 419] },
-  { id: 'pumpkins', label: 'Pumpkin patch', at: [587, 412] },
+  { id: 'pumpkins', label: 'Pumpkin patch', at: [587, 394] },
   { id: 'scarecrow', label: 'Scarecrow', at: [484, 368] },
   { id: 'well', label: 'Well of Souls', at: [462, 398] },
   { id: 'mansion', label: "Scarecrow's mansion", at: [425, 322] },
@@ -283,7 +287,7 @@ export const EMBER_BRIDGES: readonly EmberBridge[] = [
 export const bridgeRise = (b: EmberBridge, along: number): number => b.crownM * (0.5 + 0.5 * Math.cos((Math.PI * along) / b.halfM));
 
 /** The pumpkin patch, from the scarecrow to the stump: its corners, and the fence behind it and at its far end. */
-const PUMPKINS: readonly [PlanPoint, PlanPoint] = [[462, 352], [664, 402]];
+const PUMPKINS: readonly [PlanPoint, PlanPoint] = [[462, 352], [622, 387]];
 function pumpkinFence(): readonly PlanPoint[] {
   const [[, north], [east, south]] = PUMPKINS.map(planMetres), west = planMetres([511, 352])[0];
   return ([[west, north + 1.2], [east + 1, north + 1.2], [east + 1, south]] as const).map(planPoint);
@@ -319,9 +323,9 @@ export const EMBER_TRACES: readonly Trace[] = [
   // Out of the cave behind the troll, under Frog's bridge and down to the shore: above the cave it runs underground.
   { id: 'frog-stream', kind: 'water', widthM: 3.5, depthM: 0.95, points: [[285, 619], [285, 646], [272, 740], [300, 880], [285, 965], [180, 1015], [0, 1045], [-200, 1060], [-420, 1065]] },
   // It widens behind the bar, where Cliff's ship lies.
-  { id: 'bar-stream', kind: 'water', widthM: 3.5, depthM: 0.95, pools: [{ at: planMetres(EMBER_SHIP), longM: 6, widthM: 8.4, depthM: EMBER_SHIP_DEPTH_M }], points: [[1118, 430], [1106, 520], [1107, 610], [1094, 690], [1080, 775], [1062, 860], [1090, 945], [1200, 1000], [1380, 1030], [1590, 1040]] },
+  { id: 'bar-stream', kind: 'water', widthM: 3.5, depthM: 0.95, pools: [{ at: planMetres(EMBER_SHIP), longM: 6, widthM: 8.4, depthM: EMBER_SHIP_DEPTH_M }], points: [[1070, 430], [1066, 520], [1086, 610], [1094, 690], [1080, 775], [1062, 860], [1090, 945], [1200, 1000], [1380, 1030], [1590, 1040]] },
   { id: 'lake', kind: 'water', widthM: 3, depthM: 4, closed: true, points: ring(840, 478, 78, 36) },
-  { id: 'lake-stream', kind: 'water', widthM: 2.6, depthM: 0.8, points: [[764, 474], [736, 440], [712, 400], [690, 335], [610, 304], [520, 300], [440, 282], [330, 262], [200, 240], [20, 230], [-160, 215], [-420, 210]] },
+  { id: 'lake-stream', kind: 'water', widthM: 2.6, depthM: 0.8, points: [[764, 474], [736, 440], [712, 400], [690, 335], [610, 304], [520, 300], [440, 282], [330, 273], [200, 276], [100, 288], [20, 306], [-50, 324]] },
   field('corn-field', [152, 787], [240, 860]),
   // The scarecrow stands among them, and a few lie by the way up to the throne, where a left leads to the lake.
   field('pumpkin-field', ...PUMPKINS),
@@ -333,11 +337,11 @@ export const EMBER_TRACES: readonly Trace[] = [
   { id: 'farm-lane', kind: 'path', widthM: 2.4, points: [[400, 638], [400, 690], [430, 762]] },
   { id: 'mushroom-path', kind: 'path', widthM: 2, points: [[165, 632], [170, 700], [150, 745], [100, 795]] },
   { id: 'forest-path', kind: 'path', widthM: 2, points: [[225, 632], [224, 545], [290, 480], [360, 445], [445, 420]] },
-  { id: 'lake-path', kind: 'path', widthM: 2, points: [[958, 430], [880, 408], [800, 408], [722, 420], [640, 446], [560, 446], [445, 420]] },
+  { id: 'lake-path', kind: 'path', widthM: 2, points: [[958, 430], [880, 408], [800, 408], [722, 420], [640, 446], [560, 446], [490, 436], [445, 420]] },
   { id: 'cabin-path', kind: 'path', widthM: 1.8, points: [[168, 706], [176, 765], [188, 800], [189, 850], [197, 894]] },
   { id: 'yellow-bricks', kind: 'gold', widthM: 2.2, points: [[966, 184], [958, 150], [945, 112], [936, 78]] },
   // From the gate over the empty land and up the mountain, as far as the bare rock under the throne.
-  { id: 'golden-path', kind: 'gold', widthM: 2.2, points: [[936, 78], [915, -60], [850, -300], [890, -560], [780, -820], [640, -1040], [590, -1256], [566, -1580]] },
+  { id: 'golden-path', kind: 'gold', widthM: 2.2, points: [[936, 78], [900, 20], [850, -40], [790, -90], [740, -150], [690, -200], [658, -233]] },
   { id: 'sue-path', kind: 'path', widthM: 2, points: [[694, 638], [695, 603]] },
   { id: 'sons-trail', kind: 'path', widthM: 1.2, points: [[460, 800], [560, 850], [690, 838], [800, 800], [920, 775], [1012, 745], [1022, 714]] },
   building('bar-floor', 990, 683, 62, 40),
@@ -356,22 +360,29 @@ export function traceLine(t: Trace, stepM = 2): [number, number][] {
   // A curve is drawn on the plan and laid on the ground point by point, so it keeps its shape at every place.
   const p = t.straight ? t.points.map(planMetres) : t.points;
   const lay = t.straight ? (q: PlanPoint): [number, number] => [q[0], q[1]] : planMetres;
-  const scale = t.straight ? 1 : METRES_PER_UNIT * 1.4;
   const n = p.length;
   const get = (i: number) => (t.closed ? p[(i + n) % n] : p[Math.max(0, Math.min(n - 1, i))]);
   const out: [number, number][] = [];
   const legs = t.closed ? n : n - 1;
   for (let i = 0; i < legs; i++) {
     const [a, b, c, d] = [get(i - 1), get(i), get(i + 1), get(i + 2)];
-    const steps = Math.max(1, Math.ceil((Math.hypot(c[0] - b[0], c[1] - b[1]) * scale) / stepM));
-    for (let k = 0; k < steps; k++) {
-      const u = k / steps;
-      // Catmull-Rom through the points, or the straight side of a building.
+    // Catmull-Rom through the points, or the straight side of a building.
+    const at = (u: number): [number, number] => {
       const mix = (j: 0 | 1) => t.straight
         ? b[j] + (c[j] - b[j]) * u
         : 0.5 * (2 * b[j] + (c[j] - a[j]) * u + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * u * u + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * u * u * u);
-      out.push(lay([mix(0), mix(1)]));
-    }
+      return lay([mix(0), mix(1)]);
+    };
+    // The ground stretches more in some spots than in others: a stretch that is still too long is halved.
+    const steps = Math.max(1, Math.ceil((Math.hypot(c[0] - b[0], c[1] - b[1]) * (t.straight ? 1 : PLACE_METRES_PER_UNIT)) / stepM));
+    const walk = (u: number, from: [number, number], v: number, to: [number, number]) => {
+      if (v - u > 1e-4 && Math.hypot(to[0] - from[0], to[1] - from[1]) > stepM * 1.001) {
+        const mid = at((u + v) / 2);
+        walk(u, from, (u + v) / 2, mid);
+        walk((u + v) / 2, mid, v, to);
+      } else out.push(from);
+    };
+    for (let k = 0; k < steps; k++) walk(k / steps, at(k / steps), (k + 1) / steps, at((k + 1) / steps));
   }
   out.push(t.closed ? out[0] : lay(p[n - 1]));
   return out;

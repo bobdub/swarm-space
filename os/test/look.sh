@@ -311,6 +311,11 @@ exec bash <<'LOOK'
   check 'a zip opens in the archive manager' opener application/zip xarchiver.desktop
   check 'a song opens in the player' opener audio/mpeg mpv.desktop
   check 'a picture opens in the image viewer' opener image/jpeg gpicview.desktop
+  # The Print Screen key (screenshot). Its picture is kept, and can be pasted.
+  check 'the Print Screen key takes a screenshot' sh -c 'grep -A1 "key=\"Print\"" /etc/xdg/openbox/rc.xml | grep -q "/usr/lib/swarmos/screenshot<"'
+  taken() { local file; file=$(/usr/lib/swarmos/screenshot "$@") && [ -s "$file" ] && case $file in "$HOME"/*/Screenshots/*.png) xclip -o -selection clipboard -t image/png | cmp - "$file" ;; *) false ;; esac; }
+  check 'which is kept in Pictures and can be pasted' taken
+  check 'and one of the window in front' taken --window
   check 'a time for the screen to go dark can be chosen' sh -c '/usr/lib/swarmos/screen-off 30 && xset q | grep -Eq "timeout: +1800 "'
   check 'but not anything' sh -c '! /usr/lib/swarmos/screen-off 5x'
   check 'and never again' sh -c '/usr/lib/swarmos/screen-off 0 && xset q | grep -Eq "timeout: +0 "'
@@ -321,6 +326,10 @@ exec bash <<'LOOK'
   [ -e "$HOME/kept" ] && timedatectl show | grep -q '^Timezone=Pacific/Auckland$' && say 'ok   kept from the last start'
   date > "$HOME/kept"
   zoned=$(( $(cat /sys/class/rtc/rtc0/since_epoch) - $(cut -d. -f1 /proc/uptime) ))
+  /usr/lib/swarmos/place > /dev/null &
+  check 'the place can be typed or picked from a list' within 60 shown '= "Time zone"'
+  picture place
+  pkill -f '^/usr/bin/python3 -I /usr/lib/swarmos/place'
   check 'the time zone can be chosen' sh -c 'pkexec /usr/lib/swarmos/clock zone Pacific/Auckland && [ "$(date +%z)" != +0000 ] && readlink /etc/localtime | grep -q "zoneinfo/Pacific/Auckland$"'
   zoned=$(( $(cat /sys/class/rtc/rtc0/since_epoch) - $(cut -d. -f1 /proc/uptime) - zoned ))
   if [ "$zoned" -ge -5 ] && [ "$zoned" -le 5 ]; then say "ok   and the computer's own clock stays as it was"; else say "FAIL and the computer's own clock stays as it was: it moved by $zoned seconds"; fi

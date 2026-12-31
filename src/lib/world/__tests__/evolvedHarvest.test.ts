@@ -1,6 +1,6 @@
 /**
  * Working evolved life: which lineages may be touched, which tool takes what
- * from which kin, and that only this player's own memory ever changes.
+ * from which kin, and that what is killed is dead for everyone.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -32,7 +32,6 @@ import { D_PHENO, DERIVED, phenotypeOf } from '@/lib/brain/evolution/model';
 import { hash32, u01 } from '@/lib/brain/evolution/operators';
 import type { Nursery } from '@/lib/brain/evolution/nurseries';
 import { HITS_TO_FELL } from '@/lib/world/treeChopStore';
-import { listNatureEvents } from '@/lib/world/natureEventsStore';
 import { listDrops } from '@/lib/world/worldDropsStore';
 import { WOOD_PER_TREE, applyToolToTarget } from '@/lib/world/toolActions';
 import {
@@ -41,11 +40,12 @@ import {
 } from '@/lib/world/evolvedHarvest';
 
 import { _resetSpeciesNamesForTest, listDiscoveries, mergeSpeciesName } from '@/lib/world/speciesNamesStore';
+import { acceptDeaths, attachDeathsGossip, keptAt, type Deaths } from '@/lib/world/evolvedDeaths';
 import { evolvedTakes } from '@/lib/world/evolvedTakes';
 import { clickEvolved } from '@/lib/world/speciesDiscovery';
 
 const AXE = 'tool_axe_stone', KNIFE = 'tool_knife_stone', BUCKET = 'tool_bucket_wood', SHOVEL = 'tool_shovel_stone';
-const EPOCH = 3200;
+const EPOCH = 4400;
 const HOME: Vec3 = [0.6, 0.64, 0.48];
 const E1: Vec3 = [0.8, -0.48, -0.36];
 const E2: Vec3 = [0, 0.6, -0.8];
@@ -119,17 +119,34 @@ describe('who may be touched', () => {
     expect(classify(p).nearest.key).toBe('chicken');
   });
 
-  it('young lineages and mutated bodies are only to be looked at', async () => {
-    place('chicken', { viable: LAND_SPECIES_MIN_EPOCHS - 1 });
-    await swing(KNIFE);
-    expect(harvest).not.toHaveBeenCalled();
+  it('however young its kind, and a mutated body as what it has become', async () => {
+    place('chicken', { viable: 0 });
+    for (let i = 0; i < 4; i++) await swing(KNIFE);
+    expect(harvest.mock.calls).toEqual(Array(3).fill(['chicken', 1]));
 
-    const { life, nursery } = place('chicken', { bodies: 1 });
+    harvest.mockClear();
+    const { life, nursery } = place('chicken', { bodies: 1, id: 'other-shore' });
     life.colony.cells.derived.set(phenotypeOf(genomeOf('egg', SHORE), SHORE), D_PHENO);
-    expect(bodyKin(life.checkpoint, nursery.env, 77, life.colony.cells.derived, 0)).toBeNull();
+    expect(bodyKin(life.checkpoint, nursery.env, 77, life.colony.cells.derived, 0)).toBe('egg');
     await swing(KNIFE);
-    await swing(BUCKET);
     expect(harvest).not.toHaveBeenCalled();
+    await swing(BUCKET);
+    expect(harvest.mock.calls).toEqual([['egg', 1]]);
+  });
+
+  it('only a settled lineage has dragons: what merely looks like one can be caught, and hunts nobody', () => {
+    const { life, nursery } = place('dragon', { viable: 0, bodies: 1 });
+    expect(bodyKin(life.checkpoint, nursery.env, 77, life.colony.cells.derived, 0)).not.toBe('dragon');
+    setPrey({ n: HOME, swimming: false, height: groundElevationAt(HOME) });
+    expect(tryDragonKinStrike(0)).toBe(false);
+  });
+
+  it('breaking a bees\' home leaves those of the lineage that are bees no more', async () => {
+    const { life } = place('bee');
+    const c = life.colony.cells;
+    c.derived.set(phenotypeOf(genomeOf('chicken', SHORE), SHORE), 2 * DERIVED + D_PHENO);
+    await swing(SHOVEL);
+    expect([0, 1, 2].map((i) => isTaken('shore-test', c.id[i]))).toEqual([true, true, false]);
   });
 });
 
@@ -254,9 +271,6 @@ describe('on the beach, with the sand picked', () => {
       expect(said()).toMatch(words);
       expect(said()).not.toMatch(/water/);
     }
-    place('chicken', { viable: 0 });
-    await onSand(KNIFE);
-    expect(said()).toMatch(/still changing/);
     expect(harvest).not.toHaveBeenCalled();
   });
 });
@@ -275,12 +289,12 @@ describe('meeting a species', () => {
   it('a click finds the body under it, settled or not, and nothing beside it', () => {
     const { life } = place('chicken', { bodies: 1 });
     const hit = clickAt(0.4);
-    expect(hit?.body).toMatchObject({ id: life.colony.cells.id[0], speciesId: life.colony.cells.species[0], settled: true });
+    expect(hit?.body).toMatchObject({ id: life.colony.cells.id[0], speciesId: life.colony.cells.species[0] });
     expect(hit?.distance).toBeGreaterThan(5);
     expect(clickAt(0.4, 3)).toBeNull();
     expect(clickAt(4)).toBeNull();
     place('chicken', { bodies: 1, viable: 0 });
-    expect(clickAt(0.4)?.body.settled).toBe(false);
+    expect(clickAt(0.4)?.body.kin).toBe('chicken');
   });
 
   it('is entered once with what was seen, and said', () => {
@@ -347,15 +361,36 @@ describe('dragon-kin', () => {
   });
 });
 
-describe('only this player remembers', () => {
-  it('leaves the colony and its lineages exactly as they were, and tells no peer', async () => {
+describe('who else knows', () => {
+  it('a death is told to every peer, and touches nothing of the colony at once', async () => {
     const { life } = place('chicken');
+    const told: Deaths[] = [];
+    attachDeathsGossip((r) => told.push(...r));
     const before = JSON.stringify([life.checkpoint, life.colony.count, [...life.colony.cells.id], [...life.colony.cells.genome]]);
     await swing(KNIFE);
-    expect(harvest).toHaveBeenCalledTimes(1);
+    attachDeathsGossip(null);
+    expect(told).toEqual([{ site: 'shore-test', epoch: EPOCH, lineage: 77, kept: 666, dead: [life.colony.cells.id[0]] }]);
     expect(JSON.stringify([life.checkpoint, life.colony.count, [...life.colony.cells.id], [...life.colony.cells.genome]])).toBe(before);
-    for (const anchor of ['shore-test', 'chickens', 'sea']) expect(listNatureEvents(anchor)).toHaveLength(0);
     expect(listDrops()).toHaveLength(0);
+  });
+
+  it('what another player killed is dead here too, with all that comes of it', async () => {
+    const { life } = place('chicken', { bodies: 1 });
+    const id = life.colony.cells.id[0];
+    acceptDeaths([{ site: 'shore-test', epoch: EPOCH, lineage: 77, kept: 0, dead: [id] }]);
+    followLife('shore-test', { type: 'fission', parentId: id, parentEnergy: 1, parentAge: 9, daughters: [11, 12], energies: [0.5, 0.5] });
+    expect([id, 11, 12].every((x) => isTaken('shore-test', x))).toBe(true);
+    await swing(KNIFE);
+    expect(harvest).not.toHaveBeenCalled();
+  });
+
+  it('killing the last of a lineage ends it; fruit and honey kill nothing', async () => {
+    place('chicken');
+    for (let i = 0; i < 3; i++) await swing(KNIFE);
+    expect(keptAt('shore-test', EPOCH)?.get(77)).toBe(0);
+    place('bee', { id: 'bee-place' });
+    await swing(BUCKET);
+    expect(keptAt('bee-place', EPOCH)).toBeUndefined();
   });
 
   it('survives a reload within the epoch, and follows a body through its divisions', async () => {

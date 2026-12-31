@@ -95,6 +95,7 @@ namespace SwarmOS.Window
         [DllImport("kernel32.dll", SetLastError = true)] static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
         [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern IntPtr LoadLibrary(string name);
+        [DllImport("kernel32.dll")] static extern bool IsProcessorFeaturePresent(int feature);
         [DllImport("WinHvPlatform.dll")] static extern int WHvGetCapability(int code, out int value, uint size, out uint written);
 
         /// <summary>The memory of this computer, in megabytes.</summary>
@@ -110,7 +111,8 @@ namespace SwarmOS.Window
         /// <summary>Whether this computer has anything to play sound on.</summary>
         public static bool HasSound => waveOutGetNumDevs() > 0;
 
-        /// <summary>Whether Windows has its part for virtual machines turned on at all: the file comes with it.</summary>
+        /// <summary>Whether the file of Windows' part for virtual machines is here. Windows 10 can have the file while the part is off
+        /// (Hypervisor.TurnedOn), so its absence says more than its presence.</summary>
         public static bool HasHypervisorPlatform => LoadLibrary("WinHvPlatform.dll") != IntPtr.Zero;
 
         /// <summary>Whether it also works: the processor's help has to be on, and Windows started with it.</summary>
@@ -129,6 +131,9 @@ namespace SwarmOS.Window
                 }
             }
         }
+
+        /// <summary>Whether virtualization is switched on in the computer's own settings (BIOS or UEFI). Only tells while no hypervisor runs.</summary>
+        public static bool VirtualizationOn => IsProcessorFeaturePresent(21 /* PF_VIRT_FIRMWARE_ENABLED */);
 
         /// <summary>Whether the Ctrl that was just announced is the one Windows makes up for the AltGr key: that key follows at once.</summary>
         public static bool AltGrFollows(IntPtr window) =>

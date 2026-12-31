@@ -4,12 +4,10 @@
  *
  * On 1 January 2027 the owner asked for five times the land, growing towards
  * the roost, and then for a full continent with the roost at its extreme south,
- * as on the story's map: so it is discs run together (`EMBER_ISLE_LANDS`), a
- * wild one, the village's, and two that reach the mountain's foot. The village's
- * middle is `FROM_POLE_M` from the South Pole, as near as leaves it a real
- * sunrise, which the owner asked for too. Nearer than about 1 km the Sun never
- * clears the horizon; it is so close that it stands lower than its direction
- * from the Earth's centre says.
+ * as on the story's map: so it is discs run together (`EMBER_ISLE_LANDS`),
+ * from the far shore to the mountain's foot. The village's
+ * middle is `FROM_POLE_M` from the South Pole. The land is as wide as the map
+ * from the book, which is laid over all of it (`emberIslePlan.ts`).
  * The Earth is polar ice from here southwards, so it thaws a circle round each,
  * for the eye (`EMBER_THAW_GLSL`) and for every rule of the ice (`isPolarIce`).
  * The top of the mountain keeps its snow.
@@ -37,10 +35,20 @@ export const EMBER_ISLE_CENTRE: Vec3 = offPole(FROM_POLE_M);
 /** The land: each disc's middle and its waterline radius (m) before the coast wobbles. */
 export const EMBER_ISLE_LANDS: readonly { center: Vec3; radiusM: number }[] = [
   { center: EMBER_ISLE_CENTRE, radiusM: 366 },
-  { center: offPole(1290), radiusM: 313 },
-  // On to the mountain, between the two islets off this coast.
-  { center: offPole(790, 50), radiusM: 330 },
-  { center: offPole(490, 20), radiusM: 325 },
+  // The far shore, left and right.
+  { center: offPole(1230, -270), radiusM: 330 },
+  { center: offPole(1230, 230), radiusM: 330 },
+  { center: offPole(1270, -20), radiusM: 320 },
+  // Coast to coast past the scarecrow's and the lake.
+  { center: offPole(900, -260), radiusM: 330 },
+  { center: offPole(900, 230), radiusM: 330 },
+  // Where those would leave a dip: down the river behind the bar, and above the pumpkins.
+  { center: offPole(1050, 380), radiusM: 260 },
+  { center: offPole(740, 20), radiusM: 330 },
+  // The gate's country, and on to the mountain's foot.
+  { center: offPole(600, -170), radiusM: 320 },
+  { center: offPole(600, 220), radiusM: 320 },
+  { center: offPole(430, 50), radiusM: 280 },
 ];
 
 /** The ice has gone completely this far past a disc's waterline, and is whole again from the second distance (m). */

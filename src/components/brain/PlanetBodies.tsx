@@ -8,6 +8,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import type { SoftGlobe } from '@/lib/brain/soft/softRenderer';
 import { getEarthPose, getEarthPoseTime } from '@/lib/brain/earth';
 import { CINDRA_VEIN_GLSL } from '@/lib/brain/cindraLava';
 import { globeGeometry } from '@/lib/brain/globeGeometry';
@@ -100,6 +101,13 @@ const SURFACE: Record<PlanetId, string> = {
   `,
 };
 
+/** The two ends of each surface above, for a browser that can't run the shader (lib/brain/soft). */
+const PLAIN: Record<PlanetId, SoftGlobe> = {
+  cindra: { dark: [0.17, 0.13, 0.14], light: [0.54, 0.32, 0.24] },
+  verdane: { dark: [0.14, 0.42, 0.36], light: [0.46, 0.5, 0.36] },
+  nivara: { dark: [0.42, 0.6, 0.76], light: [0.86, 0.93, 0.98] },
+};
+
 const fragmentShader = (id: PlanetId) => /* glsl */ `
   ${head}
   ${id === 'cindra' ? CINDRA_VEIN_GLSL : ''}
@@ -138,7 +146,11 @@ function PlanetBody({ id }: { id: PlanetId }) {
   useEffect(() => () => geometry.dispose(), [geometry]);
   const uniforms = useMemo(() => ({ ...sunShadowUniforms, uToSun: { value: new THREE.Vector3() }, uRadius: { value: planet.radius } }), [planet]);
   const pools = useMemo(() => ({ toSun: { value: new THREE.Vector3() }, time: { value: 0 } }), []);
-  const material = useMemo(() => new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader: fragmentShader(id) }), [uniforms, id]);
+  const material = useMemo(() => {
+    const made = new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader: fragmentShader(id) });
+    made.userData.softGlobe = PLAIN[id];
+    return made;
+  }, [uniforms, id]);
   useEffect(() => () => material.dispose(), [material]);
   const tmp = useMemo(() => ({ m: new THREE.Matrix4(), q: new THREE.Quaternion(), a: new THREE.Vector3(), b: new THREE.Vector3(), c: new THREE.Vector3() }), []);
 

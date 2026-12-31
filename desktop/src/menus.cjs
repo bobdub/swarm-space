@@ -130,15 +130,9 @@ function appMenu({ current, openWindow }) {
   ])
 }
 
-/** Electron shows no right-click menu of its own. */
-function showContextMenu(swarmWindow, page, params) {
-  const { window } = swarmWindow
-  const { editFlags, isEditable, selectionText, linkURL, mediaType, misspelledWord } = params
+/** Cut, Copy, Paste and Select all, as far as they apply to what was pressed. */
+function editItems(page, { editFlags, isEditable, selectionText }) {
   const items = []
-  if (misspelledWord) {
-    for (const word of params.dictionarySuggestions) items.push({ label: word, click: () => page.replaceMisspelling(word) })
-    items.push({ type: 'separator' })
-  }
   if (isEditable) items.push({ label: 'Cut', enabled: editFlags.canCut, click: () => page.cut() })
   if (isEditable || selectionText) items.push({ label: 'Copy', enabled: editFlags.canCopy, click: () => page.copy() })
   if (isEditable) {
@@ -147,6 +141,28 @@ function showContextMenu(swarmWindow, page, params) {
       { label: 'Select all', click: () => page.selectAll() }
     )
   }
+  return items
+}
+
+/**
+ * The right-click menu of what is not a page of its own: the toolbar with the address, and members' sites and games. A
+ * site gets no more than the keys give it already, so nothing about its links is offered.
+ */
+function showEditMenu(window, page, params) {
+  const items = editItems(page, params)
+  if (items.length) Menu.buildFromTemplate(items).popup({ window })
+}
+
+/** Electron shows no right-click menu of its own. */
+function showContextMenu(swarmWindow, page, params) {
+  const { window } = swarmWindow
+  const { linkURL, mediaType, misspelledWord } = params
+  const items = []
+  if (misspelledWord) {
+    for (const word of params.dictionarySuggestions) items.push({ label: word, click: () => page.replaceMisspelling(word) })
+    items.push({ type: 'separator' })
+  }
+  items.push(...editItems(page, params))
   const appLink = linkURL && toAppUrl(linkURL)
   // A private tab's links stay in its session, where SWARM runs in one tab only.
   const within = swarmWindow.web.tabOf(page)
@@ -162,4 +178,4 @@ function showContextMenu(swarmWindow, page, params) {
   if (items.length) Menu.buildFromTemplate(items).popup({ window })
 }
 
-module.exports = { appMenu, showContextMenu, showMainMenu }
+module.exports = { appMenu, showContextMenu, showEditMenu, showMainMenu }

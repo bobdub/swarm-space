@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import type { CabinScene } from '@/lib/raven/boarding';
+import type { SoftGlow } from '@/lib/brain/soft/softRenderer';
 import { getEarthPoseTime } from '@/lib/brain/earth';
 import { getRaven, isRavenAnchored, subscribeRaven } from '@/lib/raven/ship/flight';
 import { groundUnderShip, type Berth } from '@/lib/raven/ship/berth';
@@ -30,12 +31,15 @@ const LAMPLIGHT = { metal: 1, hull: 0.3 } as const;
  */
 function lamplit(kind: keyof typeof LAMPLIGHT): THREE.Material {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.1, roughness: 0.65, side: THREE.DoubleSide });
+  const k = LAMPLIGHT[kind];
+  // The same for a browser that can't run it (lib/brain/soft).
+  m.userData.softGlow = { colour: [k, 0.86 * k, 0.68 * k], power: lampPower } satisfies SoftGlow;
   m.onBeforeCompile = (shader) => {
     shader.uniforms.uLamps = lampPower;
     shader.fragmentShader = `uniform float uLamps;\n${shader.fragmentShader}`;
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <emissivemap_fragment>',
-      `#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += vColor.rgb * vec3(1.0, 0.86, 0.68) * ${LAMPLIGHT[kind].toFixed(2)} * uLamps;`,
+      `#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += vColor.rgb * vec3(1.0, 0.86, 0.68) * ${k.toFixed(2)} * uLamps;`,
     );
   };
   m.customProgramCacheKey = () => `raven-${kind}`;
