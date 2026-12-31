@@ -20,7 +20,7 @@ counts as solid ground, so the camera stays above it and out of the monoliths
 behind you. Solid monument blocks have their own support and walker
 confinement. The nest is to the side of the throne, leaving the open courtyard
 accessible. This is a landmark, not a new teleporter, throne interaction or
-egg lifecycle rule. The dragons circle above the summit.
+egg lifecycle rule. The dragons circle above the summit and come down to the nest to sleep.
 
 The dragons fly above the drawn air, whose shell would hide them by day, so
 `DragonLayer` draws them, and the rock and Eye, after the sky. The mountain itself is the Earth's own ground.
@@ -31,7 +31,13 @@ rock therefore carries its own light, worked out once with its shape
 turned to it.
 
 Two distinct circular patrols keep the pair
-near this one habitat. The procedural models have elongated bodies,
+near this one habitat. They roost in turn: about every 13 minutes each
+dragon leaves its round, glides down to the nest, lies down with its wings folded
+for about four and a half minutes, and climbs back to the place its round has reached
+(`dragonFlightAt`). Their turns are half a cycle apart, so one is always on the wing.
+A sleeping dragon strikes nobody; one landing or taking off still does. An egg lies
+before the middle of the nest, between the sleeper's feet and chin.
+ The procedural models have elongated bodies,
 horns, claws, tapered tails and ribbed, scalloped wings, with a 36 m span.
 These are detailed procedural stand-ins, not photorealistic imported models.
 They are ambient wildlife: no combat, capture, riding or harvesting was added.
@@ -75,6 +81,6 @@ Dragon is also a cellular morphospace resemblance landmark. That coordinate
 does not seed cells, attract their traits or decide their fitness.
 
 Focused tests cover the farthest pole, population limits, fertilization
-expiry, egg and hatch boundaries, long-run reconstruction, roost support
+expiry, egg and hatch boundaries, long-run reconstruction, landing and sleep, roost support
 and landmark registration. Real-device appearance and flight smoothness
 remain to be reviewed; automated checks are not a live multi-device trial.

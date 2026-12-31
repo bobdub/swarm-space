@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { EARTH_RADIUS, earthLocalToWorld, getEarthPose, getEarthPoseTime } from '@/lib/brain/earth';
-import { dragonFlightAt, dragonHabitat, dragonLivesAt, dragonRoostElevation, DRAGON_ROOST_TOP_M } from '@/lib/brain/dragons';
+import { dragonFlightAt, dragonHabitat, dragonLivesAt, dragonRoostElevation, DRAGON_EGG_XZ, DRAGON_ROOST_TOP_M } from '@/lib/brain/dragons';
 import { confineDragonMonument, dragonMonumentTop, monumentCameraReach, DRAGON_NEST_XZ } from '@/lib/brain/dragonRoost';
 import { seaLevelAt } from '@/lib/brain/sea/seaSurface';
 import { SWIM_FEET_DEPTH } from '@/lib/brain/groundHeight';
@@ -83,7 +83,11 @@ export function DragonLayer() {
       group.scale.setScalar(flight.scale);
       for (let side = 0; side < 2; side++) {
         const wing = wings.current[slot * 2 + side];
-        if (wing) wing.rotation.z = (side === 0 ? -1 : 1) * flight.wing;
+        if (!wing) continue;
+        // Folded: swept back along the body, drawn in, and sloped like a roof over its flanks.
+        const out = side === 0 ? -1 : 1, { fold } = flight;
+        wing.rotation.set(0, -out * 1.45 * fold, out * (flight.wing - 0.65 * fold), 'ZYX');
+        wing.scale.set(1 - 0.35 * fold, 1, 1 - 0.68 * fold);
       }
     }
     if (egg.current) egg.current.visible = lives.some(l => l.egg);
@@ -98,7 +102,7 @@ export function DragonLayer() {
       <torusGeometry args={[5.5, 0.55, 6, 24]} />
       <meshStandardMaterial color="#636d76" roughness={1} emissive="#3a3444" emissiveIntensity={0.7} transparent />
     </mesh>
-    <mesh ref={egg} position={[DRAGON_NEST_XZ[0], DRAGON_ROOST_TOP_M + 1.7, DRAGON_NEST_XZ[1]]} scale={[1.15, 1.7, 1.15]} renderOrder={OVER_SKY} visible={false}>
+    <mesh ref={egg} position={[DRAGON_EGG_XZ[0], DRAGON_ROOST_TOP_M + 1.7, DRAGON_EGG_XZ[1]]} scale={[1.15, 1.7, 1.15]} renderOrder={OVER_SKY} visible={false}>
       <sphereGeometry args={[1, 20, 14]} />
       <meshStandardMaterial color="#b9c8cb" roughness={0.85} emissive="#6f6a86" emissiveIntensity={0.6} transparent />
     </mesh>
