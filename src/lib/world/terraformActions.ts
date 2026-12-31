@@ -8,10 +8,9 @@
  * makes Dirt out of nothing.
  */
 import { toast } from 'sonner';
-import { getEarthPose } from '@/lib/brain/earth';
+import { getEarthPose, type Vec3 } from '@/lib/brain/earth';
 import { BODY_LIFT_M } from '@/lib/brain/footing';
 import { facingForward } from '@/lib/brain/facing';
-import { ravenOn } from '@/lib/brain/groundMap';
 import { GHOST_WAY_BACK } from '@/lib/brain/life/lifeMetrics';
 import { isGhost } from '@/lib/brain/life/lifeStore';
 import { getPrefab } from '@/lib/brain/prefabHouseCatalog';
@@ -41,6 +40,10 @@ const SAME_M = 0.01;
 const ON_GROUND_M = 2;
 /** Clear of The Raven's middle by this much (m), hull, legs and ramp. */
 const RAVEN_CLEAR_M = 20;
+
+let ravenOver: (world: LandWorldId) => Vec3 | null = () => null;
+/** Handed in by the scene (`GroundWorkLayer`), so that a swing of a tool does not load the whole ship. */
+export function setRavenOver(fn: (world: LandWorldId) => Vec3 | null): void { ravenOver = fn; }
 
 /** Where the player stands off the Earth, and the block one step ahead. Null on the Earth, or with no ground underfoot. */
 export function groundAheadOffEarth(selfId?: string): { world: LandWorldId; under: Block; ahead: Block } | null {
@@ -90,7 +93,7 @@ export function mayReshape(c: Block, actorId: string | undefined): { ok: true } 
     return !!print && coversBlock(c, print);
   });
   if (built) return no('Something is built on this block. Move it first.');
-  const raven = world === 'earth' ? null : ravenOn(world);
+  const raven = ravenOver(world);
   if (raven && chordMetres(raven, tangentDirection((c.cx + 0.5) * PLOT_CELL, (c.cz + 0.5) * PLOT_CELL), world) < RAVEN_CLEAR_M) {
     return no('The Raven is too close. Reshape this block when she has moved.');
   }

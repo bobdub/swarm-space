@@ -7,11 +7,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { getEarthPose } from '@/lib/brain/earth';
+import { ravenOn } from '@/lib/brain/groundMap';
 import { getHeldTool, subscribeHeldTool } from '@/lib/world/heldToolStore';
 import { gridToWorldPoint } from '@/lib/world/landGrid';
 import { PLOT_CELL } from '@/lib/world/landPlots';
-import { groundAheadOffEarth, mayReshape, type Block } from '@/lib/world/terraformActions';
+import { groundAheadOffEarth, mayReshape, setRavenOver, type Block } from '@/lib/world/terraformActions';
 import { toolVerbFor } from '@/lib/world/toolActions';
+
+setRavenOver((world) => (world === 'earth' ? null : ravenOn(world)));
 
 /** Points along each side, so the line follows the ground. */
 const ALONG = 6;

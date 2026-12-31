@@ -23,7 +23,7 @@ import {
   SHAPE_REACH_M, _resetShapesForTest, acceptPeerShapes, fixedGround, isReshaped, listShapes, naturalHeight, recheckShapes,
   reshapeBlock, shapedHeight, shareOwnShapes, type LandShape,
 } from '../terraform';
-import { mayReshape, workGround } from '../terraformActions';
+import { mayReshape, setRavenOver, workGround } from '../terraformActions';
 import { applyToolToTarget } from '../toolActions';
 
 interface Player { id: string; publicKey: string; key: string }
@@ -262,6 +262,14 @@ describe('working the ground', () => {
     expect(shapedHeight(NEXT)).toBeCloseTo(shapedHeight(HOME), 2);
     expect(dirt()).toBe(6);
     expect(workGround('level', 'tool_shovel_stone', me.id)).toBe(false);
+  });
+
+  it('not under The Raven', async () => {
+    device(me, [await claimFor(me, NEXT)]);
+    setRavenOver((world) => (world === 'nivara' ? at(beside(5, 0)) : null));
+    expect(mayReshape(NEXT, me.id)).toMatchObject({ ok: false, reason: expect.stringMatching(/Raven/) });
+    setRavenOver(() => null);
+    expect(mayReshape(NEXT, me.id).ok).toBe(true);
   });
 
   it('only on your own land', async () => {
