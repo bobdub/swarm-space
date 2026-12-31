@@ -199,11 +199,11 @@ export function blueberry(): Part[] {
 }
 
 export const EMBER_PROP_PARTS: Partial<Record<EmberPropKind, () => Part[]>> = {
-  ...EMBER_THING_PARTS, ship, ferry, plug, mailbox, signpost, grave, troll, underworld, fishingStand, gateway, tablet, hive,
+  ...EMBER_THING_PARTS, ship, ferry, plug, mailbox, signpost, grave, troll, underworld, fishingStand, gateway, tablet,
 };
 
 /** The living ones, each a mesh of its own (`nature/StoryPlant.tsx`). */
-export const EMBER_LIVING_PARTS: Partial<Record<EmberPropKind, () => Part[]>> = { ...EMBER_PLANT_PARTS, bigTree, flower };
+export const EMBER_LIVING_PARTS: Partial<Record<EmberPropKind, () => Part[]>> = { ...EMBER_PLANT_PARTS, bigTree, flower, hive };
 
 /** Colours of the two kinds of bridge: deck and sides. */
 export const BRIDGE_COLORS = { stone: [STONE, DARK_STONE], wood: [WOOD, DARK_WOOD] } as const;

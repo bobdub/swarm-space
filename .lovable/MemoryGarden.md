@@ -1,5 +1,13 @@
 ## MemoryGarden
 
+### January 1, 2027 — A queen for the brewer's hives
+Before tending: the gardener said that this island is part of the world and that nothing on it should be excluded, but
+that nothing should contradict the story. This reflection was written while the work was under way.
+
+After tending: the straw hives have a queen now, a daughter of the first hive's, and they give honey. From the second of
+January wild bees may settle there too. What bees did before stays as it was, day by day. A boundary, stated plainly: the
+new land is wide, and in some weeks most of the world's hives may hang there.
+
 ### January 1, 2027 — Fields that ripen
 Before tending: the gardener said that the continent has to follow the same rules as everywhere else, and asked for all
 that does not to be found. This reflection was written while the work was under way.

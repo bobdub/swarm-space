@@ -77,8 +77,9 @@ close to the dragons (31 December 2026), and on 1 January 2027 for a full contin
   They are in no roster: they do not eat, sleep, age or own anything. Jill, Bell, The Boy, Nate, Cliff, Hope and Magic go
   their rounds (`round`: stops, and straight lines between them that a test keeps out of walls, stalls and water), and
   Poe and Rose walk the road, all on the shared clock (on Game; on Light and Base everyone stands still).
-- **Honey bees:** three skeps by the trail from the farm to the bar. Their bees keep the hours of the island. They are no
-  colony of the bees' shared history, and give no honey.
+- **Honey bees:** three skeps by the trail from the farm to the bar. They hold a real colony, settled with a daughter of the
+  village's queen, and give 3 Honey a day to a Bucket. Broken, they are mended and the bees are back after an hour. The
+  people keep them, so the colony is never lost, as in the village. bobdub asked for this on 1 January 2027.
 - **Seats** (`emberIsle/emberSeats.ts`, `EmberSeatPrompt.tsx`): beside a chair, stool or bed in a house that nobody of the
   story sits on, a Sit down button puts you on it (`takePlainSeat` in `lib/pub/seating.ts`). Stand up, or walk off.
 - **What is only drawn:** fires and jars are furniture and cannot be used.
@@ -121,7 +122,8 @@ on 31 December 2026, because at its first 440 m it stood out as a spike from spa
 lower than about 380 m is under the horizon from the middle of the island, so the mountain can't be seen from there; its dragons come to the island instead, and fly round above the village every 11 minutes or so. The gateway and the tablet stand well
 before it instead, about 590 m from the pole, because the dragons strike whoever comes near.
 
-The island is worked out alike on every device; nothing is sent or stored. Wild bees do not settle on it, because their
-shared history began before it was there; those of the two old islets keep their places (`OLD_ISLET_FLOWERS` in `wildHives.ts`). The land may be claimed like any other.
+The island is worked out alike on every device; nothing is sent or stored. Wild bees settle on it
+like anywhere else from 2 January 2027, 05:11 UTC (`EMBER_BEE_DAY` in `wildHives.ts`); until then only those of the two old islets have places there,
+because their shared history began before the land did. The land may be claimed like any other.
 
 Distances in the story are miles (60 from the mountain to town); the plan keeps the layout, not the scale.
