@@ -1,0 +1,27 @@
+'use strict'
+
+// The node of a SwarmOS: Swarm Browser's own engine, started by the system with `--node`, without a window and before
+// anybody opens the browser (os/files/usr/lib/systemd/user/swarmos-node.service). There is one engine, one identity and
+// one line to the mesh. Opening the browser puts a window on what runs already, and closing the window leaves it running.
+
+const NODE = '--node'
+/** A node that starts again for a new version, and had its window open. */
+const SHOW = '--show'
+
+let node = process.platform === 'linux' && process.argv.includes(NODE)
+
+const isNode = () => node
+
+/** What starting the app with these words asks for: a node, a window, or a node with its window. */
+function asks(argv) {
+  const forNode = process.platform === 'linux' && argv.includes(NODE)
+  return { node: forNode, window: !forNode || argv.includes(SHOW) }
+}
+
+/** The person opened the browser before the system had started the node. The two are the same from here on. */
+function becomeNode() { node = true }
+
+/** The words to start again with. */
+const again = () => [...process.argv.slice(1).filter((word) => word !== NODE && word !== SHOW && word.startsWith('--')), ...(node ? [NODE, SHOW] : [])]
+
+module.exports = { isNode, asks, becomeNode, again }

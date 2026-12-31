@@ -3,6 +3,7 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const { app } = require('electron')
+const { isNode } = require('./nodeMode.cjs')
 
 const file = () => path.join(app.getPath('userData'), 'sharing.json')
 
@@ -23,7 +24,7 @@ function setKeepsSharing(keep) {
 }
 
 /** True when a window being closed should be hidden instead. */
-const staysOpen = () => keepsSharing() && !quitting
+const staysOpen = () => (keepsSharing() || isNode()) && !quitting
 
 /** Quitting was called off: a page asked to stay. */
 function stayedOpen() {

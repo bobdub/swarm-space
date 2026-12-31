@@ -133,6 +133,19 @@ A newer version is written to the stick the same way. The account stays (below),
   - **A newer SwarmOS brings its own system**, so the snaps a person added go with the old one. Their names stay
     (`swarmos_snaps` in `data.sh`) and they are fetched again at the next start with a network (`snaps`). What they kept in the
     home folder (`~/snap`) was never gone. A name the Snap Store no longer has ends up in `/var/lib/swarmos/snaps.gone`.
+- **The node** (`swarmos-node.service`, `node`): SwarmOS itself is on SWARM, which bobdub asked for on 31 December 2026. It is
+  Swarm Browser's own engine without a window (`swarm-browser --node`, [swarm-browser.md](swarm-browser.md)), so there is one identity
+  and one line to the mesh. The desktop starts it before the browser. Opening the browser puts a window on it, with the tabs of the last
+  time, and closing that window leaves it running. *Leave SWARM and quit*, at its icon on the bar, ends it until the next start.
+  - **One set-up, one account.** The set-up offers to make the SWARM account with the user name and the password it just asked for.
+    The person accepts SWARM's terms there (`TOS.md`). It needs no internet. *Another account* and *Skip* leave it as it was before.
+  - **No page is told the password.** `node account` leaves it in memory, in a file only the person reads. The browser's own program reads
+    it, makes the keys that close the account from it, and gives SWARM's page only those (`swarm://local/account`). The page makes the
+    identity's key, as at any sign-up. Then the file goes. An account that is there already is never replaced.
+  - **One password stays one.** When the account's password is changed in SWARM, SwarmOS asks whether to use the new one at the start and
+    for `sudo` too (`swarm-account`, `follow`). Changed under *Settings, Password*, only SwarmOS has the new one, and that window says so.
+  - **SwarmOS in use before this** keeps its accounts as they are, with the offer to link them (below). Its node runs too.
+  - The browser and SwarmOS are updated apart from each other. With a browser from before this, the set-up offers the sign-up in the browser.
 - **Signaling** (`swarmos-signaling.service`, `signaling`), which bobdub asked for on 31 December 2026, starts with SwarmOS and
   passes on the first messages between peers, so that they can connect: `OFFER`, `ANSWER`, `CANDIDATE`, `LEAVE` and `EXPIRE` with the
   fields PeerJS gives them, and nothing else. It is `personal-server-run --signal-only 7776`: a server without a folder

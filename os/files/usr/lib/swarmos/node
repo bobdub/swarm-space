@@ -1,0 +1,27 @@
+#!/bin/bash
+# The SWARM node of this computer (swarmos-node.service).
+#
+#   node can              whether the browser that is installed can be one: it and SwarmOS are updated apart from each other
+#   node start            starts it, if it doesn't run yet
+#   node account <name>   reads one line, the password, and has the node make the SWARM account with that name. The password
+#                         waits in memory, in a file only this person reads, and goes once the account is there. The browser's
+#                         own program reads it, and no web page (desktop/src/nodeAccount.cjs)
+#   node name             the SWARM account that was made this way, and so has the password of this SwarmOS
+waiting=$XDG_RUNTIME_DIR/swarmos-node-account
+can() { [ -e "/opt/Swarm Browser/resources/swarmos-node" ]; }
+start() { can && systemctl --user start --no-block swarmos-node; }
+
+case ${1:-} in
+  can) can ;;
+  start) start ;;
+  account)
+    can && [ -n "$XDG_RUNTIME_DIR" ] && [[ ${2:-} =~ ^[A-Za-z0-9_]{3,20}$ ]] || exit 1
+    IFS= read -r password
+    [ ${#password} -ge 8 ] || exit 1
+    umask 077
+    rm -f "$waiting.new"
+    printf '%s\n%s\n' "$2" "$password" > "$waiting.new" && mv "$waiting.new" "$waiting" && start
+    ;;
+  name) head -n 1 "$HOME/.config/swarmos-node-account" 2> /dev/null ;;
+  *) exit 1 ;;
+esac

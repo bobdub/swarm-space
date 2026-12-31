@@ -25,6 +25,8 @@ const NOTE_MS = 6000
 const ARRIVE_MS = 1000
 const REVIVE_MS = 30_000
 const BACKGROUND = '#14161c'
+/** Where the page is while no window shows it. */
+const OUT_OF_SIGHT = '/sites'
 
 const sizeFile = () => path.join(app.getPath('userData'), 'window.json')
 
@@ -49,14 +51,18 @@ const pathOf = (url) => toAppUrl(url)?.slice(APP_ORIGIN.length) ?? null
  * Tabs share one running page (see tabs.cjs), because only one can hold the peers. Websites and private tabs have their own (webTabs.cjs).
  */
 class SwarmWindow {
-  /** `saved` is what `getLibrary().savedTabs()` gave, to go on with instead of `url`. */
-  constructor(connection, url, { show = true, saved = null } = {}) {
+  /**
+   * `saved` is what `getLibrary().savedTabs()` gave, to go on with instead of `url`. `standby` starts out of sight, on a
+   * plain page: the tabs wait untouched until somebody opens the browser (nodeMode.cjs).
+   */
+  constructor(connection, url, { show = true, saved = null, standby = false } = {}) {
     this.connection = connection
     this.note = ''
     this.fullscreen = false
     this.panel = null
     /** Closed by the person, and about to go on out of sight. */
-    this.hiding = false
+    this.hiding = standby
+    this.standby = standby
 
     const { width, height, maximized } = savedSize()
     this.window = new BrowserWindow({
@@ -64,7 +70,7 @@ class SwarmWindow {
       height,
       minWidth: 420,
       minHeight: 480,
-      show,
+      show: show && !standby,
       title: 'Swarm Browser',
       icon: path.join(__dirname, 'icon.png'),
       backgroundColor: BACKGROUND,
@@ -99,13 +105,16 @@ class SwarmWindow {
     this.connectToolbar()
     this.connectPage()
     this.connectWindow()
-    if (maximized && show) this.window.maximize()
+    /** A window that was never shown would come on screen by this. */
+    this.maximized = maximized && show
+    if (this.maximized && !standby) this.window.maximize()
     this.layout()
 
     this.window.loadFile(path.join(__dirname, 'toolbar/toolbar.html')).catch(() => {})
     connection.watch(this.page)
-      .then(() => this.load(this.onPage.path))
+      .then(() => this.load(this.standby ? OUT_OF_SIGHT : this.onPage.path))
       .catch((error) => { if (!this.page.isDestroyed()) console.error('The page did not open:', error.message) })
+    if (standby) return
     if (this.tabs.active.hasOwnPage) this.web.show(this.tabs.active)
     this.here.focus()
   }
@@ -232,13 +241,15 @@ class SwarmWindow {
 
   /** Tells the toolbar, and keeps the tabs for the next start. */
   changed() {
+    if (this.standby) return
     getLibrary().saveTabs(this.tabs.save(keepable))
     this.tell()
   }
 
   pageMoved(url, loaded) {
     const appPath = pathOf(url)
-    if (appPath === null) return
+    // On standby the page is at none of the tabs, and they are kept as they are.
+    if (appPath === null || this.standby) return
     const { navigationHistory } = this.page
     const move = { path: appPath, index: navigationHistory.getActiveIndex(), length: navigationHistory.length(), loaded }
     if (Tabs.pageMoved(this.onPage, this.history, move)) this.bring()
@@ -293,7 +304,7 @@ class SwarmWindow {
     this.tabs.withoutPrivate()
     if (!this.tabs.active.hasOwnPage) this.onPage = this.tabs.active
     this.web.end()
-    void this.load('/sites')
+    void this.load(OUT_OF_SIGHT)
   }
 
   hide() {
@@ -306,12 +317,21 @@ class SwarmWindow {
   comeBack() {
     this.hiding = false
     if (this.window.isDestroyed()) return
+    if (this.standby) this.takeUp()
     if (this.tabs.active.hasOwnPage) this.web.show(this.tabs.active)
     if (this.window.isMinimized()) this.window.restore()
     this.window.show()
     // A Mac says only later that it is shown.
     hideTray()
     this.window.focus()
+  }
+
+  /** The tabs of the last time come on, in the page that runs already: loading it afresh would drop its peers. */
+  takeUp() {
+    this.standby = false
+    if (this.maximized) this.window.maximize()
+    if (this.onPage.path !== OUT_OF_SIGHT) this.route(this.onPage.path, this.onPage.entry)
+    else this.pageMoved(this.page.getURL(), true)
   }
 
   layout() {

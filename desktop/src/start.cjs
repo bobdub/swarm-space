@@ -9,6 +9,7 @@ const { app, Notification, dialog, session } = require('electron')
 const { settle } = require('./origin.cjs')
 const { settleAddress } = require('./move/move.cjs')
 const { startAppUpdate } = require('./appUpdate.cjs')
+const { asks, becomeNode } = require('./nodeMode.cjs')
 
 const SMOKE_TEST = process.argv.includes('--smoke-test')
 
@@ -34,7 +35,14 @@ async function makesWay() {
 /** What other programs ask to open while the app is not there yet: a Mac by an event, the rest by starting it again. */
 const links = []
 const keepLink = (event, link) => { event.preventDefault(); links.push(link) }
-const keepWords = (_event, argv) => { links.push(...argv.slice(1)) }
+/** Whether anybody asked for a window yet. SwarmOS starts the app without one (nodeMode.cjs). */
+const wanted = { window: asks(process.argv).window }
+const keepWords = (_event, argv) => {
+  links.push(...argv.slice(1))
+  const { node, window } = asks(argv)
+  if (node) becomeNode()
+  if (window) wanted.window = true
+}
 app.on('open-url', keepLink)
 app.on('second-instance', keepWords)
 
@@ -52,7 +60,7 @@ async function start() {
   if (closed) return app.quit()
   if (failed && SMOKE_TEST) throw new Error(`The move failed: ${failed}`)
   settle(origin)
-  await require('./main.cjs').start({ links })
+  await require('./main.cjs').start({ links, wanted })
   app.off('open-url', keepLink)
   app.off('second-instance', keepWords)
   app.off('window-all-closed', stay)

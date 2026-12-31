@@ -3601,6 +3601,11 @@ Before tending: a newcomer called out and every relay carried the call, but what
 
 After tending: the call and the knock now travel as plain words, and old calls from people long gone are let go at the door. Boundary, stated plainly: this needs both sides on the new version and a relay that answers; when no relay does, newcomers still depend on the lobby.
 
+### January 1, 2027 — The house is awake before the window opens
+Before tending: SwarmOS had a key for its door and SWARM had another, and nobody was home on the mesh until somebody opened a window. Written during the work, not before it.
+
+After tending: the first evening gives one name and one word for both. The house itself is on SWARM, and the window only shows what is there already. The word is never told to a page; the page is given locks made from it. Boundary, stated plainly: the page still holds the key of the identity it makes, as everywhere, and houses that were lived in before keep their two keys unless their people link them.
+
 
 ### December 31, 2026 — As many as are there
 Before tending: a hunter who met twelve creatures of one kind could take one, and the rest stood by untouchable for ten minutes. The gardener said nothing should stop a hand but nature. Written during the work, not before it.

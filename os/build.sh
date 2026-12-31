@@ -87,6 +87,8 @@ echo "== SwarmOS on top"
 sed -i /force-unsafe-io/d "$root/etc/dpkg/dpkg.cfg.d/99mmdebstrap"
 cp -r --no-preserve=ownership "$here/files/." "$root/"
 chmod 600 "$root/etc/netplan/01-network-manager.yaml"
+# The set-up shows them before it makes a SWARM account. The site's own sign-up shows the same file.
+sed -E 's/^#+ //; s/\*\*//g; s/^---$//; s/  $//; s/\[([^]]*)\]\(([^)]*)\)/\1/g' "$here/../TOS.md" | cat -s > "$root/usr/share/swarmos/terms.txt"
 install -D -m 644 "$work/signing-key.pem" "$root/usr/share/swarmos/signing-key.pem"
 # The package leaves this out when it is installed where AppArmor isn't running, as here. Without it
 # Ubuntu's kernel refuses Chromium's sandbox, and the browser then shows no members' sites.

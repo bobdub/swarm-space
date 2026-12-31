@@ -8,6 +8,7 @@ const path = require('node:path')
 const { Readable } = require('node:stream')
 const { pipeline } = require('node:stream/promises')
 const { Updates } = require('./updates.cjs')
+const { isNode, again } = require('./nodeMode.cjs')
 
 /** Where the app itself is published (.github/workflows/desktop.yml). */
 const DOWNLOADS = 'https://github.com/bobdub/swarm-space/releases/download/swarm-browser'
@@ -302,7 +303,7 @@ function startAppUpdate(app, fetch) {
   app.on('will-quit', () => {
     update.closing()
     if (!update.reopen || update.started) return
-    if (!update.how.target) return app.relaunch()
+    if (!update.how.target) return app.relaunch(isNode() ? { args: again() } : {})
     // The file unpacks itself first, so this app has ended before the new one needs the account.
     app.releaseSingleInstanceLock()
     spawn(update.how.target, { cwd: os.tmpdir(), detached: true, stdio: 'ignore' })
