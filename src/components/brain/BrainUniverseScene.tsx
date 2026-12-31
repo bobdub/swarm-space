@@ -633,6 +633,8 @@ function PhysicsCameraRig({ selfId, fallbackId, room }: { selfId: string; fallba
       pitchGliding.current = true;
     }
     if (lookInput.pitch !== 0) pilotLooked.current = true;
+    // Steering brings the view back to the bow, so she goes where you look.
+    if (atHelm && getRaven()?.steering()) pilotLooked.current = false;
     if (atHelm && !pilotLooked.current) {
       pitchTarget.current = getCameraView() === 'third' ? -0.16 : -(getRaven()?.horizonTip() ?? 0);
       pitchGliding.current = true;

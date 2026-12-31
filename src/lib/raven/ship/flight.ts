@@ -501,6 +501,10 @@ export class RavenFlight {
   private ease: { off: Vec3; turn: Vec3 } | null = null;
   private seated = false;
   private input: PilotInput = { ahead: 0, turn: 0, lift: 0 };
+  /** Climbed into space on a held key: it tips her nose only once it has been let go. */
+  private climbHeld = false;
+  /** Braked to a stop in space on a held key: it takes her astern only once it has been let go. */
+  private brakeHeld = false;
   private noted: PilotNote = null;
   private floor = 0;
   private slow = SPEED_MAX;
@@ -751,7 +755,17 @@ export class RavenFlight {
     return true;
   }
 
-  setInput(input: PilotInput): void { this.input = input; }
+  setInput(input: PilotInput): void {
+    this.input = input;
+    if (input.lift <= 0) this.climbHeld = false;
+    if (input.ahead >= -0.1) this.brakeHeld = false;
+  }
+
+  /** Is the pilot working the controls of a ship that answers them? Then the view belongs on the bow. */
+  steering(): boolean {
+    const { ahead, turn, lift } = this.input;
+    return this.seated && this.at.rampLength === 0 && !this.anchored() && Math.max(Math.abs(ahead), Math.abs(turn), Math.abs(lift)) > 0.1;
+  }
 
   // ── Taking and leaving the controls ───────────────────────────────
 
@@ -1079,6 +1093,8 @@ export class RavenFlight {
       m.h = heading;
       m.c = 0;
       m.lean = NIL;
+      this.climbHeld = lift > 0;
+      this.brakeHeld = false;
     }
     this.place(null);
   }
@@ -1090,9 +1106,13 @@ export class RavenFlight {
     const power = this.crew.manned('engineer') ? ENGINEER_BOOST : 1;
     const hands = this.crew.manned('copilot') ? COPILOT_BOOST : 1;
     m.w = approach(m.w, turn * TURN_MAX * hands, TWIST * hands * dt);
-    free.q = approach(free.q, lift * PITCH_MAX * hands, TWIST * hands * dt);
+    free.q = approach(free.q, (this.climbHeld ? 0 : lift) * PITCH_MAX * hands, TWIST * hands * dt);
     if (!this.seated || held) m.v = approach(m.v, 0, SPACE_THRUST * dt);
-    else if (Math.abs(ahead) > 0.1) m.v += ahead * SPACE_THRUST * power * dt;
+    else if (Math.abs(ahead) > 0.1) {
+      const was = m.v;
+      if (!this.brakeHeld) m.v += ahead * SPACE_THRUST * power * dt;
+      if (was > 0 && m.v <= 0) { m.v = 0; this.brakeHeld = true; }
+    }
     else if (Math.abs(m.v) < 1) m.v = 0;
     // Slower the nearer she is to a world, so there is always time to right herself.
     const { above } = nearestWorld(m.world, scale(m.n, m.r));
@@ -1419,7 +1439,7 @@ export class RavenFlight {
   /**
    * The camera turns with the ship you stand in. `ahead` and `right` are the
    * camera's level axes (world). Returns how far to turn it this frame (rad),
-   * and the view that faces the bow while you settle at the controls.
+   * and the view that faces the bow while you settle at the controls or steer.
    */
   viewTurn(ahead: Vec3, right: Vec3): { turn: number; face: number | null } {
     if (!this.self) {
@@ -1432,7 +1452,7 @@ export class RavenFlight {
     const last = this.lastAngle ?? angle;
     this.lastAngle = angle;
     const turn = Math.atan2(Math.sin(last - angle), Math.cos(last - angle));
-    return { turn, face: this.faceBow ? -angle : null };
+    return { turn, face: this.faceBow || this.steering() ? -angle : null };
   }
 
   /**

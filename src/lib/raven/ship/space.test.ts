@@ -285,7 +285,8 @@ describe('out of the air', () => {
       expect(dot(up, pose.up)).toBeGreaterThan(0.9995);
       last = o;
       up = pose.up;
-      if (w.raven.inSpace()) w.fly(1, 1, 1);
+      // The climb is let go of once, or it would not tip her.
+      if (w.raven.inSpace()) { w.fly(0, 0, 0); w.fly(1, 1, 1); }
     });
     expect(w.raven.inSpace()).toBe(true);
     expect(biggest).toBeLessThan(SPACE_MAX * 1.2);
@@ -296,6 +297,35 @@ describe('out of the air', () => {
     expect(at.y).toBeCloseTo(0, 3);
     expect(at.z).toBeCloseTo(12, 3);
     expect(w.where('ann').z).toBeCloseTo(HELM.z, 3);
+  });
+
+  it('does not loop on the key that carried her up, and tips her nose once it is pressed again', () => {
+    const w = pilot();
+    const rise = () => dot(w.raven.now().pose.heading, unit(originOf(w.raven.now().pose)));
+    w.fly(0, 0, 1);
+    for (let i = 0; i < 60 && !w.raven.inSpace(); i++) w.run(1);
+    expect(w.raven.inSpace()).toBe(true);
+    w.run(6, () => w.fly(0, 0, 1));
+    expect(Math.abs(rise())).toBeLessThan(0.05);
+    w.fly(0, 0, 0);
+    w.run(DT);
+    w.fly(0, 0, 1);
+    w.run(2);
+    expect(rise()).toBeGreaterThan(0.5);
+  });
+
+  it('brakes to a stop, and goes astern only when told again', () => {
+    const w = inSpace();
+    w.fly(1, 0, 0);
+    w.run(3);
+    expect(w.raven.readout().speed).toBeGreaterThan(10);
+    w.run(12, () => w.fly(-1, 0, 0));
+    expect(w.raven.readout().speed).toBeCloseTo(0, 3);
+    w.fly(0, 0, 0);
+    w.run(DT);
+    w.fly(-1, 0, 0);
+    w.run(1);
+    expect(w.raven.presence()!.rv!.v).toBeLessThan(-5);
   });
 
   it('keeps her speed when the pilot lets go of the stick, brakes when told, and stops when the seat is empty', () => {
@@ -421,6 +451,7 @@ describe('the Moon and back', () => {
     w.fly(0, 0, 1);
     w.run(25);
     expect(w.raven.inSpace()).toBe(true);
+    w.fly(0, 0, 0);
     w.run(200, () => {
       if (!w.raven.inSpace()) { w.fly(0, 0, 0); return; }
       const a = w.aim('earth');
@@ -861,6 +892,7 @@ describe('the planets', () => {
     w.fly(0, 0, 1);
     w.run(30);
     expect(w.raven.inSpace()).toBe(true);
+    w.fly(0, 0, 0);
     w.run(500, () => {
       if (!w.raven.inSpace()) { w.fly(0, 0, 0); return; }
       const a = w.aim('earth');

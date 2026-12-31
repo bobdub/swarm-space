@@ -3404,3 +3404,9 @@ After tending: on Nivara the cold takes a walker's Health until they are back ab
 Before tending: people stepped off the ramp onto new ground, opened the map, and it still showed them the stars. Written during the work, not before it.
 
 After tending: on the Moon and the three planets the map now shows the hills, the squares that can be claimed, whose land is whose, Cindra's burning cracks, and the way back to the ship. Boundary, stated plainly: it is a map and changes no ground. You can claim and build there, as before, and a shovel still does nothing.
+
+
+## December 31, 2026 — A ship that goes where you look
+Before tending: the gardener fought the Raven's controls. She flew sideways, and drifted off into the dark. Written during the work, not before it.
+
+After tending: a drag still lets the pilot look about, and steering brings the eyes back to the bow. The key that carries her up no longer tumbles her over in space, and the brake stops her instead of sending her backwards. Boundary, stated plainly: the mouse only looks and does not steer, and out in space she still keeps the speed she is left with.
