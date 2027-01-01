@@ -21,6 +21,19 @@ What the villagers do depends on the Performance pick (Builder Panel → Options
   shown any more. The old save is left where it was; only what the founders had gathered is read.
 - What a villager has gathered, its tools and how well it knows you are still kept per device.
 
+## Dropped tools (every pick)
+
+- **Whatever a player drops on the Earth, a villager comes for**, on any continent or island and in the sea. It walks,
+  wades and swims, the shortest way over the globe. Only the volcano's vent is out of reach.
+- It wants one tool of each kind, and one more when it is made in the Lab or is the Prospector's Pick.
+- **It uses what it has.** Axe, knife, shovel, pick, bucket and sickle double what that work brings in. It fishes with a
+  rod, and with one from the Lab when it has that. It rides a unicycle, and carries a Boundary Marker as a flag on its
+  walks (it never claims land).
+- A long trip is only begun when there is time to be back before the evening. The far side of the planet is about
+  19 minutes each way. Somebody has to have the Brain open all the while, since villagers only move while it is shown.
+- A tool every villager already has vanishes after a minute. A unicycle never does.
+- They never take anything out of a chest, a shop or the Lab, and never go to another world for a tool.
+
 ## Real destinations (Base and Game)
 
 - **Water and fishing:** the sea at the low-water line, so there is water at any tide, or the

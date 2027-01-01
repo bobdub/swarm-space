@@ -6,7 +6,7 @@ import { VILLAGE_CENTRE } from '../../villageSite';
 import { bartenderOn, partyOn, pubSpot, type PubRole } from '../../villagePub';
 import { villagerSeconds } from '../../villageSchedule';
 import { listResourceSites } from '@/lib/world/baseResources';
-import { villagerAct } from '../villagerAct';
+import { toolInHand, villagerAct } from '../villagerAct';
 
 function npc(over: Partial<Npc> = {}): Npc {
   const name = over.name ?? 'Aria';
@@ -28,6 +28,16 @@ describe('villagerAct', () => {
     const at = { currentDrive: 'gather' as const, tx: wood.tx + 0.8, tz: wood.tz };
     expect(villagerAct(npc(at), 'chop')).toMatchObject({ act: 'chop', face: { tx: wood.tx, tz: wood.tz } });
     expect(villagerAct(npc(at), null).act).toBe('pick');
+  });
+
+  it('takes the tool its work needs, and never has the unicycle in its hand', () => {
+    const owned = ['ride_unicycle', 'tool_axe_stone', 'tool_pick_stone', 'tool_shovel_stone', 'tool_fishing_rod', 'tool_boundary_marker'];
+    const stone = listResourceSites().find((s) => s.kind === 'stone')!;
+    expect(toolInHand(npc({ currentDrive: 'craft', tx: stone.tx, tz: stone.tz }), owned)).toBe('tool_pick_stone');
+    expect(toolInHand(npc({ currentDrive: 'gather' }), owned)).toBe('tool_axe_stone');
+    expect(toolInHand(npc({ currentDrive: 'fish' }), owned)).toBe('tool_fishing_rod');
+    expect(toolInHand(npc({ currentDrive: 'explore' }), owned)).toBe('tool_boundary_marker');
+    expect(toolInHand(npc({ currentDrive: 'gather' }), ['ride_unicycle'])).toBeNull();
   });
 
   it('casts only with a rod in hand', () => {

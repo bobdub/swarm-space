@@ -6,10 +6,12 @@ import { readPeerMint } from '@/lib/remix/creationSync';
 import { onLabRecipe } from '@/lib/remix/lab.bus';
 import { _resetMintedPrefabsForTest, listMintedPrefabs, mintPrefab } from '@/lib/remix/mintedPrefabsStore';
 import { _resetPlayModeForTest } from '@/lib/world/playMode';
+import { summarizePicture } from '@/lib/remix/pictureSummary';
 import type { LabPicture } from '@/lib/world/labPicture';
 import {
   IDLE_MS, INFINITY_MINT, MADE_BY, SELF_TURN, discardWaiting, earlierPictures, forgetArt, getArtState, keepWaiting,
-  learnEarlierPictures, learnFinishedPicture, paintNext, paintWhenIdle, setArtOn, subscribeArt, whyQuiet,
+  forgetPrompt, learnEarlierPictures, learnFinishedDrawing, learnFinishedPicture, paintNext, paintWhenIdle, setArtOn,
+  setLearnAll, subscribeArt, teachPrompt, whyQuiet,
 } from '../artStudio';
 
 const PIC: LabPicture = {
@@ -99,6 +101,47 @@ describe('what it learns from', () => {
     forgetArt();
     nothing();
     expect(getArtState().on).toBe(true);
+  });
+});
+
+describe('learning from anything they paint', () => {
+  it('reads items, tools and rods only with its own switch on, and Infinity on', () => {
+    setLearnAll(true);
+    expect(learnFinishedDrawing('mint:a', 'ann', PIC)).toBe(false);
+    setArtOn(true);
+    setLearnAll(false);
+    expect(learnFinishedDrawing('mint:a', 'ann', PIC)).toBe(false);
+    setLearnAll(true);
+    expect(learnFinishedDrawing('mint:a', 'ann', PIC)).toBe(true);
+    expect(learnFinishedDrawing('mint:b', 'ben', PIC)).toBe(false);
+    expect(getArtState().memory.humans).toBe(1);
+    expect(JSON.stringify(localStorage)).not.toContain('strokes');
+    forgetArt();
+    expect(getArtState()).toMatchObject({ on: true, learnAll: true });
+  });
+});
+
+describe('teach now', () => {
+  it('paints what it was taught when asked for those words', () => {
+    setArtOn(true);
+    expect(teachPrompt('  ', PIC)).toBe(false);
+    expect(teachPrompt('a Cross', PIC)).toBe(true);
+    // Even again and again, though the pictures look alike.
+    const painted = [paintNext('cross')!, paintNext('the red cross')!, paintNext('cross')!];
+    for (const w of painted) expect(summarizePicture(w.picture).lines).toBe(2);
+    expect(painted[0].picture).not.toEqual(painted[2].picture);
+    expect(summarizePicture(paintNext('sea')!.picture).lines).toBeGreaterThan(6);
+    forgetPrompt('CROSS');
+    expect(getArtState().taught).toEqual([]);
+    expect(summarizePicture(paintNext('cross')!.picture).lines).toBeGreaterThan(6);
+  });
+
+  it('learns nothing while quiet, and forgets with the rest', () => {
+    expect(teachPrompt('cross', PIC)).toBe(false);
+    setArtOn(true);
+    teachPrompt('cross', PIC);
+    forgetArt();
+    expect(getArtState().taught).toEqual([]);
   });
 });
 

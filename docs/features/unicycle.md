@@ -13,7 +13,9 @@ Status: **live** in the Brain world.
   - Hills matter: it picks up speed going down and loses it going up.
   - Run and Jump work as on foot.
 - **Get off** with the X button. It stays standing there; click or tap it and press **Ride** to go on. You have one
-  unicycle: taking it from the builder brings the one you left. Villagers leave it alone.
+  unicycle: taking it from the builder brings the one you left, or a new one, free, if it is gone.
+- **Villagers ride too.** One without a unicycle comes for any left standing, takes it and rides it wherever it goes on
+  dry ground. It gets off to work, and leaves it at its side. So yours may be gone when you come back for it.
 - Swimming, down a dug hole, on the Moon, the planets and The Raven you carry it by the seat. Sitting down or
   taking a boat's wheel or oars puts it aside until you get up.
 - Your hands are on it while you ride, so get off to use a tool.
@@ -27,6 +29,7 @@ Status: **live** in the Brain world.
 | The wheel under a body, stepped with it | `rollFor` and `setWheel` in `src/lib/brain/uqrcPhysics.ts` |
 | Whether this player rides, told to the room | `src/lib/brain/riding.ts`, `riding` in the room presence |
 | One unicycle a player | `src/lib/world/unicycleParking.ts` |
+| A villager's | `src/components/brain/npc/NpcUnicycle.tsx`, the rider's pose in `npc/rig/pose.ts` (`ride`) |
 | Drawing | `src/components/world/UnicycleModel.tsx`, under the rider in `RemoteAvatarBody.tsx` |
 
 - **It has no speed of its own.** The rider is the same body in the same field, with a walker's push
@@ -36,3 +39,4 @@ Status: **live** in the Brain world.
   is what gravity allows at the farthest lean, and the lean drawn is the one that balances the rider.
 - With the pedals still, the field moves a rider no more than it moves a walker; only the slope does.
 - Others' wheels turn by the ground they are seen to cover; nothing but `riding` is sent.
+- A villager on its routine keeps to the shared walking pace on its wheel. Only on the way to a dropped tool is it faster.

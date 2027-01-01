@@ -3,9 +3,11 @@
  *
  *   • Off until the member turns it on. A shy node, a member who muted
  *     Infinity, or a guest gets nothing: no picture, no lesson, no turn.
- *   • It learns only from a picture this member finished with Hang in the Main
- *     Brain, where everybody gets it anyway. Cleared canvases, project
- *     pictures and other people's pictures are never looked at.
+ *   • It learns from a picture this member finished with Hang in the Main
+ *     Brain, where everybody gets it anyway. A second switch (`learnAll`) adds
+ *     whatever else they finish there: items, tools and rods. Cleared canvases,
+ *     project drawings and other people's pictures are never looked at.
+ *   • Taught a prompt (`teachPrompt`), it paints that when asked for it.
  *   • A new picture waits here, seen by nobody else, until it is kept or
  *     thrown away. Kept, it becomes an ordinary Lab picture "Made by
  *     Infinity". No material is spent and no recipe is run.
@@ -27,7 +29,8 @@ import { hydrateMintedPrefabs, listMintedPrefabs, mintPrefab, type MintedRecord 
 import { summarizePicture, type PictureSummary } from '@/lib/remix/pictureSummary';
 import { readPicture, type LabPicture } from '@/lib/world/labPicture';
 import { RECENT, judge, signatureOf } from './artGate';
-import { paintPicture } from './artGenerator';
+import { paintPicture, paintTaught } from './artGenerator';
+import { addDrawing, drawingsFor, readTaught, samePrompt, wordsOf, type TaughtDrawing } from './artLessons';
 import { emptyArtMemory, isLesson, learnFromPerson, learnFromSelf, lessonOf, styleOf, type ArtMemory } from './artMemory';
 
 /** Every how many of its own pictures Infinity may learn from itself. */
@@ -64,6 +67,10 @@ export interface WaitingPicture { turn: number; title: string; picture: LabPictu
 
 export interface ArtState {
   on: boolean;
+  /** Learn from everything this member finishes in the Main Brain, not only pictures to hang. */
+  learnAll: boolean;
+  /** What "Teach now" taught. */
+  taught: TaughtDrawing[];
   turn: number;
   memory: ArtMemory;
   log: ArtTurn[];
@@ -77,7 +84,7 @@ export interface ArtState {
 export type Quiet = 'guest' | 'off' | 'shy' | 'muted';
 
 const fresh = (): ArtState => ({
-  on: false, turn: 0, memory: emptyArtMemory(), log: [], waiting: null, recent: [], learned: [],
+  on: false, learnAll: false, taught: [], turn: 0, memory: emptyArtMemory(), log: [], waiting: null, recent: [], learned: [],
 });
 
 // ── Storage ──────────────────────────────────────────────────────────────
@@ -102,6 +109,8 @@ function parse(raw: string | null): ArtState {
     }
     if (mem && Array.isArray(mem.self)) state.memory.self = mem.self.filter(isLesson);
     state.on = r.on === true;
+    state.learnAll = r.learnAll === true;
+    state.taught = readTaught(r.taught);
     state.turn = Number.isSafeInteger(r.turn) ? r.turn! : 0;
     if (Array.isArray(r.log)) state.log = r.log.slice(-MAX_LOG);
     if (Array.isArray(r.recent)) state.recent = r.recent.filter(Array.isArray).slice(-RECENT);
@@ -160,9 +169,10 @@ export function whyQuiet(): Quiet | null {
 }
 
 export function setArtOn(on: boolean): void { save({ on }); }
+export function setLearnAll(learnAll: boolean): void { save({ learnAll }); }
 
 /** Forget every lesson, its pictures in waiting and the log. Kept pictures stay where they hang. */
-export function forgetArt(): void { save({ ...fresh(), on: getArtState().on }); }
+export function forgetArt(): void { save({ ...fresh(), on: getArtState().on, learnAll: getArtState().learnAll }); }
 
 // ── Learning ─────────────────────────────────────────────────────────────
 
@@ -192,6 +202,31 @@ export function learnFinishedPicture(id: string, maker: string, picture: LabPict
   });
 }
 
+/** `maker` finished something else in the Lab for the Main Brain: an item, a tool or a rod. */
+export function learnFinishedDrawing(id: string, maker: string, drawing: LabPicture): boolean {
+  return getArtState().learnAll && learnFinishedPicture(id, maker, drawing);
+}
+
+/** The member painted `prompt` for Infinity. False when it may not learn, or there is nothing to learn. */
+export function teachPrompt(prompt: string, drawing: LabPicture): boolean {
+  if (whyQuiet()) return false;
+  const words = cleanTopic(prompt);
+  const sound = readPicture(drawing);
+  if (!wordsOf(words).length || !sound?.strokes.length) return false;
+  const state = getArtState();
+  const summary = summarizePicture(sound);
+  return save({
+    taught: addDrawing(state.taught, { prompt: words, picture: sound, at: Date.now() }),
+    memory: learnFromPerson(state.memory, lessonOf(summary)),
+    log: [...state.log, { ...entry(summary, 'human', state.turn, null), learned: true }].slice(-MAX_LOG),
+  });
+}
+
+/** Forget the drawings for one prompt. What they added to the style stays. */
+export function forgetPrompt(prompt: string): void {
+  save({ taught: getArtState().taught.filter((t) => !samePrompt(t.prompt, prompt)) });
+}
+
 /** This member's earlier Main Brain pictures that Infinity has not seen. */
 export function earlierPictures(records: MintedRecord[] = listMintedPrefabs()): MintedRecord[] {
   const me = getCurrentUser()?.id;
@@ -208,6 +243,8 @@ export function learnEarlierPictures(): number {
 
 // ── Painting ─────────────────────────────────────────────────────────────
 
+const cleanTopic = (topic: string) => topic.replace(/\s+/g, ' ').trim().slice(0, MAX_TOPIC);
+
 /** Mark what became of one of its pictures. */
 const settle = (log: ArtTurn[], turn: number, patch: Partial<ArtTurn>) =>
   log.map((t) => (t.source === 'self' && t.turn === turn ? { ...t, ...patch } : t));
@@ -219,14 +256,17 @@ const settle = (log: ArtTurn[], turn: number, patch: Partial<ArtTurn>) =>
 export function paintNext(topic = ''): WaitingPicture | null {
   if (whyQuiet()) return null;
   const state = getArtState();
-  const about = topic.replace(/\s+/g, ' ').trim().slice(0, MAX_TOPIC);
+  const about = cleanTopic(topic);
+  const lessons = drawingsFor(state.taught, about).map((t) => t.picture);
   const style = styleOf(state.memory);
   const turn = state.turn + 1;
   for (let attempt = 0; attempt < TRIES; attempt++) {
-    const painting = paintPicture(style, about, `${turn}.${attempt}`);
+    const seed = `${turn}.${attempt}`;
+    const painting = lessons.length ? paintTaught(lessons, about, seed) : paintPicture(style, about, seed);
     if (!painting) continue;
     const summary = summarizePicture(painting.picture);
-    if (judge(summary, state.recent) !== 'ok') continue;
+    // What a person taught is good enough to show, however plain or often asked for.
+    if (!lessons.length && judge(summary, state.recent) !== 'ok') continue;
     const waiting: WaitingPicture = {
       turn, title: about || `Painting ${turn}`, picture: painting.picture, at: Date.now(),
     };

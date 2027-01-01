@@ -51,7 +51,7 @@ describe('building a unicycle', () => {
     expect(listPlacements().map((r) => r.placementId).sort()).toEqual(['axe', 'theirs']);
   });
 
-  it('is left alone by the villagers', () => {
-    expect(toolKindOf(UNICYCLE_ID)).toBeNull();
+  it('is ridden by the villager who finds it', () => {
+    expect(toolKindOf(UNICYCLE_ID)).toBe('ride');
   });
 });

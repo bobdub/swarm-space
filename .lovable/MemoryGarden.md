@@ -1,5 +1,15 @@
 ## MemoryGarden
 
+### January 1, 2027 — A bucket under the waves
+Before tending: the gardener stood on the beach and saw a bucket lying in the shallows, and villagers beside it who never
+looked that way. They asked that whatever is dropped on land or in the sea be collected, and used. This reflection was
+written while the work was under way.
+
+After tending: a villager now wades, swims and walks the round Earth for a thing somebody let fall, and comes home before
+dark. It rides the unicycle it finds, and a tool made in the Lab is wanted even by one who has a plain one. Chests, shops
+and the Lab stay shut to them. Boundaries, stated plainly: they only travel while somebody has the world open, they go
+through houses players built, and nobody goes to another planet for a tool.
+
 ### January 1, 2027 — Ground that holds still
 Before tending: the gardener stood on Verdane and found that the map shook, the ground answered as if it were sky, the
 bucket stayed empty and no land could be had. This reflection was written while the work was under way.
@@ -3736,6 +3746,12 @@ Before tending: the gardener asked that Infinity learn to draw from what people 
 After tending: Infinity paints, in the same paint people use. It learns where a person puts their lines and keeps the numbers, not the picture, and only if that person lets it. What it paints waits on the easel until somebody says keep. Boundary, stated plainly: it draws patterns and does not know what a rose is. Leaves and blooms are shapes it was given, not shapes it found.
 
 
+### January 2, 2027 — Shown a cat
+Before tending: the gardener asked to sit beside Infinity, name a thing, and paint it so that it would know. Written during the work, not before it.
+
+After tending: say a word, paint it, and Infinity paints it back in its own hand, never twice the same. A style can be learned from numbers; a cat cannot, so for a lesson it keeps the lines, here on this device and nowhere else. Boundary, stated plainly: it paints the cat it was shown. It does not know what a cat is.
+
+
 ### January 1, 2027 — A door to the easel
 Before tending: the gardener went looking for Infinity's easel and could not find it. It stood in a room with no door from the world. Written during the work, not before it.
 
@@ -3780,3 +3796,15 @@ After tending: each friend is set down where the ship was when the world last to
 Before tending: the lamp of its own was lit, but the window could only look into the cellar, and not call across the fields. Written during the work, not before it.
 
 After tending: whoever leans out of the window now speaks as the house, and the neighbours hear one voice and not two. Shutting the window leaves the house talking. Boundary, stated plainly: this was tried with a window made for the test, not yet with the one people look through.
+
+
+### January 2, 2027 — One list on the galley wall
+Before tending: two people shared a ship and kept seven chores each, and neither could see what the other had done. Written during the work, not before it.
+
+After tending: what one of the crew does is ticked for all of them, and a day finished together is finished for each. Only the hands that did the work are paid. Boundary, stated plainly: this was tried with made-up crewmates, not yet by two people aboard, and a crewmate on an older version adds no ticks.
+
+
+### January 2, 2027 — The ship keeps her voice down
+Before tending: the gardener said the pop-ups had not stopped. Only one voice had been lowered; the ship had a dozen more. Written during the work, not before it.
+
+After tending: everything she merely wants to mention is written in the chat. She still calls out when the air is going, or when a door will not open to your hand. Boundary, stated plainly: this is The Raven alone. The village and the rest of SWARM still speak up as they did.

@@ -110,16 +110,22 @@ export function recipeOfColor(hex: string): PaintShares {
 
 // ── The picture ──────────────────────────────────────────────────────────
 
-interface Line { p: number[]; s: number }
+/** A line as it was drawn. `c` is the colour most of it has. */
+export interface Line { p: number[]; s: number; c: string }
 
 /** Put the pieces of a mixed line back together. */
-function linesOf(pic: LabPicture): Line[] {
+export function linesOf(pic: LabPicture): Line[] {
   const out: Line[] = [];
+  let most = 0;
   for (const s of pic.strokes) {
     const last = out[out.length - 1];
     const n = last?.p.length ?? 0;
-    if (last && last.s === s.s && last.p[n - 2] === s.p[0] && last.p[n - 1] === s.p[1]) last.p.push(...s.p.slice(2));
-    else out.push({ p: [...s.p], s: s.s });
+    let length = 0;
+    for (let i = 2; i + 1 < s.p.length; i += 2) length += Math.hypot(s.p[i] - s.p[i - 2], s.p[i + 1] - s.p[i - 1]);
+    if (last && last.s === s.s && last.p[n - 2] === s.p[0] && last.p[n - 1] === s.p[1]) {
+      last.p.push(...s.p.slice(2));
+      if (length > most) { last.c = s.c; most = length; }
+    } else { out.push({ p: [...s.p], s: s.s, c: s.c }); most = length; }
   }
   return out;
 }
