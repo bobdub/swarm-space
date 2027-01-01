@@ -3,15 +3,17 @@
  * picture first, and decides what is kept (`artStudio.ts`).
  */
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { ArrowLeft, Brush, Check, X } from 'lucide-react';
+import { ArrowLeft, Brush, Check, GraduationCap, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { LabPictureThumb } from '@/components/world/LabPictureView';
 import { ArtEvolutionChart } from './ArtEvolutionChart';
+import { TeachInfinity } from './TeachInfinity';
+import { MAX_TAUGHT, promptsOf } from '@/lib/brain/art/artLessons';
 import {
-  MADE_BY, MAX_TOPIC, SELF_TURN, discardWaiting, earlierPictures, forgetArt, getArtState, keepWaiting,
-  learnEarlierPictures, paintNext, setArtOn, subscribeArt, whyQuiet, type Quiet,
+  MADE_BY, MAX_TOPIC, SELF_TURN, discardWaiting, earlierPictures, forgetArt, forgetPrompt, getArtState, keepWaiting,
+  learnEarlierPictures, paintNext, setArtOn, setLearnAll, subscribeArt, whyQuiet, type Quiet,
 } from '@/lib/brain/art/artStudio';
 import { weights } from '@/lib/brain/art/artMemory';
 import { hydrateMintedPrefabs, subscribeMintedPrefabs, type MintedRecord } from '@/lib/remix/mintedPrefabsStore';
@@ -32,6 +34,7 @@ export function InfinityStudio({ onBack }: { onBack?: () => void } = {}) {
   const [mints, setMints] = useState<MintedRecord[]>([]);
   const [busy, setBusy] = useState(false);
   const [sure, setSure] = useState(false);
+  const [teaching, setTeaching] = useState(false);
   useEffect(() => {
     void hydrateMintedPrefabs();
     return subscribeMintedPrefabs(setMints);
@@ -40,6 +43,7 @@ export function InfinityStudio({ onBack }: { onBack?: () => void } = {}) {
   const earlier = useMemo(() => (quiet || !state.on ? [] : earlierPictures(mints)), [mints, state, quiet]);
   const share = weights(state.memory);
   const { waiting } = state;
+  const prompts = useMemo(() => promptsOf(state.taught), [state.taught]);
 
   const paint = () => {
     if (!paintNext(topic)) toast({ title: 'No picture this time', description: 'Nothing Infinity tried was worth showing. Try another topic.' });
@@ -69,26 +73,51 @@ export function InfinityStudio({ onBack }: { onBack?: () => void } = {}) {
           <Switch checked={state.on} disabled={quiet === 'guest'} onCheckedChange={setArtOn} aria-label="Let Infinity learn and paint" />
           Let Infinity learn from my pictures and paint
         </label>
+        {state.on && (
+          <label className="flex items-center gap-3 text-sm">
+            <Switch checked={state.learnAll} disabled={!!quiet} onCheckedChange={setLearnAll} aria-label="Learn from anything I paint" data-testid="infinity-learn-all" />
+            <span>Learn from anything I paint <span className="block text-xs text-muted-foreground">Items, tools and rods you finish in the Main Brain too, not only pictures.</span></span>
+          </label>
+        )}
         {quiet
           ? <p className="text-xs text-muted-foreground" role="status">{QUIET[quiet]}</p>
-          : (
+          : teaching ? (
+            <TeachInfinity start={topic} onDone={(prompt) => { setTeaching(false); if (prompt) setTopic(prompt); }} />
+          ) : (
             <div role="form" aria-label="Ask for a picture" className="flex flex-wrap gap-2">
               <Input
                 value={topic}
                 maxLength={MAX_TOPIC}
                 onChange={(e) => setTopic(e.target.value)}
                 onKeyDown={(e) => { if (e.key === 'Enter') paint(); }}
-                placeholder="A mood, such as night sea"
+                placeholder="A mood, or something you taught"
                 aria-label="Topic"
                 className="h-9 w-auto min-w-[9rem] flex-1 text-sm"
               />
               <Button type="button" size="sm" onClick={paint} className="h-9 gap-1" data-testid="infinity-paint">
                 <Brush className="h-4 w-4" />{waiting ? 'Paint another' : 'Paint'}
               </Button>
+              <Button type="button" size="sm" variant="outline" onClick={() => setTeaching(true)} className="h-9 gap-1" data-testid="infinity-teach-now">
+                <GraduationCap className="h-4 w-4" />Teach now
+              </Button>
+              {prompts.length > 0 && (
+                <ul className="flex basis-full flex-wrap gap-1" aria-label="What you taught" data-testid="infinity-taught">
+                  {prompts.map((p) => (
+                    <li key={p.prompt} className="inline-flex max-w-full items-center rounded-full border border-border/50 bg-muted/30 text-xs">
+                      <button type="button" onClick={() => setTopic(p.prompt)} title="Use as the topic" className="truncate py-1 pl-2.5">
+                        {p.prompt}{p.drawings > 1 ? ` · ${p.drawings}` : ''}
+                      </button>
+                      <button type="button" onClick={() => forgetPrompt(p.prompt)} aria-label={`Forget ${p.prompt}`} className="p-1.5 text-muted-foreground hover:text-foreground">
+                        <X className="h-3 w-3" aria-hidden="true" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           )}
 
-        {waiting && !quiet && (
+        {waiting && !quiet && !teaching && (
           <figure className="rounded-md border border-border/40 bg-background/40 p-3" data-testid="infinity-waiting">
             <LabPictureThumb picture={waiting.picture} size={900} className="h-auto w-full rounded-sm" />
             <figcaption className="mt-2 flex flex-wrap items-center justify-between gap-2 text-sm">
@@ -119,8 +148,9 @@ export function InfinityStudio({ onBack }: { onBack?: () => void } = {}) {
           <summary className="cursor-pointer">What it learns, and what it doesn't</summary>
           <div className="mt-2 flex flex-col gap-2">
             <p>It learns from pictures you finish with Hang in the Main Brain: where the ink is, which way lines run, how they bend and which materials meet. It keeps these numbers on this device, never the picture, and sends them to nobody.</p>
-            <p>It never looks at drawings you clear, pictures for a project, or other people's pictures. Every {SELF_TURN}th picture of its own may teach it too, if you keep it.</p>
-            <p>It paints patterns, not things: a topic sets the mood.</p>
+            <p>What you teach with Teach now is different: it keeps the lines of that drawing with its words, also on this device only, so it can paint it again. It remembers your last {MAX_TAUGHT} such drawings.</p>
+            <p>It never looks at drawings you clear, drawings for a project, or other people's pictures. Every {SELF_TURN}th picture of its own may teach it too, if you keep it.</p>
+            <p>A topic you haven't taught sets the mood of a pattern.</p>
             {state.log.length > 0 && (
               <Button type="button" size="sm" variant="outline" className="w-fit" onBlur={() => setSure(false)} onClick={() => { if (sure) forgetArt(); setSure(!sure); }}>
                 {sure ? 'Press again to forget everything' : 'Forget what it learned'}

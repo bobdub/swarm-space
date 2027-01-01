@@ -3,12 +3,16 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { MemoryRouter } from 'react-router-dom';
 
 vi.mock('@/components/remix/VectorCanvas', () => ({
-  VectorCanvas: ({ onStrokeCommit }: { onStrokeCommit: (px: number) => boolean }) => (
-    <button type="button" onClick={() => onStrokeCommit(1200)}>stroke</button>
+  VectorCanvas: ({ onStrokeCommit, onStrokesChange }: { onStrokeCommit: (px: number) => boolean; onStrokesChange: (s: unknown[]) => void }) => (
+    <button type="button" onClick={() => {
+      onStrokeCommit(1200);
+      onStrokesChange([{ material: 'gold', color: '#eab308', mixes: [], points: [{ x: 0, y: 0, pressure: 1 }, { x: 300, y: 200, pressure: 1 }] }]);
+    }}>stroke</button>
   ),
 }));
 vi.mock('@/components/remix/ProjectPicker', () => ({ ProjectPicker: () => null }));
 
+import { getArtState, setArtOn, setLearnAll } from '@/lib/brain/art/artStudio';
 import { LabTab } from '@/components/remix/LabTab';
 import { _resetForgedToolsForTest, listForgedTools } from '@/lib/brain/toolMintStore';
 import { _resetHarvestedForTest, getHarvested, recordHarvestMany } from '@/lib/remix/harvestedInventory';
@@ -19,6 +23,9 @@ beforeEach(() => {
   _resetHarvestedForTest();
   _resetForgedToolsForTest();
   recordHarvestMany([{ symbol: 'good:gold', count: 20 }]);
+  localStorage.setItem('me', JSON.stringify({ id: 'ann', username: 'ann' }));
+  setArtOn(true);
+  setLearnAll(true);
 });
 afterEach(cleanup);
 
@@ -40,6 +47,7 @@ describe('drawing a rod in the Lab', () => {
     await waitFor(() => expect(listForgedTools()).toHaveLength(1));
     expect(listForgedTools()[0].tool).toMatchObject({ actionKind: 'fish', label: 'Gold Rod', rod: { gold: 12 } });
     expect(getHarvested('good:gold')).toBe(8);
+    expect(getArtState().memory.humans).toBe(1);
 
     fireEvent.click(screen.getByTestId('lab-tool-action-mine'));
     expect(screen.queryByTestId('lab-rod-panel')).toBeNull();
