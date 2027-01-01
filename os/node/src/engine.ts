@@ -1,9 +1,12 @@
 // SWARM's engine as SwarmOS runs it: the same code as in the browser, with the services that need no window.
 // Load globals.mjs first: some of this looks at `window` as soon as it is read.
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { answer, home, storage } from './globals.mjs'
+import { NearbyServer } from '../../../desktop/src/nearby/server.cjs'
 import { NodeAccount } from '../../../desktop/src/nodeAccount.cjs'
+import { findDoors, SignalingServers } from '../../../desktop/src/signalingServers.cjs'
 import { getCurrentUser } from '@/lib/auth'
 import { startNodeAccount } from '@/lib/app/nodeAccount'
 import { attachVaultCustodyToMesh } from '@/lib/backup/vaultCustodyMesh'
@@ -47,10 +50,28 @@ class Account extends NodeAccount {
   }
 }
 
+/**
+ * As in Swarm Browser: the computers on the same network, SwarmOS's own signaling, and the servers the person added in the browser are
+ * asked before PeerJS Cloud (swarm://local/signaling). Only a program of this computer can use it: a website always says where it is from.
+ */
+async function startNearby() {
+  const servers = new SignalingServers(path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'Swarm Browser/signaling-servers.json'))
+  const near = new (NearbyServer as unknown as new (said: object) => NearbyServer)({ origin: undefined, findDoors: () => findDoors(servers) })
+  try {
+    Object.assign(globalThis, { swarmNearbyPort: await near.start() })
+    answer('signaling', near)
+    return near
+  } catch (error) {
+    console.warn('[node] Nearby computers are off:', error)
+    return null
+  }
+}
+
 /** Starts all of it. SWARM is joined once there is an account, and never as a guest. */
 export async function startEngine() {
   answer('account', new Account())
   answer('sharing', new Sharing())
+  const near = await startNearby()
   await startBackgroundSharing()
   const mesh = getSwarmMeshStandalone()
 
@@ -105,6 +126,7 @@ export async function startEngine() {
     /** Leaves SWARM, and closes the storage with everything in it. */
     stop() {
       mesh.stop()
+      near?.stop()
       storage.close()
     },
   }

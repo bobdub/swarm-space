@@ -148,16 +148,18 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            os/node/package-lock.json
+          node-version-file: .nvmrc
 
-      - name: Install the packages
-        run: |
-          npm ci --no-audit --no-fund
-          npm ci --prefix os/node --no-audit --no-fund
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+
+      - name: Install (frozen bun.lock)
+        run: bash scripts/ci-bun-install.sh
+
+      - name: Install the engine's own packages
+        working-directory: os/node
+        run: npm ci --no-audit --no-fund
 
       - name: Build it for both processors
         run: bash os/apps/node/build.sh os/dist/engine

@@ -27,7 +27,9 @@ const result = await build({
   conditions: ['browser', 'import'],
   nodePaths: [path.join(root, 'node_modules')],
   // Gun's build for a server opens files and ports of its own.
-  alias: { '@': path.join(root, 'src'), gun: path.join(root, 'node_modules/gun/gun.js') },
+  alias: { '@': path.join(root, 'src'), gun: path.join(root, 'node_modules/gun/gun.js'),
+    // It offers pages a stand-in that only throws.
+    ws: path.join(here, 'node_modules/ws/index.js') },
   // It comes with a part for the processor, which stays a file (os/apps).
   external: ['node-datachannel'],
   loader: { '.png': 'dataurl', '.jpg': 'dataurl', '.webp': 'dataurl', '.svg': 'text', '.css': 'empty', '.wasm': 'binary', '.mp3': 'dataurl' },
