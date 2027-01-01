@@ -197,7 +197,7 @@ export class AccountParcels {
         if (!this.mesh.getConnectedPeerIds().includes(peerId) || !await this.hasDrained(peerId)) return;
         const parcel = await this.store.get(owner, device);
         // Somebody else's is carried for them, as files are. Who gets nothing asks again.
-        if (parcel && owner !== this.deps.member() && !(await waitToShare(parcel.data.length))) return;
+        if (parcel && owner !== this.deps.member() && !(await waitToShare(parcel.data))) return;
         // A newer one may follow at once.
         if (parcel && this.once(`${key}|${parcel.at}`)) await sendInParts(this.mesh, PARCEL_CHANNEL, peerId, { kind: 'parcel', parcel });
       }).catch((err) => { console.warn('[AccountParcels]', err); });

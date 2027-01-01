@@ -100,7 +100,7 @@ export function attachArcadeHost(mesh: ArcadeMesh): () => void {
     sending++;
     try {
       const found = await copyFor(msg, player);
-      if ('html' in found && !(await waitToShare(found.html.length))) { await reply({ t: 'no', game, why: 'busy' }); return; }
+      if ('html' in found && !(await waitToShare(found.html))) { await reply({ t: 'no', game, why: 'busy' }); return; }
       await reply('html' in found ? { t: 'copy', game, html: found.html } : { t: 'no', game, why: found.why });
     } finally { sending--; }
   };

@@ -8,7 +8,7 @@ vi.mock('@/lib/p2p/nodeIdentity', () => ({ loadOrCreateNodeId: () => 'host' }));
 vi.mock('@/lib/sites/siteStore', () => ({
   hydrateSites: async () => {}, headOf: () => m.head, getSite: async () => m.head && { head: m.head, content: m.content },
 }));
-const share = vi.hoisted(() => ({ files: vi.fn(() => true), wait: vi.fn(async (_bytes: number) => true) }));
+const share = vi.hoisted(() => ({ files: vi.fn(() => true), wait: vi.fn(async (_what: number | string) => true) }));
 vi.mock('@/lib/p2p/backgroundSharing', () => ({ sharesFiles: share.files, waitToShare: share.wait }));
 vi.mock('../pageVault', () => ({ award: m.award, settleWins: async () => {}, vaultNotice: async () => null }));
 
@@ -114,7 +114,7 @@ it('sends the page only while files are shared, and lets moves and the author’
 
     share.wait.mockResolvedValue(true);
     await vi.waitFor(() => expect(v.getState().status).toBe('live'), { timeout: 5_000 });
-    expect(share.wait).toHaveBeenLastCalledWith(JSON.stringify(VIEW).length, expect.any(Number));
+    expect(share.wait).toHaveBeenLastCalledWith(JSON.stringify(VIEW), expect.any(Number));
     share.wait.mockClear().mockResolvedValue(false);
     v.input(JSON.stringify('hello'));
     await until(() => expect(v.getState().result).toMatchObject({ show: 'Heard' }));

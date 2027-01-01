@@ -93,7 +93,7 @@ async function answer(player: string, msg: ToHost, reply: Reply, away: boolean):
   const n = msg.t === 'open' ? 0 : msg.n;
   try {
     if (msg.t === 'open') {
-      if (away && msg.stamp !== row.stamp && !(await waitToShare(JSON.stringify(row.view).length, VIEW_WAIT_MS))) {
+      if (away && msg.stamp !== row.stamp && !(await waitToShare(JSON.stringify(row.view), VIEW_WAIT_MS))) {
         reply(sharesFiles() ? { t: 'skipped', page, n, why: 'busy' } : { t: 'closed', page });
         return;
       }

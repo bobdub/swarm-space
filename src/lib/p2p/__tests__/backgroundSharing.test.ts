@@ -140,3 +140,10 @@ it('the files of a draft wait as well, and a coin with a chain of its own is not
   await cell.tick();
   expect(miningEnabled).toHaveBeenCalled();
 });
+
+it('counts a text as the bytes it is sent as', async () => {
+  said = { ...said, on: true };
+  await sharing.startBackgroundSharing();
+  expect(await sharing.waitToShare('蜂'.repeat(50))).toBe(true);
+  expect(sharing.sentThisMonth()).toBe(150);
+});

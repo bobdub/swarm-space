@@ -85,8 +85,12 @@ export function mayShare(bytes: number): boolean {
   return true;
 }
 
-/** As `mayShare`, but waits for its turn. Says no in time for the asker to try somebody else. */
-export async function waitToShare(bytes: number, withinMs = 7_000): Promise<boolean> {
+/**
+ * As `mayShare`, but waits for its turn. Says no in time for the asker to try somebody else. A text counts as the bytes it
+ * is sent as, which are more than its characters in many languages.
+ */
+export async function waitToShare(what: number | string, withinMs = 7_000): Promise<boolean> {
+  const bytes = typeof what === 'string' ? new TextEncoder().encode(what).length : what;
   const until = Date.now() + withinMs;
   while (!mayShare(bytes)) {
     if (!sharesFiles() || !hasRoom(bytes) || Date.now() >= until) return false;

@@ -360,7 +360,7 @@ function askPeers(saleId: string, except?: string): void {
 
 /** A coin's data is sent as files are. Who gets nothing asks again. */
 async function hand(peerId: string, parcel: Parcel): Promise<void> {
-  if (await waitToShare(JSON.stringify(parcel).length)) await transport?.send(SEALED_COIN_CHANNEL, peerId, parcel);
+  if (await waitToShare(JSON.stringify(parcel))) await transport?.send(SEALED_COIN_CHANNEL, peerId, parcel);
 }
 
 export async function onSealedCoinMessage(peerId: string, payload: unknown): Promise<void> {
