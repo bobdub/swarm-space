@@ -47,6 +47,10 @@ export function useSurvival(raven: RavenFlight, day: ShipDayLog, toVillage: () =
       if (day.sync(since, now, inView) === 'day' && !day.ghostMustLeave()) {
         onNews(`Day ${day.get()!.day} aboard The Raven. It is past midnight, and the day’s tasks begin again.`);
       }
+      // What you did and what you heard go round the crew, and what they did ticks your list.
+      const today = day.get()!;
+      raven.tasks.add([...today.done, ...today.crew], since, now);
+      day.share(raven.tasks.done(since, now));
       if (day.ghostMustLeave()) {
         raven.goAshore();
         toVillage();

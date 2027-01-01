@@ -13,7 +13,7 @@ day's goal, a chat with each of the crew and the story so far. Walking away clos
 
 ## The ship log
 
-- **The goal** is to complete all seven of the day's tasks. It is new every ship's day, at midnight, and each day another of
+- **The goal** is to complete all seven of the day's tasks between you and your crewmates. It is new every ship's day, at midnight, and each day another of
   the crew sets it. There is nothing to tick: a task counts when you do it at its place aboard. The morning check-in pays too,
   but needs a crewmate, so it is not part of the goal.
 - **Bounties** shows the three newest open bounties, and all of them on a press. It is the same list as the [Bounty Board](token-holds.md#the-bounty-board) in the pub; a row opens the bounty's post, which leaves the Brain.
@@ -265,7 +265,9 @@ warm reactor. She stays there until someone shoos her again or the next dawn, an
 Taking the controls begins the voyage, and a day's tasks for everyone aboard. The hours are the world's own,
 read from the sun over the village on the shared clock, wherever she flies. A game day is about 3 hours 26
 minutes. The ship's day turns over at the village's midnight, with the clock on the bridge, and the card at the top left
-shows the time and ticks the tasks off. Between midnight and 6:00 the new day's morning tasks are still to come.
+shows the time and ticks the tasks off. The list is the crew's: a task any of you does is ticked for everyone aboard, and
+says so when it was a crewmate. You can still do it yourself, and it pays only whoever does it. Exercise needs a breakfast
+of your own. A day finished between you moves each player's story on once, whoever did the last task. Between midnight and 6:00 the new day's morning tasks are still to come.
 
 | Task | When | Where |
 | --- | --- | --- |
@@ -385,6 +387,8 @@ seconds later, once that is settled.
   Draw anything aboard inside her group or it will shake at speed.
 - `src/lib/raven/ship/crew.ts`: who has the seven places, the posts and the bunks, settled the same way on every
   device from what each person sends in `rd` (when they came aboard, what they hold and since when).
+- `src/lib/raven/ship/crewTasks.ts`: the tasks the crew have done today on this voyage, passed on in presence (`rt`) by
+  everyone aboard. Older versions neither send nor show them.
 - `src/lib/raven/ship/crewNews.ts`: when a change aboard has lasted long enough to be told in the chat.
 - `src/lib/raven/ship/crewCalendar.ts`: the year's checked days and who has today's, passed on in presence (`rn`).
 - `src/components/brain/raven/ship/monthArt.ts`: the 13 month pictures, drawn from shapes, on `CalendarBoard.tsx`.

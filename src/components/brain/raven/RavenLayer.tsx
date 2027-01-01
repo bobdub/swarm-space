@@ -41,7 +41,7 @@ import { CrewMind } from '@/lib/raven/ship/crewMind';
 import { watchGame } from '@/lib/raven/ship/gameMoments';
 import { getRaven, inCompany, isOnRope, isPilotingRaven, launchRaven, subscribeRaven, type RavenFlight } from '@/lib/raven/ship/flight';
 import { ShipDayLog, TASKS } from '@/lib/raven/ship/shipDay';
-import { recordTask } from '@/lib/raven/ship/shipStory';
+import { recordCrewDay, recordTask, type Found } from '@/lib/raven/ship/shipStory';
 import { Purse } from '@/lib/raven/ship/purse';
 import { networkNow } from '@/lib/time/networkClock';
 import { isOnlinePlay } from '@/lib/world/playMode';
@@ -148,14 +148,23 @@ export function useRavenHost(variant: BrainVariant, userId: string | null, guest
 
   // It also lights a star, and a day with every task done moves the story on.
   const { dispatch, owner } = log;
-  useEffect(() => day.onDone((task) => {
-    const done = TASKS.find((t) => t.id === task);
-    if (!done) return;
-    const all = TASKS.every((t) => day.get()?.done.includes(t.id));
-    const { clue, finale, offer } = recordTask(() => playerStore(owner).getSnapshot().voyage, dispatch, done.label, all);
-    if (all) tell(`Every task done today. ${finale ?? clue ?? (offer ? 'Captain Otto wants a heading from you. He is in the ship log.' : 'A new goal comes at midnight.')}`);
-    else if (offer) tell('Captain Otto wants a heading from you. He is in the ship log.');
-  }), [day, dispatch, owner, tell]);
+  useEffect(() => {
+    const read = () => playerStore(owner).getSnapshot().voyage;
+    const tellDay = ({ clue, finale, offer }: Found) => tell(`Every task done today. ${finale ?? clue ?? (offer ? 'Captain Otto wants a heading from you. He is in the ship log.' : 'A new goal comes at midnight.')}`);
+    const offDone = day.onDone((task, _now, last) => {
+      const done = TASKS.find((t) => t.id === task);
+      if (!done) return;
+      const found = recordTask(read, dispatch, done.label, last);
+      if (last) tellDay(found);
+      else if (found.offer) tell('Captain Otto wants a heading from you. He is in the ship log.');
+    });
+    const offCrew = day.onCrewFinished(() => {
+      const found = recordCrewDay(read, dispatch);
+      if (found) tellDay(found);
+      return !!found;
+    });
+    return () => { offDone(); offCrew(); };
+  }, [day, dispatch, owner, tell]);
 
   // Checking off the crew's calendar pays the one whose mark stands.
   useEffect(() => {
