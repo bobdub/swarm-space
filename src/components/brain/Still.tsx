@@ -13,22 +13,26 @@
  * change what they draw by themselves. Name what they do depend on in `of`:
  * when it changes, the parts are shown again and joined anew. Anything with a
  * picture on it, glass, instances, lights and text are left as they are.
+ *
+ * Without WebGL nothing is joined: that renderer pays by the triangle, and
+ * small parts are what it can leave out.
  */
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { Joiner } from '@/lib/brain/stillParts';
 
 const Yard = createContext<Joiner | null>(null);
 
 export function StillYard({ children }: { children: ReactNode }) {
-  const joiner = useMemo(() => new Joiner(), []);
-  useFrame(() => joiner.frame());
-  useEffect(() => () => joiner.clear(), [joiner]);
+  const soft = useThree(({ gl }) => 'isSoftRenderer' in gl);
+  const joiner = useMemo(() => (soft ? null : new Joiner()), [soft]);
+  useFrame(() => joiner?.frame());
+  useEffect(() => () => joiner?.clear(), [joiner]);
   return <Yard.Provider value={joiner}>{children}</Yard.Provider>;
 }
 
-export function Still({ of = '', children }: { of?: string | number | boolean; children: ReactNode }) {
+export function Still({ of = '', children }: { of?: unknown; children: ReactNode }) {
   const joiner = useContext(Yard);
   const ref = useRef<THREE.Group>(null);
   useLayoutEffect(() => {

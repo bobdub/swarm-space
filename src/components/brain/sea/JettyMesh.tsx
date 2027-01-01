@@ -99,7 +99,7 @@ export function JettyMesh({ site, ghost = false }: { site: DockSite; ghost?: boo
   const jetty = useMemo(() => buildJetty(site), [site]);
   const see = ghost ? { transparent: true, opacity: 0.55, emissive: '#c89a5a', emissiveIntensity: 0.4 } : null;
   return (
-    <StillYard><Still>
+    <StillYard><Still of={site}>
       {jetty.planks.map((p, i) => (
         <mesh key={`plank-${i}`} position={p.position} quaternion={p.quaternion} receiveShadow castShadow={!ghost}>
           <boxGeometry args={[JETTY_WIDTH, PLANK_T, p.length]} />
