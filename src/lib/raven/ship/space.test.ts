@@ -1006,7 +1006,7 @@ describe('the planets', () => {
       const seen = w.where('peer-bob');
       expect(Math.hypot(seen.x - 1, seen.y, seen.z - 3)).toBeLessThan(0.01);
     }
-  }, 30000);
+  });
 
   it('draw a friend on the ground of a planet when their news comes between steps', () => {
     const w = new World('ann');
