@@ -1,7 +1,7 @@
 # Infinity's pictures
 
 Infinity paints patterns in the Lab's own materials (Lab & Remix, tab
-**Infinity**). It learns its style from the pictures a member finishes. The plan
+**Infinity**, or the builder panel's Lab section in the Main Brain). It learns its style from the pictures a member finishes. The plan
 is bobdub's of 1 January 2027, "Teach Infinity to draw".
 
 ## What happens
