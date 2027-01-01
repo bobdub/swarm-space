@@ -28,6 +28,7 @@ import { solveGait } from '@/lib/brain/npc/rig/gait';
 import { sharedStride } from '@/lib/brain/npc/rig/motion';
 import { HIPS, TRUNK, blankPose, limbJoint, poseBody } from '@/lib/brain/npc/rig/pose';
 import { HIVE_DOOR, mergeParts, troll } from './emberIsleProps';
+import { farFromEmber } from './emberFar';
 import { OneByOne } from './OneByOne';
 import { HeldGlass } from './npc/HeldProps';
 import { gripAt, villagerGeometry } from './npc/villagerGeometry';
@@ -69,6 +70,7 @@ function Folk({ folk, middle, animated }: { folk: EmberFolk; middle: THREE.Vecto
   useFrame(({ camera }) => {
     const g = group.current;
     if (!g) return;
+    if (farFromEmber(camera, g.parent)) { g.visible = false; return; }
     frame.current += 1;
     // Outside Game it is where its day has it, looked at now and then.
     if (!animated && frame.current % STILL_FRAMES !== 0) return;
@@ -120,9 +122,9 @@ function Troll({ folk, middle }: { folk: EmberFolk; middle: THREE.Vector3 }) {
   const spot = useMemo(() => folkSpot(folk, 0), [folk]);
   const position = useMemo(() => at(spot.normal, spot.elevation).sub(middle), [spot, middle]);
   const quaternion = useMemo(() => frameQuat(spot.normal, spot.facing.map((v) => -v) as Vec3), [spot]);
-  useFrame((_, dt) => {
+  useFrame(({ camera }, dt) => {
     const b = body.current;
-    if (!b) return;
+    if (!b || farFromEmber(camera, b.parent!.parent)) return;
     const seconds = getEarthPoseTime(), act = folkSpot(folk, seconds).act ?? 'stand';
     const [down, lean] = TROLL_SITS[act === 'sleep' ? 'sleep' : act === 'eat' || act === 'sit' ? 'eat' : 'stand'];
     const k = Math.min(1, dt * TROLL_EASE), breath = Math.sin(((seconds % DAY_S) / (act === 'sleep' ? 5.5 : 3.4)) * Math.PI * 2);

@@ -3754,6 +3754,12 @@ Before tending: the gardener asked that Infinity learn to draw from what people 
 After tending: Infinity paints, in the same paint people use. It learns where a person puts their lines and keeps the numbers, not the picture, and only if that person lets it. What it paints waits on the easel until somebody says keep. Boundary, stated plainly: it draws patterns and does not know what a rose is. Leaves and blooms are shapes it was given, not shapes it found.
 
 
+### January 2, 2027 — Not that cat, another one
+Before tending: the gardener said that Infinity should learn from a drawing and never hand it back. Written during the work, not before it.
+
+After tending: shown a sitting cat and a standing one, Infinity painted a cat with the whiskers of the first and the legs of the second. Names given in the Lab are learned with their drawings. Boundary, stated plainly: a number decides what is too near to a copy, and a number can be wrong. It can still not tell a cat from a teapot.
+
+
 ### January 2, 2027 — Shown a cat
 Before tending: the gardener asked to sit beside Infinity, name a thing, and paint it so that it would know. Written during the work, not before it.
 
@@ -3812,6 +3818,12 @@ Before tending: two people shared a ship and kept seven chores each, and neither
 After tending: what one of the crew does is ticked for all of them, and a day finished together is finished for each. Only the hands that did the work are paid. Boundary, stated plainly: this was tried with made-up crewmates, not yet by two people aboard, and a crewmate on an older version adds no ticks.
 
 
+
+### January 2, 2027 — What the hill hides
+Before tending: the gardener asked whether the village was painted before anybody had earned the view of it. Written during the work, not before it.
+
+After tending: it was. Every chair in the pub was painted each moment for somebody far over the horizon, and then the ground was painted on top. Now the painter asks first whether the world is in the way. Boundary, stated plainly: whoever stands in the village still sees all of it, so nothing is lighter there.
+
 ### January 2, 2027 — The ship keeps her voice down
 Before tending: the gardener said the pop-ups had not stopped. Only one voice had been lowered; the ship had a dozen more. Written during the work, not before it.
 
@@ -3821,3 +3833,8 @@ After tending: everything she merely wants to mention is written in the chat. Sh
 Before tending: the house could speak by itself, and the window people look through still had a house of its own behind it. Written during the work, not before it.
 
 After tending: the real window was put in the real wall. The same name, the same voice, and the cellar is one. When the house slept, the window said so and waited, and did not light a second fire. Boundary, stated plainly: nobody's own window is hung like this yet. Two made-up friends saw and heard each other through it, on one computer.
+
+### January 2, 2027 — The corn nobody was looking at
+Before tending: the gardener asked what made Ember's Brew so slow. Written during the work, not before it.
+
+After tending: it was the corn and the wheat. Every stalk of every field was drawn for whoever stood at the door of the bar, where not one of them can be seen. Now only the rows in view are drawn, and the far ones more simply. Boundary, stated plainly: this was timed on a machine that draws with its processor, not on the gardener's own, so the shares are known and their frame rate is not.
