@@ -15,6 +15,9 @@ const { SiteSandbox } = require('../../src/siteSandbox.cjs')
 
 app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-site-test-')))
 const WAIT_MS = 1500
+const refuse = process.argv.includes('--refuse-sites')
+/** How many lines a site has to say. A slow machine takes longer over them than WAIT_MS. */
+const LINES = { popup: 1, reach: 6, nested: 1, stuck: 1 }
 
 async function main() {
   const reached = []
@@ -61,7 +64,7 @@ async function main() {
 
   session.defaultSession.protocol.handle('https', () =>
     new Response('<!doctype html><title>home</title><body>home', { headers: { 'content-type': 'text/html' } }))
-  const sandbox = new SiteSandbox({ refuse: process.argv.includes('--refuse-sites') })
+  const sandbox = new SiteSandbox({ refuse })
   await sandbox.ready
   let downloads = 0
   sandbox.session.on('will-download', (event) => { if (!event.defaultPrevented) downloads += 1 })
@@ -77,7 +80,7 @@ async function main() {
 
   // The same site shown side by side: a stuck one must not slow the others either.
   // Each has its time from when its page is there, which takes a slow machine longer. One that must never open has it at once.
-  const show = (src, attributes = {}, { opens = true } = {}) => run(`new Promise((done) => {
+  const show = (src, attributes = {}, { opens = true, lines = 0 } = {}) => run(`new Promise((done) => {
     const view = document.createElement('webview')
     const said = []
     view.addEventListener('console-message', ({ message }) => {
@@ -86,7 +89,7 @@ async function main() {
     })
     for (const [name, value] of Object.entries(${JSON.stringify(attributes)})) view.setAttribute(name, value)
     view.src = ${JSON.stringify(src)}
-    const wait = () => setTimeout(() => { let at = null; try { at = view.getURL() } catch {}; view.remove(); done({ said, at }) }, ${WAIT_MS})
+    const wait = () => setTimeout(() => { if (said.length < ${lines}) return wait(); let at = null; try { at = view.getURL() } catch {}; view.remove(); done({ said, at }) }, ${WAIT_MS})
     if (${opens}) view.addEventListener('load-commit', wait, { once: true })
     else wait()
     document.body.append(view)
@@ -95,7 +98,7 @@ async function main() {
 
   const results = {}
   await Promise.all(Object.entries(sites).map(async ([name, html]) => {
-    const { said, at } = await show(page(html))
+    const { said, at } = await show(page(html), {}, { lines: refuse ? 0 : LINES[name] })
     results[name] = { said, stayed: at === page(html), refused: at?.includes('safety%20layer') ?? false }
   }))
   const leaked = [...reached]
@@ -104,7 +107,7 @@ async function main() {
   const greedy = await show(page('<script>console.log(typeof require, typeof process)</script>'), {
     nodeintegration: '', allowpopups: '', disablewebsecurity: '', partition: 'persist:mine',
     preload: `file://${__filename}`, webpreferences: 'contextIsolation=no,sandbox=no,nodeIntegration=yes'
-  })
+  }, { lines: refuse ? 0 : 1 })
   const before = guests.length
   const others = await Promise.all([`${APP_ORIGIN}/`, `${web}/page`, 'file:///etc/passwd'].map((src) => show(src, {}, { opens: false })))
   const opened = guests.length - before
