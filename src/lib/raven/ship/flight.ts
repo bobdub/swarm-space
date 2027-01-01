@@ -41,7 +41,7 @@
 import { recordPoseAt } from '@/lib/brain/recordSky';
 import {
   BODY_SHELL_RADIUS, EARTH_RADIUS, FOOT_CUSHION, earthLocalToWorld, getEarthPose, getEarthPoseTime,
-  quatRotate, worldPosToLocalNormal, type Vec3,
+  quatRotate, worldPosToLocalNormal, type EarthPose, type Vec3,
 } from '@/lib/brain/earth';
 import { isCindraLava } from '@/lib/brain/cindraLava';
 import { BODY_LIFT_M, fromFrame, toFrame, worldToEarthLocal } from '@/lib/brain/footing';
@@ -567,6 +567,8 @@ export class RavenFlight {
   /** Ashore: the way to turn the view (rad from the village's north, to the left), after the tavern door. */
   private faceAshore: number | null = null;
   private drawn: DrawnPose | null = null;
+  /** The Earth as it was at the last physics step: `at` and every body's place are true at this pose, not at that of the frame since. */
+  private stepped: EarthPose | null = null;
   readonly crew = new RavenCrew();
   /** Where Bob the Green Cat is lying. */
   readonly cat = new BobCat();
@@ -1015,7 +1017,7 @@ export class RavenFlight {
     if (spot) return this.standOn(spot);
     const { k, p } = (rw && typeof rw === 'object' ? rw : {}) as Record<string, unknown>;
     const walk = decodeWalk('moon', rm) ?? decodeWalk(k, p);
-    const earth = getEarthPose();
+    const earth = this.placing();
     return walk && earthLocalToWorld(fromFrame(WORLDS[walk.world].frame(earth), walk.at), earth);
   }
 
@@ -1041,20 +1043,29 @@ export class RavenFlight {
     if (lost) this.emit();
   }
 
-  /** Where a body's centre is (world) with its feet at `p` aboard. */
+  /**
+   * The pose to put a body down at, for the next step to find it there. News and
+   * clicks come between steps, when the frame has already moved on: far out, that
+   * is metres to kilometres, and whoever was put there fell out of the ship.
+   */
+  private placing = (): EarthPose => this.stepped ?? getEarthPose();
+
+  /** Where a body's centre is (world, at `placing()`) with its feet at `p` aboard. */
   private standOn(p: AboardWire): [number, number, number] {
     const { pose } = this.at;
-    if (pose.origin) return earthLocalToWorld(shipToEarth(pose, p.x, p.y + BODY_LIFT_M, p.z), getEarthPose());
+    const earth = this.placing();
+    if (pose.origin) return earthLocalToWorld(shipToEarth(pose, p.x, p.y + BODY_LIFT_M, p.z), earth);
     const q = shipToEarth(pose, p.x, p.y, p.z);
     const r = Math.hypot(q[0], q[1], q[2]);
     const k = (r + BODY_SHELL_RADIUS - EARTH_RADIUS + FOOT_CUSHION) / r;
-    return earthLocalToWorld([q[0] * k, q[1] * k, q[2] * k], getEarthPose());
+    return earthLocalToWorld([q[0] * k, q[1] * k, q[2] * k], earth);
   }
 
   // ── Every physics tick ────────────────────────────────────────────
 
   tick(physics: Pick<UqrcPhysics, 'getBodies'> & Partial<Pick<UqrcPhysics, 'getIntent'>> & PlacementPhysics, dt: number, now = getEarthPoseTime()): void {
     const old = this.at.pose;
+    this.stepped = getEarthPose();
     this.before = this.rig;
     const riders = this.riders(physics);
     this.aboardNow = new Set(riders.map((p) => p.id));
@@ -1129,7 +1140,7 @@ export class RavenFlight {
     const onShip = !!pose.origin && isInside(at.x, at.y, at.z, rampLength);
     const local: Vec3 = [at.x, at.y + BODY_LIFT_M, at.z];
     return placeBody(physics, this.selfId(), this.standOn(at),
-      onShip || at.t ? { id: at.t ? ROPE_FOOTING : 'the-raven', prev: [...local], now: [...local] } : undefined);
+      onShip || at.t ? { id: at.t ? ROPE_FOOTING : 'the-raven', prev: [...local], now: [...local] } : undefined, this.placing());
   }
 
   /** Resolve simultaneous last-place claims safely, even with no ramp below. */
