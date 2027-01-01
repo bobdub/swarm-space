@@ -176,6 +176,12 @@ export interface MeshTransportAdapter {
   rankPeers?(peerIds: string[]): string[];
   /** A piece ask was answered (ok) or failed: teaches synaptic dispatch. */
   noteSourceOutcome?(peerId: string, elapsedMs: number, ok: boolean): void;
+  /** False while this device gives nothing away: no window is open and the person didn't choose sharing. */
+  sharesFiles?(): boolean;
+  /** Whether a piece of this many bytes may leave now. A yes counts it. */
+  mayShare?(bytes: number): boolean;
+  /** Told when `sharesFiles` may have changed. */
+  onSharingChange?(listener: () => void): () => void;
   /** True for content this device retired (Burn Vault): never pulled again. */
   isContentRefused?(manifestId: string): boolean;
 }
@@ -333,6 +339,9 @@ export class TorrentSwarm {
   private lastProgressAt = new Map<string, number>();   // manifestId → timestamp of last new chunk
   private interestedSent = new Map<string, Set<string>>(); // manifestId → peerIds we've asked
   private unsubMessage: (() => void) | null = null;
+  private unsubSharing: (() => void) | null = null;
+  /** Seeded while nothing was shared: nobody was told of these yet. */
+  private untold = new Set<string>();
   private seedFileListener: EventListener | null = null;
 
   // ── Gun Relay ──────────────────────────────────────────────────────
@@ -362,6 +371,16 @@ export class TorrentSwarm {
     this.unsubMessage = this.transport.onMessage(CHANNEL, (peerId, payload) => {
       this.handleMessage(peerId, payload as TorrentMessage);
     });
+
+    this.unsubSharing?.();
+    this.unsubSharing = this.transport.onSharingChange?.(() => {
+      if (!this.shares()) return;
+      for (const id of this.untold) {
+        const manifest = this.manifests.get(id);
+        if (manifest) this.announce(manifest);
+      }
+      this.untold.clear();
+    }) ?? null;
 
     // Listen for recording/file seed events from streaming system. The exact
     // listener is kept so stop() removes it and a restart never adds a second.
@@ -399,6 +418,9 @@ export class TorrentSwarm {
     this.seedFileListener = null;
     this.unsubMessage?.();
     this.unsubMessage = null;
+    this.unsubSharing?.();
+    this.unsubSharing = null;
+    this.untold.clear();
     this.gunUnsub?.();
     this.gunUnsub = null;
     this.gunRelay = null;
@@ -473,15 +495,9 @@ export class TorrentSwarm {
     this.chunks.set(manifest.id, chunkMap);
     this.states.set(manifest.id, "seeding");
 
-    // Announce to mesh (+ Gun relay if attached)
-    const announceMsg: TorrentMessage = {
-      msg: "announce",
-      manifestId: manifest.id,
-      payload: manifest,
-      msgId: generateId("msg"),
-    };
-    this.transport.broadcast(CHANNEL, announceMsg);
-    this.gunRelay?.broadcastToAll(CHANNEL, announceMsg);
+    // Peers queue what they hear of, so they are told only once they can have it.
+    if (this.shares()) this.announce(manifest);
+    else this.untold.add(manifest.id);
 
     void persistTorrentManifestSnapshot(manifest, "seeding").then(() => {
       if (typeof window !== "undefined") {
@@ -495,6 +511,22 @@ export class TorrentSwarm {
       `[TorrentSwarm] 📡 Seeding "${name}" (${totalChunks} chunks, ${data.byteLength} bytes)`
     );
     return manifest;
+  }
+
+  /** Tells the mesh (+ Gun relay if attached). */
+  private announce(manifest: TorrentManifest): void {
+    const announceMsg: TorrentMessage = {
+      msg: "announce",
+      manifestId: manifest.id,
+      payload: manifest,
+      msgId: generateId("msg"),
+    };
+    this.transport.broadcast(CHANNEL, announceMsg);
+    this.gunRelay?.broadcastToAll(CHANNEL, announceMsg);
+  }
+
+  private shares(): boolean {
+    return this.transport.sharesFiles?.() ?? true;
   }
 
   // ── Dead-Seed Detection ───────────────────────────────────────────
@@ -775,6 +807,7 @@ export class TorrentSwarm {
   }
 
   private handleInterested(peerId: string, msg: TorrentMessage): void {
+    if (!this.shares()) return;
     // Respond with which chunks we have
     const chunkMap = this.chunks.get(msg.manifestId);
     if (!chunkMap || chunkMap.size === 0) return;
@@ -792,7 +825,7 @@ export class TorrentSwarm {
     const chunkMap = this.chunks.get(msg.manifestId);
     const chunk = chunkMap?.get(index);
 
-    if (!chunk) return;
+    if (!chunk || !this.shares()) return;
 
     // Pieces are bulk, low-priority traffic: they wait in an outbox and only
     // go out when the peer's data channel is not already backed up, so chat,
@@ -856,6 +889,7 @@ export class TorrentSwarm {
   }
 
   private drainOutbox(): void {
+    if (!this.shares()) { this.clearOutbox(); return; }
     const inCall = this.inCall();
     const limit = inCall ? IN_CALL_TORRENT_SEND_BUFFER_LIMIT_BYTES : TORRENT_SEND_BUFFER_LIMIT_BYTES;
     const now = Date.now();
@@ -882,8 +916,12 @@ export class TorrentSwarm {
       if (!queue || queue.length === 0) { this.outbox.delete(peerId); continue; }
       const buffered = this.transport.getBufferedAmount?.(peerId) ?? 0;
       if (buffered >= limit) continue;
+      const { data } = queue[0].payload as { data: string };
+      if (!(this.transport.mayShare?.(data.length) ?? true)) break;
       const next = queue.shift()!;
-      if (queue.length === 0) this.outbox.delete(peerId);
+      // To the back of the line, so that a slow pace is shared by everybody who waits.
+      this.outbox.delete(peerId);
+      if (queue.length > 0) this.outbox.set(peerId, queue);
       this.lastServedAt.set(peerId, now);
       this.sendWithFallback(peerId, next);
     }
@@ -932,7 +970,7 @@ export class TorrentSwarm {
     this.outcome(msg.manifestId, peerId, piece.index, true);
 
     // Announce we have this chunk to other peers (become partial seeder)
-    for (const pid of this.transport.getConnectedPeerIds()) {
+    for (const pid of this.shares() ? this.transport.getConnectedPeerIds() : []) {
       if (pid === peerId) continue;
       this.sendWithFallback(pid, {
         msg: "have",

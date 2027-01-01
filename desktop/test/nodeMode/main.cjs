@@ -22,7 +22,8 @@ const { APP_ORIGIN } = require('../../src/address.cjs')
 const { Connection } = require('../../src/connection.cjs')
 const { LocalServices } = require('../../src/localServices.cjs')
 const { NodeAccount } = require('../../src/nodeAccount.cjs')
-const { SwarmWindow, showAnyWindow } = require('../../src/browserWindow.cjs')
+const { becomeNode } = require('../../src/nodeMode.cjs')
+const { SwarmWindow, runningPage, showAnyWindow } = require('../../src/browserWindow.cjs')
 const { getLibrary } = require('../../src/library.cjs')
 
 /** Waits as long as it takes: runElectron.cjs ends what never comes. */
@@ -32,6 +33,7 @@ const until = async (check) => {
 
 async function main() {
   const text = `<title>SWARM</title><script>
+    addEventListener('swarm:account', () => { window.askedAgain = true })
     addEventListener('swarm:open', (event) => { event.preventDefault(); history.pushState({}, '', event.detail) })
   </script>`
   const bundledDir = path.join(root, 'web')
@@ -81,6 +83,10 @@ async function main() {
   showAnyWindow('/feed')
   await until(() => at() === '/feed')
   seen.attached = [swarm.window.isVisible(), trays, await swarm.page.executeJavaScript('window.engine'), getLibrary().savedTabs()]
+
+  // The set-up ended after the browser was opened: the page is told that an account may wait now.
+  becomeNode(runningPage())
+  await until(() => swarm.page.executeJavaScript('window.askedAgain === true'))
 
   // Closing it leaves the node, though nobody chose to keep sharing.
   swarm.window.close()

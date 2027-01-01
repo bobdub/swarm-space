@@ -7,6 +7,7 @@ import { canonicalRecoverHref } from "./lib/backup/recoveryVault";
 import { hasPendingAccountWipe } from "./lib/account/localWipe";
 import { finishPendingAccountWipe } from "./lib/account/pendingWipe";
 import { ensureSessionRestore } from "./lib/session/sessionStore";
+import { startBackgroundSharing } from "./lib/p2p/backgroundSharing";
 
 // Invite links wrapped by hash routers or share services (`/#/connect#peer-…`,
 // `/connect?peer=peer-…`) are rewritten to the canonical `/connect#peer-…`
@@ -21,6 +22,9 @@ try {
 // A Delete Account retry reloads into this branch: finish the wipe before the
 // app mounts or any service opens a database, and start nothing else.
 const pendingAccountWipe = hasPendingAccountWipe();
+
+// Before the mesh starts: nothing is shared until Swarm Browser said whether a window is open.
+void startBackgroundSharing();
 
 // Render immediately — defer all background services to idle time
 if (pendingAccountWipe) void finishPendingAccountWipe(document.getElementById("root")!);
@@ -72,8 +76,8 @@ scheduleIdle(() => {
 // ── SwarmOS — its set-up makes one account for the computer and for SWARM, and
 // this page makes the identity that goes with it. Elsewhere this does nothing.
 void import('./lib/app/nodeAccount')
-  .then((m) => m.makeNodeAccount())
-  .catch((err) => console.warn('[main] the account of SwarmOS was not made', err));
+  .then((m) => m.startNodeAccount())
+  .catch((err) => console.warn('[main] the account of SwarmOS failed', err));
 
 // ── SwarmOS — a member who is signed in already is offered, once, to open the
 // computer with this account too. Elsewhere this does nothing.

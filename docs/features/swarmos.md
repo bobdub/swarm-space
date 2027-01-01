@@ -182,6 +182,9 @@ A newer version is written to the stick the same way. The account stays (below),
   Swarm Browser's own engine without a window (`swarm-browser --node`, [swarm-browser.md](swarm-browser.md)), so there is one identity
   and one line to the mesh. The desktop starts it before the browser. Opening the browser puts a window on it, with the tabs of the last
   time, and closing that window leaves it running. *Leave SWARM and quit*, at its icon on the bar, ends it until the next start.
+  - **Files are shared without the browser only when the person chose it**, which bobdub asked for on 1 January 2027: *Settings, Storage,
+    Share files when Swarm Browser is closed* in SWARM, with limits for speed and data ([swarm-browser.md](swarm-browser.md), *Sharing with
+    the window closed*). It is off at first. With no window open the node never mines.
   - **One set-up, one account.** The set-up offers to make the SWARM account with the user name and the password it just asked for.
     The person accepts SWARM's terms there (`TOS.md`). It needs no internet. *Another account* and *Skip* leave it as it was before.
   - **No page is told the password.** `node account` leaves it in memory, in a file only the person reads. The browser's own program reads

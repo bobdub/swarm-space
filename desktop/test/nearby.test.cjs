@@ -6,9 +6,9 @@ const { once } = require('node:events')
 const { WebSocket } = require('ws')
 const { NearbyServer } = require('../src/nearby/server.cjs')
 const { NearbyNetwork, isOnOwnNetwork } = require('../src/nearby/network.cjs')
+const { freePort } = require('./freePort.cjs')
 
 const ORIGIN = 'https://app.test'
-let nextPort = 49_000 + Math.floor(Math.random() * 2000)
 
 /** A device with its own server, on a port of the test's own so that real apps nearby stay out of it. */
 async function device(t, port) {
@@ -40,7 +40,7 @@ const until = async (check) => {
 }
 
 test('pages on two devices find each other and swap messages', async (t) => {
-  const net = nextPort++
+  const net = await freePort()
   const [a, b] = [await device(t, net), await device(t, net)]
   const alice = await page(t, a.port, 'peer-alice')
   await alice.next('OPEN')
@@ -57,7 +57,7 @@ test('pages on two devices find each other and swap messages', async (t) => {
 })
 
 test('a page that is let in while two devices greet each other is known to both', async (t) => {
-  const port = nextPort++
+  const port = await freePort()
   const ids = []
   const [a, b] = [ids, ['peer-bob']].map((own) => new NearbyNetwork({ ids: () => [...own], onMessage() {}, onTaken() {}, port, callMs: 200 }))
   t.after(() => { a.stop(); b.stop() })
@@ -79,7 +79,7 @@ test('a page that is let in while two devices greet each other is known to both'
 })
 
 test('an id belongs to one page on the whole network', async (t) => {
-  const net = nextPort++
+  const net = await freePort()
   const [a, b] = [await device(t, net), await device(t, net)]
   // Both take the lobby before they know of each other: one has to give it up.
   const both = [await page(t, a.port, 'swarm-lobby-v1-0'), await page(t, b.port, 'swarm-lobby-v1-0')]
@@ -96,7 +96,7 @@ test('an id belongs to one page on the whole network', async (t) => {
 })
 
 test('other websites are refused, and the network is used only while a page needs it', async (t) => {
-  const { server, port } = await device(t, nextPort++)
+  const { server, port } = await device(t, await freePort())
   assert.equal(server.network.running, false)
   for (const origin of ['https://evil.test', '']) {
     const { socket } = await page(t, port, 'peer-x', { origin })

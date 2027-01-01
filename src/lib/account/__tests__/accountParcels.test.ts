@@ -3,6 +3,7 @@ import { arrayBufferToBase64, computeUserId } from '@/lib/crypto';
 import { AccountParcels, PARCEL_CHANNEL, PARCEL_LIMITS } from '../accountParcels';
 import { isParcelGenuine } from '../parcelSeal';
 import type { Parcel, ParcelLine, ParcelStore } from '../parcelStore';
+import * as sharing from '@/lib/p2p/backgroundSharing';
 import { settle } from '@/test/settle';
 
 let privateKey: string | null = null;
@@ -207,6 +208,22 @@ describe('one parcel holder among strangers', () => {
     await hear('x', { kind: 'want', of: [['bob', 'p']] });
     await settle();
     expect(sent.filter((s) => s.msg.kind === 'parcel')).toHaveLength(2);
+  });
+
+  it('carries what is others’ only while files are shared, and always gives its own', async () => {
+    const { store, hear, sent } = holder();
+    const wait = vi.spyOn(sharing, 'waitToShare').mockResolvedValue(false);
+    const owners = () => sent.filter((s) => s.msg.kind === 'parcel').map((s) => (s.msg.parcel as { owner: string }).owner);
+    await store.put(parcel('bob'));
+    await store.put(parcel('ann'));
+    await hear('x', { kind: 'want', of: [['bob', 'p'], ['ann', 'p']] });
+    await settle();
+    expect(owners()).toEqual(['ann']);
+    wait.mockResolvedValue(true);
+    await hear('x', { kind: 'want', of: [['bob', 'p']] });
+    await settle();
+    expect(owners()).toEqual(['ann', 'bob']);
+    wait.mockRestore();
   });
 
   it('asks again until told what a peer holds, and the next one when the first does not deliver', async () => {
