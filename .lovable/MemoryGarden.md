@@ -3790,3 +3790,9 @@ Before tending: two people shared a ship and kept seven chores each, and neither
 
 After tending: what one of the crew does is ticked for all of them, and a day finished together is finished for each. Only the hands that did the work are paid. Boundary, stated plainly: this was tried with made-up crewmates, not yet by two people aboard, and a crewmate on an older version adds no ticks.
 
+
+
+### January 2, 2027 — What the hill hides
+Before tending: the gardener asked whether the village was painted before anybody had earned the view of it. Written during the work, not before it.
+
+After tending: it was. Every chair in the pub was painted each moment for somebody far over the horizon, and then the ground was painted on top. Now the painter asks first whether the world is in the way. Boundary, stated plainly: whoever stands in the village still sees all of it, so nothing is lighter there.
