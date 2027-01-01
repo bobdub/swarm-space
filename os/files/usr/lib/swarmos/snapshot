@@ -22,7 +22,7 @@ profile='.config/Swarm Browser'
 # Where the browser keeps SWARM's data, the account among it (desktop/src/origin.cjs). Beside the database lies what is too
 # large for it.
 data="$profile/IndexedDB/https_swarm.localhost_0.indexeddb"
-as_person() { setpriv --reuid=swarm --regid=swarm --init-groups env -i HOME="$home" PATH="$PATH" LC_ALL=C "$@"; }
+as_person() { setpriv --reuid=swarm --regid=swarm --init-groups env -i HOME="$home" PATH="$PATH" LC_ALL=C XDG_RUNTIME_DIR="/run/user/$(id -u swarm)" "$@"; }
 # Where the account lives in SwarmOS itself (node), its engine makes the copy and puts it back (os/node/src/slim.mjs).
 engine=/usr/lib/swarm-node/swarm-node
 node=.local/share/swarmos-node
@@ -42,7 +42,7 @@ take_account() { # <the copy>
   local names=() name size try before
   if lives; then
     # The browser has only its own settings then, which are small.
-    as_person XDG_RUNTIME_DIR="/run/user/$(id -u swarm)" timeout 120 "$engine" copy > /dev/null || return 1
+    as_person timeout 120 "$engine" copy > /dev/null || return 1
     size=$(as_person du -sm "$home/$node/copy.db" 2> /dev/null | cut -f1)
     [ "$(room)" -gt $((${size:-0} + 128)) ] &&
       as_person tar -C "$home" -cf - "$node/copy.db" .config/swarmos-engine 2> /dev/null | zstd -q -f -T0 -o "$1/account.tar.zst"
