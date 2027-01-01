@@ -79,6 +79,11 @@ class PublishingDesk {
     if (this.window && !this.window.isDestroyed()) this.window.webContents.send('desk:changed')
   }
 
+  /** Somebody works in it, or posts wait that it could not send after a restart, until the passphrase is given again. */
+  get inUse() {
+    return this.window !== null || (this.vault.isOpen && this.vault.waiting)
+  }
+
   close() {
     if (this.window && !this.window.isDestroyed()) this.window.close()
   }

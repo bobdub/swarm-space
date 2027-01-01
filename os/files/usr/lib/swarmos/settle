@@ -19,3 +19,6 @@ ln -sfn /usr/lib/systemd/user/swarmos-signaling.service /etc/systemd/user/defaul
 [ -d /run/systemd/system ] || exit 0
 systemctl daemon-reload || :
 udevadm control --reload || :
+# The manifold of a SwarmOS that had none yet, or whose own has ended. One that runs is left alone.
+systemctl reset-failed swarmos-uqrc 2> /dev/null || :
+systemctl start --no-block swarmos-uqrc || :

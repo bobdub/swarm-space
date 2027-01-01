@@ -24,6 +24,8 @@ const NOTE_MS = 6000
 /** A move through the app's router takes a moment; one that never comes was refused. */
 const ARRIVE_MS = 1000
 const REVIVE_MS = 30_000
+/** How long a page that hangs may hold up closing, and how long it may hang where nobody sees it. */
+const PATIENCE = { closing: 5_000, outOfSight: 120_000 }
 const BACKGROUND = '#14161c'
 /** Where the page is while no window shows it. */
 const OUT_OF_SIGHT = '/sites'
@@ -132,6 +134,26 @@ class SwarmWindow {
 
   /** A private tab's page is this window's too, for what asks which window a page is in. */
   holds(page) { byPage.set(page, this) }
+
+  /** Whether the page answers within `ms`. One in an endless loop never does. */
+  answers(ms) {
+    let timer
+    return Promise.race([
+      this.page.mainFrame.executeJavaScript('0').then(() => true, () => true),
+      new Promise((resolve) => { timer = setTimeout(resolve, ms, false) })
+    ]).finally(() => clearTimeout(timer))
+  }
+
+  /**
+   * Said before the page is asked to go. A page that hangs would never answer that either: the window would stay, and the
+   * app could not be quit, which on SwarmOS keeps a processor busy for good. So such a page is ended.
+   */
+  async insist() {
+    const leaving = this.leaving = {}
+    if (await this.answers(PATIENCE.closing) || this.leaving !== leaving || this.page.isDestroyed()) return
+    this.gaveUp = true
+    this.page.forcefullyCrashRenderer()
+  }
 
   load(appPath) {
     if (this.first !== null) {
@@ -317,6 +339,8 @@ class SwarmWindow {
     this.tabs.withoutPrivate()
     if (!this.tabs.active.hasOwnPage) this.onPage = this.tabs.active
     this.web.end()
+    // The tabs wait as they are until somebody comes back.
+    this.standby = true
     void this.load(OUT_OF_SIGHT)
   }
 
@@ -345,6 +369,7 @@ class SwarmWindow {
   takeUp() {
     this.standby = false
     if (this.maximized) this.window.maximize()
+    this.maximized = false
     if (this.onPage.path !== OUT_OF_SIGHT) this.route(this.onPage.path, this.onPage.entry)
     else this.pageMoved(this.page.getURL(), true)
   }
@@ -564,6 +589,7 @@ class SwarmWindow {
 
     // Without this a page that asks "Leave site?" could never be closed.
     page.on('will-prevent-unload', (event) => {
+      this.leaving = null // it answers
       const choice = dialog.showMessageBoxSync(window, {
         type: 'question',
         message: 'Leave this page?',
@@ -574,6 +600,8 @@ class SwarmWindow {
       })
       if (choice === 0) return event.preventDefault()
       this.hiding = false
+      this.standby = false
+      this.out = false
       stayedOpen()
       stayWithVersion()
     })
@@ -584,6 +612,12 @@ class SwarmWindow {
 
     page.on('render-process-gone', async (_event, { reason }) => {
       if (reason === 'clean-exit' || window.isDestroyed()) return
+      if (this.gaveUp) {
+        this.gaveUp = false
+        if (this.hiding && staysOpen()) void this.load(OUT_OF_SIGHT)
+        else window.destroy()
+        return
+      }
       if (!window.isVisible()) {
         // Nobody is there to ask, and what is shared should stay available.
         if (staysOpen()) setTimeout(() => { if (!page.isDestroyed()) page.reload() }, REVIVE_MS)
@@ -620,11 +654,18 @@ class SwarmWindow {
         fs.writeFileSync(sizeFile(), JSON.stringify({ width, height, maximized: window.isMaximized() }))
       } catch { /* the size is a nicety */ }
       const last = BrowserWindow.getAllWindows().every((other) => other === window || !byFrame.has(other))
+      void this.insist()
       if (last && staysOpen()) this.goOutOfSight()
       else this.page.close({ waitForBeforeUnload: true })
     })
     window.on('show', hideTray)
+    // A page that hangs out of sight is seen by nobody and slows the whole computer. Ended, it is loaded anew (REVIVE_MS).
+    const pulse = setInterval(async () => {
+      if (!this.out || this.page.isDestroyed() || await this.answers(PATIENCE.outOfSight)) return
+      if (this.out && !this.page.isDestroyed()) this.page.forcefullyCrashRenderer()
+    }, PATIENCE.outOfSight * 1.5)
     window.on('closed', () => {
+      clearInterval(pulse)
       clearTimeout(this.noteTimer)
       clearTimeout(this.bringTimer)
       // A view's page outlives a window that was destroyed outright.
@@ -700,4 +741,4 @@ function connectSite(contents) {
   })
 }
 
-module.exports = { SwarmWindow, connectLibrary, connectSite, everyWindow, outOfSight, runningPage, showAnyWindow, windowOfPage }
+module.exports = { PATIENCE, SwarmWindow, connectLibrary, connectSite, everyWindow, outOfSight, runningPage, showAnyWindow, windowOfPage }

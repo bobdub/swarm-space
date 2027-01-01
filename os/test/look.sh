@@ -102,7 +102,11 @@ exec bash <<'LOOK'
   say "windows: $(titles)"
   check 'the browser opened SWARM' page
   # It is a window on the node that runs already.
-  ! /usr/lib/swarmos/node can || check 'the node runs, and once' sh -c '[ "$(pgrep -fc -- "swarm-browser --node")" = 1 ]'
+  # The brackets keep the shell that asks, which has the same words in its command, out of the count.
+  if /usr/lib/swarmos/node can; then
+    check 'the node runs, and once' sh -c '[ "$(pgrep -fc -- "swarm-browser [-]-node")" = 1 ]'
+    say "node: $(pgrep -af -- 'swarm-browser [-]-node' | tr '\n' '|' | cut -c1-400)"
+  fi
   check 'the browser runs in its sandbox' sh -c 'pgrep -f "^/opt/Swarm Browser/swarm-browser.*--type=renderer" && ! pgrep -f -- "[-]-no-sandbox"'
   check 'AppArmor knows the browser' sh -c 'grep -q "^swarm-browser" /proc/$(pgrep -o -f "^/opt/Swarm Browser/swarm-browser")/attr/current'
   check 'the bar is there' pgrep -x tint2
@@ -651,6 +655,8 @@ HANDS
   check 'swarm-get autoclean names it, and closes nothing unasked' sh -c 'echo zyx87654 | sudo -S -k swarm-get autoclean > /tmp/clean.said; grep -qi "^  .*galculator" /tmp/clean.said && grep -q "Nothing was closed or cleared" /tmp/clean.said && pgrep -x galculator && pgrep -x swarm-browser'
   check 'and after a yes it closes all of it, the browser too' sh -c 'echo zyx87654 | sudo -S -k swarm-get autoclean -y > /tmp/clean.said; grep -q "^Freed: " /tmp/clean.said && ! pgrep -x galculator && ! pgrep -x swarm-browser'
   say "autoclean said: $(tr '\n' '|' < /tmp/clean.said | cut -c1-400)"
+  sleep 15 # longer than RestartSec in swarmos-node.service
+  check 'and nothing starts the browser again' sh -c '! pgrep -x swarm-browser && ! systemctl --user is-active swarmos-node'
   check 'but not the bar' pgrep -x tint2
   [ -e "$HOME/installed-from-here" ] && say 'this is the stick it was installed from'
   [ -e /etc/swarmos-first-start ] && say 'files of the first image are there'

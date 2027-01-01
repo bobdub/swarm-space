@@ -337,7 +337,10 @@ upgrade_browser() {
     echo "Swarm Browser $newest could not be installed. The one you have stays as it is."
     return 1
   }
-  echo "Swarm Browser $newest is installed. You get it when the browser is opened the next time."
+  echo "Swarm Browser $newest is installed."
+  if [ -z "$(pgrep -x swarm-browser)" ]; then echo "You get it when the browser is opened the next time."
+  elif [ $kind = image ]; then echo "The one that runs makes way for it soon after its window is closed. A restart does the same."
+  else echo "Close the one that is open, and you get it the next time."; fi
 }
 
 # upgrade_app <signed list> <package> <version> <file> <name>
@@ -575,8 +578,23 @@ browser_here_open() {
   done
 }
 
+# The browser's open windows: one that asks something has a window more than the one it was asked in.
+browser_windows() {
+  local id
+  for id in $(browser_here_open); do
+    as_person wmctrl -lp 2> /dev/null | awk -v id="$id" '$3 == id' || true
+  done
+}
+# Ends a browser that does not answer. In the image it is a service of the person too, which would start it again.
+end_browser() {
+  [ $kind != image ] || as_person XDG_RUNTIME_DIR="/run/user/$uid" systemctl --user stop --no-block swarmos-node 2> /dev/null || true
+  # shellcheck disable=SC2046 # one number each
+  [ -z "$(browser_here_open)" ] || kill -KILL $(browser_here_open) 2> /dev/null || true
+  for _ in $(seq 25); do [ -n "$(browser_here_open)" ] || break; sleep 0.2; done
+}
+
 autoclean() {
-  local windows= open= memory storage window known=1 question="Clear the caches?"
+  local windows= open= asks= memory storage window known=1 question="Clear the caches?"
   person || known=
   if [ -z "$known" ]; then
     echo "It is not known who sits here, so no program is closed and only swarm-get's own files are cleared."
@@ -590,7 +608,7 @@ autoclean() {
     else
       echo "Open in SwarmOS:"
       [ -z "$windows" ] || cut -d' ' -f2- <<< "$windows" | sed 's/^/  /'
-      [ -n "$windows" ] || echo "  Swarm Browser"
+      [ -z "$open" ] || [ -n "$(browser_windows)" ] || echo "  Swarm Browser, which goes on without a window"
       question="Close them all, Swarm Browser too, and clear the caches? They ask first if something is not saved."
     fi
   fi
@@ -602,7 +620,18 @@ autoclean() {
     # The browser as the person would close it: it puts everything away first.
     # shellcheck disable=SC2046 # one number each
     [ -z "$(browser_here_open)" ] || kill $(browser_here_open) 2> /dev/null || true
-    for _ in $(seq 75); do [ -n "$(closable)$(browser_here_open)" ] || break; sleep 0.2; done
+    for _ in $(seq 75); do
+      [ -n "$(closable)$(browser_here_open)" ] || break
+      # One that asked does answer. It is never ended, also when the question is gone: the answer may have been "Stay".
+      [ "$(browser_windows | wc -l)" -lt 2 ] || asks=1
+      sleep 0.2
+    done
+    if [ -n "$(browser_here_open)" ] && [ -z "$asks" ]; then
+      echo "Swarm Browser does not answer, so it is ended."
+      end_browser
+    fi
+    [ -z "$open" ] || [ -n "$(browser_here_open)" ] || [ ! -e /usr/lib/swarmos/node ] || [ $kind != image ] ||
+      echo "Swarm Browser is closed, and this computer's place on SWARM with it. It comes back with the browser, or with the next start."
     [ -z "$(closable)" ] || echo "Still open, perhaps with a question for you: $(closable | cut -d' ' -f2- | paste -sd, -)"
   fi
   if [ -n "$known" ]; then

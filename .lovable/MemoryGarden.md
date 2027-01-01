@@ -3704,6 +3704,11 @@ Before tending: the gardener asked whether what they keep could still be handed 
 After tending: there is a switch, and it is off until a person turns it. Then the files go out while the window is closed, no faster and no more than was agreed. Boundary, stated plainly: a house that sleeps or is cut off gives nothing, and the meter counts only files and sites, not the small talk between neighbours.
 
 
+### January 2, 2027 — A door that always closes
+Before tending: the gardener closed the browser and the computer stayed slow. They had read the code themselves and brought a list of what was wrong. Written during the work, not before it.
+
+After tending: a page that is stuck in a loop could keep its window open and the whole browser alive for good, and since the browser became the computer's own place on SWARM, nobody could send it away. Now it is given a few seconds and then ended, the tidying word ends it too, and a new version takes the old one's place once nobody is looking. Boundary, stated plainly: this was seen with a page that was made to hang. What made the gardener's own page hang is not known yet.
+
 ### January 1, 2027 — A porch with more than one bell
 Before tending: the gardener said that new people stood alone again, whichever door they came in by, unless somebody gave them a link. Written during the work, not before it.
 

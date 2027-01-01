@@ -150,7 +150,7 @@ def report(found):
     lines.append("")
     m = found["manifold"]
     if m is None:
-        lines.append("The manifold is not running (systemctl status swarmos-uqrc). The above was read without it.")
+        lines.append(client.absent() + "\nThe above was read without it.")
     else:
         lines.append(f"The manifold: Q_Score {m['q']:.4f}, the lattice says {m['field']}, the plain rule says {m['rule']}.")
         if m["warmest"]:
