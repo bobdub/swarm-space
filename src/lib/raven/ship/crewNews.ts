@@ -48,3 +48,41 @@ export class CrewNews {
     return news;
   }
 }
+
+/**
+ * The same patience for anything else aboard that changes: who flies her, her
+ * autopilot, her anchor, who is a ghost. Each has a key and a value.
+ */
+export class SettledNews {
+  private told = new Map<string, unknown>();
+  private waiting = new Map<string, { value: unknown; text: string | null; since: number }>();
+  private offSince: number | null = null;
+
+  /**
+   * What to tell now, if anything. `say` is asked once, as the change begins, with the value last told; null is a change
+   * that needs no words. The first value seen is not news, unless it differs from `usual`.
+   */
+  see<T>(key: string, value: T, now: number, say: (was: T) => string | null, usual: T = value): string | null {
+    this.offSince = null;
+    if (!this.told.has(key)) this.told.set(key, usual);
+    const was = this.told.get(key) as T;
+    if (value === was) {
+      this.waiting.delete(key);
+      return null;
+    }
+    let w = this.waiting.get(key);
+    if (!w || w.value !== value) this.waiting.set(key, (w = { value, text: say(was), since: now }));
+    if (now - w.since < SETTLE_MS) return null;
+    this.waiting.delete(key);
+    this.told.set(key, value);
+    return w.text;
+  }
+
+  /** The player is not aboard: after a while, what was told no longer counts. */
+  away(now: number): void {
+    this.offSince ??= now;
+    if (now - this.offSince < SETTLE_MS) return;
+    this.told.clear();
+    this.waiting.clear();
+  }
+}
