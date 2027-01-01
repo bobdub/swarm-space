@@ -67,6 +67,7 @@ export const CONTROL_GROUPS: ControlGroup[] = [
       { does: 'Turn it', keys: ['R'], also: 'or the turn buttons under the joystick', touch: 'Tap the turn buttons under the joystick' },
       { does: 'Put it back', keys: ['Esc'], also: 'or the cross', touch: 'Tap the cross' },
       { does: 'Hang a picture', also: 'Choose Hang in the Lab, pick the picture in the Lab tab, then click a wall you own, inside or out', touch: 'Choose Hang in the Lab, pick the picture in the Lab tab, then tap a wall you own, inside or out' },
+      { does: 'Teach Infinity to paint something', also: 'In Infinity paints, click Teach now, type what it is, paint it, then Teach. A name you type for a Lab drawing teaches it too', touch: 'In Infinity paints, tap Teach now, type what it is, paint it, then Teach. A name you type for a Lab drawing teaches it too' },
       { does: 'Let Infinity paint', also: 'In the Main Brain, open the Lab tab here and click Infinity paints. Only what you keep is shared', touch: 'In the Main Brain, open the Lab tab here and tap Infinity paints. Only what you keep is shared' },
       { does: 'Raise a ghost building', also: 'Press and hold its prompt', touch: 'Press and hold its prompt' },
       { does: 'Move, decorate or delete a building', also: 'Click it, then choose. Cancel leaves it as it is', touch: 'Tap it, then choose. Cancel leaves it as it is' },

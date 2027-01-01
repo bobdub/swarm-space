@@ -19,7 +19,11 @@ import { EARTH_EPOCH_MS, GAME_DAY_SECONDS, setEarthPoseTime } from '@/lib/brain/
 import { listNpcs, _resetRegistryForTest } from '../npcRegistry';
 import { npcWalkSpeed, startNpcTickScheduler, _resetTickSchedulerForTest } from '../npcTickScheduler';
 import { retainNpcScene, reportNpcViewerDistance, _resetNpcSceneGateForTest } from '../npcSceneGate';
-import { villageNoonSeconds, villagePlan } from '../villageSchedule';
+import { villageNoonSeconds, villagePlan, villagerClock, villagerSeconds } from '../villageSchedule';
+import { stalkCatch } from '../henCatch';
+import { getInventory } from '../npcChemistry';
+import { FOOD_PER_HEN } from '@/lib/brain/land/chickens';
+import { listNatureEvents, _resetNatureEventsForTest } from '@/lib/world/natureEventsStore';
 import { npcIdForName } from '../npcIdentity';
 import { setBuilderRenderMode } from '@/lib/brain/builderRenderModeStore';
 
@@ -74,5 +78,30 @@ describe('NPC heartbeat follows the shared routine', () => {
       return Math.hypot(n.tx - x, n.tz - z) > 1;
     });
     expect(walked.length).toBeGreaterThan(0);
+  });
+
+  it('lets a hunter bring home a hen that was there, which is then gone for everyone', () => {
+    _resetNatureEventsForTest();
+    startNpcTickScheduler();
+    const day = villagerClock(listNpcs()[0].name, villageNoonSeconds()).day + 40;
+    // The first catch of that day, by whoever makes it.
+    const first = listNpcs().flatMap((npc) => {
+      for (let h = 6; h < 18; h += 0.25) {
+        const end = villagerSeconds(npc.name, day * 24 + h + 0.24);
+        const c = stalkCatch(npc, end, npcWalkSpeed(npc));
+        if (c) return [{ npc, c }];
+      }
+      return [];
+    }).sort((a, b) => a.c.at - b.c.at)[0];
+    vi.setSystemTime(first.c.ms - 1000);
+    setEarthPoseTime(first.c.at - 1);
+    vi.advanceTimersByTime(200);
+    const food = () => getInventory(first.npc.id).food;
+    const before = food();
+    expect(listNatureEvents()).toEqual([]);
+    setEarthPoseTime(first.c.at + 0.5);
+    vi.advanceTimersByTime(1500);
+    expect(listNatureEvents().map((e) => [e.kind, e.blockId, e.at])).toEqual([['hen-caught', first.c.hen.id, first.c.ms]]);
+    expect(food() - before).toBe(FOOD_PER_HEN);
   });
 });

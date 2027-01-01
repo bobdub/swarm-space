@@ -8,7 +8,8 @@
  * brush as a player's (`wetPaint`), so they mix where they cross, and come
  * out as an ordinary `LabPicture`. Nothing is taken from anybody's bag.
  *
- * It paints patterns, not things: a topic sets the mood and never a subject.
+ * It paints patterns, not things: a topic sets the mood and never a subject,
+ * unless a person taught it those words (`artRemix.ts`).
  * The same memory, topic and seed always give the same picture.
  */
 import { LAB_MATERIALS, type LabMaterialId } from '@/lib/remix/labMaterials';
@@ -30,7 +31,7 @@ export interface Painting {
 }
 
 /** Words that bring a material to mind. */
-const MOODS: [LabMaterialId, RegExp][] = [
+export const MOODS: [LabMaterialId, RegExp][] = [
   ['water', /\b(water|sea|ocean|river|rain|lake|wave|ice|sky|blue)/i],
   ['wood', /\b(wood|tree|forest|branch|root|earth|autumn|brown)/i],
   ['stone', /\b(stone|rock|mountain|cave|moon|winter|gr[ea]y)/i],
@@ -52,9 +53,9 @@ export function dice(seed: string): () => number {
   };
 }
 
-const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+export const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
-function pick<T>(items: T[], weight: (t: T) => number, roll: number): T {
+export function pick<T>(items: T[], weight: (t: T) => number, roll: number): T {
   const w = items.map((t) => Math.max(0, weight(t)));
   let left = roll * w.reduce((a, b) => a + b, 0);
   for (let i = 0; i < items.length; i++) { left -= w[i]; if (left < 0) return items[i]; }
@@ -74,7 +75,7 @@ function choosePalette(style: ArtStyle, topic: string, roll: () => number): LabM
   return out;
 }
 
-type Spot = { x: number; y: number };
+export type Spot = { x: number; y: number };
 
 export function paintPicture(style: ArtStyle, topic: string, seed: string): Painting | null {
   const roll = dice(`${topic}|${seed}`);
@@ -175,7 +176,7 @@ export function paintPicture(style: ArtStyle, topic: string, seed: string): Pain
   return picture ? { picture, q: field.q, materials: palette } : null;
 }
 
-function leaf(at: Spot, angle: number, size: number): Spot[] {
+export function leaf(at: Spot, angle: number, size: number): Spot[] {
   const out: Spot[] = [];
   for (let i = 0; i <= 16; i++) {
     const t = i <= 8 ? i / 8 : (16 - i) / 8;
@@ -193,7 +194,7 @@ function facet(at: Spot, angle: number, size: number, sides: number): Spot[] {
   });
 }
 
-function bloom(at: Spot, size: number, petals: number, turn: number): Spot[] {
+export function bloom(at: Spot, size: number, petals: number, turn: number): Spot[] {
   return Array.from({ length: petals * 12 + 1 }, (_, i) => {
     const a = (i / (petals * 12)) * Math.PI * 2;
     const r = size * (0.35 + 0.65 * Math.abs(Math.cos((a * petals) / 2)));
@@ -201,7 +202,7 @@ function bloom(at: Spot, size: number, petals: number, turn: number): Spot[] {
   });
 }
 
-function spiral(at: Spot, size: number, turn: number): Spot[] {
+export function spiral(at: Spot, size: number, turn: number): Spot[] {
   return Array.from({ length: 40 }, (_, i) => {
     const a = turn + i * 0.42, r = size * (i / 39);
     return { x: at.x + Math.cos(a) * r, y: at.y + Math.sin(a) * r };

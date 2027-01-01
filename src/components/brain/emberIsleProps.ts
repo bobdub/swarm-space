@@ -19,7 +19,7 @@ const TROLL = '#5f7f4a', CLOTH = '#5a4030', EYE = '#ffe27a', INK = '#0b0710', GL
 
 const box = (w: number, h: number, d: number, x = 0, y = 0, z = 0) => new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z);
 const tube = (top: number, bottom: number, h: number, x = 0, y = 0, z = 0, sides = 10) => new THREE.CylinderGeometry(top, bottom, h, sides).translate(x, y + h / 2, z);
-const ball = (r: number, x: number, y: number, z: number) => new THREE.SphereGeometry(r, 12, 9).translate(x, y, z);
+const ball = (r: number, x: number, y: number, z: number, round = 12, high = 9) => new THREE.SphereGeometry(r, round, high).translate(x, y, z);
 
 /** Where a gravestone's words are cut (m): a plate just proud of the stone, from the turned earth to the cross. */
 export const GRAVE_FACE = { width: 0.98, height: 0.53, y: 0.375, z: 0.105 } as const;
@@ -187,13 +187,13 @@ function flower(): Part[] {
   return parts;
 }
 
-/** A blueberry bush, and the berries on it (`EmberCropLayer.tsx`). */
-export const bush = (): Part[] => [[ball(0.42, 0, 0.32, 0).scale(1, 0.85, 1), LEAF], [ball(0.3, 0.3, 0.26, 0.12), LEAF_2], [ball(0.28, -0.26, 0.3, -0.14), LEAF_2]];
-export function blueberry(): Part[] {
+/** A blueberry bush, and the berries on it (`emberCropShapes.ts`): in fewer pieces for one further off. */
+export const bush = (round?: number, high?: number): Part[] => [[ball(0.42, 0, 0.32, 0, round, high).scale(1, 0.85, 1), LEAF], [ball(0.3, 0.3, 0.26, 0.12, round, high), LEAF_2], [ball(0.28, -0.26, 0.3, -0.14, round, high), LEAF_2]];
+export function blueberry(berry: () => THREE.BufferGeometry = () => new THREE.IcosahedronGeometry(0.05, 0)): Part[] {
   const parts: Part[] = [];
   for (let i = 0; i < 16; i++) {
     const a = i * 2.4, y = 0.18 + 0.034 * i, r = 0.44 * Math.sqrt(Math.max(0, 1 - ((y - 0.27) / 0.42) ** 2));
-    parts.push([new THREE.IcosahedronGeometry(0.05, 0).translate(Math.cos(a) * r, y, Math.sin(a) * r), '#3a4f9e']);
+    parts.push([berry().translate(Math.cos(a) * r, y, Math.sin(a) * r), '#3a4f9e']);
   }
   return parts;
 }

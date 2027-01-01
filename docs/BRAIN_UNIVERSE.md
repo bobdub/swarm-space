@@ -225,3 +225,17 @@ The people, beasts, crops and pictures of Ember's Brew come in one a frame too (
 
 Measured in Firefox 162 with graphics drawn by the processor, longest freeze on entering: 1.8 s before, 1.1 s after. With 0.3 s
 added to every program, to imitate a slow driver: 9.5 s before, 1.2 s after.
+
+## Not drawing what nobody can see
+
+three.js leaves out what is beside or behind the camera, but not what the planet hides: a village over the horizon was drawn
+in full and then covered by the ground. `src/lib/brain/sight.ts` tells the same pass over the scene (`shaderQueue.ts`) what
+lies wholly behind the Earth, and what is under a quarter of a pixel wide (`LEAST_PX` from middle to edge), and that is left
+out of the drawing. It goes by the sphere round each mesh, for a set of copies the sphere round all of them, so a wide field in
+one instanced mesh is drawn whole or not at all. The Earth counts as 2 m smaller than the sea, whose last metres are seen
+through. Programs are built first for what is in the frame, and for the rest only when nothing in view waits.
+
+Counted in one frame looking at the shared village from 700 m away: 1,331 draw calls before, 37 after, with the same picture to
+the pixel. From 20 km up a dozen single pixels differ.
+In Firefox with graphics drawn by the processor, the same view went from 25 ms to 6 ms of script a frame and from 5.9 to 7.6 frames
+a second. Standing in the village nothing changed: all of it is in sight.

@@ -69,11 +69,23 @@ export async function startEngine() {
   startNodeAccount()
 
   startContentLifecycle()
-  attachVaultCustodyToMesh()
-  attachSiteSyncToMesh()
+
+  // What answers others for this account runs once: in the window that is on the mesh (meshDoor.ts), and here while there is none.
+  let letGo: (() => void)[] = []
+  let windows = 0
+  const serve = () => {
+    if (windows) for (const stop of letGo.splice(0)) stop()
+    else if (!letGo.length) letGo = [attachVaultCustodyToMesh(), attachSiteSyncToMesh()]
+  }
+  serve()
 
   return {
     mesh,
+    /** A window came to be on the mesh, or left it. */
+    attended(here: boolean) {
+      windows += here ? 1 : -1
+      serve()
+    },
     /** Asks again whether the set-up left an account to make. */
     account: () => window.dispatchEvent(new Event('swarm:account')),
     share: (choice: Partial<SharingChoice>) => chooseSharing(choice),
@@ -85,6 +97,8 @@ export async function startEngine() {
         peer: mesh.getPeerId(),
         peers: mesh.getConnectedPeerIds().length,
         sharing: sharingChoice(),
+        /** A window of the browser has SWARM's services. */
+        attended: windows > 0,
         memory: process.memoryUsage.rss(),
       }
     },

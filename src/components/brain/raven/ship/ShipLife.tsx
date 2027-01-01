@@ -12,7 +12,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
-import { toast } from 'sonner';
 import { GameAction } from '@/components/brain/hud/ActionDock';
 import { getEarthPoseTime } from '@/lib/brain/earth';
 import { getLife, heldFood } from '@/lib/brain/life/lifeStore';
@@ -155,6 +154,8 @@ export interface ShipLifeProps {
   onCloseLog: () => void;
   /** Go through the door to the tavern. */
   onTavern: () => void;
+  /** Ship's news, for the chat. */
+  onNews: (text: string) => void;
   /** The bunk room's DWMW screen, and turning it on, off or up to the whole window. */
   screen: ScreenState;
   setScreen: (screen: ScreenState) => void;
@@ -168,7 +169,7 @@ export interface ShipLifeProps {
   busy: boolean;
 }
 
-export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLog, onTavern, screen, setScreen, flight, day, onWork, onHome, busy }: ShipLifeProps) {
+export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLog, onTavern, onNews, screen, setScreen, flight, day, onWork, onHome, busy }: ShipLifeProps) {
   const [near, setNear] = useState<Spot | null>(null);
   const [said, setSaid] = useState<Line[] | null>(null);
   const [meal, setMeal] = useState<string | null>(null);
@@ -222,8 +223,8 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
   const shoo = useCallback(() => {
     const me = whereAmI();
     const to = me && flight.cat.shoo(me.x, me.z, getEarthPoseTime());
-    if (to) toast.message(`Bob gets up and heads for ${to.name}`, { id: 'raven-cat' });
-  }, [whereAmI, flight]);
+    if (to) onNews(`Bob gets up and heads for ${to.name}.`);
+  }, [whereAmI, flight, onNews]);
 
   const station = !near ? null
     : isStation(near.id) ? stationOffer(near.id, today, underWay, taken, part, bowls, mates, calendar, inSpace, aloft, anchored)

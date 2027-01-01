@@ -14,6 +14,9 @@ is bobdub's of 1 January 2027, "Teach Infinity to draw".
    a running average of the newest 40 or so. Pictures for a project, cleared
    drawings and other people's pictures are never read. Earlier pictures are
    learned only when the member presses the button for it.
+   **Learn from anything I paint** is a second switch, off at first (bobdub, 2
+   January 2027). With it on, items, tools and rods finished in the Main Brain
+   are read too. Cleared drawings and projects still are not.
 3. Asked, or by itself at most every 2 hours while nothing waits, it paints one
    picture and shows it to the member only.
 4. Kept, it becomes an ordinary Lab picture named "… · Made by Infinity", which
@@ -28,7 +31,39 @@ field of its own (`openStudioField`) leans the lines and lights the colours. The
 brush is the player's own (`wetPaint.ts`), so colours mix where lines cross. The
 same memory, topic and turn always give the same picture.
 
-It does not draw things: a topic sets a mood.
+A topic sets a mood. It draws a thing only when somebody taught it that thing.
+
+## Teaching it a thing
+
+Two ways, both keeping the lines of the drawing with its words (`artLessons.ts`):
+
+- **Teach now** (`TeachInfinity.tsx`): type a prompt, paint it, press Teach.
+  Nothing is made, so the paint costs nothing.
+- **A name given in the Lab**: a drawing Infinity may learn from is learned with
+  the name its maker typed. Names the Lab fills in ("Wood & Gold") are skipped.
+
+Up to 5 drawings for a prompt and 40 in all. When there are too many, the oldest
+named in the Lab go first. A topic that holds every word of a taught prompt uses
+its drawings; the prompt with the most words wins.
+
+## Remixes, never copies
+
+bobdub, 2 January 2027: "we don't want direct reproductions". `artRemix.ts`:
+
+- From one drawing it changes the proportions, lean and paints, may turn it
+  round, fills shapes that have nothing inside, and adds marks of its own.
+- From two or more it blends two: their large lines are matched and brought to a
+  place and size in between, and the picture takes lines from both.
+- `likeness` compares where its lines are and which way they run with every
+  drawing for that prompt, also mirrored, both without its own marks and with them. From
+  `TOO_CLOSE` (0.72) on the picture is refused. A slightly bent copy scores about
+  0.9; remixes usually score 0.3 to 0.65. It gets 12 tries, each bolder.
+
+One drawing is enough. More give more variety. A drawing of a single line or
+circle leaves little to remix, so it may find nothing to show.
+
+A remix skips the gate below when it is shown, but must pass it to teach
+Infinity itself on a 25th turn.
 
 ## Keeping it from running away
 
@@ -42,7 +77,8 @@ It does not draw things: a topic sets a mood.
 ## Where it is kept
 
 One entry for each account in this device's local storage (`infinity-art:v1`),
-about 25 KB: numbers, the log of the last 300 turns, and the one waiting picture.
+about 25 KB: numbers, the log of the last 300 turns, and the one waiting picture,
+plus a few KB, at most about 16, for each drawing it knows by name.
 It is not in Infinity's language memory and is never sent to a peer. "Forget what
 it learned" empties it.
 

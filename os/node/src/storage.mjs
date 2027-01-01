@@ -11,6 +11,7 @@ import v8 from 'node:v8'
 import { createPrivateKey, createPublicKey, createSecretKey, KeyObject } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import * as idb from 'fake-indexeddb'
+import { likeStorage } from '../../../src/lib/osNode/likeStorage.mjs'
 // fake-indexeddb does not offer its inner parts by name, and package.json holds it at one exact version.
 import Database from '../node_modules/fake-indexeddb/build/esm/lib/Database.js'
 import Index from '../node_modules/fake-indexeddb/build/esm/lib/Index.js'
@@ -275,7 +276,29 @@ export function openStorage(folder) {
   }
 
   const Transaction = idb.IDBTransaction.prototype
-  const { _abort: abort, _markFinished: finish } = Transaction
+  const { _abort: abort, _markFinished: finish, _start: start } = Transaction
+  // For a page that asks over a line (storageDoor.ts): its transaction waits for the next word, and not for the next moment.
+  Transaction.hold = function () { this.held = true }
+  Transaction.release = function () {
+    this.held = false
+    if (this.rests) this._start()
+  }
+  /** An upgrade is put to sleep once `upgradeneeded` was heard here, and the page has only begun then. */
+  Transaction.wake = function () { if (this.held && this._state === 'inactive') this._state = 'active' }
+  Transaction._start = function () {
+    this.rests = Boolean(this.held && this._state !== 'finished' && this._state !== 'committing' && this._requests.every(({ request }) => request.readyState === 'done'))
+    if (!this.rests) return start.call(this)
+    this._started = true
+  }
+  const exec = Transaction._execRequestAsync
+  Transaction._execRequestAsync = function (said) {
+    const request = exec.call(this, said)
+    if (this.rests) {
+      this.rests = false
+      setImmediate(() => this._start())
+    }
+    return request
+  }
   Transaction._abort = function (name) {
     this.gone = true
     return abort.call(this, name)
@@ -311,38 +334,23 @@ export function openStorage(folder) {
   }
   idb.indexedDB._databases = databases
 
-  return { idb, localStorage: openLocal(sql), file, sql, settle, close: () => sql.close() }
+  const listeners = new Set()
+  const localStorage = openLocal(sql, (key, value) => { for (const each of listeners) each(key, value) })
+  /** Hears of each change of localStorage, whoever makes it. Gives back how to stop. */
+  const onLocal = (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } }
+
+  return { idb, localStorage, onLocal, file, sql, settle, close: () => sql.close() }
 }
 
-/** localStorage, or sessionStorage without `sql`. Its names can be listed and read like those of any object, as in a browser. */
-export function openLocal(sql) {
+/** localStorage, or sessionStorage without `sql`. `changed` hears of each change just before it shows. */
+export function openLocal(sql, changed = () => {}) {
   const kept = new Map(sql ? sql.prepare('SELECT key, value FROM local').all().map(({ key, value }) => [key, value]) : [])
   const put = sql?.prepare('INSERT INTO local (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value')
   const drop = sql?.prepare('DELETE FROM local WHERE key = ?')
-  const storage = {
-    get length() { return kept.size },
-    key: (at) => [...kept.keys()][at] ?? null,
-    getItem: (key) => kept.get(String(key)) ?? null,
-    setItem: (key, value) => {
-      put?.run(String(key), String(value))
-      kept.set(String(key), String(value))
-    },
-    removeItem: (key) => {
-      drop?.run(String(key))
-      kept.delete(String(key))
-    },
-    clear: () => {
-      sql?.exec('DELETE FROM local')
-      kept.clear()
-    },
-  }
-  const isOwn = (name) => typeof name === 'symbol' || name in storage
-  return new Proxy(storage, {
-    get: (_, name) => (isOwn(name) ? storage[name] : kept.get(name)),
-    set: (_, name, value) => { storage.setItem(name, value); return true },
-    deleteProperty: (_, name) => { storage.removeItem(name); return true },
-    has: (_, name) => isOwn(name) || kept.has(name),
-    ownKeys: () => [...kept.keys()],
-    getOwnPropertyDescriptor: (_, name) => (kept.has(name) ? { value: kept.get(name), writable: true, enumerable: true, configurable: true } : undefined),
+  return likeStorage(kept, (key, value) => {
+    if (key === null) sql?.exec('DELETE FROM local')
+    else if (value === null) drop?.run(key)
+    else put?.run(key, value)
+    changed(key, value)
   })
 }

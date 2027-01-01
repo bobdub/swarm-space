@@ -4,9 +4,7 @@
 //   swarm-node ask <word>   asks the one that runs: status, account (the set-up left one to make), or
 //                           sharing '{"on":true,"speed":1,"data":50}'
 //
-// It is asked through a socket in the person's own runtime folder, which nobody else on the computer can open: one line of
-// JSON in, one line out. SWARM_NODE_LOUD=1 also writes what the engine says to itself.
-import fs from 'node:fs'
+// It is asked through the door (door.ts). SWARM_NODE_LOUD=1 also writes what the engine says to itself.
 import net from 'node:net'
 import path from 'node:path'
 
@@ -16,7 +14,6 @@ if (!run) {
   process.exit(1)
 }
 const place = path.join(run, 'swarm-node.sock')
-const LONGEST = 4096
 
 async function ask(what: string, more?: string) {
   const socket = net.connect(place)
@@ -42,30 +39,14 @@ async function serve() {
     process.exit(1)
   }
 
-  const answers: Record<string, (choice?: object) => unknown> = {
+  // It brings parts of the engine, so it comes after what the engine needs around it.
+  const { openDoor } = await import('./door')
+  const { serveMesh } = await import('./meshDoor')
+  const server = openDoor(place, {
     status: () => engine.status(),
     account: () => { engine.account(); return {} },
     sharing: async (choice) => { await engine.share(choice ?? {}); return engine.status().sharing },
-  }
-  const server = net.createServer({ allowHalfOpen: true }, (socket) => {
-    let heard = ''
-    socket.setEncoding('utf8').on('error', () => socket.destroy()).on('data', async (part) => {
-      if (heard.includes('\n')) return
-      heard += part
-      if (heard.length > LONGEST) return void socket.destroy()
-      if (!heard.includes('\n')) return
-      let said: unknown
-      try {
-        const { ask, choice } = JSON.parse(heard.slice(0, heard.indexOf('\n')))
-        said = Object.hasOwn(answers, ask) ? await answers[ask](choice) : { error: 'unknown' }
-      } catch (error) { said = { error: error instanceof Error ? error.message : 'failed' } }
-      socket.end(`${JSON.stringify(said)}\n`)
-    })
-  })
-  // The storage is ours, so a socket that is there was left by a node that is gone.
-  fs.rmSync(place, { force: true })
-  process.umask(0o077)
-  server.listen(place)
+  }, { mesh: (line) => serveMesh(line, engine.mesh, engine.attended) })
 
   const stop = () => {
     server.close()

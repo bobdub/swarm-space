@@ -65,7 +65,7 @@ import { mixesOn, type PaintStroke, type PaintedMix } from '@/lib/remix/wetPaint
 import { pictureFromStrokes } from '@/lib/world/labPicture';
 import type { SizePreset } from '@/lib/remix/labMint';
 import { SIZE_PRESETS } from '@/lib/remix/labMint';
-import { learnFinishedPicture } from '@/lib/brain/art/artStudio';
+import { learnFinishedDrawing, learnFinishedPicture } from '@/lib/brain/art/artStudio';
 import { getCurrentUser } from '@/lib/auth';
 import { useToast } from '@/hooks/use-toast';
 
@@ -207,7 +207,8 @@ export function LabTab({ embedded = false, projectId = null, onBack }: LabTabPro
   const handleMint = async () => {
     if (!molecule || busy) return;
     setBusy('mint');
-    const picture = isPicture ? pictureFromStrokes(strokes) ?? undefined : undefined;
+    const drawing = pictureFromStrokes(strokes);
+    const picture = isPicture ? drawing ?? undefined : undefined;
     // Reserve the drawing's materials now: leaving or clearing the Lab while
     // this awaits must not refund them on top of the finished asset.
     const reserved = composition;
@@ -219,7 +220,8 @@ export function LabTab({ embedded = false, projectId = null, onBack }: LabTabPro
         // No project tag: the asset joins the shared Main Brain catalog.
         const rec = await mintMolecule({ molecule, actorId: who, sizePreset, picture });
         // Shared with everybody now; Infinity may look at it if the member lets it.
-        if (picture) learnFinishedPicture(rec.id, who, picture);
+        if (picture) learnFinishedPicture(rec.id, who, picture, name);
+        else if (drawing) learnFinishedDrawing(rec.id, who, drawing, name);
       } else {
         await submitMoleculeToProject({ projectId: target, molecule, actorId: who, sizePreset, picture });
       }
@@ -243,6 +245,8 @@ export function LabTab({ embedded = false, projectId = null, onBack }: LabTabPro
   const handleForge = async () => {
     if (!molecule || busy) return;
     setBusy('forge');
+    const drawing = pictureFromStrokes(strokes);
+    const who = actorId();
     // Reserve the drawing's materials now: leaving or clearing the Lab while
     // this awaits must not refund them on top of the finished asset.
     const reserved = composition;
@@ -251,11 +255,12 @@ export function LabTab({ embedded = false, projectId = null, onBack }: LabTabPro
     try {
       const rec = await forgeMoleculeAsTool({
         molecule,
-        actorId: actorId(),
+        actorId: who,
         actionKind: toolAction,
         rodMix: isRod ? reserved : undefined,
         projectId: onMainBrain ? undefined : target,
       });
+      if (onMainBrain && drawing) learnFinishedDrawing(rec.id, who, drawing, name);
       toast({
         title: isRod ? 'Rod made' : 'Tool forged',
         description: isRod ? `${rec.tool.label} is in your Tools and Lab tabs. Take it to the water and cast.` : `${rec.tool.label} is in your Tools and Lab tabs. Equip it to ${FORGE_TOOL_ACTIONS.find((a) => a.id === toolAction)?.label.toLowerCase()}.`,

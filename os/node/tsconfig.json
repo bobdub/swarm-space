@@ -17,7 +17,7 @@
   },
   "include": [
     "src",
-    "test/peer.ts",
+    "test/*.ts",
     "../../src"
   ],
   "exclude": [

@@ -3,9 +3,12 @@
  *
  *   • Off until the member turns it on. A shy node, a member who muted
  *     Infinity, or a guest gets nothing: no picture, no lesson, no turn.
- *   • It learns only from a picture this member finished with Hang in the Main
- *     Brain, where everybody gets it anyway. Cleared canvases, project
- *     pictures and other people's pictures are never looked at.
+ *   • It learns from a picture this member finished with Hang in the Main
+ *     Brain, where everybody gets it anyway. A second switch (`learnAll`) adds
+ *     whatever else they finish there: items, tools and rods. Cleared canvases,
+ *     project drawings and other people's pictures are never looked at.
+ *   • Taught a prompt (`teachPrompt`), or shown a drawing the member named
+ *     themselves, it paints a remix of that when asked for it, never a copy.
  *   • A new picture waits here, seen by nobody else, until it is kept or
  *     thrown away. Kept, it becomes an ordinary Lab picture "Made by
  *     Infinity". No material is spent and no recipe is run.
@@ -28,6 +31,8 @@ import { summarizePicture, type PictureSummary } from '@/lib/remix/pictureSummar
 import { readPicture, type LabPicture } from '@/lib/world/labPicture';
 import { RECENT, judge, signatureOf } from './artGate';
 import { paintPicture } from './artGenerator';
+import { paintRemix } from './artRemix';
+import { addDrawing, drawingsFor, isFilledIn, readTaught, samePrompt, wordsOf, type TaughtDrawing } from './artLessons';
 import { emptyArtMemory, isLesson, learnFromPerson, learnFromSelf, lessonOf, styleOf, type ArtMemory } from './artMemory';
 
 /** Every how many of its own pictures Infinity may learn from itself. */
@@ -41,6 +46,8 @@ export const MAX_TOPIC = 60;
 const MAX_LOG = 300;
 const MAX_LEARNED = 500;
 const TRIES = 6;
+/** Remixes too near a drawing are refused, so it gets more tries, each one bolder. */
+const REMIX_TRIES = 12;
 const KEY = 'infinity-art:v1';
 
 /** One line of the evolution log. */
@@ -64,6 +71,10 @@ export interface WaitingPicture { turn: number; title: string; picture: LabPictu
 
 export interface ArtState {
   on: boolean;
+  /** Learn from everything this member finishes in the Main Brain, not only pictures to hang. */
+  learnAll: boolean;
+  /** Drawings with their words, from "Teach now" and from names given in the Lab. */
+  taught: TaughtDrawing[];
   turn: number;
   memory: ArtMemory;
   log: ArtTurn[];
@@ -77,7 +88,7 @@ export interface ArtState {
 export type Quiet = 'guest' | 'off' | 'shy' | 'muted';
 
 const fresh = (): ArtState => ({
-  on: false, turn: 0, memory: emptyArtMemory(), log: [], waiting: null, recent: [], learned: [],
+  on: false, learnAll: false, taught: [], turn: 0, memory: emptyArtMemory(), log: [], waiting: null, recent: [], learned: [],
 });
 
 // ── Storage ──────────────────────────────────────────────────────────────
@@ -102,6 +113,8 @@ function parse(raw: string | null): ArtState {
     }
     if (mem && Array.isArray(mem.self)) state.memory.self = mem.self.filter(isLesson);
     state.on = r.on === true;
+    state.learnAll = r.learnAll === true;
+    state.taught = readTaught(r.taught);
     state.turn = Number.isSafeInteger(r.turn) ? r.turn! : 0;
     if (Array.isArray(r.log)) state.log = r.log.slice(-MAX_LOG);
     if (Array.isArray(r.recent)) state.recent = r.recent.filter(Array.isArray).slice(-RECENT);
@@ -160,9 +173,10 @@ export function whyQuiet(): Quiet | null {
 }
 
 export function setArtOn(on: boolean): void { save({ on }); }
+export function setLearnAll(learnAll: boolean): void { save({ learnAll }); }
 
 /** Forget every lesson, its pictures in waiting and the log. Kept pictures stay where they hang. */
-export function forgetArt(): void { save({ ...fresh(), on: getArtState().on }); }
+export function forgetArt(): void { save({ ...fresh(), on: getArtState().on, learnAll: getArtState().learnAll }); }
 
 // ── Learning ─────────────────────────────────────────────────────────────
 
@@ -178,18 +192,48 @@ function entry(s: PictureSummary, source: ArtTurn['source'], turn: number, q: nu
   };
 }
 
-/** `maker` finished this picture in the Lab, for the Main Brain. Only the member signed in now teaches. */
-export function learnFinishedPicture(id: string, maker: string, picture: LabPicture): boolean {
+/** What a person's picture adds: to the style, and to the words it goes by if it has any. */
+function lesson(state: ArtState, picture: LabPicture, name: string, named?: boolean): Partial<ArtState> {
+  const summary = summarizePicture(picture);
+  const prompt = cleanTopic(name);
+  return {
+    memory: learnFromPerson(state.memory, lessonOf(summary)),
+    log: [...state.log, { ...entry(summary, 'human', state.turn, null), learned: true }].slice(-MAX_LOG),
+    ...(wordsOf(prompt).length ? { taught: addDrawing(state.taught, { prompt, picture, at: Date.now(), ...(named ? { named } : {}) }) } : {}),
+  };
+}
+
+/**
+ * `maker` finished this picture in the Lab, for the Main Brain. Only the member signed in now teaches.
+ * With a `name` of their own, Infinity learns what it is called too.
+ */
+export function learnFinishedPicture(id: string, maker: string, picture: LabPicture, name = ''): boolean {
   if (whyQuiet() || getCurrentUser()?.id !== maker || id.startsWith(INFINITY_MINT)) return false;
   const state = getArtState();
   const sound = readPicture(picture);
   if (!sound?.strokes.length || state.learned.includes(id)) return false;
-  const summary = summarizePicture(sound);
   return save({
-    memory: learnFromPerson(state.memory, lessonOf(summary)),
-    log: [...state.log, { ...entry(summary, 'human', state.turn, null), learned: true }].slice(-MAX_LOG),
+    ...lesson(state, sound, isFilledIn(name) ? '' : name, true),
     learned: [...state.learned, id].slice(-MAX_LEARNED),
   });
+}
+
+/** `maker` finished something else in the Lab for the Main Brain: an item, a tool or a rod. */
+export function learnFinishedDrawing(id: string, maker: string, drawing: LabPicture, name = ''): boolean {
+  return getArtState().learnAll && learnFinishedPicture(id, maker, drawing, name);
+}
+
+/** The member painted `prompt` for Infinity. False when it may not learn, or there is nothing to learn. */
+export function teachPrompt(prompt: string, drawing: LabPicture): boolean {
+  if (whyQuiet()) return false;
+  const sound = readPicture(drawing);
+  if (!wordsOf(cleanTopic(prompt)).length || !sound?.strokes.length) return false;
+  return save(lesson(getArtState(), sound, prompt));
+}
+
+/** Forget the drawings for one prompt. What they added to the style stays. */
+export function forgetPrompt(prompt: string): void {
+  save({ taught: getArtState().taught.filter((t) => !samePrompt(t.prompt, prompt)) });
 }
 
 /** This member's earlier Main Brain pictures that Infinity has not seen. */
@@ -203,10 +247,12 @@ export function earlierPictures(records: MintedRecord[] = listMintedPrefabs()): 
 /** Only when the member asks for it. */
 export function learnEarlierPictures(): number {
   // Oldest first, so the newest shape the style most.
-  return earlierPictures().reverse().filter((r) => learnFinishedPicture(r.id, r.actorId, r.prefab.picture!)).length;
+  return earlierPictures().reverse().filter((r) => learnFinishedPicture(r.id, r.actorId, r.prefab.picture!, r.prefab.label)).length;
 }
 
 // ── Painting ─────────────────────────────────────────────────────────────
+
+const cleanTopic = (topic: string) => topic.replace(/\s+/g, ' ').trim().slice(0, MAX_TOPIC);
 
 /** Mark what became of one of its pictures. */
 const settle = (log: ArtTurn[], turn: number, patch: Partial<ArtTurn>) =>
@@ -219,14 +265,17 @@ const settle = (log: ArtTurn[], turn: number, patch: Partial<ArtTurn>) =>
 export function paintNext(topic = ''): WaitingPicture | null {
   if (whyQuiet()) return null;
   const state = getArtState();
-  const about = topic.replace(/\s+/g, ' ').trim().slice(0, MAX_TOPIC);
+  const about = cleanTopic(topic);
+  const lessons = drawingsFor(state.taught, about).map((t) => t.picture);
   const style = styleOf(state.memory);
   const turn = state.turn + 1;
-  for (let attempt = 0; attempt < TRIES; attempt++) {
-    const painting = paintPicture(style, about, `${turn}.${attempt}`);
+  for (let attempt = 0; attempt < (lessons.length ? REMIX_TRIES : TRIES); attempt++) {
+    const seed = `${turn}.${attempt}`;
+    const painting = lessons.length ? paintRemix(lessons, style, about, seed, 1 + attempt * 0.08) : paintPicture(style, about, seed);
     if (!painting) continue;
     const summary = summarizePicture(painting.picture);
-    if (judge(summary, state.recent) !== 'ok') continue;
+    // A remix has passed its own test. It may be plain, and like the last one of the same thing.
+    if (!lessons.length && judge(summary, state.recent) !== 'ok') continue;
     const waiting: WaitingPicture = {
       turn, title: about || `Painting ${turn}`, picture: painting.picture, at: Date.now(),
     };

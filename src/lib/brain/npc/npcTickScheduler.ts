@@ -10,6 +10,8 @@
  * Per tick, for every NPC:
  *   1. derive DriveSignals from the live field (deficits ramp)
  *   2. fetch a dropped tool it lacks, except during a scheduled meal or sleep
+ *      (a trip off the home island is only begun when it fits in before the
+ *      evening, and is not broken off for a meal)
  *   3. otherwise follow the shared, needs-driven routine (`villageSchedule.ts`, `villageNeeds.ts`):
  *      position and drive are a pure function of name, personality and
  *      the shared clock, so every peer sees the same village
@@ -37,17 +39,18 @@ import { scheduleNpcStoresSave, flushNpcStoresSave } from './npcPersistence';
 import { type Npc, type NpcDrive } from './npcTypes';
 import { PUB_SITE_ID } from './villagePub';
 import { tendVillageTab } from '@/lib/world/tradingStand/villageTab';
-import { DIG_SITE_PREFIX, STATION_SITE_PREFIX, villagePlan } from './villageSchedule';
-import { getEarthPoseTime } from '@/lib/brain/earth';
+import { DIG_SITE_PREFIX, STATION_SITE_PREFIX, villagePlan, type VillagePlan } from './villageSchedule';
+import { GAME_HOUR_SECONDS, getEarthPoseTime } from '@/lib/brain/earth';
 import { SHARK_FOOD } from '@/lib/brain/sea/fishing';
 import { hash01 } from './npcIdentity';
 import { driveToResourceKind } from '@/lib/world/resourceTargeting';
 import { listWorkSites, tickRegrowth } from '@/lib/world/baseResources';
 import { isWildTreeDown } from '@/lib/brain/nature/wildLand';
-import { digClay, gardenWork, stationWork, interact as wetInteract } from '@/lib/world/wetWork';
+import { digClay, dressHen, gardenWork, stationWork, interact as wetInteract } from '@/lib/world/wetWork';
 import type { StationId } from './villageCraftYard';
 import {
   listLooseTools,
+  ownedNeeds,
   ownedToolKinds,
   pickToolToFetch,
   pickUpTool,
@@ -56,15 +59,17 @@ import {
   type LooseTool,
   type NpcToolKind,
 } from './npcTools';
-import { stepToward } from './villagePaths';
+import { isFarOff, metresBetween, swimLift, travelToward, type EarthSpot } from './npcTravel';
+import { VILLAGE_CENTRE } from './villageSite';
 import { resolveLocalAnchorId } from './localAnchor';
-import { isNpcSceneActive } from './npcSceneGate';
+import { isNpcSceneActive, isNpcSceneShown, setNpcErrand } from './npcSceneGate';
 import { syncVillageRoster } from './villageRosterSync';
 import { homeFinished, homeProgress, stageMaterials } from './villageHomes';
 import { syncCraftYard, syncVillageHomes, syncVillageStand, _resetVillageHomesForTest } from './villageHomeBlocks';
 import { consume, deposit } from './npcChemistry';
 import { gardenAt } from './villageGarden';
 import { CAST_S, landShark } from './sharkCatch';
+import { landHen } from './henCatch';
 
 export { retainNpcScene, isNpcSceneActive } from './npcSceneGate';
 
@@ -112,13 +117,22 @@ const _lastWorkSlot = new Map<string, number>();
 /** npcId → when the last shark it put by was landed (ms), so each feeds it once. */
 const _lastShark = new Map<string, number>();
 
+/** npcId → when the last hen it dressed was caught (ms), so each feeds it once. */
+const _lastHen = new Map<string, number>();
+
 /** Real walking speed (m/s) of `npc` along its routine. */
 export function npcWalkSpeed(npc: Npc): number {
   return uqrcSpeed(npc, 1.0) * BRAIN_TIME_SCALE;
 }
 
-/** Routine blocks a tool detour never interrupts: the villager's meals and its sleep. */
-const UNINTERRUPTED_DRIVES: ReadonlySet<NpcDrive> = new Set(['drink', 'eat', 'rest']);
+/** The villager's meals: a tool nearby never interrupts them, a long trip already under way does. */
+const MEALS: ReadonlySet<NpcDrive> = new Set(['drink', 'eat']);
+/** How much faster than walking a unicycle goes (`unicycle.ts`), on land. */
+const RIDE_PACE = 4 / 3;
+/** How often a villager that had no time for a long trip thinks of it again. */
+const TRIP_RECHECK_MS = 10_000;
+/** How often the ground is looked over for an errand while the viewer is far off. */
+const ERRAND_CHECK_MS = 1000;
 /** How often unwanted dropped tools are checked for vanishing. */
 const VANISH_SWEEP_MS = 1000;
 
@@ -142,24 +156,50 @@ function spendBuildMaterial(npc: Npc, seconds: number): boolean {
   return false;
 }
 
-/** Loose tools for this tick, by NPC anchor (one scan per tick). */
-let _looseTools = new Map<string, LooseTool[]>();
-/** placementId → id of the local NPC walking to it, so two don't race. */
-const _fetching = new Map<string, string>();
+/** Loose tools for this tick (one scan per tick), or null before the scan. */
+let _looseTools: LooseTool[] | null = null;
+/** placementId → the local NPC going to it, so two don't race, and whether it lies off the home island. */
+const _fetching = new Map<string, { npcId: string; far: boolean }>();
+/** npcId → when it last had no time for a long trip (ms). */
+const _noTime = new Map<string, number>();
 let _lastVanishSweepAt = 0;
+let _lastErrandCheckAt = 0;
 
-function looseToolsFor(anchorId: string): LooseTool[] {
-  let list = _looseTools.get(anchorId);
-  if (!list) {
-    try { list = listLooseTools(anchorId); } catch { list = []; }
-    _looseTools.set(anchorId, list);
+function looseTools(): LooseTool[] {
+  if (!_looseTools) {
+    try { _looseTools = listLooseTools(); } catch { _looseTools = []; }
   }
-  return list;
+  return _looseTools;
+}
+
+/** Is a tool waiting somewhere, or a villager still out after one? */
+function errandOut(): boolean {
+  _looseTools = null;
+  const roster = listNpcs();
+  if (roster.some(isFarOff)) return true;
+  // What nobody lacks is there to vanish, except a unicycle, which just stands.
+  return looseTools().some((t) => t.at && (t.kind !== 'ride' || roster.some((n) => !ownedNeeds(n.name).has('ride'))));
+}
+
+/** An evening out, a night's fishing or sleep: what every villager is home for. */
+const homeBound = (plan: VillagePlan): boolean =>
+  plan.siteId === PUB_SITE_ID || plan.sharks !== null || plan.drive === 'rest';
+
+/** Would `npc` be back from `at` before its evening or its sleep begins? */
+function timeFor(npc: Npc, at: EarthSpot, seconds: number): boolean {
+  const now = Date.now();
+  if (now - (_noTime.get(npc.id) ?? -Infinity) < TRIP_RECHECK_MS) return false;
+  const speed = npcWalkSpeed(npc);
+  const trip = (metresBetween(npc, at) + metresBetween(at, VILLAGE_CENTRE)) / speed;
+  for (let t = 0; ; t = Math.min(trip, t + GAME_HOUR_SECONDS / 4)) {
+    if (homeBound(villagePlan(npc, seconds + t, speed))) { _noTime.set(npc.id, now); return false; }
+    if (t >= trip) return true;
+  }
 }
 
 /** Let go of any tool this NPC was walking to. */
 function releaseFetch(npcId: string): void {
-  for (const [placementId, id] of _fetching) if (id === npcId) _fetching.delete(placementId);
+  for (const [placementId, f] of _fetching) if (f.npcId === npcId) _fetching.delete(placementId);
 }
 
 function localRecorderId(): string {
@@ -168,7 +208,7 @@ function localRecorderId(): string {
 }
 
 /**
- * Walk toward (and pick up) a dropped tool this NPC does not own a kind
+ * Go toward (and pick up) a dropped tool this NPC does not own a kind
  * of yet. Returns the next position when the NPC spent its tick on it,
  * or null when it has no tool to go after.
  */
@@ -176,30 +216,35 @@ function fetchTool(
   npc: Npc,
   owned: ReadonlySet<NpcToolKind>,
   dtSeconds: number,
-): { tx: number; tz: number } | null {
-  const tools = looseToolsFor(npc.anchorPeerId);
+  seconds: number,
+): EarthSpot | null {
+  const needs = ownedNeeds(npc.name);
   const takenByOthers = new Set<string>();
-  for (const [placementId, npcId] of _fetching) {
-    if (npcId !== npc.id) takenByOthers.add(placementId);
+  for (const [placementId, f] of _fetching) {
+    if (f.npcId !== npc.id) takenByOthers.add(placementId);
   }
-  const target = pickToolToFetch(npc, tools, owned, takenByOthers);
-  for (const [placementId, npcId] of _fetching) {
-    if (npcId === npc.id && placementId !== target?.placementId) _fetching.delete(placementId);
+  let tools = looseTools();
+  let target = pickToolToFetch(npc, tools, needs, takenByOthers);
+  if (target?.at && isFarOff(target.at) && !_fetching.has(target.placementId) && !timeFor(npc, target.at, seconds)) {
+    // No time for that today: whatever lies near home is still worth the walk.
+    tools = tools.filter((t) => t.at && !isFarOff(t.at));
+    target = pickToolToFetch(npc, tools, needs, takenByOthers);
   }
-  if (!target || target.tx === null || target.tz === null) return null;
-  _fetching.set(target.placementId, npc.id);
-  const dx = target.tx - npc.tx;
-  const dz = target.tz - npc.tz;
-  const d = Math.hypot(dx, dz);
-  if (d > TOOL_PICKUP_RADIUS_M) {
-    return stepToward(npc, { tx: target.tx, tz: target.tz }, uqrcSpeed(npc, 1.0) * dtSeconds);
+  for (const [placementId, f] of _fetching) {
+    if (f.npcId === npc.id && placementId !== target?.placementId) _fetching.delete(placementId);
+  }
+  if (!target?.at) return null;
+  _fetching.set(target.placementId, { npcId: npc.id, far: isFarOff(target.at) });
+  if (metresBetween(npc, target.at) > TOOL_PICKUP_RADIUS_M) {
+    const pace = owned.has('ride') && !npc.up ? RIDE_PACE : 1;
+    return travelToward(npc, target.at, uqrcSpeed(npc, 1.0) * pace * dtSeconds);
   }
   _fetching.delete(target.placementId);
   // Drop it from this tick's list either way: it's ours, or a peer's NPC won.
-  const list = _looseTools.get(npc.anchorPeerId);
-  if (list) _looseTools.set(npc.anchorPeerId, list.filter((t) => t.placementId !== target.placementId));
+  const { placementId } = target;
+  _looseTools = looseTools().filter((t) => t.placementId !== placementId);
   pickUpTool(npc, target, localRecorderId());
-  return { tx: npc.tx, tz: npc.tz };
+  return { tx: npc.tx, tz: npc.tz, face: npc.face };
 }
 
 let _timer: BeatLoop | null = null;
@@ -215,6 +260,8 @@ function syncRoster(): void {
   const alive = new Set(listNpcs().map((n) => n.id));
   for (const id of _lastWorkSlot.keys()) if (!alive.has(id)) _lastWorkSlot.delete(id);
   for (const id of _lastShark.keys()) if (!alive.has(id)) _lastShark.delete(id);
+  for (const id of _lastHen.keys()) if (!alive.has(id)) _lastHen.delete(id);
+  for (const id of _noTime.keys()) if (!alive.has(id)) _noTime.delete(id);
 }
 
 /** Candidate verbs for tie-breaking (top-K by utility). */
@@ -247,21 +294,23 @@ function tickOne(npc: Npc, dtSeconds: number, frame: TickFrame): void {
   const speed = npcWalkSpeed(npc);
   const plan = villagePlan(npc, frame.seconds, speed);
 
-  // A dropped tool anywhere on the island that this NPC has no kind of yet: go and get it,
-  // except during its scheduled drink, meal, sleep or evening out, which every peer
-  // agrees on (deficits are per device, so they can't gate this). Picking it up
-  // counts as gathering.
+  // A dropped tool anywhere on land or in the sea that this NPC has no kind of yet: go and get
+  // it, except during its scheduled drink, meal, sleep or evening out, which every peer
+  // agrees on (deficits are per device, so they can't gate this). A trip off the island goes
+  // on through a meal, or it would turn back every time. Picking it up counts as gathering.
   const atPub = plan.siteId === PUB_SITE_ID;
-  const busy = atPub || plan.sharks !== null || UNINTERRUPTED_DRIVES.has(plan.drive);
+  const onTrip = [..._fetching.values()].some((f) => f.npcId === npc.id && f.far);
+  const busy = homeBound(plan) || (MEALS.has(plan.drive) && !onTrip);
   if (busy) releaseFetch(npc.id);
-  const fetched = busy ? null : fetchTool(npc, owned, dtSeconds);
+  const fetched = busy ? null : fetchTool(npc, owned, dtSeconds, frame.seconds);
   if (fetched) {
     const moved: Npc = {
       ...npc,
       currentDrive: 'gather',
       tx: fetched.tx,
       tz: fetched.tz,
-      up: 0,
+      face: fetched.face,
+      up: swimLift(fetched),
       atPub: false,
       sharkNight: undefined,
       indoors: false,
@@ -275,20 +324,13 @@ function tickOne(npc: Npc, dtSeconds: number, frame: TickFrame): void {
   // A villager knocked off its spot (a tool detour) walks back at a brisk
   // pace; on waking from sleep everyone snaps straight to the routine.
   const picked = plan.drive;
-  let nextTx = plan.tx;
-  let nextTz = plan.tz;
+  let next: EarthSpot = { tx: plan.tx, tz: plan.tz };
   if (!frame.snap) {
-    const dx = plan.tx - npc.tx;
-    const dz = plan.tz - npc.tz;
-    const d = Math.hypot(dx, dz);
+    const d = npc.face ? Infinity : Math.hypot(plan.tx - npc.tx, plan.tz - npc.tz);
     const reach = (speed + speed * CATCHUP_FACTOR) * frame.wallDt;
-    if (d > reach) {
-      const on = stepToward(npc, plan, reach);
-      nextTx = on.tx;
-      nextTz = on.tz;
-    }
+    if (d > reach) next = travelToward(npc, next, reach);
   }
-  const onSpot = nextTx === plan.tx && nextTz === plan.tz;
+  const onSpot = !next.face && next.tx === plan.tx && next.tz === plan.tz;
 
   // Night fishing: a landed shark is told to everyone, and feeds this villager.
   const fishing = plan.sharks !== null && plan.arrived && onSpot;
@@ -297,6 +339,18 @@ function tickOne(npc: Npc, dtSeconds: number, frame: TickFrame): void {
     _lastShark.set(npc.id, shark.ms);
     // Only when it happens: a page opened later in the night finds the shark, not another meal.
     if (frame.seconds - shark.at < CAST_S) deposit(npc.id, 'food', SHARK_FOOD);
+  }
+
+  // Hunting: a hen caught is gone for everyone, and feeds this villager.
+  if (picked === 'hunt' && plan.arrived && onSpot) {
+    const caught = landHen(npc, frame.seconds, speed);
+    if (caught && _lastHen.get(npc.id) !== caught.ms) {
+      _lastHen.set(npc.id, caught.ms);
+      if (frame.seconds - caught.at < WORK_PERIOD_S) {
+        dressHen(npc, caught.hen.id, owned);
+        recordOutcome(npc.id, 'hunt', true);
+      }
+    }
   }
 
   // Wet work: once per WORK_PERIOD_S while standing on the block's spot.
@@ -310,14 +364,15 @@ function tickOne(npc: Npc, dtSeconds: number, frame: TickFrame): void {
     _lastWorkSlot.set(npc.id, slot);
     // A drink or a meal at the pub needs no spring and no game.
     let contacted = !kind || atPub;
-    if (plan.sharks !== null) {
+    if (plan.sharks !== null || picked === 'hunt') {
+      // Waiting for the animal is the work; the catch is above.
       contacted = true;
     } else if (picked === 'build') {
       spendBuildMaterial(npc, frame.seconds);
       contacted = true;
     } else if (picked === 'grow') {
       const garden = gardenAt(npc, frame.seconds);
-      contacted = !!garden && gardenWork(npc, garden.picking).ok;
+      contacted = !!garden && gardenWork(npc, garden.picking, owned).ok;
     } else if (picked === 'craft' && plan.siteId?.startsWith(DIG_SITE_PREFIX)) {
       contacted = digClay(npc, owned).ok;
     } else if (picked === 'craft' && plan.siteId?.startsWith(STATION_SITE_PREFIX)) {
@@ -330,7 +385,7 @@ function tickOne(npc: Npc, dtSeconds: number, frame: TickFrame): void {
       if (site && !(site.kind === 'wood' && isWildTreeDown(site.id))) contacted = wetInteract(npc, picked, site, owned).ok;
     }
     if (contacted) applyDriveOutcome(npc.id, picked);
-    recordOutcome(npc.id, picked, contacted);
+    if (picked !== 'hunt') recordOutcome(npc.id, picked, contacted);
     qDelta = contacted ? 0 : 0.05;
   }
 
@@ -340,9 +395,10 @@ function tickOne(npc: Npc, dtSeconds: number, frame: TickFrame): void {
   const stepped: Npc = {
     ...npc,
     currentDrive: picked,
-    tx: nextTx,
-    tz: nextTz,
-    up: plan.up,
+    tx: next.tx,
+    tz: next.tz,
+    face: next.face,
+    up: onSpot ? plan.up : swimLift(next),
     atPub,
     sharkNight: fishing ? (shark ? 'landed' : 'fishing') : undefined,
     indoors,
@@ -357,13 +413,17 @@ function tickOne(npc: Npc, dtSeconds: number, frame: TickFrame): void {
 
 function tickAll(_beat: number, elapsedBeats: number): void {
   if (!getFeatureFlags().scaffoldBus) return;
+  const now = Date.now();
+  if (isNpcSceneShown() && now - _lastErrandCheckAt >= ERRAND_CHECK_MS) {
+    _lastErrandCheckAt = now;
+    setNpcErrand(errandOut());
+  }
   if (!isNpcSceneActive()) {
     // Asleep: the next awake tick starts a fresh dt instead of replaying
     // the whole off-scene gap as one giant step.
     _awake = false;
     return;
   }
-  const now = Date.now();
   // dt comes from shared beats, so every peer steps the village by the
   // same amount on the same beat. Cap catch-up after a throttled tab.
   const snap = !_awake;
@@ -385,16 +445,15 @@ function tickAll(_beat: number, elapsedBeats: number): void {
   if (roster.length === 0) return;
 
   // One scan of the ground per tick; NPCs share it.
-  _looseTools = new Map();
+  _looseTools = null;
   // A walker that died or left can't keep a tool reserved.
   const alive = new Set(roster.map((n) => n.id));
-  for (const [placementId, npcId] of _fetching) if (!alive.has(npcId)) _fetching.delete(placementId);
+  for (const [placementId, f] of _fetching) if (!alive.has(f.npcId)) _fetching.delete(placementId);
   if (now - _lastVanishSweepAt >= VANISH_SWEEP_MS) {
     _lastVanishSweepAt = now;
     try {
-      // Vanishing ignores distance, so any one anchor's full list will do.
-      vanishUnwantedTools(looseToolsFor(roster[0].anchorPeerId), roster, localRecorderId(), now);
-      _looseTools = new Map();
+      vanishUnwantedTools(looseTools(), roster, localRecorderId(), now);
+      _looseTools = null;
     } catch (err) {
       console.warn('[npcTick] unwanted tool sweep failed', err);
     }
@@ -465,12 +524,15 @@ export function _resetTickSchedulerForTest(): void {
   stopNpcTickScheduler();
   _awake = false;
   _unloadHooked = false;
-  _looseTools = new Map();
+  _looseTools = null;
   _fetching.clear();
+  _noTime.clear();
+  _lastErrandCheckAt = 0;
   _lastWorkSlot.clear();
   _lastVanishSweepAt = 0;
   _lastHomeSyncAt = 0;
   _lastRosterSyncAt = 0;
   _lastShark.clear();
+  _lastHen.clear();
   _resetVillageHomesForTest();
 }

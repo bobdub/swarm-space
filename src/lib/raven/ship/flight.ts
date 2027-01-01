@@ -41,7 +41,7 @@
 import { recordPoseAt } from '@/lib/brain/recordSky';
 import {
   BODY_SHELL_RADIUS, EARTH_RADIUS, FOOT_CUSHION, earthLocalToWorld, getEarthPose, getEarthPoseTime,
-  quatRotate, worldPosToLocalNormal, type Vec3,
+  quatRotate, worldPosToLocalNormal, type EarthPose, type Vec3,
 } from '@/lib/brain/earth';
 import { isCindraLava } from '@/lib/brain/cindraLava';
 import { BODY_LIFT_M, fromFrame, toFrame, worldToEarthLocal } from '@/lib/brain/footing';
@@ -61,6 +61,7 @@ import { Autopilot, decodeAutoTo, sameTo, type AutoTo, type PilotInput } from '.
 import { CREWLESS_S, STORE_KEY, ShipAnchor, decodeAnchor, lastOnline, type AnchorWire } from './anchor';
 import { BobCat, type CatWire } from './bobCat';
 import { CrewCalendar, type CalendarWire } from './crewCalendar';
+import { CrewTasks, type TasksWire } from './crewTasks';
 import { StewPot, type PotWire } from './stewPot';
 import { isOnlinePlay } from '@/lib/world/playMode';
 import { SUPPLIES, Supplies, type SuppliesWire, type SupplyId } from './supplies';
@@ -506,7 +507,7 @@ export interface DrawnPose { origin: Vec3; up: Vec3; heading: Vec3; starboard: V
 const lerp = (a: Vec3, b: Vec3, k: number): Vec3 => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 
 /** What a player's presence says of her. `rm`: where they walk on the Moon; `rw`: which planet they walk on, and where. */
-interface RavenPresence { rv?: RavenWire; rd?: AboardWire & Partial<CrewWire>; rc?: Course; rk?: PotWire; rb?: CatWire; rn?: CalendarWire; ra?: SuppliesWire; rg?: AnchorWire; rm?: Vec3; rw?: { k: WorldId; p: Vec3 } }
+interface RavenPresence { rv?: RavenWire; rd?: AboardWire & Partial<CrewWire>; rc?: Course; rk?: PotWire; rb?: CatWire; rn?: CalendarWire; rt?: TasksWire; ra?: SuppliesWire; rg?: AnchorWire; rm?: Vec3; rw?: { k: WorldId; p: Vec3 } }
 
 export class RavenFlight {
   readonly berth: Berth;
@@ -567,6 +568,8 @@ export class RavenFlight {
   /** Ashore: the way to turn the view (rad from the village's north, to the left), after the tavern door. */
   private faceAshore: number | null = null;
   private drawn: DrawnPose | null = null;
+  /** The Earth as it was at the last physics step: `at` and every body's place are true at this pose, not at that of the frame since. */
+  private stepped: EarthPose | null = null;
   readonly crew = new RavenCrew();
   /** Where Bob the Green Cat is lying. */
   readonly cat = new BobCat();
@@ -574,6 +577,8 @@ export class RavenFlight {
   readonly pot = new StewPot();
   /** The calendar on the galley wall. */
   readonly calendar = new CrewCalendar();
+  /** The day's tasks the crew have done between them. */
+  readonly tasks = new CrewTasks();
   /** Her air, power and heat. */
   readonly supplies = new Supplies();
   private readonly anchor = new ShipAnchor();
@@ -959,7 +964,7 @@ export class RavenFlight {
   // ── The network ───────────────────────────────────────────────────
 
   /** What to put in this player's presence. */
-  presence(): RavenPresence | undefined {
+  presence(now = getEarthPoseTime()): RavenPresence | undefined {
     const w = this.wire;
     if (!w && !this.self && !this.walk) return undefined;
     const out: RavenPresence = {};
@@ -980,8 +985,11 @@ export class RavenFlight {
       if (pot) out.rk = pot;
       const cat = this.cat.wire();
       if (cat) out.rb = cat;
-      const page = this.calendar.wire(getEarthPoseTime());
+      const page = this.calendar.wire(now);
       if (page) out.rn = page;
+      const since = this.voyage();
+      const tasks = since === null ? null : this.tasks.wire(since, now);
+      if (tasks) out.rt = tasks;
     }
     return out;
   }
@@ -996,7 +1004,7 @@ export class RavenFlight {
    * Returns the world position to draw them at when they are. `from` is their peer id.
    */
   hear(raw: unknown, now = getEarthPoseTime(), from?: string): [number, number, number] | null {
-    const { rv, rd, rb, rc, rk, rn, ra, rg, rm, rw } = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+    const { rv, rd, rb, rc, rk, rn, rt, ra, rg, rm, rw } = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
     if (from) {
       this.crew.hear(from, rd, rc, now);
       this.heardAt.set(from, now);
@@ -1008,6 +1016,7 @@ export class RavenFlight {
     if (!raw || typeof raw !== 'object') return null;
     const w = decodeRaven(rv, now);
     if (w && (!this.wire || newer(w, this.wire)) && (!w.o || now - w.t < HOME_NEWS_S)) this.take(w, now);
+    this.tasks.hear(rt, this.voyage(), now);
     const wasDown = this.anchored();
     this.anchor.hear(rg, now);
     if (this.anchored() !== wasDown) this.emit();
@@ -1015,7 +1024,7 @@ export class RavenFlight {
     if (spot) return this.standOn(spot);
     const { k, p } = (rw && typeof rw === 'object' ? rw : {}) as Record<string, unknown>;
     const walk = decodeWalk('moon', rm) ?? decodeWalk(k, p);
-    const earth = getEarthPose();
+    const earth = this.placing();
     return walk && earthLocalToWorld(fromFrame(WORLDS[walk.world].frame(earth), walk.at), earth);
   }
 
@@ -1041,20 +1050,29 @@ export class RavenFlight {
     if (lost) this.emit();
   }
 
-  /** Where a body's centre is (world) with its feet at `p` aboard. */
+  /**
+   * The pose to put a body down at, for the next step to find it there. News and
+   * clicks come between steps, when the frame has already moved on: far out, that
+   * is metres to kilometres, and whoever was put there fell out of the ship.
+   */
+  private placing = (): EarthPose => this.stepped ?? getEarthPose();
+
+  /** Where a body's centre is (world, at `placing()`) with its feet at `p` aboard. */
   private standOn(p: AboardWire): [number, number, number] {
     const { pose } = this.at;
-    if (pose.origin) return earthLocalToWorld(shipToEarth(pose, p.x, p.y + BODY_LIFT_M, p.z), getEarthPose());
+    const earth = this.placing();
+    if (pose.origin) return earthLocalToWorld(shipToEarth(pose, p.x, p.y + BODY_LIFT_M, p.z), earth);
     const q = shipToEarth(pose, p.x, p.y, p.z);
     const r = Math.hypot(q[0], q[1], q[2]);
     const k = (r + BODY_SHELL_RADIUS - EARTH_RADIUS + FOOT_CUSHION) / r;
-    return earthLocalToWorld([q[0] * k, q[1] * k, q[2] * k], getEarthPose());
+    return earthLocalToWorld([q[0] * k, q[1] * k, q[2] * k], earth);
   }
 
   // ── Every physics tick ────────────────────────────────────────────
 
   tick(physics: Pick<UqrcPhysics, 'getBodies'> & Partial<Pick<UqrcPhysics, 'getIntent'>> & PlacementPhysics, dt: number, now = getEarthPoseTime()): void {
     const old = this.at.pose;
+    this.stepped = getEarthPose();
     this.before = this.rig;
     const riders = this.riders(physics);
     this.aboardNow = new Set(riders.map((p) => p.id));
@@ -1129,7 +1147,7 @@ export class RavenFlight {
     const onShip = !!pose.origin && isInside(at.x, at.y, at.z, rampLength);
     const local: Vec3 = [at.x, at.y + BODY_LIFT_M, at.z];
     return placeBody(physics, this.selfId(), this.standOn(at),
-      onShip || at.t ? { id: at.t ? ROPE_FOOTING : 'the-raven', prev: [...local], now: [...local] } : undefined);
+      onShip || at.t ? { id: at.t ? ROPE_FOOTING : 'the-raven', prev: [...local], now: [...local] } : undefined, this.placing());
   }
 
   /** Resolve simultaneous last-place claims safely, even with no ramp below. */

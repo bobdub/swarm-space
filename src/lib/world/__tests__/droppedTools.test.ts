@@ -39,16 +39,20 @@ import {
   TOOL_PICKUP_RADIUS_M,
   unwantedTools,
   vanishUnwantedTools,
-  villageTangentOf,
+  isSpecialTool,
+  ownedNeeds,
+  toolFor,
   type LooseTool,
   type NpcToolKind,
 } from '@/lib/brain/npc/npcTools';
-import { stepToward } from '@/lib/brain/npc/villagePaths';
+import { travelToward } from '@/lib/brain/npc/npcTravel';
+import { deriveForgedTool } from '@/lib/brain/toolForge';
+import { registerCustomTool } from '@/lib/brain/toolCatalog';
 import { POND_CENTRE, POND_RADIUS } from '@/lib/brain/nature/pond';
 import { EARTH_RADIUS, getEarthLocalSiteFrame, type Vec3 } from '@/lib/brain/earth';
-import { interact } from '@/lib/world/wetWork';
+import { dressHen, interact } from '@/lib/world/wetWork';
 import { onWorldMutation } from '@/lib/world/world.bus';
-import { _resetResourceSitesForTest, type ResourceSite } from '@/lib/world/baseResources';
+import { listWorkSites, _resetResourceSitesForTest, type ResourceSite } from '@/lib/world/baseResources';
 import { getInventory, initChemistry, _resetChemistryForTest } from '@/lib/brain/npc/npcChemistry';
 import type { Npc } from '@/lib/brain/npc/npcTypes';
 
@@ -81,9 +85,9 @@ const loose = (over: Partial<LooseTool> = {}): LooseTool => ({
   prefabId: 'tool_axe_stone',
   universeKey: 'global',
   kind: 'chop',
+  need: 'chop',
   createdAt: NOW - 10_000,
-  tx: 5,
-  tz: 0,
+  at: { tx: 5, tz: 0 },
   ...over,
 });
 
@@ -104,7 +108,8 @@ describe('dropped tools and village NPCs', () => {
     expect(toolKindOf('tool_pick_stone')).toBe('mine');
     expect(toolKindOf('tool_bucket_wood')).toBe('carry');
     expect(toolKindOf('tool_fishing_rod')).toBe('fish');
-    expect(toolKindOf('tool_boundary_marker')).toBeNull();
+    expect(toolKindOf('tool_boundary_marker')).toBe('mark');
+    expect(toolKindOf('ride_unicycle')).toBe('ride');
     expect(toolKindOf('fire_pit_stone')).toBeNull();
     expect(toolKindOf('wall-oak')).toBeNull();
   });
@@ -167,10 +172,10 @@ describe('dropped tools and village NPCs', () => {
 
   it('NPCs go for the nearest tool of a kind they lack', () => {
     const tools = [
-      loose({ placementId: 'far', tx: 40, tz: 0 }),
-      loose({ placementId: 'near', tx: 3, tz: 0 }),
-      loose({ placementId: 'knife', kind: 'whittle', prefabId: 'tool_knife_stone', tx: 1, tz: 0 }),
-      loose({ placementId: 'away', tx: null, tz: null }),
+      loose({ placementId: 'far', at: { tx: 40, tz: 0 } }),
+      loose({ placementId: 'near', at: { tx: 3, tz: 0 } }),
+      loose({ placementId: 'knife', kind: 'whittle', need: 'whittle', prefabId: 'tool_knife_stone', at: { tx: 1, tz: 0 } }),
+      loose({ placementId: 'away', at: null }),
     ];
     const npc = { tx: 0, tz: 0 };
     expect(pickToolToFetch(npc, tools, new Set<NpcToolKind>(), new Set())?.placementId).toBe('knife');
@@ -180,25 +185,27 @@ describe('dropped tools and village NPCs', () => {
     expect(pickToolToFetch(npc, tools, new Set<NpcToolKind>(['whittle', 'chop']), new Set())).toBeNull();
   });
 
-  it('places dropped tools in the village tangent frame', () => {
-    const lf = getEarthLocalSiteFrame('swarm-shared-village');
-    const at = (tx: number, tz: number): Vec3 => {
-      const p: Vec3 = [
-        lf.normal[0] * EARTH_RADIUS + lf.right[0] * tx + lf.forward[0] * tz,
-        lf.normal[1] * EARTH_RADIUS + lf.right[1] * tx + lf.forward[1] * tz,
-        lf.normal[2] * EARTH_RADIUS + lf.right[2] * tx + lf.forward[2] * tz,
-      ];
-      const r = Math.hypot(...p);
-      return [p[0] / r, p[1] / r, p[2] / r];
-    };
-    const pos = villageTangentOf(at(12, -7), 'swarm-shared-village');
-    expect(pos?.tx).toBeCloseTo(12, 6);
-    expect(pos?.tz).toBeCloseTo(-7, 6);
-    // The far shore from the village is fetched from too, to the centimetre; the sea is not.
-    const far = villageTangentOf(at(-125, -60), 'swarm-shared-village');
-    expect(far?.tx).toBeCloseTo(-125, 2);
-    expect(far?.tz).toBeCloseTo(-60, 2);
-    expect(villageTangentOf(at(500, 0), 'swarm-shared-village')).toBeNull();
+  it('a villager with a plain tool still wants one made in the Lab, and works with it', () => {
+    const forged = deriveForgedTool(
+      { id: 'want-test', name: 'Test', constituents: [{ symbol: 'Fe', count: 4 }, { symbol: 'C', count: 6 }] } as never,
+      { actionKind: 'chop' },
+    );
+    registerCustomTool(forged);
+    expect(isSpecialTool(forged.id)).toBe(true);
+    expect(isSpecialTool('tool_pick_prospector')).toBe(true);
+    expect(isSpecialTool('tool_axe_stone')).toBe(false);
+    recordDroppedToolFact(pickup('Aria', NOW - 50, 'peer-a', 'old'), NOW);
+    const made = loose({ placementId: 'made', prefabId: forged.id, need: 'special:chop' });
+    expect(pickToolToFetch({ tx: 0, tz: 0 }, [loose(), made], ownedNeeds('Aria'), new Set())?.placementId).toBe('made');
+    expect(pickUpTool({ name: 'Aria' }, made, 'peer-a', NOW)).toBe(true);
+    expect(toolFor(toolsOwnedByNpc('Aria'), ['chop'])).toBe(forged.id);
+    // With both it wants no third axe of either sort.
+    expect(pickToolToFetch({ tx: 0, tz: 0 }, [loose(), made], ownedNeeds('Aria'), new Set())).toBeNull();
+  });
+
+  it('a unicycle left standing never vanishes', () => {
+    const wheel = loose({ prefabId: 'ride_unicycle', kind: 'ride', need: 'ride', createdAt: NOW });
+    expect(unwantedTools([wheel], [{ name: 'Aria' }], () => new Set(['ride']), NOW + 10 * UNWANTED_TOOL_TTL_MS)).toEqual([]);
   });
 
   it('a villager walks to a fishing rod left at the pond and takes it', () => {
@@ -214,12 +221,12 @@ describe('dropped tools and village NPCs', () => {
       acceptPeerPlacement({
         ...axeDrop(id), prefabId: 'tool_fishing_rod', localNormal: [p[0] / r, p[1] / r, p[2] / r] as Vec3,
       });
-      let at = { tx: 0, tz: 0 };
-      const rod = pickToolToFetch(at, listLooseTools(anchor), new Set<NpcToolKind>(), new Set());
+      let at: { tx: number; tz: number; face?: number } = { tx: 0, tz: 0 };
+      const rod = pickToolToFetch(at, listLooseTools(), new Set<NpcToolKind>(), new Set());
       expect(rod?.placementId, id).toBe(id);
-      const spot = { tx: rod!.tx!, tz: rod!.tz! };
+      const spot = rod!.at!;
       for (let i = 0; i < 2000 && Math.hypot(spot.tx - at.tx, spot.tz - at.tz) > TOOL_PICKUP_RADIUS_M; i++) {
-        at = stepToward(at, spot, 0.1);
+        at = travelToward(at, spot, 0.1);
       }
       expect(Math.hypot(spot.tx - at.tx, spot.tz - at.tz), id).toBeLessThanOrEqual(TOOL_PICKUP_RADIUS_M);
       expect(pickUpTool({ name: `Angler ${out}` }, rod!, 'peer-a', NOW)).toBe(true);
@@ -294,10 +301,8 @@ describe('dropped tools and village NPCs', () => {
 });
 
 describe('NPCs work with the tools they own', () => {
-  const npc = { id: 'npc-1', name: 'Aria', skills: { hunt: 0.2 }, body: [] } as unknown as Npc;
-  const site = (kind: ResourceSite['kind']): ResourceSite => ({
-    id: `${kind}-0`, kind, tx: 0, tz: 0, yieldLeft: 6, yieldMax: 6, lastHarvestedAt: 0, regrowSeconds: 25,
-  });
+  const npc = { id: 'npc-1', name: 'Aria', skills: {}, body: [] } as unknown as Npc;
+  const site = (kind: ResourceSite['kind']): ResourceSite => listWorkSites().find((s) => s.kind === kind)!;
 
   beforeEach(() => {
     _resetResourceSitesForTest();
@@ -321,8 +326,8 @@ describe('NPCs work with the tools they own', () => {
   it('a knife dresses a full catch and a bucket carries more water', () => {
     const weights: number[] = [];
     const off = onWorldMutation((evt) => weights.push(evt.laborWeight));
-    expect(interact(npc, 'hunt', site('animal')).gained?.qty).toBe(1);
-    expect(interact(npc, 'hunt', site('animal'), new Set<NpcToolKind>(['whittle'])).gained?.qty).toBe(2);
+    const bare = dressHen(npc, 'hen:v0-1').gained!.qty;
+    expect(dressHen(npc, 'hen:v0-1', new Set<NpcToolKind>(['whittle'])).gained?.qty).toBe(bare * 2);
     off();
     // The knife's extra food never raises the labour weight.
     expect(weights[1]).toBe(weights[0]);

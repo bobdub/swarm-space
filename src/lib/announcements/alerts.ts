@@ -12,6 +12,7 @@
  * The maker's device works out what to send from its own records, and sends
  * it to every peer it meets for a day.
  */
+import { coalesced } from '@/lib/utils/coalesced';
 import { getCurrentUser } from '@/lib/auth';
 import { getSwarmChain } from '@/lib/blockchain/chain';
 import { getUserCoins } from '@/lib/blockchain/coinDeployment';
@@ -143,26 +144,13 @@ async function ownNews(me: string): Promise<Array<Hint & { coin?: DeployedCoin }
 
 // ── Both ends ───────────────────────────────────────────────────────────
 
-/** One run at a time; asked again meanwhile, it runs once more. */
-function coalesced(fn: () => Promise<void>): () => Promise<void> {
-  let running: Promise<void> | null = null;
-  let again = false;
-  return () => {
-    if (running) { again = true; return running; }
-    running = (async () => {
-      do { again = false; await fn(); } while (again);
-    })().catch((err) => console.warn('[alerts]', err)).finally(() => { running = null; });
-    return running;
-  };
-}
-
 export type AlertMesh = Pick<HoldMesh, 'send' | 'onMessage' | 'getConnectedPeerIds'>;
 
 export function wireAlerts(mesh: AlertMesh): { tell: () => Promise<void>; settle: () => Promise<void>; stop: () => void } {
   const waiting = new Map<string, Waiting>();
   const told = new Map<string, Set<string>>();
 
-  const tell = coalesced(async () => {
+  const tell = coalesced('alerts', async () => {
     const peers = mesh.getConnectedPeerIds();
     // A peer that comes back is told again: it may have been reloaded before the news was mined.
     for (const id of told.keys()) if (!peers.includes(id)) told.delete(id);
@@ -182,7 +170,7 @@ export function wireAlerts(mesh: AlertMesh): { tell: () => Promise<void>; settle
     }
   });
 
-  const settle = coalesced(async () => {
+  const settle = coalesced('alerts', async () => {
     const me = memberId();
     if (!me || waiting.size === 0) return;
     await Promise.all([hydrateHolds(), getSwarmChain().whenReady()]);

@@ -2,7 +2,7 @@
 
 Requested by bobdub on January 1, 2027: "Make the OS run SWARM not the browser."
 
-Status: step 1 is built (`os/node`) and runs on no SwarmOS yet. Steps 2 to 4 are a plan.
+Status: step 1 is built (`os/node`), and of step 2 the page's storage, connections and localStorage. None of it runs on a SwarmOS yet. The rest is a plan.
 
 ## Why
 
@@ -33,10 +33,18 @@ Not shown yet: finding each other through the public relays, and weeks of use.
 
 1. **The engine as a program of SwarmOS** (built). `os/node`: lasting storage (`src/storage.mjs`), what the engine expects around it (`src/globals.mjs`), the account the set-up leaves, the choice to share, and a socket that only the person can open. It is tested with every pull request.
 2. **The browser as a window on it.** SWARM's page in Swarm Browser asks the node for its storage, its peers and its identity, through the app (`swarm://local/...`), and starts no engine when a node answers. Calls and the 3D world run in the page, with the connection set up by the node. This comes before anybody's account moves, because an account in a place the browser can't show is of no use.
+   - **Storage** (built): the page's IndexedDB at the other end of a line (`src/lib/osNode/remoteStorage.ts`), served by the node (`storageDoor.ts`) at a socket only the person can open (`door.ts`). Page and engine see the same databases and never write at the same time. SWARM's own store (`src/lib/store.ts`) ran on it in a Chromium page on January 1, 2027. Not in Swarm Browser yet.
+   - **localStorage** (built): the page reads it without waiting, so it gets a copy before it starts (`src/lib/osNode/remoteLocal.ts`, served by `localDoor.ts`), and both tell each other what changes. When both change one thing at once, they end with the same.
+   - **Connections and identity** (built): the page's mesh is the node's (`src/lib/osNode/remoteMesh.ts`, served by `meshDoor.ts`). The page is no peer of its own: it says, hears and fetches as the node, and others see one person. What a page reads without waiting, such as who is connected, is a copy that the node keeps true. TypeScript refuses to build when the mesh gets a word the page doesn't have here.
+   - **Services** that answer others for the account (sites, recovery vaults) have one owner at a time (built): the window that is on the mesh, and the node while there is none (`engine.ts`). So nobody is answered twice, and the page needs no second version of itself.
+   - **Keys** (built): a key that scripts may not take out goes over the line too, and scripts can't take it out on the other side either (`keepKeys` in `wire.ts`).
+   - **Recordings** are Blobs, which the node doesn't keep. Their database stays in the browser.
+   - **One window at a time is on the mesh** (built), as with two tabs of a browser today (`meshTab.ts`).
+   - **The page comes from the node.** Page and engine share the databases, and their versions are in the code. So both have to be of one release: the node's package brings the page along, and Swarm Browser shows that one when a node answers.
 3. **The account lives in SwarmOS.** New SwarmOS: the set-up makes it there. SwarmOS in use: the offer to move it, one click, with the backup before it. The app goes out to people with this step.
 4. **One place for everything.** A SWARM window of SwarmOS's own: chats with notices, the Personal Server (linked by itself), shared files, torrents, sites, and how much is shared. A backup no longer closes the browser. The manifold (`uqrcd`) says how busy the computer is, and the node goes slower by it. It advises and never decides, as everywhere.
 
 ## Open
 
-- How calls split between page and node (step 2). The page needs its own WebRTC connection for sound and picture, and the node has to vouch for it.
+- Calls should need nothing more: the page makes their connections for sound and picture itself, as now, and only their set-up goes over the mesh. To be tried in Swarm Browser.
 - The data of somebody who used SWARM in the browser for a long time has to be copied out of the browser's storage once (step 3), and how long that takes for many gigabytes is not known.

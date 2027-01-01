@@ -13,7 +13,7 @@ day's goal, a chat with each of the crew and the story so far. Walking away clos
 
 ## The ship log
 
-- **The goal** is to complete all seven of the day's tasks. It is new every ship's day, at midnight, and each day another of
+- **The goal** is to complete all seven of the day's tasks between you and your crewmates. It is new every ship's day, at midnight, and each day another of
   the crew sets it. There is nothing to tick: a task counts when you do it at its place aboard. The morning check-in pays too,
   but needs a crewmate, so it is not part of the goal.
 - **Bounties** shows the three newest open bounties, and all of them on a press. It is the same list as the [Bounty Board](token-holds.md#the-bounty-board) in the pub; a row opens the bounty's post, which leaves the Brain.
@@ -246,8 +246,10 @@ told. Someone who drops out while she is under way is put back aboard when they 
 lasts, up to a day, if there is still room. With nobody left aboard it lasts 5 minutes, unless her anchor is down. Walking off while she stands gives your place up, and so does the
 button below.
 
-Who comes aboard and who leaves is told in the Brain's chat, never in a pop-up, and only once it has lasted 5 seconds, so a
-crewmate with a shaky connection makes no news. Each device writes those lines for its own player; they are not sent.
+The ship's news is told in the Brain's chat, never in a pop-up: who comes aboard or leaves, who has the controls, the autopilot,
+the anchor, a crewmate turned ghost, tasks, Credits and the new day. What can flicker with a shaky connection is told only once
+it has lasted 5 seconds. A pop-up is kept for what you must act on at once (air, power or heat running out, nowhere to land
+while you fly her) and for an answer to what you just did (the ship is full, a door is shut, you are back in the village). Each device writes those lines for its own player; they are not sent.
 
 **The button by the back door** takes you home to the village circle while she stands on the ground. Hold it. Its
 sign says VILLAGE there and SPACEWALK from the moment she lifts off. In the air it stays shut and the tavern door is
@@ -263,7 +265,9 @@ warm reactor. She stays there until someone shoos her again or the next dawn, an
 Taking the controls begins the voyage, and a day's tasks for everyone aboard. The hours are the world's own,
 read from the sun over the village on the shared clock, wherever she flies. A game day is about 3 hours 26
 minutes. The ship's day turns over at the village's midnight, with the clock on the bridge, and the card at the top left
-shows the time and ticks the tasks off. Between midnight and 6:00 the new day's morning tasks are still to come.
+shows the time and ticks the tasks off. The list is the crew's: a task any of you does is ticked for everyone aboard, and
+says so when it was a crewmate. You can still do it yourself, and it pays only whoever does it. Exercise needs a breakfast
+of your own. A day finished between you moves each player's story on once, whoever did the last task. Between midnight and 6:00 the new day's morning tasks are still to come.
 
 | Task | When | Where |
 | --- | --- | --- |
@@ -376,11 +380,16 @@ seconds later, once that is settled.
   state in presence (`rv`, beside the boats'), with where each person stands aboard (`rd`); the others work out
   where she is on the shared clock. The latest `e` (epoch) wins. Everyone who knows where she is passes it on,
   so she outlives her pilot. It runs after each physics tick and moves everyone aboard as one rigid piece.
+- News of a crewmate arrives between two physics ticks, when the frame has already moved on. `hear` puts them down at the
+  Earth's pose of the last tick (`placing`), because the next tick reads their place at that pose. With the newer pose they
+  fell out of the ship in space, so nobody saw them and no task paid (fixed 2 January 2027).
 - She is drawn part way between two physics ticks, exactly as bodies are (`renderBlend` in `uqrcPhysics.ts`).
   Draw anything aboard inside her group or it will shake at speed.
 - `src/lib/raven/ship/crew.ts`: who has the seven places, the posts and the bunks, settled the same way on every
   device from what each person sends in `rd` (when they came aboard, what they hold and since when).
-- `src/lib/raven/ship/crewNews.ts`: when somebody coming or going has lasted long enough to be told in the chat.
+- `src/lib/raven/ship/crewTasks.ts`: the tasks the crew have done today on this voyage, passed on in presence (`rt`) by
+  everyone aboard. Older versions neither send nor show them.
+- `src/lib/raven/ship/crewNews.ts`: when a change aboard has lasted long enough to be told in the chat.
 - `src/lib/raven/ship/crewCalendar.ts`: the year's checked days and who has today's, passed on in presence (`rn`).
 - `src/components/brain/raven/ship/monthArt.ts`: the 13 month pictures, drawn from shapes, on `CalendarBoard.tsx`.
   Days are only ever added, and the earliest check-off wins.
