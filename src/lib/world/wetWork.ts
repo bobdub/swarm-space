@@ -12,17 +12,17 @@
  * running the village), so they never matched what the player harvested.
  *
  * Tools an NPC picked up (see npc/npcTools) make the same work go
- * further: an axe fells 2 wood, a knife dresses 2 food from every
- * catch, a bucket carries 2 water, a fishing rod lands 2 food, a sickle
+ * further: an axe fells 2 wood, a knife gets twice the food from a
+ * hen, a bucket carries 2 water, a fishing rod lands 2 food, a sickle
  * cuts 2 grass and picks 2 vegetables. Only the NPC's own stores grow; the
  * labour weight sent to the ledger is unchanged, so payouts stay as they
  * were.
  *
- * No direct field writes; no Math.random in branching (deterministic
- * skill gate via npcSkills).
+ * No direct field writes and no Math.random.
  */
 import { emitWorldMutation } from './world.bus';
 import { harvestSite, type ResourceSite } from './baseResources';
+import { FOOD_PER_HEN } from '@/lib/brain/land/chickens';
 import { deposit, consume, getInventory, type InventoryKind } from '@/lib/brain/npc/npcChemistry';
 import type { StationId } from '@/lib/brain/npc/villageCraftYard';
 import type { Npc, NpcDrive } from '@/lib/brain/npc/npcTypes';
@@ -56,8 +56,6 @@ export function interact(
   site: ResourceSite,
   tools: ReadonlySet<NpcToolKind> = NO_TOOLS,
 ): WetWorkOutcome {
-  const huntSkill = npc.skills?.['hunt'] ?? 0.5;
-
   // Eat is a consumption verb — site is irrelevant beyond proximity.
   if (drive === 'eat') {
     const ok = consume(npc.id, 'food', 1);
@@ -91,21 +89,20 @@ export function interact(
     return { ok: true, verb: drive, gained: { kind: 'wood', qty }, ...(axe ? { usedTool: 'chop' as const } : {}) };
   }
 
-  if (site.kind === 'animal' && drive === 'hunt') {
-    // Skill gate — low-skill hunters miss occasionally, but deterministically:
-    // we still attempt the harvest, but yield is halved at skill < 0.4.
-    if (!harvestSite(site.id)) return { ok: false, verb: 'hunt' };
-    const knife = tools.has('whittle');
-    const skilledQty = huntSkill < 0.4 ? 1 : 2;
-    // A knife dresses the full catch even for a clumsy hunter. Labour
-    // follows the skill-based catch, so the knife never changes payouts.
-    const qty = knife ? 2 : skilledQty;
-    deposit(npc.id, 'food', qty);
-    emit(npc.id, site, 1.0, 0.9, 1.6 * skilledQty);
-    return { ok: true, verb: 'hunt', gained: { kind: 'food', qty }, ...(knife ? { usedTool: 'whittle' as const } : {}) };
-  }
-
   return { ok: false, verb: drive };
+}
+
+/**
+ * Dress a hen `npc` has caught (`npc/henCatch.ts`): food for a few meals, and
+ * twice as much with a knife. Labour follows the catch, so the knife never
+ * changes payouts.
+ */
+export function dressHen(npc: Npc, henId: string, tools: ReadonlySet<NpcToolKind> = NO_TOOLS): WetWorkOutcome {
+  const knife = tools.has('whittle');
+  const qty = FOOD_PER_HEN * (knife ? 2 : 1);
+  deposit(npc.id, 'food', qty);
+  emitWorldMutation({ actorId: npc.id, targetKey: henId, effectiveCut: 1.0, resistance: 0.9, laborWeight: 3.2 });
+  return { ok: true, verb: 'hunt', gained: { kind: 'food', qty }, ...(knife ? { usedTool: 'whittle' as const } : {}) };
 }
 
 /** What gathering for crafting at each site yields, and the tool that doubles it. */

@@ -27,7 +27,7 @@ const BODY_M = 0.45;
 /** How far outside an obstacle's edge a detour passes, as a share of its radius. */
 const DETOUR = 1.2;
 /** Detours a single leg may be split into, at most 2^depth. */
-const MAX_DEPTH = 5;
+const MAX_DEPTH = 6;
 
 /** The bar's footprint is covered by a grid of circles this many across and deep. */
 const BAR_GRID = { w: 4, d: 3 };

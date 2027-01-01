@@ -4,8 +4,8 @@ The Phase 2 NPC live tick now has a body in the scene. `BrainUniverseScene` moun
 
 ## Modules
 
-- `src/lib/world/baseResources.ts` — deterministic water / wood / animal clusters seeded from a stable string (FNV-1a hash fanout, no `Math.random`).
-- `src/lib/world/resourceTargeting.ts` — pure mapping `NpcDrive → ResourceKind` plus `nearestSite(tx, tz, kind)`.
+- `src/lib/world/baseResources.ts` — the real places villagers work at: water's edges, wild trees, boulders and grass (they were made-up clusters until January 2027; see `features/villager-lives.md`).
+- `src/lib/world/resourceTargeting.ts` — pure mapping `NpcDrive → ResourceKind`.
 - `src/components/brain/npc/NpcSwarmLayer.tsx` — capsule per NPC, drifts toward the targeted resource at ~1.2 m/s along the tangent plane, positions resolved every frame through `anchorOnEarth(...)` so the swarm rotates with the planet exactly like the player and the WetWork habitat.
 
 ## Discipline preserved
