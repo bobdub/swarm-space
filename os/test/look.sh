@@ -3,7 +3,8 @@ exec bash <<'LOOK'
   nm-online -q -t 120
   exec 3> /dev/tcp/10.0.2.100/7
   say() { echo "swarmos-test: $*" >&3; }
-  check() { local name=$1; shift; if "$@" > /dev/null 2>&1; then say "ok   $name"; else say "FAIL $name"; fi; }
+  # Each with the seconds since the computer started, so that a slow step can be found.
+  check() { local name=$1; shift; if "$@" > /dev/null 2>&1; then set -- ok '  '; else set -- FAIL ''; fi; say "$1$2 $name ($(cut -d. -f1 /proc/uptime) s)"; }
   titles() {
     for id in $(xprop -root _NET_CLIENT_LIST | grep -o '0x[0-9a-f]*'); do
       xprop -id "$id" _NET_WM_NAME WM_CLASS | cut -d= -f2- | tr '\n' ' '
@@ -19,14 +20,17 @@ exec bash <<'LOOK'
   # Whether a window has these words in its name.
   shown() { for id in $(xprop -root _NET_CLIENT_LIST | grep -o '0x[0-9a-f]*'); do xprop -id "$id" _NET_WM_NAME; done | grep -q "$@"; }
   say "$(. /etc/os-release; echo "$PRETTY_NAME")"
-  # Where this stops without a word, boot.sh only sees that nothing comes any more. So shortly before boot.sh gives up, something
-  # of its own, which outlives this shell, tells what there is: programs, memory and the last words of the system.
-  cat > /tmp/stalled <<'STALLED'
+  # Where this takes too long, boot.sh only sees that the end never comes. So something of its own, which outlives this shell,
+  # tells after five minutes what keeps the computer busy, and again shortly before boot.sh gives up, then with all there is.
+  cat > /tmp/busy <<'BUSY'
 exec 3> /dev/tcp/10.0.2.100/7
-{ echo "the test began $(ps -o etime= -p "$1" || echo 'and is gone, long') ago"; free -m; ps -ww -eo pid,ppid,stat,wchan:20,etimes,rss,args --forest | grep -v ' \[.*\]$'
-  echo zyx87654 | sudo -S -k journalctl -b --no-pager -n 80 -o short-monotonic; } 2>&1 | cut -c1-240 | sed 's/^/swarmos-test: stalled: /' >&3
-STALLED
-  systemd-run --user --quiet --unit=swarmos-test-stalled --on-active=$((slow > 1 ? 4800 : 1260)) bash /tmp/stalled $$
+{ echo "$(cut -d. -f1 /proc/uptime) s after the start, load $(cut -d' ' -f1-3 /proc/loadavg)"; free -m
+  echo 'the most seconds of the processor:'; ps -ww -eo cputimes,etimes,rss,args --sort=-cputimes | head -n 14
+  [ "$1" = some ] || { ps -ww -eo pid,ppid,stat,wchan:20,etimes,args --forest | grep -v ' \[.*\]$'; journalctl -b --no-pager -n 60 -o short-monotonic; }
+} 2>&1 | cut -c1-240 | sed 's/^/swarmos-test: busy: /' >&3
+BUSY
+  systemd-run --user --quiet --unit=swarmos-test-busy --on-active=$((300 * slow)) bash /tmp/busy some
+  systemd-run --user --quiet --unit=swarmos-test-late --on-active=$((slow > 1 ? 4800 : 1260)) bash /tmp/busy all
   # Nobody touches this computer while the test runs, and a screen that went dark and locked could not be looked at.
   dark_after() { xset q | grep -Eq "timeout: +$1 " && xset q | grep -Eq "Standby: $1 +Suspend: $1 +Off: $1$"; }
   check 'the screen does not go dark by itself' within 60 dark_after 0
@@ -668,7 +672,7 @@ HANDS
   check 'but not the bar' pgrep -x tint2
   [ -e "$HOME/installed-from-here" ] && say 'this is the stick it was installed from'
   [ -e /etc/swarmos-first-start ] && say 'files of the first image are there'
-  systemctl --user stop swarmos-test-stalled.timer
+  systemctl --user stop swarmos-test-busy.timer swarmos-test-late.timer
   sync
   say end
 LOOK
