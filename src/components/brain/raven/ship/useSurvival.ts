@@ -22,7 +22,7 @@ const MAX_STEP_S = 2;
 /** Aboard this long (s) before the gauges are believed: the crew have told you by then what they filled. */
 const SETTLE_S = 8;
 
-export function useSurvival(raven: RavenFlight, day: ShipDayLog, toVillage: () => void): void {
+export function useSurvival(raven: RavenFlight, day: ShipDayLog, toVillage: () => void, onNews: (text: string) => void): void {
   useEffect(() => {
     let last = performance.now();
     let aboardFor = 0;
@@ -45,7 +45,7 @@ export function useSurvival(raven: RavenFlight, day: ShipDayLog, toVillage: () =
       setLifeResting(asleep && night);
       const inView = document.visibilityState === 'visible';
       if (day.sync(since, now, inView) === 'day' && !day.ghostMustLeave()) {
-        toast.message(`Day ${day.get()!.day} aboard The Raven`, { id: 'raven-day', description: 'It is past midnight. The day’s tasks begin again.' });
+        onNews(`Day ${day.get()!.day} aboard The Raven. It is past midnight, and the day’s tasks begin again.`);
       }
       // What you did and what you heard go round the crew, and what they did ticks your list.
       const today = day.get()!;
@@ -76,5 +76,5 @@ export function useSurvival(raven: RavenFlight, day: ShipDayLog, toVillage: () =
       window.clearInterval(id);
       setLifeResting(false);
     };
-  }, [raven, day, toVillage]);
+  }, [raven, day, toVillage, onNews]);
 }

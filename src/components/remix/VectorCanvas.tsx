@@ -171,7 +171,7 @@ export function VectorCanvas({
           size="icon"
           variant="ghost"
           aria-label="Clear canvas"
-          title="Clear canvas (returns unminted materials)"
+          title={onClear ? 'Clear canvas (returns unminted materials)' : 'Clear canvas'}
           onClick={() => { clearAll(); onClear?.(); }}
           className="h-7 w-7"
         >

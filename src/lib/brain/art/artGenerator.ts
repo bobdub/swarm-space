@@ -8,14 +8,15 @@
  * brush as a player's (`wetPaint`), so they mix where they cross, and come
  * out as an ordinary `LabPicture`. Nothing is taken from anybody's bag.
  *
- * It paints patterns, not things: a topic sets the mood and never a subject.
+ * It paints patterns, not things: a topic sets the mood and never a subject,
+ * unless a person taught it those words (`paintTaught`).
  * The same memory, topic and seed always give the same picture.
  */
 import { LAB_MATERIALS, type LabMaterialId } from '@/lib/remix/labMaterials';
 import { openStudioField } from '@/lib/remix/labField';
-import { GRID } from '@/lib/remix/pictureSummary';
+import { GRID, linesOf, recipeOfColor } from '@/lib/remix/pictureSummary';
 import { Brush, WetPaper, type PaintStroke } from '@/lib/remix/wetPaint';
-import { pictureFromStrokes, type LabPicture } from '@/lib/world/labPicture';
+import { PICTURE_EDGE, pictureFromStrokes, type LabPicture } from '@/lib/world/labPicture';
 import type { ArtStyle } from './artMemory';
 
 /** The paper, in the same pixels a player draws in. */
@@ -173,6 +174,54 @@ export function paintPicture(style: ArtStyle, topic: string, seed: string): Pain
 
   const picture = pictureFromStrokes(strokes);
   return picture ? { picture, q: field.q, materials: palette } : null;
+}
+
+/**
+ * Paint what a person taught, in Infinity's own hand: one of their drawings
+ * line by line, with the same brush, leaning and bending a little differently
+ * each time. Lines that met still meet.
+ */
+export function paintTaught(drawings: LabPicture[], topic: string, seed: string): Painting | null {
+  if (!drawings.length) return null;
+  const roll = dice(`taught|${topic}|${seed}`);
+  const from = drawings[Math.floor(roll() * drawings.length)];
+  const used = new Map<LabMaterialId, number>();
+  const lines = linesOf(from).map((l) => {
+    const id = (Object.entries(recipeOfColor(l.c)) as [LabMaterialId, number][]).sort((a, b) => b[1] - a[1])[0][0];
+    used.set(id, (used.get(id) ?? 0) + l.p.length);
+    return { ...l, id };
+  });
+  const materials = [...used].sort((a, b) => b[1] - a[1]).map(([id]) => id);
+  const field = openStudioField(`${topic} ${seed}`.trim(), Object.fromEntries(materials.slice(0, 4).map((id, i) => [id, 1 / (i + 1)])));
+
+  const k = W / PICTURE_EDGE;
+  const turn = (roll() - 0.5) * 0.16, wide = 0.9 + roll() * 0.2, tall = 0.9 + roll() * 0.2;
+  const waves = Array.from({ length: 4 }, () => ({ a: 5 + roll() * 9, f: 0.7 + roll() * 1.1, at: roll() * Math.PI * 2 }));
+  const wave = (i: number, v: number) => waves[i].a * Math.sin(v * waves[i].f * Math.PI * 2 + waves[i].at);
+  /** Where a place on their paper lies on Infinity's. */
+  const bend = (px: number, py: number): Spot => {
+    const u = clamp(px / from.w, 0, 1), v = clamp(py / from.h, 0, 1);
+    const x = (px - from.w / 2) * k * wide, y = (py - from.h / 2) * k * tall;
+    return {
+      x: W / 2 + x * Math.cos(turn) - y * Math.sin(turn) + wave(0, v) + wave(1, u),
+      y: H / 2 + x * Math.sin(turn) + y * Math.cos(turn) + wave(2, u) + wave(3, v),
+    };
+  };
+
+  const paper = new WetPaper();
+  const strokes = lines.map(({ p, s, id }) => {
+    const pressure = clamp((s * k) / 6, 0.25, 2) * (0.85 + roll() * 0.3);
+    const brush = new Brush(paper, id, { ...bend(p[0], p[1]), pressure }, field.reading(id));
+    for (let i = 2; i + 1 < p.length; i += 2) {
+      const dx = p[i] - p[i - 2], dy = p[i + 1] - p[i - 1];
+      const n = Math.max(1, Math.ceil(Math.hypot(dx, dy) / 30));
+      for (let j = 1; j <= n; j++) brush.moveTo({ ...bend(p[i - 2] + (dx * j) / n, p[i - 1] + (dy * j) / n), pressure });
+    }
+    paper.add(brush.stroke);
+    return brush.stroke;
+  });
+  const picture = pictureFromStrokes(strokes);
+  return picture ? { picture, q: field.q, materials } : null;
 }
 
 function leaf(at: Spot, angle: number, size: number): Spot[] {
