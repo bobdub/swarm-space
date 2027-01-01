@@ -3731,3 +3731,9 @@ After tending: Infinity paints, in the same paint people use. It learns where a 
 Before tending: the gardener asked where SwarmOS leans on the browser, and then to mend the one place that was broken. Written during the work, not before it.
 
 After tending: a backup still closes the browser, because an account is copied whole or not at all, but the computer finds its own way back onto SWARM when it is done. Who had left by choice is left alone. Boundary, stated plainly: this was tried with made-up windows and a real backup, not yet by hand on a computer.
+
+
+### January 2, 2027 — A crewmate at the rail
+Before tending: the gardener said The Raven kept calling out that a friend had left and come back, left and come back, when the friend had gone nowhere. Written during the work, not before it.
+
+After tending: the ship waits five seconds before she believes it, and then writes it in the chat instead of calling across the deck. Boundary, stated plainly: the friend's connection is no steadier than it was, and the Crew card still shows each blink of it.

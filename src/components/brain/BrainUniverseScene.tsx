@@ -1449,7 +1449,6 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
   const chatOpen = chatWanted && !live;
   const [chatLines, setChatLines] = useState<BrainChatLine[]>([]);
   const appUpdateLine = useBrainAppUpdate(user, roomId);
-  const visibleChatLines = useMemo(() => appUpdateLine ? [...chatLines, appUpdateLine] : chatLines, [chatLines, appUpdateLine]);
   const [portalModalOpen, setPortalModalOpen] = useState(false);
   const [mapOpen, setMapOpen] = useState(false);
   // The top bar's height, for the windows that open under it on a phone.
@@ -1760,6 +1759,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
   }, [micOn, toggleMute, enableMic]);
   // The Raven: public village only.
   const raven = useRavenHost(variant, user?.id ?? null, isGuestUser(user));
+  const visibleChatLines = useMemo(() => [...chatLines, ...raven.news, ...(appUpdateLine ? [appUpdateLine] : [])], [chatLines, raven.news, appUpdateLine]);
   const flying = usePilotingRaven();
   const onRope = useOnRope();
   const toVillage = useCallback(() => { if (selfId) teleportBody(selfId, spawnNearSharedVillage(selfId, getEarthPose())); }, [selfId]);
