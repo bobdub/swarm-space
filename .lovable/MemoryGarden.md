@@ -3702,3 +3702,9 @@ After tending: a little wood, stone and fibre makes one, and whoever made it is 
 Before tending: the gardener asked whether what they keep could still be handed to others while nobody sits at the window. The house already had somebody awake in it, who had never been asked whether they may give things away. Written during the work, not before it.
 
 After tending: there is a switch, and it is off until a person turns it. Then the files go out while the window is closed, no faster and no more than was agreed. Boundary, stated plainly: a house that sleeps or is cut off gives nothing, and the meter counts only files and sites, not the small talk between neighbours.
+
+
+### January 1, 2027 — A porch with more than one bell
+Before tending: the gardener said that new people stood alone again, whichever door they came in by, unless somebody gave them a link. Written during the work, not before it.
+
+After tending: four bells hang at the door, and whoever reaches one first keeps it. When all four are kept by people who cannot hear, a visitor now finds more bells behind them, and somebody awake goes to stand there. A ring is also heard by those who cannot come to the door, and they send a friend. Boundary, stated plainly: this was seen on a pretend street, where the same silence left two people alone. Nobody has looked at who keeps the real bells.
