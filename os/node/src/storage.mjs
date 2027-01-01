@@ -3,7 +3,8 @@
 // The rules of IndexedDB (versions, indexes, cursors, the order of transactions) are fake-indexeddb's, which keeps all it
 // has in memory. Here only the keys and the indexes stay in memory. What a transaction changed goes to the file in one
 // piece just before the engine hears that it is complete, and every value is read from there when somebody asks for it. So
-// gigabytes of pieces take no memory, and a cut of the power leaves each transaction done or not begun.
+// gigabytes of pieces take no memory, and a cut of the power leaves each transaction done or not begun. What is complete
+// survives it, but for the newest pieces of files and the newest of localStorage, which are not worth a wait on a slow drive.
 import fs from 'node:fs'
 import path from 'node:path'
 import v8 from 'node:v8'
@@ -218,6 +219,9 @@ export function openStorage(folder) {
     const raws = upgrade ? [...database.rawObjectStores.values()] : [...transaction._scope].map((name) => database.rawObjectStores.get(name))
     if (!upgrade && !raws.some((raw) => raw?.records.changed.size)) return
     const after = []
+    // FULL waits until the drive has it. A piece can be fetched again, and there are many.
+    const isBulk = !upgrade && [...transaction._scope].every((name) => name === 'chunks')
+    sql.exec(`PRAGMA synchronous = ${isBulk ? 'NORMAL' : 'FULL'}`)
     sql.exec('BEGIN')
     try {
       if (upgrade) {
@@ -266,6 +270,7 @@ export function openStorage(folder) {
       if (sql.isTransaction) sql.exec('ROLLBACK')
       throw error
     }
+    finally { sql.exec('PRAGMA synchronous = NORMAL') }
     for (const each of after) each()
   }
 
@@ -293,6 +298,12 @@ export function openStorage(folder) {
     return finish.call(this)
   }
 
+  /** Comes back once everything so far is on the drive itself, and not on its way there. */
+  const settle = () => {
+    const { busy } = sql.prepare('PRAGMA wal_checkpoint(FULL)').get()
+    if (busy) throw new Error('The storage could not be written out')
+  }
+
   const databases = new Databases()
   for (const { name, version } of sql.prepare('SELECT name, version FROM databases').all()) {
     databases.set(name, new Database(name, version))
@@ -300,7 +311,7 @@ export function openStorage(folder) {
   }
   idb.indexedDB._databases = databases
 
-  return { idb, localStorage: openLocal(sql), file, sql, close: () => sql.close() }
+  return { idb, localStorage: openLocal(sql), file, sql, settle, close: () => sql.close() }
 }
 
 /** localStorage, or sessionStorage without `sql`. Its names can be listed and read like those of any object, as in a browser. */

@@ -39,9 +39,17 @@ class Sharing {
   }
 }
 
+/** The password the set-up left goes only once the account made from it is safe on the drive. */
+class Account extends NodeAccount {
+  end(...said: Parameters<NodeAccount['end']>) {
+    storage.settle()
+    return super.end(...said)
+  }
+}
+
 /** Starts all of it. SWARM is joined once there is an account, and never as a guest. */
 export async function startEngine() {
-  answer('account', new NodeAccount())
+  answer('account', new Account())
   answer('sharing', new Sharing())
   await startBackgroundSharing()
   const mesh = getSwarmMeshStandalone()

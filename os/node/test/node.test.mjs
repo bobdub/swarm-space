@@ -96,6 +96,13 @@ test('SwarmOS is on SWARM with no browser, as the same person after every start,
   assert.equal(made.account.name, 'ada_1')
   await until(() => !fs.existsSync(path.join(ada.run, 'swarmos-node-account')))
   assert.equal(fs.readFileSync(path.join(ada.home, '.config/swarmos-node-account'), 'utf8'), 'ada_1\n')
+  // As after a cut of the power at that moment: only what had reached the file itself.
+  const cut = person('cut'), its = path.join(cut.home, '.local/share/swarmos-node')
+  fs.mkdirSync(its, { recursive: true })
+  fs.copyFileSync(path.join(ada.home, '.local/share/swarmos-node/swarm.db'), path.join(its, 'swarm.db'))
+  const saved = peer(cut)
+  assert.deepEqual((await saved.say('status')).account, made.account)
+  await saved.stop()
   const word = Buffer.from('zyx87654')
   const data = path.join(ada.home, '.local/share/swarmos-node')
   for (const file of fs.readdirSync(data)) assert.ok(!fs.readFileSync(path.join(data, file)).includes(word), `the password is in ${file}`)
