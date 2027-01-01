@@ -5,8 +5,8 @@ name: SwarmOS
 # The job "update" gives the published SwarmOS that update and looks at all of it
 # (os/test/update.sh).
 #
-# The bootable image is built only when it has to be. On main: when the number in os/image
-# was raised. In a pull request: also when it changes something that only an image can carry
+# The bootable image is built only when bobdub asked for one. On main: when the number in os/image
+# was raised. In a pull request, only to try it: when it changes something that only an image can carry
 # (the job "what"), to try it, which publishes nothing. By hand: always, so do that only
 # when bobdub said yes. It is started as a USB stick with BIOS and with UEFI and Secure
 # Boot, updates itself and is installed on a disk (os/test/boot.sh), and is kept with the

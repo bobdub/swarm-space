@@ -41,8 +41,33 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # os/image holds words too. On main only a higher number in it asks for an image.
+  what:
+    name: See whether an ARM image was asked for
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      image: ${{ steps.see.outputs.image }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - id: see
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          number() { git show "$1:os/image" 2> /dev/null | grep -v '^#' | tr -dc 0-9 | grep . || echo 1; }
+          image=yes
+          [ "$EVENT" != push ] || [ "$(number HEAD)" -gt "$(number "$BEFORE")" ] || image=no
+          echo "image=$image" | tee -a "$GITHUB_OUTPUT"
+
   image:
     name: Build and start the image for ARM
+    needs: what
+    if: needs.what.outputs.image == 'yes'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 330
     steps:

@@ -28,7 +28,7 @@ bobdub asked for that on 1 January 2027: an image is 1.8 GB and takes an hour to
   The same package is in the image. Its version is the time its files last changed on main.
 - **What it can't carry**: other Ubuntu packages, the kernel and drivers, and what runs before the system is there (`data.sh`,
   `casper.conf`, the initramfs hook, the start menu). Nor does it touch the key and the place that updates are trusted by.
-- **When an image is built**: on main only when the number in `os/image` was raised (`os/needs-image.sh`). A pull request that changes
+- **When an image is built**: bobdub says when. On main one is built only when the number in `os/image` was raised (`os/needs-image.sh`), which nobody does before that. A pull request that changes
   what only an image can carry builds one to try it, and publishes nothing. `os/apps/system/needs` names the oldest image the
   update works on. An older SwarmOS is told to fetch the newer system first.
 - **What a change needs besides its files** goes into `settle`, which runs after every update and when the image is built: that is where
