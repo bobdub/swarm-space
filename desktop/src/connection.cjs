@@ -52,6 +52,7 @@ class Connection {
     const { pathname, searchParams } = new URL(url)
     if (searchParams.has('clock')) return this.clock()
     if (searchParams.has('swarmos-link') && !isPage) return this.link(method, origin, body, isPrivate)
+    if (searchParams.has('local') && !isPage && method === 'POST') return this.say(searchParams.get('local'), origin, body, isPrivate)
     if (method !== 'GET' && method !== 'HEAD') return new Response(null, { status: 405 })
     // swarm://local/<service>. Releases from before 31 December 2026 ask for the miner's by its own name. Only a page at this address gets to read it.
     if ((searchParams.has('local') || searchParams.has('mintme-bridge')) && !isPage) {
@@ -94,6 +95,13 @@ class Connection {
     if (!here) return new Response(null, { status: 404 })
     if (origin !== APP_ORIGIN) return new Response(null, { status: 403 })
     return new Response(null, { status: this.swarmos.tell(body) ? 202 : 400 })
+  }
+
+  /** What SWARM's page says to a service of this computer. Other pages can send here too, and are not listened to. */
+  async say(service, origin, body, isPrivate) {
+    if (origin !== APP_ORIGIN) return new Response(null, { status: 403 })
+    const answer = await this.services?.take(service, body, { isPrivate })
+    return Response.json(answer ?? {}, { status: answer ? 200 : 400, headers: { 'cache-control': 'no-store' } })
   }
 
   /** The hosted site's own file, or null. Only one with a hash in `hashes` counts, when there are any to go by. */

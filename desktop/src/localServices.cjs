@@ -8,7 +8,7 @@
 // The names are no addresses. Typed into the address bar, swarm://local/signaling is a member's site named "local".
 
 class LocalServices {
-  /** `services` is { name: { offer({ isPrivate }) } }. An offer is what the page is told, or null when there is none now. */
+  /** `services` is { name: { offer({ isPrivate }), take?(body, { isPrivate }) } }. An offer is what the page is told, or null when there is none now. */
   constructor(services) {
     this.services = new Map(Object.entries(services).filter(([, service]) => service))
   }
@@ -16,6 +16,11 @@ class LocalServices {
   /** The offer of that service, or null: also for a name that is not on the list. */
   async offer(name, { isPrivate = false } = {}) {
     return (await this.services.get(name)?.offer({ isPrivate })) ?? null
+  }
+
+  /** What the page says to a service that takes anything (nodeAccount.cjs), and its answer, or null. */
+  async take(name, body, { isPrivate = false } = {}) {
+    return (await this.services.get(name)?.take?.(body, { isPrivate })) ?? null
   }
 }
 
