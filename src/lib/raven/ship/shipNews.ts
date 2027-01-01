@@ -8,7 +8,7 @@ import { getMapLandmarks } from '@/lib/brain/mapLandmarks';
 import { totalCookedServings } from '@/lib/world/cooking';
 import { bearingTo, sayBearing, saySight, sightOf } from './crew';
 import type { RavenFlight } from './flight';
-import { CHECK_IN, TASKS, shipClock, shipMealsLeft, taskState, type DayPart, type ShipDay, type TaskId } from './shipDay';
+import { CHECK_IN, TASKS, shipClock, shipMealsLeft, listState, taskState, type DayPart, type ShipDay, type TaskId } from './shipDay';
 import { SUPPLIES, SUPPLY_LOW } from './supplies';
 import { WORLDS } from './worlds';
 
@@ -27,6 +27,7 @@ export interface ShipNews {
   part: DayPart;
   /** Ship's day, from 1; 0 while she is at home. */
   day: number;
+  /** The crew's list: done when any of them did it. */
   tasks: TaskNews[];
   /** The morning check-in, beside the seven. */
   checkIn: TaskNews | null;
@@ -79,7 +80,7 @@ export function readNews(raven: RavenFlight, today: ShipDay | null, nameOf: (id:
   const since = raven.voyage();
   const day = since !== null && today?.since === since ? today : null;
   const minutes = Math.floor(clock.hour * 60);
-  const news = (t: { id: TaskId; label: string; when: string; where: string }): TaskNews => ({ id: t.id, label: t.label, when: t.when, where: t.where, state: taskState(day!, t.id, clock.part) });
+  const news = (t: { id: TaskId; label: string; when: string; where: string }): TaskNews => ({ id: t.id, label: t.label, when: t.when, where: t.where, state: listState(day!, t.id, clock.part) });
   const pilot = raven.pilot(now);
   const crew = raven.crew.aboard();
   return {
