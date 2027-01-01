@@ -10,7 +10,7 @@ const LOOK_MS = 30_000
 
 /** Which file is at this place: a new version is another one. Null while there is none. */
 function fileAt(place) {
-  try { return fs.statSync(place).ino } catch { return null }
+  try { return fs.statSync(place, { bigint: true }).ino } catch { return null }
 }
 
 /**

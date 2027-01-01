@@ -13,8 +13,7 @@ test('a new version counts once it has settled in the place of the one that runs
   const place = path.join(dir, 'swarm-browser')
   const put = (text) => { fs.writeFileSync(`${place}.new`, text); fs.renameSync(`${place}.new`, place) }
   put('one')
-  const own = fs.openSync(place) // as a program that runs, whose file is still there without a name
-  t.after(() => fs.closeSync(own))
+  fs.linkSync(place, `${place}.runs`) // a program that runs keeps its file, so the new one can't get its number
   const replaced = replacedSince(place)
   assert.deepEqual([replaced(), replaced()], [false, false])
   put('two')
