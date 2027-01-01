@@ -137,6 +137,41 @@ jobs:
           path: os/dist/apps
           retention-days: 14
 
+  # SwarmOS's own engine for SWARM, with its page (os/apps/node). It is built and tried here, and not published yet:
+  # docs/project-plans/swarmos-runs-swarm.md says what comes first.
+  engine:
+    name: Build SWARM for SwarmOS
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            os/node/package-lock.json
+
+      - name: Install the packages
+        run: |
+          npm ci --no-audit --no-fund
+          npm ci --prefix os/node --no-audit --no-fund
+
+      - name: Build it for both processors
+        run: bash os/apps/node/build.sh os/dist/engine
+
+      - name: Try it
+        run: sudo bash os/apps/node/test.sh os/dist/engine/Swarm-Node.deb
+
+      - name: Keep it
+        uses: actions/upload-artifact@v4
+        with:
+          name: Swarm-Node
+          path: os/dist/engine
+          retention-days: 14
+
   image:
     name: Build and start the image
     needs: what
