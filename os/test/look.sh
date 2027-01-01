@@ -113,11 +113,14 @@ BUSY
   sleep 5
   say "windows: $(titles)"
   check 'the browser opened SWARM' page
-  # It is a window on the node that runs already.
-  # The brackets keep the shell that asks, which has the same words in its command, out of the count.
+  # There is one engine, whoever was first: the browser is a window on the node that runs already, or the node found the browser
+  # open, told it that it is the node now (desktop/src/nodeMode.cjs) and ended well.
   if /usr/lib/swarmos/node can; then
-    check 'the node runs, and once' sh -c '[ "$(pgrep -fc -- "swarm-browser [-]-node")" = 1 ]'
-    say "node: $(pgrep -af -- 'swarm-browser [-]-node' | tr '\n' '|' | cut -c1-400)"
+    engines() { pgrep -af '^/opt/Swarm Browser/swarm-browser( |$)' | grep -v -- ' --type='; }
+    handed_over() { systemctl --user show swarmos-node -p ActiveState -p Result -p ExecMainCode -p ExecMainStatus | sort | tr '\n' ' ' | grep -qx 'ActiveState=inactive ExecMainCode=1 ExecMainStatus=0 Result=success '; }
+    one_node() { [ "$(engines | wc -l)" = 1 ] && { engines | grep -q -- ' --node' || handed_over; }; }
+    check 'the node runs, and once' within 30 one_node
+    say "node: $(engines | tr '\n' '|' | cut -c1-400)$(systemctl --user show swarmos-node -p ActiveState -p Result -p ExecMainCode -p ExecMainStatus | tr '\n' ' ')"
   fi
   check 'the browser runs in its sandbox' sh -c 'pgrep -f "^/opt/Swarm Browser/swarm-browser.*--type=renderer" && ! pgrep -f -- "[-]-no-sandbox"'
   check 'AppArmor knows the browser' sh -c 'grep -q "^swarm-browser" /proc/$(pgrep -o -f "^/opt/Swarm Browser/swarm-browser")/attr/current'
