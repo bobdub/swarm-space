@@ -312,6 +312,7 @@ jobs:
         with:
           sparse-checkout: |
             os/release.sh
+            os/upload.sh
             os/apps/release.sh
             scripts/app-release.mjs
             scripts/app-sign.sh
@@ -444,9 +445,9 @@ jobs:
           else
             gh release create swarmos --title "SwarmOS" --notes-file notes.md --latest=false
           fi
-          gh release upload swarmos --clobber files/SwarmOS-*.iso*
+          bash os/upload.sh swarmos files/SwarmOS-*.iso*
           # Last, so that no SwarmOS reads a list whose parts are not there yet.
-          gh release upload swarmos --clobber files/swarmos.json
+          bash os/upload.sh swarmos files/swarmos.json
           # bobdub asked for this: only the newest image is on the release, as one file. Every older one goes, and so
           # do the parts of an image from when it was too large for one. A SwarmOS that was fetching one asks again
           # and gets this one. The image for ARM computers stays: it is swarmos-arm64.yml's to replace.
@@ -456,9 +457,9 @@ jobs:
 
       - name: Put the packages on the release
         run: |
-          gh release upload swarmos --clobber files/SwarmOS.deb files/SwarmOS.rpm files/SwarmOS-arm64.rpm files/SHA256SUMS.txt
+          bash os/upload.sh swarmos files/SwarmOS.deb files/SwarmOS.rpm files/SwarmOS-arm64.rpm files/SHA256SUMS.txt
           # Last, so that no swarm-get reads a list whose packages are not there yet.
-          gh release upload swarmos --clobber files/swarmos-app.json
+          bash os/upload.sh swarmos files/swarmos-app.json
 
       # The apps have a release of their own, where the Update Manager and "sudo swarm-get upgrade" ask for them.
       - name: Create or update the release of the apps
@@ -473,6 +474,6 @@ jobs:
           else
             gh release create swarm-apps --title "SwarmOS apps" --notes-file apps-notes.md --latest=false
           fi
-          gh release upload swarm-apps --clobber apps/*.deb
+          bash os/upload.sh swarm-apps apps/*.deb
           # Last, so that no SwarmOS reads a list whose files are not there yet.
-          gh release upload swarm-apps --clobber apps/swarm-apps.json
+          bash os/upload.sh swarm-apps apps/swarm-apps.json
