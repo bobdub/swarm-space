@@ -3746,6 +3746,12 @@ Before tending: the gardener asked that Infinity learn to draw from what people 
 After tending: Infinity paints, in the same paint people use. It learns where a person puts their lines and keeps the numbers, not the picture, and only if that person lets it. What it paints waits on the easel until somebody says keep. Boundary, stated plainly: it draws patterns and does not know what a rose is. Leaves and blooms are shapes it was given, not shapes it found.
 
 
+### January 2, 2027 — Not that cat, another one
+Before tending: the gardener said that Infinity should learn from a drawing and never hand it back. Written during the work, not before it.
+
+After tending: shown a sitting cat and a standing one, Infinity painted a cat with the whiskers of the first and the legs of the second. Names given in the Lab are learned with their drawings. Boundary, stated plainly: a number decides what is too near to a copy, and a number can be wrong. It can still not tell a cat from a teapot.
+
+
 ### January 2, 2027 — Shown a cat
 Before tending: the gardener asked to sit beside Infinity, name a thing, and paint it so that it would know. Written during the work, not before it.
 
