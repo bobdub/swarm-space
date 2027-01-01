@@ -6,13 +6,13 @@ const { once } = require('node:events')
 const { WebSocket, WebSocketServer } = require('ws')
 const { NearbyServer } = require('../src/nearby/server.cjs')
 const { toServer, SignalingServers, findDoors, ownDoor } = require('../src/signalingServers.cjs')
+const { freePort } = require('./freePort.cjs')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 
 const ORIGIN = 'https://app.test'
 const TIMES = { patience: 1500, grace: 100, alone: 300, answer: 700, retry: [100] }
-let nextPort = 51_000 + Math.floor(Math.random() * 2000)
 
 /** A PeerJS server, as PeerJS Cloud is one. `heard` is everything it was told to pass on. */
 async function cloud(t, { expires = true, taken = [] } = {}) {
@@ -46,8 +46,8 @@ async function cloud(t, { expires = true, taken = [] } = {}) {
 
 const doorsOf = (home, ...others) => [...others.map((other, i) => ({ id: `swarm-${i}`, url: other.url })), { id: 'home', url: home.url, home: true }]
 
-async function device(t, doors, port = nextPort++) {
-  const server = new NearbyServer({ origin: ORIGIN, network: { port, callMs: 200 }, holdMs: 300, lingerMs: 100, findDoors: () => doors, times: TIMES })
+async function device(t, doors, port = null) {
+  const server = new NearbyServer({ origin: ORIGIN, network: { port: port ?? await freePort(), callMs: 200 }, holdMs: 300, lingerMs: 100, findDoors: () => doors, times: TIMES })
   t.after(() => server.stop())
   await server.start()
   return server
@@ -156,7 +156,7 @@ test('a newcomer at PeerJS Cloud alone meets a device whose first doors are its 
 
 test('devices on one network meet without a server, and are found there first', async (t) => {
   const home = await cloud(t)
-  const net = nextPort++
+  const net = await freePort()
   const [a, b] = [await device(t, doorsOf(home), net), await device(t, doorsOf(home), net)]
   const alice = await page(t, a.offer().url, 'peer-alice')
   const bob = await page(t, b.offer().url, 'peer-bob')

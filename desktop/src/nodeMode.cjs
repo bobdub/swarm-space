@@ -18,8 +18,14 @@ function asks(argv) {
   return { node: forNode, window: !forNode || argv.includes(SHOW) }
 }
 
-/** The person opened the browser before the system had started the node. The two are the same from here on. */
-function becomeNode() { node = true }
+/**
+ * The person opened the browser before the system had started the node. The two are the same from here on. `page` asked for
+ * the account of the set-up when it loaded, which may have been too early: it asks again (src/lib/app/nodeAccount.ts).
+ */
+function becomeNode(page) {
+  node = true
+  page?.executeJavaScript("dispatchEvent(new Event('swarm:account')); 0").catch(() => {})
+}
 
 /** The words to start again with. */
 const again = () => [...process.argv.slice(1).filter((word) => word !== NODE && word !== SHOW && word.startsWith('--')), ...(node ? [NODE, SHOW] : [])]

@@ -3,8 +3,12 @@ import { pbkdf2Sync } from 'node:crypto';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { getCurrentUser, listRealAccounts, loginUser } from '@/lib/auth';
 import { getOwnVault } from '@/lib/backup/vaultCustody';
+import { ensureGuestIdentity } from '@/lib/preview/guestMode';
 import { openRecoveryVault } from '@/lib/backup/recoveryVault';
-import { makeNodeAccount } from '../nodeAccount';
+import { makeNodeAccount, startNodeAccount } from '../nodeAccount';
+
+const { refresh } = vi.hoisted(() => ({ refresh: vi.fn(async () => {}) }));
+vi.mock('@/lib/session/refreshAfterMerge', () => ({ refreshIdentity: refresh }));
 
 const PASSWORD = 'zyx87654';
 /** The app's side (desktop/src/nodeAccount.cjs), with the password that no page is told. */
@@ -35,6 +39,8 @@ it('asks nobody on an address that a host answers', async () => {
 });
 
 it('makes the one account, which the password of the set-up opens, and no second one', async () => {
+  // Somebody looks around as a guest, and may be in a call as that guest: the page has to begin anew.
+  await ensureGuestIdentity();
   await makeNodeAccount();
   const [account, ...more] = await listRealAccounts();
   expect(more).toEqual([]);
@@ -64,4 +70,17 @@ it('makes the one account, which the password of the set-up opens, and no second
   expect(said.at(-1)).toBe('{"made":false}');
   expect((await listRealAccounts()).map((each) => each.id)).toEqual([account.id]);
   expect(getCurrentUser()?.id).toBe(account.id);
+  // Only the new account needed that. Where one was there already, nothing is disturbed.
+  expect(refresh).toHaveBeenCalledTimes(1);
+});
+
+it('asks again when the set-up ends after the browser was opened', async () => {
+  waiting = null;
+  startNodeAccount();
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+  expect(said).toEqual([]);
+
+  waiting = 'tester_1';
+  window.dispatchEvent(new Event('swarm:account'));
+  await vi.waitFor(() => expect(said.at(-1)).toBe('{"made":true}'));
 });

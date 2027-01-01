@@ -153,7 +153,7 @@ async function start({ links, wanted }) {
 
   app.on('second-instance', (_event, argv) => {
     const { node, window: asked } = asks(argv)
-    if (node) becomeNode()
+    if (node) becomeNode(runningPage())
     if (!asked) return
     const window = showAnyWindow(pathIn(argv))
     if (window && argv.includes(JUST_INSTALLED)) comeOut(window)
