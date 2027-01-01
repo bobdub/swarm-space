@@ -3725,3 +3725,9 @@ After tending: water drawn over gold turns green, and the brush wipes itself cle
 Before tending: the gardener asked that Infinity learn to draw from what people draw, that it ask before showing anything to others, and that it listen to itself only once in twenty-five. Written during the work, not before it.
 
 After tending: Infinity paints, in the same paint people use. It learns where a person puts their lines and keeps the numbers, not the picture, and only if that person lets it. What it paints waits on the easel until somebody says keep. Boundary, stated plainly: it draws patterns and does not know what a rose is. Leaves and blooms are shapes it was given, not shapes it found.
+
+
+### January 2, 2027 — The house keeps its light on
+Before tending: the gardener asked where SwarmOS leans on the browser, and then to mend the one place that was broken. Written during the work, not before it.
+
+After tending: a backup still closes the browser, because an account is copied whole or not at all, but the computer finds its own way back onto SWARM when it is done. Who had left by choice is left alone. Boundary, stated plainly: this was tried with made-up windows and a real backup, not yet by hand on a computer.
