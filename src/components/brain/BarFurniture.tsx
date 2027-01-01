@@ -6,6 +6,7 @@
  * Each piece is its own BuilderBlock, so games, seats and the drinks menu
  * work the same in every bar.
  */
+import { Still, StillYard } from '@/components/brain/Still';
 import { useEffect } from 'react';
 import { registerPubAnchor, registerPubSeatAnchor } from '@/lib/world/pubAnchors';
 import { barStoolOffsets, barStoolTableId } from '@/lib/pub/barStools';
@@ -259,6 +260,7 @@ export function BarFurnitureMesh({ item: f }: {
     const len = (f.meta.length as number) ?? 2;
     return (
       <group>
+        <Still>
         <mesh position={[0, 0, 0]} castShadow receiveShadow>
           <boxGeometry args={[len, COUNTER_H, COUNTER_DEPTH]} />
           <meshStandardMaterial color={COUNTER_COLOR} roughness={0.6} />
@@ -267,6 +269,7 @@ export function BarFurnitureMesh({ item: f }: {
           <boxGeometry args={[len, 0.06, COUNTER_DEPTH + 0.15]} />
           <meshStandardMaterial color={COUNTER_TOP_COLOR} roughness={0.3} metalness={0.2} />
         </mesh>
+        </Still>
         {f.blockId.includes(':counter-2:') && (
           // Turned like the sign above it to face south, leaning back a touch.
           <group position={[0, COUNTER_H / 2 + 0.06 + MENU_H / 2, 0.1]} rotation={[0, Math.PI, 0]}>
@@ -280,7 +283,7 @@ export function BarFurnitureMesh({ item: f }: {
   }
   if (f.kind === 'bar-stool') {
     return (
-      <group>
+      <Still>
         {/* Pole */}
         <mesh position={[0, -0.15, 0]} castShadow>
           <cylinderGeometry args={[0.06, 0.06, STOOL_H - 0.1, 12]} />
@@ -296,7 +299,7 @@ export function BarFurnitureMesh({ item: f }: {
           <cylinderGeometry args={[STOOL_R * 0.9, STOOL_R * 0.9, 0.06, 20]} />
           <meshStandardMaterial color="#2a2a2a" metalness={0.5} roughness={0.5} />
         </mesh>
-      </group>
+      </Still>
     );
   }
   if (f.kind === 'darts-board') {
@@ -307,7 +310,7 @@ export function BarFurnitureMesh({ item: f }: {
     // wall sits on +X). The playing face and its rings then sit
     // proud of the backing board instead of facing the stone.
     return (
-      <group>
+      <Still>
       <group rotation={[0, 0, DARTS_BOARD_ROLL]}>
         {/* Backing board */}
         <mesh castShadow>
@@ -356,13 +359,13 @@ export function BarFurnitureMesh({ item: f }: {
           />
         </mesh>
       </group>
-      </group>
+      </Still>
     );
   }
   if (f.kind === 'card-table') {
     const r = (f.meta.radius as number) ?? CARD_TABLE_R;
     return (
-      <group>
+      <Still>
         <mesh position={[0, -0.05, 0]} castShadow>
           <cylinderGeometry args={[0.12, 0.2, CARD_TABLE_H - 0.1, 12]} />
           <meshStandardMaterial color="#2a2a2a" metalness={0.4} roughness={0.5} />
@@ -393,13 +396,13 @@ export function BarFurnitureMesh({ item: f }: {
             </mesh>
           );
         })}
-      </group>
+      </Still>
     );
   }
 
   if (f.kind === 'bar-table') {
     return (
-      <group>
+      <Still>
         {/* Pedestal */}
         <mesh position={[0, -0.05, 0]} castShadow>
           <cylinderGeometry args={[0.1, 0.15, TABLE_H - 0.1, 12]} />
@@ -415,7 +418,7 @@ export function BarFurnitureMesh({ item: f }: {
           <cylinderGeometry args={[TABLE_R, TABLE_R, 0.08, 24]} />
           <meshStandardMaterial color={TABLE_COLOR} roughness={0.5} />
         </mesh>
-      </group>
+      </Still>
     );
   }
   return null;
