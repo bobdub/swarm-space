@@ -278,6 +278,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           sparse-checkout: |
+            scripts/app-publish.mjs
             scripts/app-release.mjs
             scripts/app-sign.sh
           sparse-checkout-cone-mode: false
@@ -299,6 +300,5 @@ jobs:
       - name: Put it on the release
         run: |
           sha256sum Swarm-Browser.apk | tee Swarm-Browser.apk.sha256
-          gh release upload swarm-browser --clobber Swarm-Browser.apk Swarm-Browser.apk.sha256
-          # Last, so that no app reads a list whose file is not there yet.
-          gh release upload swarm-browser --clobber swarm-browser-android.json
+          # The list is last, so that no app reads one whose file is not there yet.
+          node scripts/app-publish.mjs swarm-browser Swarm-Browser.apk Swarm-Browser.apk.sha256 swarm-browser-android.json
