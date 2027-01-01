@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Html } from '@react-three/drei';
 import { getBuilderBlockEngine } from '@/lib/brain/builderBlockEngine';
 import { BuilderBlockView } from '@/components/brain/builder/BuilderBlockView';
+import { Still, StillYard } from '@/components/brain/Still';
 import { COMPOUND_TABLE } from '@/lib/virtualHub/compoundCatalog';
 import { useBarLightsOn } from '@/lib/brain/barLightsStore';
 import { BarLightSwitchButton } from '@/components/brain/BarLightSwitchButton';
@@ -604,13 +605,14 @@ export const SurfaceBar = memo(function SurfaceBar({
   }, [blocks, anchorPeerId, rightOffset, forwardOffset, roofBlockId, furniture, counterColliders, signBlockId, outSignBlockId, donorBlockId, clockBlockId, starsBlockId, bountyBlockId, screenBlockId, loungeSeats, arcadeSpots, snackStands, mirrors]);
 
   return (
-    <>
+    <StillYard>
       {blocks.map(({ seg, bodyId }) => (
         <BuilderBlockView key={bodyId} bodyId={bodyId}>
           {() => {
             const dimX = seg.axis === 'x' ? seg.length : WALL_T;
             const dimZ = seg.axis === 'z' ? seg.length : WALL_T;
             return (
+              <Still>
               <mesh position={[0, 0, 0]} castShadow receiveShadow>
                 <boxGeometry args={[dimX, WALL_H, dimZ]} />
                 {/* DoubleSide: the follow camera can dip inside the wall
@@ -618,6 +620,7 @@ export const SurfaceBar = memo(function SurfaceBar({
                     and you see straight through the bar. */}
                 <meshStandardMaterial color={STONE} roughness={0.85} side={THREE.DoubleSide} />
               </mesh>
+              </Still>
             );
           }}
         </BuilderBlockView>
@@ -628,12 +631,14 @@ export const SurfaceBar = memo(function SurfaceBar({
             <IndoorsProbe />
             <LoungePresenceProbe />
             {/* Flat roof slab, which is the lounge's floor, open over the stairs. */}
+            <Still>
             {ROOF_SLABS.map((slab) => (
               <mesh key={slab.join()} position={[-(slab[0] + slab[1]) / 2, 0, (slab[2] + slab[3]) / 2]} castShadow receiveShadow>
                 <boxGeometry args={[slab[1] - slab[0], 0.3, slab[3] - slab[2]]} />
                 <meshStandardMaterial color={ROOF_COLOR} roughness={0.7} side={THREE.DoubleSide} />
               </mesh>
             ))}
+            </Still>
             <group position={[0, -(WALL_H + 0.15), 0]}>
               <PubLounge />
               <PubArcade />
@@ -645,6 +650,7 @@ export const SurfaceBar = memo(function SurfaceBar({
               </group>
             </group>
             {/* Doorway lintel — visual cap above the open south doorway. */}
+            <Still>
             <mesh
               position={[0, -0.45, -HALF_D]}
               castShadow
@@ -652,8 +658,10 @@ export const SurfaceBar = memo(function SurfaceBar({
               <boxGeometry args={[DOOR_HALF * 2 + 0.2, 0.6, WALL_T]} />
               <meshStandardMaterial color={WOOD} roughness={0.8} side={THREE.DoubleSide} />
             </mesh>
+            </Still>
 
             {/* Ceiling lights — disc fixtures hanging just below the roof slab. */}
+            <Still of={lightsOn}>
             {ceilingFixtures.map((f, i) => (
               <group key={`ceil-${i}`} position={[f.x, -0.2, f.z]}>
                 <mesh castShadow>
@@ -696,6 +704,7 @@ export const SurfaceBar = memo(function SurfaceBar({
                 </group>
               );
             })}
+            </Still>
 
             {/* Bar Lights switch on the inside of the south wall, beside the doorway. */}
             <InteriorLightSwitch />
@@ -771,7 +780,7 @@ export const SurfaceBar = memo(function SurfaceBar({
           </group>
         )}
       </BuilderBlockView>
-    </>
+    </StillYard>
   );
 });
 

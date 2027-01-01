@@ -12,6 +12,7 @@ import { settleHome, vacateHome } from './villageHomeSlots';
 
 const _npcs = new Map<string, Npc>();
 const _listeners = new Set<(list: Npc[]) => void>();
+const _byId = new Map<string, Set<(npc: Npc) => void>>();
 
 function notify(): void {
   const list = listNpcs();
@@ -67,6 +68,7 @@ export function unregister(id: string): boolean {
 export function update(npc: Npc): void {
   if (!_npcs.has(npc.id)) return;
   _npcs.set(npc.id, npc);
+  _byId.get(npc.id)?.forEach((fn) => fn(npc));
   notify();
 }
 
@@ -76,9 +78,20 @@ export function subscribe(fn: (list: Npc[]) => void): () => void {
   return () => { _listeners.delete(fn); };
 }
 
+/** Hear of every `update` to one villager: eight a second while the village is awake. */
+export function subscribeNpc(id: string, fn: (npc: Npc) => void): () => void {
+  const fns = _byId.get(id) ?? new Set();
+  _byId.set(id, fns.add(fn));
+  return () => {
+    fns.delete(fn);
+    if (fns.size === 0 && _byId.get(id) === fns) _byId.delete(id);
+  };
+}
+
 /** Test seam — drop the registry between unit tests. */
 export function _resetRegistryForTest(): void {
   for (const npc of _npcs.values()) vacateHome(npc.name);
   _npcs.clear();
   _listeners.clear();
+  _byId.clear();
 }

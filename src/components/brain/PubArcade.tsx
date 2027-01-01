@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import * as THREE from 'three';
+import { Still, StillYard } from '@/components/brain/Still';
 import { useArcadeGames } from '@/lib/arcade/arcadeGames';
 import { priceLine, type ArcadeGame } from '@/lib/arcade/gameListing';
 import { ARCADE, ARCADE_CABINETS, ARCADE_DESK, CABINET, DESK, DOORWAY, houseInSlot, memberInSlot, useUpstairs, type ArcadeSpot } from '@/lib/pub/pubArcade';
@@ -202,6 +203,7 @@ export function PubArcade() {
   return (
     <group>
       {/* Outside the same brick as the lounge; inside a lining that glows a little. */}
+      <Still>
       {walls.map(({ at, size }) => (
         <mesh key={at.join()} position={at} castShadow receiveShadow>
           <boxGeometry args={size} />
@@ -212,6 +214,7 @@ export function PubArcade() {
         <boxGeometry args={[width + T, 0.3, depth + T * 2]} />
         <meshStandardMaterial color="#2a1a10" roughness={0.85} side={THREE.DoubleSide} />
       </mesh>
+      </Still>
       {upstairs && (
         <group>
           <Lining />
