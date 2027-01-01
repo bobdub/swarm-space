@@ -13,24 +13,29 @@ import { LIVING_CROPS, cropGrowth, cropsPicked, type LivingCrop } from '@/lib/br
 import { emberCrops, type Crop, type CropKind } from '@/lib/brain/emberIsle/emberCrops';
 import { EMBER_ISLE_NORTH, emberIsleNormal } from '@/lib/brain/emberIsle/emberIslePlan';
 import { groundElevationAt } from '@/lib/brain/groundHeight';
+import { networkNow } from '@/lib/time/networkClock';
 import { cropDetail, cropPatches } from '@/lib/brain/emberIsle/cropPatches';
 import { CROP_SHAPES } from './emberCropShapes';
 import { GROUND_NUDGE, mergeParts } from './emberIsleProps';
 
 /** The turned earth lies this far over the ground (`EmberIsleLayer`): what rests on it lies on top. */
 const SOIL_M = 0.08;
-/** How often the plants are looked at again (s), and in how many steps they grow. */
+/** How often a patch's plants are looked at again (s), and in how many steps they grow. */
 const LOOK_S = 5, STEPS = 40;
+/** Patches further off are left as they are (m), and of the others so many a frame are looked at, besides those close by. */
+const GROW_M = 400, GROW_PATCHES = 4;
 
 /** One patch of a field. `which` are its plants' numbers among their kind, `shown` the step each is drawn at, of `full` size. */
-interface Patch { kind: CropKind; mesh: THREE.InstancedMesh; which: readonly number[]; full: Float32Array; shown: Int8Array; shapes: readonly THREE.BufferGeometry[]; detail: number }
+interface Patch { kind: CropKind; mesh: THREE.InstancedMesh; which: readonly number[]; full: Float32Array; shown: Int8Array; shapes: readonly THREE.BufferGeometry[]; detail: number; /** When its plants were last looked at (s). */ looked: number }
 
 /** Bring a patch's plants to the size they have grown to. */
 function grow(kind: LivingCrop, { mesh, which, full, shown }: Patch): void {
   const m = new THREE.Matrix4(), v = new THREE.Vector3();
+  // One time for all: asking the clock for each of thousands took longer than all the rest.
+  const now = networkNow();
   let changed = false;
   for (let i = 0; i < shown.length; i++) {
-    const step = Math.floor(cropGrowth(kind, which[i]) * STEPS);
+    const step = Math.floor(cropGrowth(kind, which[i], now) * STEPS);
     if (step === shown[i]) continue;
     shown[i] = step;
     mesh.setMatrixAt(i, m.fromArray(full, i * 16).scale(v.setScalar(Math.max(0.001, step / STEPS))));
@@ -54,7 +59,7 @@ function plant(kind: CropKind, crops: readonly Crop[], material: THREE.Material,
     mesh.receiveShadow = true;
     // Worked out at full size, so a patch that grows never outgrows it.
     mesh.computeBoundingSphere();
-    return { kind, mesh, which, full: Float32Array.from(mesh.instanceMatrix.array), shown: new Int8Array(which.length).fill(STEPS), shapes, detail: 0 };
+    return { kind, mesh, which, full: Float32Array.from(mesh.instanceMatrix.array), shown: new Int8Array(which.length).fill(STEPS), shapes, detail: 0, looked: -Infinity };
   });
 }
 
@@ -88,18 +93,21 @@ export function EmberCropLayer({ middle, material }: { middle: THREE.Vector3; ma
     group.add(...patches.map((p) => p.mesh));
     return { group, patches };
   }, [leaf, laid, middle]);
-  const looked = useRef<{ at: number; picked: unknown; field: unknown }>({ at: -Infinity, picked: null, field: null });
+  const picked = useRef<unknown>(null);
   useFrame(({ clock, camera }) => {
     field.group.worldToLocal(eye.setFromMatrixPosition(camera.matrixWorld));
+    const now = clock.elapsedTime, taken = cropsPicked.now(), again = picked.current !== taken;
+    picked.current = taken;
+    let left = GROW_PATCHES;
     for (const p of field.patches) {
-      const { center, radius } = p.mesh.boundingSphere!;
-      p.detail = cropDetail(eye.distanceTo(center) - radius, p.detail);
+      const { center, radius } = p.mesh.boundingSphere!, away = eye.distanceTo(center) - radius;
+      p.detail = cropDetail(away, p.detail);
       p.mesh.geometry = p.shapes[Math.min(p.detail, p.shapes.length - 1)];
+      if (again) p.looked = -Infinity;
+      if (!isLiving(p.kind) || away > GROW_M || now - p.looked < LOOK_S || (p.detail > 0 && left-- <= 0)) continue;
+      p.looked = now;
+      grow(p.kind, p);
     }
-    const picked = cropsPicked.now(), was = looked.current;
-    if (was.field === field && was.picked === picked && clock.elapsedTime - was.at < LOOK_S) return;
-    looked.current = { at: clock.elapsedTime, picked, field };
-    for (const p of field.patches) if (isLiving(p.kind)) grow(p.kind, p);
   });
   useEffect(() => () => {
     for (const { mesh, shapes } of field.patches) { for (const shape of shapes) shape.dispose(); mesh.dispose(); }
