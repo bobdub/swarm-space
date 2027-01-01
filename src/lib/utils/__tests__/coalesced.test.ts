@@ -11,6 +11,21 @@ describe("coalesced", () => {
     expect(runs).toBe(3);
   });
 
+  it("never loses a call that comes just as a run ends", async () => {
+    for (let wait = 0; wait < 8; wait++) {
+      let asked = 0;
+      let seen = 0;
+      const run = coalesced("test", async () => { seen = asked; });
+      asked = 1;
+      const first = run();
+      for (let i = 0; i < wait; i++) await Promise.resolve();
+      asked = 2;
+      await run();
+      await first;
+      expect(seen).toBe(2);
+    }
+  });
+
   it("carries on after a run that failed, and still does the run asked for meanwhile", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     let runs = 0;

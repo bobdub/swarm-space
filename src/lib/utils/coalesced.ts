@@ -13,7 +13,9 @@ export function coalesced(name: string, fn: () => Promise<void>): () => Promise<
         again = false;
         try { await fn(); } catch (err) { console.warn(`[${name}]`, err); }
       } while (again);
-    })().finally(() => { running = null; });
+      // In the same step that found nothing more to do: a call after this starts a new run.
+      running = null;
+    })();
     return running;
   };
 }

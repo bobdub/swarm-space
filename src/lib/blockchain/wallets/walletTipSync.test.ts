@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { settle } from "@/test/settle";
 import type { SwarmTransaction } from "../types";
 
 const ME = "aabbccddeeff0011";
@@ -27,9 +28,10 @@ vi.mock("@/lib/p2p/swarmMesh.standalone", () => ({ getSwarmMeshStandalone: () =>
   onMessage: (_channel: string, handler: typeof state.hear) => { state.hear = handler; return () => {}; },
 }) }));
 
+// Loaded here because `settle` cannot see the lazy imports of the code under test.
 await import("@/lib/p2p/swarmMesh.standalone");
+await import("../storage");
 const { startWalletTipSync } = await import("./walletTips");
-const settled = () => new Promise((done) => setTimeout(done, 50));
 
 describe("tips that every peer sends again twice a minute", () => {
   let stop = () => {};
@@ -44,7 +46,7 @@ describe("tips that every peer sends again twice a minute", () => {
     stop = startWalletTipSync();
     await vi.waitFor(() => expect(state.sent).toHaveLength(40));
     await vi.waitFor(() => expect(state.store.size).toBe(40));
-    await settled();
+    await settle();
     news = 0;
   });
   afterEach(() => { stop(); window.removeEventListener("blockchain-transaction", count); });
@@ -57,7 +59,7 @@ describe("tips that every peer sends again twice a minute", () => {
   it("passes over the ones on the ledger already: no signature, inbox or screen is touched", async () => {
     state.reads = [];
     for (const peer of ["p1", "p2", "p3"]) for (const tx of state.ledger) state.hear(peer, structuredClone(tx));
-    await settled();
+    await settle();
     expect(state.checked).toEqual([]);
     expect(state.reads).toEqual([]);
     expect(news).toBe(0);
@@ -67,7 +69,7 @@ describe("tips that every peer sends again twice a minute", () => {
     state.reads = [];
     for (const peer of ["p1", "p2", "p3"]) state.hear(peer, tip("new"));
     await vi.waitFor(() => expect(state.store.get("notifications:wallet-tip:new")).toMatchObject({ title: "+5 SWARM", read: false }));
-    await settled();
+    await settle();
     expect(state.reads).toEqual(["wallet-tip:new"]);
     expect(news).toBeGreaterThan(0);
   });
