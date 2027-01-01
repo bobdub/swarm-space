@@ -686,6 +686,20 @@ export async function loginUser(passphrase?: string, { offerLink = true }: { off
   return privateKey;
 }
 
+/** Whether this password is the one of that account on this device. Throws when that can't be found out now. */
+export async function opensAccount(user: UserMeta, passphrase: Passphrase): Promise<boolean> {
+  const stored = (await get<{ k: string; v: WrappedKey }>("meta", user.wrappedKeyRef))?.v;
+  if (!stored || stored.rawStored || !stored.salt || !stored.iv) return false;
+  try {
+    await unwrapPrivateKey({ wrapped: stored.wrapped, salt: stored.salt, iv: stored.iv }, passphrase);
+    return true;
+  } catch (error) {
+    // What decrypting with the wrong key ends in.
+    if ((error as Error | null)?.name === "OperationError") return false;
+    throw error;
+  }
+}
+
 // Logout
 export function logoutUser() {
   // Record that this sign-out was intentional so boot never silently

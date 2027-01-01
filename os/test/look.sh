@@ -289,6 +289,13 @@ exec bash <<'LOOK'
   in_files() { gio mount -l | grep -q '^Mount.*: Test one -> file:///run/media/.*/Test%20one$'; }
   how_to() { pgrep -f '^yad --title=Personal Server.*To use it in SWARM.*To unmount it' && shown 'Personal Server'; }
   holds() { [ "$(ask_server "http://localhost:7777/chunks/$piece")" = swarm ]; }
+  check 'the desktop is a package of its own, which an update can renew' sh -c 'dpkg-query -W -f "\${Version}" swarm-system | grep -Eq "^20[0-9.]+$"'
+  # One file in it is for root's eyes only, and is looked at below, with the password.
+  check 'and its files are as it brought them' sh -c '[ -z "$(dpkg --verify swarm-system | grep -v -e /usr/share/swarmos/signing-key.pem -e /usr/share/swarmos/system-from -e /usr/share/swarmos/etc/netplan/01-network-manager.yaml)" ]'
+  check 'what /etc needs is in place' sh -c 'cd /usr/share/swarmos/etc && find . ! -type d ! -path "./netplan/*" ! -path "./polkit-1/*" | while read -r file; do cmp "$file" "/etc/$file" || exit 1; done'
+  check 'no update of it is still on trial' within 60 sh -c '[ ! -e /var/lib/swarmos/parts/trying ]'
+  check 'the settings can be kept, and put back' sh -c 'echo 7 > "$HOME/.config/swarmos-test" && pkexec /usr/lib/swarmos/snapshot take && echo 8 > "$HOME/.config/swarmos-test" && pkexec /usr/lib/swarmos/snapshot back settings && grep -qx 7 "$HOME/.config/swarmos-test"'
+  check 'but nothing that somebody names' sh -c '! pkexec /usr/lib/swarmos/snapshot back /etc/passwd && ! pkexec /usr/lib/swarmos/install-updates /tmp/x.deb'
   check 'the Personal Server is an app of its own, which an upgrade can renew' sh -c 'dpkg-query -W -f "\${Version}" swarm-personal-server | grep -Eq "^[0-9]+\.[0-9]+\.[0-9]+$"'
   check 'the menu has the Personal Server' listed 'Personal Server,/usr/lib/swarmos/personal-server,'
   if [ ! -e "$HOME/kept" ]; then
@@ -399,6 +406,7 @@ exec bash <<'LOOK'
   check 'and opens nothing then' closed
   # The one password is the administrator's too. At a later start, and in a newer image, it has to be there again.
   check 'sudo takes the password' sh -c 'echo zyx87654 | sudo -S -k id -u | grep -qx 0'
+  check 'and root finds the network settings of the desktop whole too' sh -c 'echo zyx87654 | sudo -S -k dpkg --verify swarm-system > /tmp/verified && ! grep netplan /tmp/verified && echo zyx87654 | sudo -S -k cmp /usr/share/swarmos/etc/netplan/01-network-manager.yaml /etc/netplan/01-network-manager.yaml'
   check 'and no other' sh -c '! echo zyx87655 | sudo -S -k true && ! echo | sudo -S -k true'
   check 'and asks under the user name' sh -c 'echo | sudo -S -k true 2>&1 | grep -q "password for tester-1"'
   # The terminal words. They take the administrator's password, and nothing that names a program or a file.

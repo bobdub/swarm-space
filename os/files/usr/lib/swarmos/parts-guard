@@ -1,0 +1,83 @@
+#!/bin/bash
+# Looks after an update of SwarmOS's own files (os/apps/system) that keeps the desktop from coming up: at the third start
+# after two without a desktop, the files from before that update are put back, from the copy that snapshot kept of
+# them. So nobody has to know what went wrong, and no second copy of the system is needed.
+#
+#   parts-guard try     an update was installed: its first starts are watched (the package)
+#   parts-guard start   before the desktop, at every start (swarmos-parts.service). It also clears a lock a power cut left
+#   parts-guard good    waits for the desktop, and then the update is good (swarmos-parts-good.service)
+#
+# It has to work where the rest of an update does not, so it uses nothing of ours. The update that is put back is not
+# offered again, because the system goes on to know it as installed. The next one is.
+set -uo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+state=/var/lib/swarmos/parts
+image=$(. /etc/os-release && echo "${VERSION_ID:-}")
+[ -s /run/swarmos-part ] || exit 0
+
+put_back() {
+  local name version
+  # What came new with the update goes, but not this: it still has a word to say.
+  while IFS= read -r name; do
+    case $name in *..* | *parts-guard | *swarmos-parts*) continue ;; usr/?* | etc/?*) unlink "/$name" 2> /dev/null ;; esac
+  done < "$state/before.new"
+  (cd "$state/before" && find . ! -type d) | while IFS= read -r name; do
+    mkdir -p "/$(dirname "$name")"
+    cp -a --remove-destination "$state/before/$name" "/$name"
+  done
+  version=$(dpkg-query -W -f '${Version}' swarm-system 2> /dev/null)
+  # A newer image would bring it back (install-apps).
+  rm -rf /var/lib/swarmos/apps/swarm-system
+  echo "$image $version $(cat "$state/before.version")" > "$state/put-back"
+  : > "$state/say"
+  sync -f "$state/put-back"
+  systemctl daemon-reload
+}
+
+# of_this_image <file>: whether what it says is about the image that runs. Another one has files of its own.
+of_this_image() { [ "$(cut -d' ' -f1 "$1" 2> /dev/null)" = "$image" ]; }
+
+case ${1:-} in
+  try)
+    mkdir -p "$state"
+    rm -f /var/lib/swarmos/parts/put-back /var/lib/swarmos/parts/say
+    echo "$image 0" > "$state/trying"
+    ;;
+  start)
+    # A desktop that ends at once is started again and again, and whoever switches the computer off then may cut xauth short.
+    # Its lock stays, every later xauth waits for it in vain, and the screen would stay dark with the good files too.
+    rm -f /home/swarm/.Xauthority-c /home/swarm/.Xauthority-l
+    of_this_image "$state/trying" || rm -f /var/lib/swarmos/parts/trying
+    of_this_image "$state/put-back" || rm -f /var/lib/swarmos/parts/put-back /var/lib/swarmos/parts/say
+    [ -e "$state/trying" ] || exit 0
+    starts=$(cut -d' ' -f2 "$state/trying")
+    if [ "${starts:-0}" -ge 2 ] && [ -e "$state/before.version" ]; then
+      # On trial until all of it is back, so that a start that is cut off here does it again.
+      put_back
+      rm -f /var/lib/swarmos/parts/trying
+      exit 0
+    fi
+    echo "$image $((${starts:-0} + 1))" > "$state/trying"
+    sync -f "$state/trying"
+    ;;
+  good)
+    # The bar and the windows' frames, for a while. Whoever switches off before that has not tried it.
+    seen=0
+    while [ $seen -lt 5 ]; do
+      sleep 2
+      if pgrep -u swarm -x tint2 > /dev/null && pgrep -u swarm -x openbox > /dev/null; then seen=$((seen + 1)); else seen=0; fi
+    done
+    # An update that was installed since this start (0) has not been tried by it, and stays on trial.
+    [ "$(cut -d' ' -f2 "$state/trying" 2> /dev/null)" = 0 ] || rm -f /var/lib/swarmos/parts/trying
+    [ -e "$state/say" ] || exit 0
+    rm -f /var/lib/swarmos/parts/say
+    setpriv --reuid=swarm --regid=swarm --init-groups env -i HOME=/home/swarm PATH="$PATH" LANG=C.UTF-8 DISPLAY=:0 XAUTHORITY=/home/swarm/.Xauthority \
+      yad --title="Update Manager" --window-icon=system-software-update --image=dialog-information --center --on-top --fixed --borders=12 --button="Close:0" \
+      --text="The last update of the SwarmOS desktop did not start, so SwarmOS put
+the one before it back. Your account and files are as they were.
+
+That update is not offered again. The next one is." > /dev/null 2>&1
+    exit 0
+    ;;
+  *) exit 2 ;;
+esac
