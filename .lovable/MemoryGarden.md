@@ -3737,3 +3737,9 @@ After tending: the world no longer insists on arriving all at once. Trees, house
 Before tending: the gardener asked where SwarmOS leans on the browser, and then to mend the one place that was broken. Written during the work, not before it.
 
 After tending: a backup still closes the browser, because an account is copied whole or not at all, but the computer finds its own way back onto SWARM when it is done. Who had left by choice is left alone. Boundary, stated plainly: this was tried with made-up windows and a real backup, not yet by hand on a computer.
+
+
+### January 2, 2027 — One knock for each letter
+Before tending: the gardener said that the page still slowed their browser, and thought that fetching notices was to blame. Written during the work, not before it.
+
+After tending: the gardener was right. Twice a minute the house sent itself every gift it had ever been given, and for each one it read the whole letterbox again. Now a letter that is already in the book is passed over, and a burst of news is read once. Boundary, stated plainly: this was measured with a made-up ledger of 300 gifts, not with the gardener's own, so how much of their wait this was is not known.
