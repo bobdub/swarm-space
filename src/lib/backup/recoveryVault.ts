@@ -19,7 +19,7 @@
  * replayed under another version number.
  */
 
-import { arrayBufferToBase64, base64ToArrayBuffer, computeUserId } from "../crypto";
+import { type Passphrase, arrayBufferToBase64, base64ToArrayBuffer, computeUserId } from "../crypto";
 import { canonicalJsonBytes } from "../utils/canonicalJson";
 import { resolveInviteLocation } from "../p2p/brainInvite";
 import { webLinkOf } from "../routing/appLink";
@@ -126,11 +126,11 @@ export async function sealRecoveryVault(input: {
   privateKey: string;
   user: VaultProfile;
   version: number;
-  passphrase: string;
+  passphrase: Passphrase;
   shell?: VaultShellMode;
   now?: Date;
 }): Promise<RecoveryVaultEnvelope> {
-  const passphrase = normalizePassphrase(input.passphrase);
+  const passphrase = typeof input.passphrase === "string" ? normalizePassphrase(input.passphrase) : input.passphrase;
   if (!passphrase) throw new Error("A recovery passphrase is required to seal the vault.");
   if (!Number.isInteger(input.version) || input.version < 1) throw new Error("Shell versions start at 1.");
   const userId = await computeUserId(input.user.publicKey);
@@ -155,7 +155,9 @@ export async function sealRecoveryVault(input: {
 
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const key = await deriveShellKey(passphrase, salt, VAULT_PBKDF2_ITERATIONS);
+  const key = typeof passphrase === "string"
+    ? await deriveShellKey(passphrase, salt, VAULT_PBKDF2_ITERATIONS)
+    : await passphrase(salt, VAULT_PBKDF2_ITERATIONS);
   const ciphertext = await crypto.subtle.encrypt(
     { name: "AES-GCM", iv: bytes(iv), additionalData: additionalData(userId, input.version) },
     key,

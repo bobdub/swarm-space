@@ -56,7 +56,7 @@ export async function deriveWrappingKey(
     {
       name: "PBKDF2",
       salt: salt,
-      iterations: 200_000,
+      iterations: WRAPPING_ITERATIONS,
       hash: "SHA-256",
     },
     baseKey,
@@ -66,13 +66,23 @@ export async function deriveWrappingKey(
   );
 }
 
+/**
+ * A password, or somebody who knows it and gives only the AES keys made from it (PBKDF2 with SHA-256).
+ * On SwarmOS the set-up knows the password and no page does (src/lib/app/nodeAccount.ts).
+ */
+export type Passphrase = string | ((salt: Uint8Array, iterations: number) => Promise<CryptoKey>);
+
+const WRAPPING_ITERATIONS = 200_000;
+
 // Wrap private key with passphrase
 export async function wrapPrivateKey(
   privateKeyBase64: string,
-  passphrase: string
+  passphrase: Passphrase
 ) {
   const salt = crypto.getRandomValues(new Uint8Array(16));
-  const wrappingKey = await deriveWrappingKey(passphrase, salt);
+  const wrappingKey = typeof passphrase === "string"
+    ? await deriveWrappingKey(passphrase, salt)
+    : await passphrase(salt, WRAPPING_ITERATIONS);
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const data = base64ToArrayBuffer(privateKeyBase64);
   const cipher = await crypto.subtle.encrypt(
@@ -90,11 +100,13 @@ export async function wrapPrivateKey(
 // Unwrap private key with passphrase
 export async function unwrapPrivateKey(
   wrappedObj: { wrapped: string; salt: string; iv: string },
-  passphrase: string
+  passphrase: Passphrase
 ): Promise<string> {
   const salt = new Uint8Array(base64ToArrayBuffer(wrappedObj.salt));
   const iv = new Uint8Array(base64ToArrayBuffer(wrappedObj.iv));
-  const wrappingKey = await deriveWrappingKey(passphrase, salt);
+  const wrappingKey = typeof passphrase === "string"
+    ? await deriveWrappingKey(passphrase, salt)
+    : await passphrase(salt, WRAPPING_ITERATIONS);
   const decrypted = await crypto.subtle.decrypt(
     { name: "AES-GCM", iv },
     wrappingKey,

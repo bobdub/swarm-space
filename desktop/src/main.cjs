@@ -7,6 +7,8 @@ const { Connection } = require('./connection.cjs')
 const { MintMeBridge } = require('./mintmeBridge.cjs')
 const { LocalServices } = require('./localServices.cjs')
 const { SignalingServers, findDoors } = require('./signalingServers.cjs')
+const { NodeAccount } = require('./nodeAccount.cjs')
+const { asks, becomeNode } = require('./nodeMode.cjs')
 const swarmos = require('./swarmosLink.cjs')
 const { SwarmWindow, connectLibrary, connectSite, everyWindow, runningPage, showAnyWindow, windowOfPage } = require('./browserWindow.cjs')
 const { getLibrary } = require('./library.cjs')
@@ -118,8 +120,8 @@ function stayUpToDate(connection, { showMenu }) {
   }, LOOK_MS)
 }
 
-/** Called by start.cjs once the app is ready and its address is settled. `links` holds what other programs asked for before that. */
-async function start({ links }) {
+/** Called by start.cjs once the app is ready and its address is settled. `links` holds what other programs asked for before that, and `wanted` whether a window. */
+async function start({ links, wanted }) {
   const ses = session.defaultSession
   const servers = new SignalingServers(path.join(app.getPath('userData'), 'signaling-servers.json'))
   const nearby = SMOKE_TEST ? null : await startNearby(app, { isAppUrl, findDoors: () => findDoors(servers) })
@@ -129,7 +131,7 @@ async function start({ links }) {
     bundledDir: app.isPackaged ? path.join(process.resourcesPath, 'web') : path.join(__dirname, '../../dist'),
     savedDir: path.join(app.getPath('userData'), 'offline-copy'),
     version: app.getVersion(),
-    services: new LocalServices({ 'mintme-bridge': new MintMeBridge({ origin: APP_ORIGIN }), signaling: nearby, 'publishing-desk': desk }),
+    services: new LocalServices({ 'mintme-bridge': new MintMeBridge({ origin: APP_ORIGIN }), signaling: nearby, 'publishing-desk': desk, account: new NodeAccount() }),
     swarmos
   })
   guardPermissions(ses)
@@ -149,6 +151,9 @@ async function start({ links }) {
   if (SMOKE_TEST) return smokeTest(connection)
 
   app.on('second-instance', (_event, argv) => {
+    const { node, window: asked } = asks(argv)
+    if (node) becomeNode()
+    if (!asked) return
     const window = showAnyWindow(pathIn(argv))
     if (window && argv.includes(JUST_INSTALLED)) comeOut(window)
   })
@@ -159,7 +164,7 @@ async function start({ links }) {
   })
   // Its sign in a Mac's Dock was pressed, also while it goes on without a window.
   app.on('activate', () => showAnyWindow())
-  const { window } = openWindow({ saved: withLink(getLibrary().savedTabs(), pathIn([...process.argv, ...links])) })
+  const { window } = openWindow({ saved: withLink(getLibrary().savedTabs(), pathIn([...process.argv, ...links])), standby: !wanted.window })
   registerLinks(app)
   if (process.argv.includes(JUST_INSTALLED)) comeOut(window)
   desk.start()

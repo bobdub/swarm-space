@@ -231,6 +231,21 @@ brings the window back. The page is loaded afresh as it goes out of sight, which
 call, so a closed window never leaves a microphone or camera on (`src/keepSharing.cjs`,
 `src/tray.cjs`).
 
+## As the node of SwarmOS
+
+`swarm-browser --node` (`nodeMode.cjs`, Linux only) starts the app without a window: SwarmOS does so before anybody opens the
+browser ([swarmos.md](swarmos.md), *The node*). It is the same engine, with the same page and account, so nothing competes for
+the identity. The page waits at `/sites` and the saved tabs are left as they are. Opening the browser is a second start, which
+puts the window on what runs, through the router, without loading the page afresh. If the person was first, the later
+`--node` only turns that app into the node. Closing the last window goes on out of sight, whatever *Keep sharing* says; the page
+is loaded afresh first, so no camera, microphone or shared screen stays on. After an update it starts again as the node, with its window.
+
+`swarm://local/account` (`nodeAccount.cjs`) is there only while the set-up of SwarmOS waits for its SWARM account. A `GET` gives the
+name. A `POST` with a salt of 16 bytes and 200,000 or 250,000 rounds gives the AES key PBKDF2 makes of the password, never the
+password itself, and `{"made": true}` or `false` ends it. The page's side is `src/lib/app/nodeAccount.ts`, and
+what it stores is what a sign-up stores. A private tab and a page of any other address get nothing.
+As with any account, the page holds the identity's key once it has made it.
+
 ## Publishing Desk
 
 **Publishing Desk** in the menu, or under Apps in SWARM, opens a window of the app's own that shares YouTube videos on other
@@ -239,7 +254,7 @@ apps at set times ([publishing-desk.md](publishing-desk.md)). It also sends whil
 ## The swarm:// local services
 
 `swarm://local/<service>` names what SWARM's page may reach on its own computer. The list is in `src/main.cjs`
-(`src/localServices.cjs`) and has two names: `mintme-bridge` and `signaling`. The page asks the app's own address,
+(`src/localServices.cjs`) and has four names: `mintme-bridge`, `signaling`, `publishing-desk` and `account`. The page asks the app's own address,
 `/?local=<service>`, and is told a place on `127.0.0.1` under a word made anew at each start, open to the app's `Origin` alone.
 It names no host, port, pool or path, and is never told a password. Any other name is a 404, and an ordinary `ws://` or `wss://`
 call to `localhost` is refused as before. `/?mintme-bridge` is the older way to ask for the first, which installed releases of the site use.
@@ -277,8 +292,9 @@ always 404. The Android app has no such bridge. The runbook
 
 - The page has no line to the computer: sandbox on, no Node, no preload. Only the
   toolbar and the screen picker have small preloads of their own.
-- Two things on the computer are reached for the page, and only these: the MintMe miner's bridge of
-  the SwarmOS Personal Server, and signaling (see "The swarm:// local services" above).
+- Three things on the computer are reached for the page, and only these: the MintMe miner's bridge of
+  the SwarmOS Personal Server, signaling (see "The swarm:// local services" above), and the account that SwarmOS's set-up asked for
+  ("As the node of SwarmOS").
   The page still gets no preload and no Node for it.
 - SWARM's own page never leaves SWARM. Links to websites open in tabs of their own; links for other
   programs go to the system, and only `https`, `http`, `mailto` and `tel` are passed on.

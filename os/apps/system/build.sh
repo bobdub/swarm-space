@@ -22,7 +22,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 os=$here/../..
 out=$(mkdir -p "${1:-$os/dist}" && cd "${1:-$os/dist}" && pwd)
 # The merge into the branch counts, and not when the change was written: that may be before an earlier release.
-version=${SWARM_APP_VERSION:-$(TZ=UTC git -C "$os" log -1 --first-parent -m --date=format-local:%Y.%m.%d.%H%M --format=%cd -- files apps/system)}
+version=${SWARM_APP_VERSION:-$(TZ=UTC git -C "$os" log -1 --first-parent -m --date=format-local:%Y.%m.%d.%H%M --format=%cd -- files apps/system ../TOS.md)}
 [[ $version =~ ^[0-9]{4}\.[0-9]{2}\.[0-9]{2}\.[0-9]{4}$ ]] || { echo "The version is a time, like 2027.01.01.0915, and not '$version'." >&2; exit 1; }
 needs=$(cat "$here/needs")
 [[ $needs =~ ^[0-9]{4}\.[0-9]{2}\.[0-9]{2}\.[0-9]{4}$ ]] || { echo "needs names no version of the image." >&2; exit 1; }
@@ -40,6 +40,9 @@ rm -r "$etc/casper.conf" "$etc/initramfs-tools"
 # Typed without its capitals, swarm-UQRC is the same. The link is made here because two files whose names differ only in
 # their case can't lie side by side where this is checked out on Windows or a Mac.
 ln -s swarm-UQRC "$root/usr/bin/swarm-uqrc"
+
+# The terms, which the set-up shows before it makes a SWARM account. The site's own sign-up shows the same file.
+sed -E 's/^#+ //; s/\*\*//g; s/^---$//; s/  $//; s/\[([^]]*)\]\(([^)]*)\)/\1/g' "$os/../TOS.md" | cat -s > "$root/usr/share/swarmos/terms.txt"
 
 # Openbox's settings are Ubuntu's, with ours put in.
 rc=$etc/xdg/openbox/rc.xml

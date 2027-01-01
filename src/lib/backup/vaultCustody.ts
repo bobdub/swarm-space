@@ -14,6 +14,7 @@
  * Channel: `recovery-vault` on the standalone mesh's send/onMessage API.
  */
 
+import type { Passphrase } from "../crypto";
 import { get, put, remove } from "../store";
 import {
   sealRecoveryVault,
@@ -208,7 +209,7 @@ export async function bestKnownVault(userId: string): Promise<RecoveryVaultEnvel
 // ── Sealing / rotation ─────────────────────────────────────────────────
 
 /** Genesis v1: sealed in the background at signup with the signup password. */
-export async function sealGenesisVault(privateKey: string, user: VaultProfile, signupPassword: string): Promise<OwnVaultRecord> {
+export async function sealGenesisVault(privateKey: string, user: VaultProfile, signupPassword: Passphrase): Promise<OwnVaultRecord> {
   const envelope = await sealRecoveryVault({ privateKey, user, version: 1, passphrase: signupPassword, shell: "account" });
   const record = { envelope, genesisDefault: true };
   await saveOwnVault(record);
