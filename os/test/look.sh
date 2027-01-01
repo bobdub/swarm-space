@@ -102,7 +102,11 @@ exec bash <<'LOOK'
   say "windows: $(titles)"
   check 'the browser opened SWARM' page
   # It is a window on the node that runs already.
-  ! /usr/lib/swarmos/node can || check 'the node runs, and once' sh -c '[ "$(pgrep -fc -- "swarm-browser --node")" = 1 ]'
+  # The brackets keep the shell that asks, which has the same words in its command, out of the count.
+  if /usr/lib/swarmos/node can; then
+    check 'the node runs, and once' sh -c '[ "$(pgrep -fc -- "swarm-browser [-]-node")" = 1 ]'
+    say "node: $(pgrep -af -- 'swarm-browser [-]-node' | tr '\n' '|' | cut -c1-400)"
+  fi
   check 'the browser runs in its sandbox' sh -c 'pgrep -f "^/opt/Swarm Browser/swarm-browser.*--type=renderer" && ! pgrep -f -- "[-]-no-sandbox"'
   check 'AppArmor knows the browser' sh -c 'grep -q "^swarm-browser" /proc/$(pgrep -o -f "^/opt/Swarm Browser/swarm-browser")/attr/current'
   check 'the bar is there' pgrep -x tint2
