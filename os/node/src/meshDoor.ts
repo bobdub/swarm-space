@@ -2,7 +2,7 @@
 // Of several windows one is on the mesh at a time (`here`), and the services of SWARM that answer others run in that one. While
 // there is none, the node runs them (engine.ts).
 // It can do what a page does with a mesh of its own, and nothing else: every name is on a list (meshWords.ts).
-import { ASK, AWAY, HEAR, NUMBERED, READ, TELL, TRY, type MeshAnswer, type MeshAsk, type MeshState, type PeerFacts } from '@/lib/osNode/meshWords'
+import { ASK, AWAY, HEAR, NUMBERED, ONLY_HERE, READ, TELL, TRY, type MeshAnswer, type MeshAsk, type MeshState, type PeerFacts } from '@/lib/osNode/meshWords'
 import { speak, type Line } from '@/lib/osNode/wire'
 import type { StandaloneSwarmMesh } from '@/lib/p2p/swarmMesh.standalone'
 
@@ -71,7 +71,7 @@ export function serveMesh(line: Line, mesh: StandaloneSwarmMesh, attended: (here
         tell()
         return say({ say: 'result', r })
       }
-      if (!here && asked.do !== 'call') throw new Error('SWARM is used in another window')
+      if (!here && (asked.do !== 'call' || ONLY_HERE.has(asked.name))) throw new Error('SWARM is used in another window')
       if (asked.do === 'send') {
         const value = await mesh.send(asked.channel, asked.peer, asked.payload)
         return say({ say: 'result', r, value, waiting: mesh.getBufferedAmount(asked.peer) })

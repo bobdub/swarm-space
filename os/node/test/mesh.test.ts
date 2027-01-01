@@ -75,7 +75,9 @@ test('a file that takes long holds up nothing that is said after it', async () =
 })
 
 test('of two windows one is on the mesh, and the other when it is asked to or the first is closed', async () => {
-  const { mesh, sent, arrive } = madeUp()
+  const said: string[] = []
+  const note = (name: string) => () => { said.push(name) }
+  const { mesh, sent, arrive } = madeUp({ broadcast: note('broadcast'), connectToPeer: note('connectToPeer'), blockPeer: note('blockPeer') })
   let windows = 0
   const attended = (here: boolean) => { windows += here ? 1 : -1 }
   const first = await open(mesh, attended), second = await open(mesh, attended)
@@ -85,6 +87,16 @@ test('of two windows one is on the mesh, and the other when it is asked to or th
   const look = ({ theirs }: typeof first) => [theirs.isInAnotherTab(), theirs.getPhase(), theirs.getConnectedPeerIds().length]
   assert.deepEqual([look(first), look(second), windows], [[false, 'online', 1], [true, 'off', 0], 1])
   assert.deepEqual([await first.theirs.send('chat', 'peer-b', 1), await second.theirs.send('chat', 'peer-b', 1)], [true, false])
+  // Beside the one that is, a window says nothing to others, whatever goes on in it. What a person chooses there counts.
+  second.theirs.broadcast('chat', 'here I am')
+  assert.equal(second.theirs.connectToPeer('peer-c'), false)
+  second.theirs.blockPeer('peer-d')
+  await second.theirs.getFileTransferList()
+  assert.deepEqual(said, ['blockPeer'])
+  first.theirs.broadcast('chat', 'here I am')
+  await first.theirs.getFileTransferList()
+  assert.deepEqual(said, ['blockPeer', 'broadcast'])
+
   const say = async () => {
     heard.length = 0
     arrive('hi')

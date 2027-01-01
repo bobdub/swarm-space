@@ -1,6 +1,6 @@
 import { StandaloneSwarmMesh, type SwarmPeer } from '@/lib/p2p/swarmMesh.standalone';
 import { MeshTab } from '@/lib/p2p/meshTab';
-import { ASK, AWAY, HEAR, READ, TELL, type MeshAnswer, type MeshAsk, type MeshState, type Name } from './meshWords';
+import { ASK, AWAY, HEAR, ONLY_HERE, READ, TELL, type MeshAnswer, type MeshAsk, type MeshState, type Name } from './meshWords';
 import { speak, type Line } from './wire';
 
 /**
@@ -99,7 +99,7 @@ export function remoteMesh(line: Line): Promise<StandaloneSwarmMesh> {
     say(said(r));
   });
   const call = <T,>(name: Extract<MeshAsk, { do: 'call' }>['name'], args: unknown[]) => ask<T>((r) => ({ do: 'call', r, name, args }));
-  const tell = (name: Extract<MeshAsk, { do: 'call' }>['name'], args: unknown[]) => { call(name, args).catch((error) => console.warn(`[mesh] ${name}:`, error)); };
+  const tell = (name: Extract<MeshAsk, { do: 'call' }>['name'], args: unknown[]) => { if (here || !ONLY_HERE.has(name)) call(name, args).catch((error) => console.warn(`[mesh] ${name}:`, error)); };
 
   /** Files' settings and trust are worked out from localStorage and from what is given, which the page has too. Made anew each time, as it keeps what it once read. */
   const plain = () => Object.create(StandaloneSwarmMesh.prototype) as StandaloneSwarmMesh;
@@ -113,7 +113,7 @@ export function remoteMesh(line: Line): Promise<StandaloneSwarmMesh> {
   const other = (peerId: string) => { const id = peerId.trim(); return Boolean(id) && id !== read('getPeerId') && !mesh.isBlocked(id); };
   const attempt = (name: Parameters<typeof tell>[0], args: unknown[], worthIt: boolean) => {
     tell(name, args);
-    return worthIt;
+    return here && worthIt;
   };
 
   const tells = table<Tells>(TELL, (name: Name<typeof TELL>) => (...args: unknown[]) => tell(name, args));

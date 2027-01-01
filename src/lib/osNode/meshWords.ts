@@ -20,6 +20,9 @@ export const NUMBERED = ['addTransaction'] as const;
 /** Done by the node. The page is told at once whether it was worth a try, from what it knows. */
 export const TRY = ['connectToPeer', 'dialViaBus', 'registerPeerConnection', 'punchRoomPeer', 'knockBack', 'relayKnock', 'requestContent'] as const;
 
+/** Said to others or dialled by the window that is on the mesh, and by no other. What a person makes or chooses in another window still counts. */
+export const ONLY_HERE: ReadonlySet<string> = new Set<string>(['broadcast', 'pingPeer', ...TRY]);
+
 /** What the page can listen to. */
 export const HEAR = ['onPhaseChange', 'onPeersChange', 'onLibraryChange', 'onRelayChange', 'onToggleChange', 'onMiningChange', 'onPeerDeparted', 'onContent',
   'onAlert'] as const;
