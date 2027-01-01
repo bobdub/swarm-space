@@ -9,10 +9,12 @@ import { makeNodeAccount } from '../nodeAccount';
 const PASSWORD = 'zyx87654';
 /** The app's side (desktop/src/nodeAccount.cjs), with the password that no page is told. */
 let waiting: string | null;
+let password: string;
 let said: string[];
 
 beforeEach(() => {
   waiting = 'tester_1';
+  password = PASSWORD;
   said = [];
   vi.stubGlobal('location', { ...window.location, origin: 'https://swarm.localhost' });
   vi.stubGlobal('navigator', Object.assign(Object.create(window.navigator), { locks: { request: async (_name: string, run: () => Promise<void>) => run() } }));
@@ -21,7 +23,7 @@ beforeEach(() => {
     said.push(String(init.body));
     const { salt, iterations, made } = JSON.parse(String(init.body));
     if (typeof made === 'boolean') { waiting = null; return Response.json({}); }
-    return Response.json({ key: pbkdf2Sync(PASSWORD, Buffer.from(salt, 'base64'), iterations, 32, 'sha256').toString('base64') });
+    return Response.json({ key: pbkdf2Sync(password, Buffer.from(salt, 'base64'), iterations, 32, 'sha256').toString('base64') });
   }));
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -50,6 +52,12 @@ it('makes the one account, which the password of the set-up opens, and no second
   waiting = 'tester_1';
   await makeNodeAccount();
   expect(said.at(-1)).toBe('{"made":true}');
+  // An older account of the same name with another password was not made by the set-up, and stays as it is.
+  waiting = 'tester_1';
+  password = 'another-one';
+  await makeNodeAccount();
+  expect(said.at(-1)).toBe('{"made":false}');
+  expect(await loginUser(PASSWORD)).toBeTruthy();
   // Another name never takes the place of the account that is there.
   waiting = 'somebody';
   await makeNodeAccount();

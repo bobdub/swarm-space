@@ -100,11 +100,13 @@ export async function wrapPrivateKey(
 // Unwrap private key with passphrase
 export async function unwrapPrivateKey(
   wrappedObj: { wrapped: string; salt: string; iv: string },
-  passphrase: string
+  passphrase: Passphrase
 ): Promise<string> {
   const salt = new Uint8Array(base64ToArrayBuffer(wrappedObj.salt));
   const iv = new Uint8Array(base64ToArrayBuffer(wrappedObj.iv));
-  const wrappingKey = await deriveWrappingKey(passphrase, salt);
+  const wrappingKey = typeof passphrase === "string"
+    ? await deriveWrappingKey(passphrase, salt)
+    : await passphrase(salt, WRAPPING_ITERATIONS);
   const decrypted = await crypto.subtle.decrypt(
     { name: "AES-GCM", iv },
     wrappingKey,

@@ -1,4 +1,4 @@
-import { createLocalAccount, getCachedPrivateKey, listRealAccounts } from '@/lib/auth';
+import { createLocalAccount, getCachedPrivateKey, listRealAccounts, opensAccount } from '@/lib/auth';
 import { arrayBufferToBase64, importKeyRaw } from '@/lib/crypto';
 import { ensureSessionRestore } from '@/lib/session/sessionStore';
 
@@ -43,7 +43,10 @@ export async function makeNodeAccount(): Promise<void> {
     // Throws while storage can't be read: then the account may be there, and this waits for the next start.
     const accounts = await listRealAccounts();
     if (accounts.length > 0) {
-      await say({ made: accounts.some((account) => account.username === name) });
+      // Made here at a start that was cut off, if the set-up's password opens it. The name alone says nothing: an older
+      // account can have the same one with another password, and SwarmOS would take the two passwords for one.
+      const namesake = accounts.find((account) => account.username === name);
+      await say({ made: Boolean(namesake && await opensAccount(namesake, keyFor)) });
       return;
     }
     const user = await createLocalAccount(name, name, keyFor);
