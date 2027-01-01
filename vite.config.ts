@@ -57,6 +57,20 @@ function buildStampPlugin(): Plugin {
   };
 }
 
+/** The page for SwarmOS's node (os/node) starts at src/swarmos.ts. Everywhere else nothing changes. */
+function swarmosPagePlugin(): Plugin {
+  return {
+    name: "swarm-swarmos-page",
+    transformIndexHtml: {
+      order: "pre",
+      handler: (html) => {
+        if (!html.includes("/src/main.tsx")) throw new Error("index.html starts somewhere else now");
+        return html.replace("/src/main.tsx", "/src/swarmos.ts");
+      },
+    },
+  };
+}
+
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
   server: {
@@ -74,6 +88,7 @@ export default defineConfig(({ mode }) => ({
     contentSecurityPolicyPlugin(),
     offlineFilesPlugin(APP_BUILD),
     mode === "development" && componentTagger(),
+    mode === "swarmos" && swarmosPagePlugin(),
     nodePolyfills({
       // Enable polyfills for specific modules
       include: ['events', 'path', 'crypto', 'stream', 'buffer'],

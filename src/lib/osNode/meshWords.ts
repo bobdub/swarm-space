@@ -49,7 +49,9 @@ export type MeshAsk =
   | { do: 'privateContent'; r: number; kind: 'post' | 'comment'; data: Record<string, unknown>; users: string[] }
   | { do: 'listen'; channel: string; on: boolean }
   /** This window is the one on the mesh, or not any more. Until it is, it hears nothing and sends nothing. */
-  | { do: 'here'; r: number; on: boolean };
+  | { do: 'here'; r: number; on: boolean }
+  /** Somebody has a window of the browser open. A page can go on without one, and until it says so there is none. */
+  | { do: 'seen'; on: boolean };
 
 export type MeshAnswer =
   | { say: 'state'; state: MeshState }

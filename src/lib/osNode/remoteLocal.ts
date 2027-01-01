@@ -65,3 +65,18 @@ export function remoteLocalStorage(line: Line): Promise<Storage> {
     });
   });
 }
+
+/** Gives the node entries to keep, and resolves once it has every one. */
+export function keepInLocal(line: Line, entries: [string, string][]): Promise<void> {
+  return new Promise((resolve, reject) => {
+    let left = entries.length;
+    const say = speak<LocalAsk, LocalAnswer>(line, (said) => {
+      if (said.say !== 'kept') return;
+      if (said.instead) reject(new Error('SwarmOS could not keep a setting'));
+      else if (--left === 0) resolve();
+    }, reject);
+    line.onEnd(() => reject(new Error('SwarmOS\'s node does not answer')));
+    if (!left) resolve();
+    entries.forEach(([key, value], n) => say({ n, key, value }));
+  });
+}

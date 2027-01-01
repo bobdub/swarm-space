@@ -1,4 +1,4 @@
-import { speak, type Line } from './wire';
+import { copyOf, speak, type Line } from './wire';
 import type { CallName, Failure, RangeShape, StorageAnswer, StorageAsk, StoreShape } from './storageWords';
 
 /**
@@ -115,8 +115,8 @@ class Store extends Readable {
   get indexNames() { return listOf(this.shape.indexes.map(({ name }) => name)); }
   place() { return { store: this.name }; }
   // Copied at once, as in a browser: what the caller changes afterwards is not stored.
-  put(value: unknown, key?: unknown) { return this.call<IDBValidKey>('put', [structuredClone(value), key]); }
-  add(value: unknown, key?: unknown) { return this.call<IDBValidKey>('add', [structuredClone(value), key]); }
+  put(value: unknown, key?: unknown) { return this.call<IDBValidKey>('put', [copyOf(value), key]); }
+  add(value: unknown, key?: unknown) { return this.call<IDBValidKey>('add', [copyOf(value), key]); }
   delete(query: unknown) { return this.call<undefined>('delete', [rangeOf(query)]); }
   clear() { return this.call<undefined>('clear', []); }
   index(name: string) {

@@ -10,10 +10,14 @@ import type { StandaloneSwarmMesh } from '@/lib/p2p/swarmMesh.standalone'
 const LOOK_MS = 1_000
 const CALLS = new Set<string>([...ASK, ...TELL, ...TRY, ...NUMBERED])
 
-/** `attended` is called when this window comes to be the one on the mesh, and when it is not any more. */
-export function serveMesh(line: Line, mesh: StandaloneSwarmMesh, attended: (here: boolean) => void = () => {}): void {
+/**
+ * `attended` is called when this page comes to be the one on the mesh, and when it is not any more. `seen` when somebody has its
+ * window open, and when not any more: a page can be on the mesh with no window.
+ */
+export function serveMesh(line: Line, mesh: StandaloneSwarmMesh, attended: (here: boolean) => void = () => {}, seen: (on: boolean) => void = () => {}): void {
   const said = new Map<string, string>()
   let here = false
+  let isSeen = false
   const channels = new Map<string, () => void>()
   const say = speak<MeshAnswer, MeshAsk>(line, (asked) => { void take(asked) }, (error, unsaid) => {
     if (unsaid?.say === 'result') say({ say: 'result', r: unsaid.r, error: (error as Error).message })
@@ -51,7 +55,14 @@ export function serveMesh(line: Line, mesh: StandaloneSwarmMesh, attended: (here
     attended(here)
   }
 
+  const see = (on: boolean) => {
+    if (on === isSeen) return
+    isSeen = on
+    seen(on)
+  }
+
   async function take(asked: MeshAsk) {
+    if (asked.do === 'seen') return see(asked.on === true)
     if (asked.do === 'listen') {
       const { channel, on } = asked
       if (!on) { channels.get(channel)?.(); channels.delete(channel) }
@@ -101,6 +112,7 @@ export function serveMesh(line: Line, mesh: StandaloneSwarmMesh, attended: (here
   line.onEnd(() => {
     clearInterval(looks)
     turn(false)
+    see(false)
     for (const end of [...ends, ...channels.values()]) end()
     channels.clear()
   })

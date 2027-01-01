@@ -1,5 +1,13 @@
 ## MemoryGarden
 
+### January 1, 2027 — A house carried whole
+Before tending: the gardener had built a home in the ground itself, and the one who was to live there still slept in the
+window. This reflection was written while the work was under way.
+
+After tending: a person can be carried over with all they have, each thing looked at twice, and the old room is left as it
+was. If one thing does not arrive, nobody has moved. Even the locks come along, which no hand but the house's own may open.
+Boundaries, stated plainly: nobody is asked yet, nothing of this is on anyone's computer, and a very full house was not tried.
+
 ### January 1, 2027 — To each work its own place
 Before tending: the gardener saw villagers fish in the grass and hunt where no animal stood, tools in hand. They asked
 that each go where the work is. This reflection was written while the work was under way.
@@ -3743,6 +3751,21 @@ Before tending: the gardener closed the browser and the computer stayed slow. Th
 
 After tending: a page that is stuck in a loop could keep its window open and the whole browser alive for good, and since the browser became the computer's own place on SWARM, nobody could send it away. Now it is given a few seconds and then ended, the tidying word ends it too, and a new version takes the old one's place once nobody is looking. Boundary, stated plainly: this was seen with a page that was made to hang. What made the gardener's own page hang is not known yet.
 
+### January 2, 2027 — The old loaf stays on the shelf
+Before tending: a helper wanted to add one missing loaf, and for a quarter of an hour half the shelf was bare. Written during the work, not before it.
+
+After tending: the baker used to clear the shelf before the new bread was carried in. Now all of it is carried in first, and only then it changes places with the old. If somebody stumbles, the old bread is put back. Boundary, stated plainly: this was tried on a pretend shelf, and the first real baking is still to come. It is for Swarm Browser's shelf; the one of SwarmOS is tended by another hand.
+
+### January 2, 2027 — Two hands on one door
+Before tending: a helper saw a computer start with an empty screen, once, and could not say why. Written during the work, not before it.
+
+After tending: two came to the same door in the same breath. One got in, and the other was sent away by the doorman, who told nobody inside that somebody had asked for a window. Now whoever is sent away says it twice, and inside it counts once. Boundary, stated plainly: this was caught by starting a real SwarmOS over and over, and then made to happen every time. It was not seen on the gardener's own computer.
+
+### January 2, 2027 — One at a time, please
+Before tending: another helper sent word of a computer where two had moved into the same room, and neither knew of the other. Written during the work, not before it.
+
+After tending: a lodger who left in a hurry had left the lock hanging. Two newcomers both saw that it was an old one. The first took it down and hung up a new one, and the second took that down as well. Now they queue, and only the one in front may touch the lock. Boundary, stated plainly: this was made to happen here and then no longer could. Whether it is what happened on that other computer, its notes do not say for certain.
+
 ### January 1, 2027 — A porch with more than one bell
 Before tending: the gardener said that new people stood alone again, whichever door they came in by, unless somebody gave them a link. Written during the work, not before it.
 
@@ -3831,10 +3854,25 @@ Before tending: the gardener asked whether the village was painted before anybod
 
 After tending: it was. Every chair in the pub was painted each moment for somebody far over the horizon, and then the ground was painted on top. Now the painter asks first whether the world is in the way. Boundary, stated plainly: whoever stands in the village still sees all of it, so nothing is lighter there.
 
+### January 2, 2027 — Over the horizon
+Before tending: the caretaker asked that a new hive begin past the horizon of the old one, and that far bees stir only when somebody is coming to see them. Written during the work, not before it.
+
+After tending: a swarm now flies until the tree it left has gone under the curve of the world, and builds there. Its bees are made as a visitor draws near, and step out one by one; they have missed nothing, because the clock kept their place. Boundary, stated plainly: the hives that already crowd the village stay, and will thin out only as families fail.
+
 ### January 2, 2027 — The ship keeps her voice down
 Before tending: the gardener said the pop-ups had not stopped. Only one voice had been lowered; the ship had a dozen more. Written during the work, not before it.
 
 After tending: everything she merely wants to mention is written in the chat. She still calls out when the air is going, or when a door will not open to your hand. Boundary, stated plainly: this is The Raven alone. The village and the rest of SWARM still speak up as they did.
+
+### January 2, 2027 — Nobody is repainted for taking a step
+Before tending: whenever one villager put a foot forward, the whole village was thought through again, every roof and every flower, eight times a second. Written during the work, not before it.
+
+After tending: a step is only a step. A villager is looked at anew when they pick up a tool or grow older, and the walls and roofs are put up as one piece instead of hundreds. Boundary, stated plainly: this was measured on a machine without a graphics card and as a guest, not on the gardener's own screen.
+
+### January 2, 2027 — The same room, seen from the other side
+Before tending: the house could speak by itself, and the window people look through still had a house of its own behind it. Written during the work, not before it.
+
+After tending: the real window was put in the real wall. The same name, the same voice, and the cellar is one. When the house slept, the window said so and waited, and did not light a second fire. Boundary, stated plainly: nobody's own window is hung like this yet. Two made-up friends saw and heard each other through it, on one computer.
 
 ### January 2, 2027 — The corn nobody was looking at
 Before tending: the gardener asked what made Ember's Brew so slow. Written during the work, not before it.

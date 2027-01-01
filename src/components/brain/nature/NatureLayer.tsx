@@ -138,7 +138,9 @@ function WildLandStreamer() {
         // Only for a viewer down on the ground, not one looking from orbit.
         const alt = Math.hypot(p.x - pose.center[0], p.y - pose.center[1], p.z - pose.center[2]) - EARTH_RADIUS;
         if (alt > WILD_VIEW_ALT_M) return;
-        syncWildLand(worldPosToLocalNormal([p.x, p.y, p.z], pose), Date.now(), WILD_NEW_PATCHES_PER_SYNC);
+        const placed = syncWildLand(worldPosToLocalNormal([p.x, p.y, p.z], pose), Date.now(), WILD_NEW_PATCHES_PER_SYNC);
+        // A hive comes into view with its tree, not a moment after it.
+        if (placed > 0) syncWildHives();
       } catch (err) {
         console.warn('[wildLand] sync failed', err);
       }
@@ -458,7 +460,14 @@ function Hive({ color, block }: { color: string; block: BuilderBlock }) {
   /** How far the comb is built, 0..1 — read by the swarm. */
   const buildRef = useRef(hiveBuildProgress(block.meta?.builtAt, Date.now()));
 
+  const groupRef = useRef<THREE.Group>(null);
+  const near = useApproached(groupRef, BEES_START_M, BEES_STOP_M);
+  const posed = useRef(false);
+
   useFrame(() => {
+    // All of this follows from the clock, so a hive nobody is near can stand still and is right again at the first frame.
+    if (posed.current && !near) return;
+    posed.current = true;
     const build = hiveBuildProgress(block.meta?.builtAt, Date.now());
     buildRef.current = build;
     const restDrop = HIVE_TOP - HIVE_H;
@@ -521,7 +530,7 @@ function Hive({ color, block }: { color: string; block: BuilderBlock }) {
   const branchPitch = Math.atan2(BRANCH_Y_HIVE - BRANCH_Y_TRUNK, reach);
 
   return (
-    <group>
+    <group ref={groupRef}>
       {hung && (
         // Pivot at the trunk's base so a falling tree takes the branch along.
         <group ref={branchRef} position={[trunkR, 0, trunkF]}>
@@ -568,7 +577,7 @@ function Hive({ color, block }: { color: string; block: BuilderBlock }) {
           <meshStandardMaterial color="#1c1206" roughness={1} side={THREE.DoubleSide} />
         </mesh>
         {/* the queen, resting on the lip of the entrance, and beside her a daughter about to leave, each in her own colours */}
-        {[{ looks, bodyMass }, youngLooks && { looks: youngLooks, bodyMass: youngMass }].map((queen, i) => queen && (
+        {near && [{ looks, bodyMass }, youngLooks && { looks: youngLooks, bodyMass: youngMass }].map((queen, i) => queen && (
           <group key={i} rotation={[0, i * 1.2, 0]}>
             <group
               position={[ux * (ENTRANCE_R + 0.07), -ENTRANCE_DROP - 0.12, uz * (ENTRANCE_R + 0.07)]}
@@ -581,7 +590,7 @@ function Hive({ color, block }: { color: string; block: BuilderBlock }) {
         ))}
       </group>
 
-      <BeeSwarm hive={block} entrance={entrance} dropRef={dropRef} buildRef={buildRef} />
+      {near && <BeeSwarm hive={block} entrance={entrance} dropRef={dropRef} buildRef={buildRef} />}
     </group>
   );
 }
@@ -625,8 +634,31 @@ function HiveHusk({ block }: { block: BuilderBlock }) {
   );
 }
 
-/** Past this distance (m) from the camera the hive's bees are not drawn. */
+/** Past this distance (m) from the camera the hive's bees are not drawn, and from here on in they come out one after another. */
 const BEE_VIEW_M = 70;
+/** By this distance (m) all of them are out. */
+const BEE_ALL_OUT_M = 50;
+/** A hive's queen and bees are made when a viewer comes this close (m), before any can be seen, and taken away past the second. */
+const BEES_START_M = 90;
+const BEES_STOP_M = 105;
+/** How often (s) a hive looks whether anybody is near. */
+const APPROACH_CHECK_S = 0.25;
+
+/** Whether the camera has come within `start` metres of a thing and not yet gone past `stop`. */
+function useApproached(ref: React.RefObject<THREE.Object3D>, start: number, stop: number): boolean {
+  const { camera } = useThree();
+  const [near, setNear] = useState(false);
+  const wait = useRef(0);
+  const at = useMemo(() => new THREE.Vector3(), []);
+  useFrame((_state, delta) => {
+    wait.current -= delta;
+    if (wait.current > 0 || !ref.current) return;
+    wait.current = APPROACH_CHECK_S;
+    const d = ref.current.getWorldPosition(at).distanceTo(camera.position);
+    setNear((was) => d < (was ? stop : start));
+  });
+  return near;
+}
 
 /**
  * The hive's workers (one per worker block, or `meta.workers` once the hive's queen is known), foraging the
@@ -667,9 +699,14 @@ function BeeSwarm({
         : engine.listBlocks((b) => b.kind === 'bee' && b.meta?.hiveId === hive.id).length);
     };
     refresh();
-    return engine.subscribe((evt) => {
-      if (evt.block.kind === 'flower' || evt.block.kind === 'bee') refresh();
+    // A patch of land brings many flowers at once: look again after the last of them.
+    let timer = 0;
+    const stop = engine.subscribe((evt) => {
+      if (evt.block.kind !== 'flower' && evt.block.kind !== 'bee') return;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(refresh, 200);
     });
+    return () => { stop(); window.clearTimeout(timer); };
   }, [engine, hive, entrance, hive.meta?.workers]);
 
   // Room for every worker, grown in steps of eight so a new bee rarely
@@ -692,7 +729,8 @@ function BeeSwarm({
     if (!group) return;
     // Out of sight range: draw nothing and skip the flight maths.
     group.getWorldPosition(tmp.world);
-    const far = tmp.world.distanceTo(camera.position) > BEE_VIEW_M;
+    const away = tmp.world.distanceTo(camera.position);
+    const far = away > BEE_VIEW_M;
     group.visible = !far;
     if (far) return;
     if (gate(delta) === null) return;
@@ -723,7 +761,8 @@ function BeeSwarm({
     };
 
     bees.begin();
-    for (let i = 0; i < workers; i++) {
+    const out = Math.ceil(workers * Math.min(1, (BEE_VIEW_M - away) / (BEE_VIEW_M - BEE_ALL_OUT_M)));
+    for (let i = 0; i < out; i++) {
       const p = poseAt(i, now);
       if (p.phase === 'home') continue;
       const ahead = poseAt(i, now + 0.08).pos;

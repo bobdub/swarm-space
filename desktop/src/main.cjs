@@ -1,16 +1,17 @@
 'use strict'
 
 const path = require('node:path')
-const { app, BrowserWindow, Menu, session, shell } = require('electron')
+const { app, BrowserWindow, Menu, session, shell, webContents } = require('electron')
 const { APP_ORIGIN, isAppUrl, toAppUrl, isSystemLink, isAllowed, opensHere } = require('./address.cjs')
 const { Connection } = require('./connection.cjs')
 const { MintMeBridge } = require('./mintmeBridge.cjs')
 const { LocalServices } = require('./localServices.cjs')
 const { SignalingServers, findDoors } = require('./signalingServers.cjs')
 const { NodeAccount } = require('./nodeAccount.cjs')
+const { OsNode } = require('./osNode.cjs')
 const { asks, becomeNode, isNode, again } = require('./nodeMode.cjs')
 const { whenReplaced } = require('./replaced.cjs')
-const { SharingService } = require('./keepSharing.cjs')
+const { SharingService, followEngine } = require('./keepSharing.cjs')
 const swarmos = require('./swarmosLink.cjs')
 const { SwarmWindow, connectLibrary, connectSite, everyWindow, outOfSight, runningPage, showAnyWindow, windowOfPage } = require('./browserWindow.cjs')
 const { getLibrary } = require('./library.cjs')
@@ -20,6 +21,7 @@ const { connectWeb, isWebPage, isPrivatePage } = require('./webTabs.cjs')
 const { getAppUpdate } = require('./appUpdate.cjs')
 const { startNearby } = require('./nearby/index.cjs')
 const { linkPlace, pathIn, withLink, registerLinks } = require('./links.cjs')
+const { onLaterStart } = require('./oneApp.cjs')
 const { PublishingDesk, DESK_ADDRESS } = require('./publishingDesk/index.cjs')
 const { installScreenPicker } = require('./screenPicker/index.cjs')
 
@@ -129,11 +131,19 @@ async function start({ links, wanted }) {
   const nearby = SMOKE_TEST ? null : await startNearby(app, { isAppUrl, findDoors: () => findDoors(servers) })
   const desk = new PublishingDesk({ page: () => runningPage() })
   desk.openInSwarm = (place) => showAnyWindow(place)
+  const node = new OsNode({
+    origin: APP_ORIGIN,
+    lives: path.join(app.getPath('appData'), 'swarmos-engine'),
+    entries: () => webContents.getAllWebContents().filter((each) => isAppUrl(each.getURL()) && !isPrivatePage(each)).map(({ navigationHistory: pages }) =>
+      Buffer.from(pages.getEntryAtIndex(pages.getActiveIndex())?.pageState ?? '', 'base64'))
+  })
+  followEngine({ has: () => node.hasAccount(), chosen: (choice) => { void node.ask('sharing', choice) } })
   const connection = new Connection(ses, {
+    node,
     bundledDir: app.isPackaged ? path.join(process.resourcesPath, 'web') : path.join(__dirname, '../../dist'),
     savedDir: path.join(app.getPath('userData'), 'offline-copy'),
     version: app.getVersion(),
-    services: new LocalServices({ 'mintme-bridge': new MintMeBridge({ origin: APP_ORIGIN }), signaling: nearby, 'publishing-desk': desk, account: new NodeAccount(), sharing: new SharingService(outOfSight) }),
+    services: new LocalServices({ 'mintme-bridge': new MintMeBridge({ origin: APP_ORIGIN }), signaling: nearby, 'publishing-desk': desk, account: node.without(new NodeAccount()), sharing: node.sharing(new SharingService(outOfSight)), node }),
     swarmos
   })
   guardPermissions(ses)
@@ -152,7 +162,7 @@ async function start({ links, wanted }) {
 
   if (SMOKE_TEST) return smokeTest(connection)
 
-  app.on('second-instance', (_event, argv) => {
+  onLaterStart((argv) => {
     const { node, window: asked } = asks(argv)
     if (node) becomeNode(runningPage())
     if (!asked) return

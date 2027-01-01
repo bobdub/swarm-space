@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { EARTH_EPOCH_MS, SHARED_VILLAGE_ISLAND_ANCHOR, getEarthLocalSiteFrame } from '@/lib/brain/earth';
+import { EARTH_EPOCH_MS, EARTH_RADIUS, SHARED_VILLAGE_ISLAND_ANCHOR, getEarthLocalSiteFrame } from '@/lib/brain/earth';
 import { getBuilderBlockEngine } from '@/lib/brain/builderBlockEngine';
 import { VILLAGE_SITE, beeDayStart, beeGenesis, stepBees } from '@/lib/brain/evolution/beeLife';
 import { GAME_DAY_S } from '@/lib/brain/evolution/constants';
@@ -10,7 +10,7 @@ import { seedDefaultBiome } from '../natureSeed';
 import { HIVE_BODY_ID } from '../natureWorld';
 import { solarHourAt } from '../wildClock';
 import {
-  EMBER_BEE_DAY, EMBER_HIVE_DAY, EMBER_HIVE_SITE, SWARM_GATHER_S, WIND_RANGE_M, beeColonies, beeGround, clearWildHives, syncWildHives, flightOf, hostTrees, resolveWildHive, siteNormal, swarmPlaceAt, wildHiveId,
+  EMBER_BEE_DAY, EMBER_HIVE_DAY, EMBER_HIVE_SITE, HORIZON_DAY, HORIZON_M, SWARM_GATHER_S, WIND_RANGE_M, beeColonies, beeGround, clearWildHives, syncWildHives, flightOf, hostTrees, resolveWildHive, siteNormal, swarmPlaceAt, wildHiveId,
 } from '../wildHives';
 import { syncWildLand, wildPatch, wildPatchesNear, clearWildLand, isWildPieceTaken } from '../wildLand';
 import { EMBER_HIVE_ID } from '@/lib/brain/emberIsle/emberPlants';
@@ -109,6 +109,30 @@ describe('spreading over the real ground', () => {
     }
   });
 
+  it('settles past the horizon of the hive it left from that day on, and moves none of the hives founded before', () => {
+    // Somebody standing there (eyes at 3 m) sees neither the new hive nor the 6 m tree it hangs in.
+    const seen = (h: number) => EARTH_RADIUS * Math.acos(EARTH_RADIUS / (EARTH_RADIUS + h));
+    expect(HORIZON_M).toBeGreaterThan(seen(3) + seen(6));
+    const metres = (p1: readonly number[], p2: readonly number[]) => Math.acos(Math.min(1, p1[0] * p2[0] + p1[1] * p2[1] + p1[2] * p2[2])) * EARTH_RADIUS;
+    let later = p;
+    const after = founded.filter((f) => f!.colony.founded >= HORIZON_DAY);
+    while (later.day < 200) {
+      later = stepBees(later, beeGround);
+      for (const c of later.colonies) if (c.founded === later.day) after.push(flightOf(c));
+    }
+    expect(after.length).toBeGreaterThan(200);
+    // From the tree the one hangs in to the tree the other does, not from patch to patch.
+    for (const f of after) expect(metres(f!.from, f!.to)).toBeGreaterThan(HORIZON_M);
+
+    const asBefore = { ...beeGround, reach: undefined };
+    let a = beeGenesis(beeGround), b = beeGenesis(asBefore);
+    while (a.day < HORIZON_DAY - 1) { a = stepBees(a, beeGround); b = stepBees(b, asBefore); }
+    expect(a).toEqual(b);
+    const standing = new Map(a.colonies.map((c) => [c.id, c.site]));
+    a = stepBees(a, beeGround);
+    for (const c of a.colonies) if (c.founded < HORIZON_DAY) expect(standing.get(c.id)).toBe(c.site);
+  });
+
   it('lets the wind carry a swarm to other land', () => {
     const near = new Set(beeGround.near(VILLAGE_SITE, false));
     const far = beeGround.near(VILLAGE_SITE, true);
@@ -184,7 +208,7 @@ describe('a wild hive', () => {
 });
 
 describe('hive blocks', () => {
-  beforeEach(() => syncWildLand(siteNormal(site), T0));
+  beforeEach(() => { syncWildLand(siteNormal(site), T0); });
   afterEach(() => clearWildLand());
 
   it('are not remembered as a piece this player took when the bees move on', () => {
