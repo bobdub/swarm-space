@@ -3731,3 +3731,9 @@ After tending: Infinity paints, in the same paint people use. It learns where a 
 Before tending: the gardener asked where SwarmOS leans on the browser, and then to mend the one place that was broken. Written during the work, not before it.
 
 After tending: a backup still closes the browser, because an account is copied whole or not at all, but the computer finds its own way back onto SWARM when it is done. Who had left by choice is left alone. Boundary, stated plainly: this was tried with made-up windows and a real backup, not yet by hand on a computer.
+
+
+### January 2, 2027 — A lamp of its own
+Before tending: the gardener said the house had been built around its window, and that it should be the other way round. Written during the work, not before it.
+
+After tending: the lamp was lit with no window in the room. It knew its own name after a night in the dark, and a neighbour at a window took a light from it. It stands in the workshop for now. Boundary, stated plainly: nobody lives by it yet, and it has burned for minutes, not for weeks.
