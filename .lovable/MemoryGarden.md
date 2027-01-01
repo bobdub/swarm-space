@@ -3728,6 +3728,11 @@ Before tending: the gardener closed the browser and the computer stayed slow. Th
 
 After tending: a page that is stuck in a loop could keep its window open and the whole browser alive for good, and since the browser became the computer's own place on SWARM, nobody could send it away. Now it is given a few seconds and then ended, the tidying word ends it too, and a new version takes the old one's place once nobody is looking. Boundary, stated plainly: this was seen with a page that was made to hang. What made the gardener's own page hang is not known yet.
 
+### January 2, 2027 — The old loaf stays on the shelf
+Before tending: a helper wanted to add one missing loaf, and for a quarter of an hour half the shelf was bare. Written during the work, not before it.
+
+After tending: the baker used to clear the shelf before the new bread was carried in. Now all of it is carried in first, and only then it changes places with the old. If somebody stumbles, the old bread is put back. Boundary, stated plainly: this was tried on a pretend shelf, and the first real baking is still to come. It is for Swarm Browser's shelf; the one of SwarmOS is tended by another hand.
+
 ### January 1, 2027 — A porch with more than one bell
 Before tending: the gardener said that new people stood alone again, whichever door they came in by, unless somebody gave them a link. Written during the work, not before it.
 
@@ -3744,6 +3749,12 @@ After tending: water drawn over gold turns green, and the brush wipes itself cle
 Before tending: the gardener asked that Infinity learn to draw from what people draw, that it ask before showing anything to others, and that it listen to itself only once in twenty-five. Written during the work, not before it.
 
 After tending: Infinity paints, in the same paint people use. It learns where a person puts their lines and keeps the numbers, not the picture, and only if that person lets it. What it paints waits on the easel until somebody says keep. Boundary, stated plainly: it draws patterns and does not know what a rose is. Leaves and blooms are shapes it was given, not shapes it found.
+
+
+### January 2, 2027 — Not that cat, another one
+Before tending: the gardener said that Infinity should learn from a drawing and never hand it back. Written during the work, not before it.
+
+After tending: shown a sitting cat and a standing one, Infinity painted a cat with the whiskers of the first and the legs of the second. Names given in the Lab are learned with their drawings. Boundary, stated plainly: a number decides what is too near to a copy, and a number can be wrong. It can still not tell a cat from a teapot.
 
 
 ### January 2, 2027 — Shown a cat
@@ -3804,12 +3815,18 @@ Before tending: two people shared a ship and kept seven chores each, and neither
 After tending: what one of the crew does is ticked for all of them, and a day finished together is finished for each. Only the hands that did the work are paid. Boundary, stated plainly: this was tried with made-up crewmates, not yet by two people aboard, and a crewmate on an older version adds no ticks.
 
 
+
+### January 2, 2027 — What the hill hides
+Before tending: the gardener asked whether the village was painted before anybody had earned the view of it. Written during the work, not before it.
+
+After tending: it was. Every chair in the pub was painted each moment for somebody far over the horizon, and then the ground was painted on top. Now the painter asks first whether the world is in the way. Boundary, stated plainly: whoever stands in the village still sees all of it, so nothing is lighter there.
+
 ### January 2, 2027 — The ship keeps her voice down
 Before tending: the gardener said the pop-ups had not stopped. Only one voice had been lowered; the ship had a dozen more. Written during the work, not before it.
 
 After tending: everything she merely wants to mention is written in the chat. She still calls out when the air is going, or when a door will not open to your hand. Boundary, stated plainly: this is The Raven alone. The village and the rest of SWARM still speak up as they did.
 
-### January 2, 2027 — The old loaf stays on the shelf
-Before tending: a helper wanted to add one missing loaf, and for a quarter of an hour half the shelf was bare. Written during the work, not before it.
+### January 2, 2027 — The corn nobody was looking at
+Before tending: the gardener asked what made Ember's Brew so slow. Written during the work, not before it.
 
-After tending: the baker used to clear the shelf before the new bread was carried in. Now all of it is carried in first, and only then it changes places with the old. If somebody stumbles, the old bread is put back. Boundary, stated plainly: this was tried on a pretend shelf, and the first real baking is still to come. It is for Swarm Browser's shelf; the one of SwarmOS is tended by another hand.
+After tending: it was the corn and the wheat. Every stalk of every field was drawn for whoever stood at the door of the bar, where not one of them can be seen. Now only the rows in view are drawn, and the far ones more simply. Boundary, stated plainly: this was timed on a machine that draws with its processor, not on the gardener's own, so the shares are known and their frame rate is not.
