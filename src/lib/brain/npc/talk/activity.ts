@@ -8,7 +8,6 @@ import { DIG_SITE_PREFIX, STATION_SITE_PREFIX, villagePlan, type VillagePlan } f
 import { npcWalkSpeed } from '../npcTickScheduler';
 import { PUB_SITE_ID } from '../villagePub';
 import type { StationId } from '../villageCraftYard';
-import { getBuilderRenderMode } from '@/lib/brain/builderRenderModeStore';
 import { emberFolkOf, folkActivity } from '@/lib/brain/emberIsle/emberLife';
 import { listWorkSites } from '@/lib/world/baseResources';
 
@@ -83,7 +82,7 @@ export function npcActivity(npc: Npc, seconds: number): NpcActivity {
   // The one thing outside the routine: off to pick up a dropped tool.
   const detour = npc.currentDrive === 'gather' && plan.drive !== 'gather' && !npc.atPub && (!!npc.face || Math.hypot(plan.tx - npc.tx, plan.tz - npc.tz) > 1);
   const [key, { at, to, topics }] = detour ? (['tool', TOOL] as [string, Work]) : workOf(plan);
-  // Where the places are real, it is at work only once it stands there itself, not when the routine says so.
-  const there = getBuilderRenderMode() === 'light' || (!npc.face && Math.hypot(plan.tx - npc.tx, plan.tz - npc.tz) <= 1);
+  // It is at work only once it stands there itself, not when the routine says so.
+  const there = !npc.face && Math.hypot(plan.tx - npc.tx, plan.tz - npc.tz) <= 1;
   return { key, doing: plan.arrived && there && !detour ? at : to, topics };
 }

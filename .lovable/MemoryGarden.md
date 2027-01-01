@@ -1,5 +1,14 @@
 ## MemoryGarden
 
+### January 1, 2027 — To each work its own place
+Before tending: the gardener saw villagers fish in the grass and hunt where no animal stood, tools in hand. They asked
+that each go where the work is. This reflection was written while the work was under way.
+
+After tending: whoever fishes stands at the sea, whoever is thirsty walks to the pond, and a hunter goes among the hens
+and waits for one to pass. A hen it catches is gone for everyone, and the flock raises another. Boundaries, stated
+plainly: a hunter often comes home with nothing, it leaves the rooster and the last hen, and a fish from the sea is
+still not counted one by one, for players or for villagers.
+
 ### January 1, 2027 — A bucket under the waves
 Before tending: the gardener stood on the beach and saw a bucket lying in the shallows, and villagers beside it who never
 looked that way. They asked that whatever is dropped on land or in the sea be collected, and used. This reflection was

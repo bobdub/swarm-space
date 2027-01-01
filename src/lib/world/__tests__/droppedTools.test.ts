@@ -50,9 +50,9 @@ import { deriveForgedTool } from '@/lib/brain/toolForge';
 import { registerCustomTool } from '@/lib/brain/toolCatalog';
 import { POND_CENTRE, POND_RADIUS } from '@/lib/brain/nature/pond';
 import { EARTH_RADIUS, getEarthLocalSiteFrame, type Vec3 } from '@/lib/brain/earth';
-import { interact } from '@/lib/world/wetWork';
+import { dressHen, interact } from '@/lib/world/wetWork';
 import { onWorldMutation } from '@/lib/world/world.bus';
-import { _resetResourceSitesForTest, type ResourceSite } from '@/lib/world/baseResources';
+import { listWorkSites, _resetResourceSitesForTest, type ResourceSite } from '@/lib/world/baseResources';
 import { getInventory, initChemistry, _resetChemistryForTest } from '@/lib/brain/npc/npcChemistry';
 import type { Npc } from '@/lib/brain/npc/npcTypes';
 
@@ -301,10 +301,8 @@ describe('dropped tools and village NPCs', () => {
 });
 
 describe('NPCs work with the tools they own', () => {
-  const npc = { id: 'npc-1', name: 'Aria', skills: { hunt: 0.2 }, body: [] } as unknown as Npc;
-  const site = (kind: ResourceSite['kind']): ResourceSite => ({
-    id: `${kind}-0`, kind, tx: 0, tz: 0, yieldLeft: 6, yieldMax: 6, lastHarvestedAt: 0, regrowSeconds: 25,
-  });
+  const npc = { id: 'npc-1', name: 'Aria', skills: {}, body: [] } as unknown as Npc;
+  const site = (kind: ResourceSite['kind']): ResourceSite => listWorkSites().find((s) => s.kind === kind)!;
 
   beforeEach(() => {
     _resetResourceSitesForTest();
@@ -328,8 +326,8 @@ describe('NPCs work with the tools they own', () => {
   it('a knife dresses a full catch and a bucket carries more water', () => {
     const weights: number[] = [];
     const off = onWorldMutation((evt) => weights.push(evt.laborWeight));
-    expect(interact(npc, 'hunt', site('animal')).gained?.qty).toBe(1);
-    expect(interact(npc, 'hunt', site('animal'), new Set<NpcToolKind>(['whittle'])).gained?.qty).toBe(2);
+    const bare = dressHen(npc, 'hen:v0-1').gained!.qty;
+    expect(dressHen(npc, 'hen:v0-1', new Set<NpcToolKind>(['whittle'])).gained?.qty).toBe(bare * 2);
     off();
     // The knife's extra food never raises the labour weight.
     expect(weights[1]).toBe(weights[0]);
