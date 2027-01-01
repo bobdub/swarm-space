@@ -20,7 +20,7 @@ import type { LabPicture } from '@/lib/world/labPicture';
 import { classifySize } from '@/lib/brain/assetSizing';
 
 /** Atomic-mass proxy (g/mol). Mirrors prefabHouseCatalog. */
-const ATOMIC_MASS: Record<string, number> = {
+export const ATOMIC_MASS: Record<string, number> = {
   H: 1, He: 4,
   Li: 7, Be: 9, B: 11, C: 12, N: 14, O: 16, F: 19, Ne: 20,
   Na: 23, Mg: 24, Al: 27, Si: 28, P: 31, S: 32, Cl: 35, Ar: 40,
