@@ -10,8 +10,10 @@ case $arch in
   amd64)
     suffix= first=bios
     # Without KVM the processor is made up in software. Its newest instructions crash Chromium's drawing, so it is an older one.
-    computer=(qemu-system-x86_64 -accel "tcg,thread=multi" -cpu Nehalem -vga std)
-    if [ -w /dev/kvm ]; then computer=(qemu-system-x86_64 -accel kvm -cpu host -vga std); fi
+    # The display card of SwarmOS.exe (os/window/Machine.cs). Its picture lies in ordinary memory. With the usual one (std) each dot
+    # goes through to the card, which some of the computers of GitHub do so slowly that the whole desktop waits for it.
+    computer=(qemu-system-x86_64 -accel "tcg,thread=multi" -cpu Nehalem -vga virtio)
+    if [ -w /dev/kvm ]; then computer=(qemu-system-x86_64 -accel kvm -cpu host -vga virtio); fi
     # The keyboard is part of the computer.
     keyboard=()
     firmware=/usr/share/OVMF/OVMF_CODE_4M.ms.fd variables=/usr/share/OVMF/OVMF_VARS_4M.ms.fd
