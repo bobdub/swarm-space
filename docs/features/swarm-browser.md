@@ -224,12 +224,23 @@ internet for their first contact. Networks that keep their guests apart block it
 
 ## Sharing with the window closed
 
-**Keep sharing pinned sites when closed**, in the menu at the end of the toolbar, is off
-until chosen. With it, closing the last window hides it instead, and an icon by the clock
+**Keep sharing files and sites when closed**, in the menu at the end of the toolbar, is off
+until chosen. In SWARM it is *Settings, Storage, Share files when Swarm Browser is closed*. With it, closing the last window hides it instead, and an icon by the clock
 opens it again or quits. Where the desktop has no such icons, starting Swarm Browser again
 brings the window back. The page is loaded afresh as it goes out of sight, which ends any
 call, so a closed window never leaves a microphone or camera on (`src/keepSharing.cjs`,
 `src/tray.cjs`).
+
+While no window is open, two limits hold: 1 MB a second and 50 GB a calendar month, until the
+person picks others in Settings. They cover torrents, file pieces, Media Coins and the pages and
+files of sites. Small messages are neither held back nor counted, and with a window open nothing is.
+Once the month's amount is sent, nothing more goes out until the next month or until a window is opened.
+A peer whose turn would come too late is told no, so that it can ask somebody else.
+
+`swarm://local/sharing` gives the page the choice (`on`, `speed`, `data`), whether no window is open
+(`out`) and whether this is SwarmOS's node (`node`). A `POST` of SWARM's own page changes the first
+three. The app says `swarm:sharing` in the page whenever any of it changes. The page's side is
+`src/lib/p2p/backgroundSharing.ts`: until the app has answered, nothing is shared.
 
 ## As the node of SwarmOS
 
@@ -237,7 +248,8 @@ call, so a closed window never leaves a microphone or camera on (`src/keepSharin
 browser ([swarmos.md](swarmos.md), *The node*). It is the same engine, with the same page and account, so nothing competes for
 the identity. The page waits at `/sites` and the saved tabs are left as they are. Opening the browser is a second start, which
 puts the window on what runs, through the router, without loading the page afresh. If the person was first, the later
-`--node` only turns that app into the node. Closing the last window goes on out of sight, whatever *Keep sharing* says; the page
+`--node` only turns that app into the node. Closing the last window goes on out of sight, whatever *Keep sharing* says. Without that choice a node
+with no window stays on SWARM but gives no files or sites away. With or without it, it mines nothing until a window is open. The page
 is loaded afresh first, so no camera, microphone or shared screen stays on. After an update it starts again as the node, with its window.
 
 `swarm://local/account` (`nodeAccount.cjs`) is there only while the set-up of SwarmOS waits for its SWARM account. A `GET` gives the
@@ -254,7 +266,7 @@ apps at set times ([publishing-desk.md](publishing-desk.md)). It also sends whil
 ## The swarm:// local services
 
 `swarm://local/<service>` names what SWARM's page may reach on its own computer. The list is in `src/main.cjs`
-(`src/localServices.cjs`) and has four names: `mintme-bridge`, `signaling`, `publishing-desk` and `account`. The page asks the app's own address,
+(`src/localServices.cjs`) and has five names: `mintme-bridge`, `signaling`, `publishing-desk`, `account` and `sharing`. The page asks the app's own address,
 `/?local=<service>`, and is told a place on `127.0.0.1` under a word made anew at each start, open to the app's `Origin` alone.
 It names no host, port, pool or path, and is never told a password. Any other name is a 404, and an ordinary `ws://` or `wss://`
 call to `localhost` is refused as before. `/?mintme-bridge` is the older way to ask for the first, which installed releases of the site use.

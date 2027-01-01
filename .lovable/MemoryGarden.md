@@ -3688,3 +3688,9 @@ After tending: the desk stands in the browser's own room, where no page can look
 Before tending: the gardener said a person should be able to build themselves a unicycle. The world had boats and a ship among the stars, and nothing to ride on land. Written during the work, not before it.
 
 After tending: a little wood, stone and fibre makes one, and whoever made it is on it. Nobody told it how fast to go. It has the rider's own legs, a wheel that loses less to the ground than feet do, and the hill underneath. Boundary, stated plainly: how little the wheel loses and how far a rider dares to lean were chosen by hand, and nobody ever falls off.
+
+
+### January 1, 2027 — A door left on the latch
+Before tending: the gardener asked whether what they keep could still be handed to others while nobody sits at the window. The house already had somebody awake in it, who had never been asked whether they may give things away. Written during the work, not before it.
+
+After tending: there is a switch, and it is off until a person turns it. Then the files go out while the window is closed, no faster and no more than was agreed. Boundary, stated plainly: a house that sleeps or is cut off gives nothing, and the meter counts only files and sites, not the small talk between neighbours.

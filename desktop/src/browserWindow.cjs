@@ -2,13 +2,13 @@
 
 const fs = require('node:fs')
 const path = require('node:path')
-const { app, BrowserWindow, WebContentsView, clipboard, dialog, shell } = require('electron')
+const { app, BrowserWindow, Menu, WebContentsView, clipboard, dialog, shell } = require('electron')
 const { APP_ORIGIN, NEW_TAB, isAppUrl, toAppUrl, readAddress, showAddress, showPlace, isSystemLink, opensHere, keepable, pageTitle } = require('./address.cjs')
 const { Tabs, PageHistory } = require('./tabs.cjs')
 const { WebTabs, showsWeb, newPrivate } = require('./webTabs.cjs')
 const { getLibrary } = require('./library.cjs')
 const { showContextMenu, showEditMenu, showMainMenu } = require('./menus.cjs')
-const { staysOpen, stayedOpen } = require('./keepSharing.cjs')
+const { keepsSharing, sharingNow, staysOpen, stayedOpen, whenSharingChanges } = require('./keepSharing.cjs')
 const { barAtBottom, whenBarMoves } = require('./barPlace.cjs')
 const { showTray, hideTray } = require('./tray.cjs')
 const { getAppUpdate, stayWithVersion, useNewVersion } = require('./appUpdate.cjs')
@@ -62,6 +62,8 @@ class SwarmWindow {
     this.panel = null
     /** Closed by the person, and about to go on out of sight. */
     this.hiding = standby
+    /** No person has this window: what its page gives away then is their choice (keepSharing.cjs). */
+    this.out = standby
     this.standby = standby
 
     const { width, height, maximized } = savedSize()
@@ -300,6 +302,7 @@ class SwarmWindow {
    */
   goOutOfSight() {
     this.hiding = true
+    this.out = true
     // Nothing private goes on out of sight.
     this.tabs.withoutPrivate()
     if (!this.tabs.active.hasOwnPage) this.onPage = this.tabs.active
@@ -317,6 +320,8 @@ class SwarmWindow {
   comeBack() {
     this.hiding = false
     if (this.window.isDestroyed()) return
+    this.out = false
+    this.tellSharing()
     if (this.standby) this.takeUp()
     if (this.tabs.active.hasOwnPage) this.web.show(this.tabs.active)
     if (this.window.isMinimized()) this.window.restore()
@@ -332,6 +337,12 @@ class SwarmWindow {
     if (this.maximized) this.window.maximize()
     if (this.onPage.path !== OUT_OF_SIGHT) this.route(this.onPage.path, this.onPage.entry)
     else this.pageMoved(this.page.getURL(), true)
+  }
+
+  /** Tells the page whether its files may go to others. While it loads, Electron keeps this until it is there. */
+  tellSharing() {
+    if (this.page.isDestroyed() || !isAppUrl(this.page.getURL())) return
+    this.page.executeJavaScript(`dispatchEvent(new CustomEvent('swarm:sharing', { detail: ${JSON.stringify(sharingNow(this.out))} })); 0`).catch(() => {})
   }
 
   layout() {
@@ -564,7 +575,7 @@ class SwarmWindow {
     page.on('render-process-gone', async (_event, { reason }) => {
       if (reason === 'clean-exit' || window.isDestroyed()) return
       if (!window.isVisible()) {
-        // Nobody is there to ask, and pinned sites should stay available.
+        // Nobody is there to ask, and what is shared should stay available.
         if (staysOpen()) setTimeout(() => { if (!page.isDestroyed()) page.reload() }, REVIVE_MS)
         return
       }
@@ -593,6 +604,7 @@ class SwarmWindow {
       event.preventDefault()
       if (this.hiding && staysOpen()) return
       this.hiding = false
+      this.out = false
       const { width, height } = window.getNormalBounds()
       try {
         fs.writeFileSync(sizeFile(), JSON.stringify({ width, height, maximized: window.isMaximized() }))
@@ -615,6 +627,19 @@ class SwarmWindow {
 const everyWindow = (action) => BrowserWindow.getAllWindows().forEach((window) => {
   const swarm = byFrame.get(window)
   if (swarm) action(swarm)
+})
+
+/** Whether the app runs with no window open. */
+function outOfSight() {
+  let out = true
+  everyWindow((swarm) => { out &&= swarm.out })
+  return out
+}
+
+whenSharingChanges(() => {
+  const item = Menu.getApplicationMenu()?.getMenuItemById('keep-sharing')
+  if (item) item.checked = keepsSharing()
+  everyWindow((swarm) => swarm.tellSharing())
 })
 
 whenBarMoves(() => everyWindow((swarm) => { swarm.layout(); swarm.tell() }))
@@ -665,4 +690,4 @@ function connectSite(contents) {
   })
 }
 
-module.exports = { SwarmWindow, connectLibrary, connectSite, everyWindow, runningPage, showAnyWindow, windowOfPage }
+module.exports = { SwarmWindow, connectLibrary, connectSite, everyWindow, outOfSight, runningPage, showAnyWindow, windowOfPage }
