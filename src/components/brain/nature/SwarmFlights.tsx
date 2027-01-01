@@ -16,18 +16,37 @@ import { swarmPlaceAt, swarmsAt, type SwarmFlight } from '@/lib/brain/nature/wil
 const BEES = 24;
 /** A swarm further than this (m) from the camera is not drawn. */
 const VIEW_M = 160;
+/** Its bees are made when it comes this near (m), a little before that, and taken away past the second. */
+const START_M = 190;
+const STOP_M = 220;
 
+/** How far (m) from the camera a swarm is now. */
+function awayFrom(camera: THREE.Camera, flight: SwarmFlight, t: number): number {
+  const pose = getEarthPose();
+  const at = swarmPlaceAt(flight, t);
+  const up = quatRotate(pose.spinQuat, at.n);
+  const r = EARTH_RADIUS + at.height;
+  const { x, y, z } = camera.position;
+  return Math.hypot(pose.center[0] + up[0] * r - x, pose.center[1] + up[1] * r - y, pose.center[2] + up[2] * r - z);
+}
+
+/** The swarms somebody is near enough to see; those anywhere else on Earth cost nothing but this look each second. */
 export function SwarmFlights() {
+  const { camera } = useThree();
   const [flights, setFlights] = useState<SwarmFlight[]>([]);
   useEffect(() => {
     const read = () => {
-      const now = swarmsAt(getEarthPoseTime());
-      setFlights((old) => (old.length === now.length && old.every((f, i) => f === now[i]) ? old : now));
+      const t = getEarthPoseTime();
+      const flying = swarmsAt(t).map((f) => ({ f, away: awayFrom(camera, f, t) }));
+      setFlights((old) => {
+        const now = flying.filter(({ f, away }) => away < (old.includes(f) ? STOP_M : START_M)).map(({ f }) => f);
+        return old.length === now.length && old.every((f, i) => f === now[i]) ? old : now;
+      });
     };
     read();
     const timer = window.setInterval(read, 1000);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [camera]);
   return <>{flights.map((f) => <Swarm key={f.colony.id} flight={f} />)}</>;
 }
 
