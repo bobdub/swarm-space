@@ -275,7 +275,29 @@ export function openStorage(folder) {
   }
 
   const Transaction = idb.IDBTransaction.prototype
-  const { _abort: abort, _markFinished: finish } = Transaction
+  const { _abort: abort, _markFinished: finish, _start: start } = Transaction
+  // For a page that asks over a line (storageDoor.ts): its transaction waits for the next word, and not for the next moment.
+  Transaction.hold = function () { this.held = true }
+  Transaction.release = function () {
+    this.held = false
+    if (this.rests) this._start()
+  }
+  /** An upgrade is put to sleep once `upgradeneeded` was heard here, and the page has only begun then. */
+  Transaction.wake = function () { if (this.held && this._state === 'inactive') this._state = 'active' }
+  Transaction._start = function () {
+    this.rests = Boolean(this.held && this._state !== 'finished' && this._state !== 'committing' && this._requests.every(({ request }) => request.readyState === 'done'))
+    if (!this.rests) return start.call(this)
+    this._started = true
+  }
+  const exec = Transaction._execRequestAsync
+  Transaction._execRequestAsync = function (said) {
+    const request = exec.call(this, said)
+    if (this.rests) {
+      this.rests = false
+      setImmediate(() => this._start())
+    }
+    return request
+  }
   Transaction._abort = function (name) {
     this.gone = true
     return abort.call(this, name)
