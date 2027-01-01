@@ -112,3 +112,31 @@ it('a torrent is not offered or served until sharing is chosen, and is announced
   expect(sent).toHaveLength(2);
   swarm.stop();
 });
+
+it('the files of a draft wait as well, and a coin with a chain of its own is not mined', async () => {
+  await sharing.startBackgroundSharing();
+  const { AccountFiles } = await import('@/lib/account/accountFiles');
+  const sent: unknown[] = [];
+  const mesh = {
+    send: async (_channel: string, _peer: string, part: unknown) => { sent.push(JSON.parse((part as { text: string }).text)); return true; },
+    provenUserId: () => 'me', getConnectedPeerIds: () => ['p1'], onMessage: () => () => undefined,
+  } as unknown as ConstructorParameters<typeof AccountFiles>[0];
+  const files = new AccountFiles(mesh, () => 'me', { lacking: async () => [], read: async () => new Uint8Array(3), accept: async () => true } as never);
+  const want = { id: 'a', i: 0, of: 1, text: JSON.stringify({ kind: 'want', hash: 'h' }) };
+  await files.receive('p1', want);
+  expect(sent).toEqual([{ kind: 'file', hash: 'h' }]);
+  await sharing.chooseSharing({ on: true });
+  await files.receive('p1', want);
+  expect(sent[1]).toEqual({ kind: 'file', hash: 'h', data: 'AAAA' });
+  expect(sharing.sentThisMonth()).toBe(4);
+
+  const { CellSession } = await import('@/lib/blockchain/cellChain/cellSync');
+  const miningEnabled = vi.fn(() => false);
+  const transport = { selfPeerId: () => 'me', peers: () => [], send: () => undefined, onMessage: () => () => undefined, onPeersChange: () => () => undefined };
+  const cell = new CellSession('c', {} as never, transport, { signers: async () => null, miningEnabled, claimStore: null });
+  await cell.tick();
+  expect(miningEnabled).not.toHaveBeenCalled();
+  tell({ out: false });
+  await cell.tick();
+  expect(miningEnabled).toHaveBeenCalled();
+});

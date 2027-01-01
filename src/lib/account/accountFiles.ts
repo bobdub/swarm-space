@@ -12,6 +12,7 @@
  *   want  a file, by its hash
  *   file  its bytes; no `data` when it isn't here
  */
+import { sharesFiles, waitToShare } from '@/lib/p2p/backgroundSharing';
 import { networkScoped } from '@/lib/blockchain/network';
 import { arrayBufferToBase64, base64ToArrayBuffer } from '@/lib/crypto';
 import { PartInbox, sendInParts } from '@/lib/p2p/messageParts';
@@ -68,7 +69,9 @@ export class AccountFiles {
       const me = this.member();
       if (!me || !this.isOwn(peerId)) return;
       if (kind === 'want') {
-        const bytes = await this.files.read(me, hash);
+        let bytes = sharesFiles() ? await this.files.read(me, hash) : null;
+        // Without its bytes the other device asks again later.
+        if (bytes && !(await waitToShare(Math.ceil(bytes.length * 4 / 3)))) bytes = null;
         // Asked again: reading took a moment, and the link or the member may be another by now.
         if (this.member() !== me || !this.isOwn(peerId)) return;
         await sendInParts(this.mesh, FILES_CHANNEL, peerId, { kind: 'file', hash, ...(bytes && { data: arrayBufferToBase64(bytes.slice().buffer) }) });

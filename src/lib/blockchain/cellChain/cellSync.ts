@@ -13,6 +13,7 @@
  * to proven members, or to an account the owner invited, and anything from
  * anyone else is dropped.
  */
+import { minesNow } from "@/lib/p2p/backgroundSharing";
 import { base64ToArrayBuffer, computeUserId } from "@/lib/crypto";
 import { networkNow } from "@/lib/time/networkClock";
 import type { BlockSigner } from "../blockHeader";
@@ -420,7 +421,7 @@ export class CellSession {
   /** One mining attempt per beat, from this member's spot on the manifold, while the mining switch is on. */
   async tick(): Promise<SwarmBlock | null> {
     this.greet(this.transport.peers());
-    if (this.mining || !this.opts.miningEnabled?.()) return null;
+    if (this.mining || !minesNow() || !this.opts.miningEnabled?.()) return null;
     this.mining = true;
     try {
       const chain = await this.chain();
