@@ -130,9 +130,9 @@ describe('the goal and the story', () => {
     s.day();
     storySoFar(s.read()).choices[0].does.forEach(s.dispatch);
     const goals = s.read().goals.length;
-    expect(recordCrewDay(s.read, s.dispatch).clue).toBeTruthy();
+    expect(recordCrewDay(s.read, s.dispatch)?.clue).toBeTruthy();
     expect(s.read().goals).toHaveLength(goals);
-    expect(recordCrewDay(() => null, s.dispatch).clue).toBeNull();
+    expect(recordCrewDay(() => null, s.dispatch)).toBeNull();
   });
 
   it('goes from the first tasks to a heading, a clue a day, the finale and the chest', () => {

@@ -64,10 +64,10 @@ export function recordTask(read: () => Voyage | null, dispatch: (a: VoyageAction
   return { ...found, offer: !!now && courseOffered(now) && (all || !courseOffered(before)) };
 }
 
-/** A crewmate finished the day's work: the story moves on for you as well. */
-export function recordCrewDay(read: () => Voyage | null, dispatch: (a: VoyageAction) => void): Found {
+/** A crewmate finished the day's work: the story moves on for you as well. Null while the voyage is still loading: nothing was recorded. */
+export function recordCrewDay(read: () => Voyage | null, dispatch: (a: VoyageAction) => void): Found | null {
   const v = read();
-  if (!v) return { clue: null, finale: null, offer: false };
+  if (!v) return null;
   if (!gentleOn(v)) dispatch({ type: 'keepGentle', on: true });
   makeRoom(read, dispatch);
   const found = nextClue(read, dispatch);

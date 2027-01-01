@@ -55,7 +55,7 @@ it('finishes the day once for each of them, whoever does the last task', () => {
   const last: string[] = [];
   for (const [name, m] of [['ann', ann], ['bob', bob]] as const) {
     m.day.onDone((t, _now, end) => { if (end) last.push(`${name} did ${t}`); });
-    m.day.onCrewFinished(() => last.push(`${name} heard`));
+    m.day.onCrewFinished(() => last.push(`${name} heard`) > 0);
   }
   const both = () => { ann.look(T0); bob.look(T0); ann.tell(bob, T0); bob.tell(ann, T0); ann.look(T0); bob.look(T0); };
   ann.day.eat(T0);
@@ -70,6 +70,29 @@ it('finishes the day once for each of them, whoever does the last task', () => {
   ann.day.complete('sleep', T0);
   both();
   expect(last).toHaveLength(2);
+});
+
+it('keeps the finished day for a story that is still loading, past a reload and midnight', () => {
+  const ann = mate('ann');
+  const all = TASKS.map((t) => t.id);
+  let asked = 0;
+  ann.day.onCrewFinished(() => { asked++; return false; });
+  ann.day.share(all);
+  ann.day.share(all);
+  expect(asked).toBe(2);
+  const again = new ShipDayLog('ann');
+  again.sync(T0, T0 + GAME_DAY_SECONDS);
+  let ready = false;
+  let moved = 0;
+  again.onCrewFinished(() => { if (ready) moved++; return ready; });
+  again.share([]);
+  expect(moved).toBe(0);
+  ready = true;
+  again.share([]);
+  again.share([]);
+  expect(moved).toBe(1);
+  new ShipDayLog('ann').share([]);
+  expect(new ShipDayLog('ann').get()!.owed).toBe(false);
 });
 
 it('is for one voyage and one day, and never shares the check-in', () => {

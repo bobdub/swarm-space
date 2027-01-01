@@ -158,7 +158,11 @@ export function useRavenHost(variant: BrainVariant, userId: string | null, guest
       if (last) tell(found);
       else if (found.offer) toast.message('Captain Otto wants a heading from you', { id: 'raven-goal', description: 'He is in the ship log.' });
     });
-    const offCrew = day.onCrewFinished(() => tell(recordCrewDay(read, dispatch)));
+    const offCrew = day.onCrewFinished(() => {
+      const found = recordCrewDay(read, dispatch);
+      if (found) tell(found);
+      return !!found;
+    });
     return () => { offDone(); offCrew(); };
   }, [day, dispatch, owner]);
 

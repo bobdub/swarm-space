@@ -106,6 +106,8 @@ export interface ShipDay {
   done: TaskId[];
   /** What the crew have done of the seven, you included: it ticks the list and counts for the day's goal. */
   crew: TaskId[];
+  /** A crewmate finished the list, and your story has not moved on for it yet. Kept past midnight and a reload. */
+  owed: boolean;
   /** Day of the last meal from the ship's stores, and how many you have had. */
   served: number;
   meals: number;
@@ -116,7 +118,7 @@ export interface ShipDay {
 }
 
 export function freshDay(since: number, day: number): ShipDay {
-  return { since, day, done: [], crew: [], served: 0, meals: 0, slept: 0, dawns: 0 };
+  return { since, day, done: [], crew: [], owed: false, served: 0, meals: 0, slept: 0, dawns: 0 };
 }
 
 /** The day as it stands at `now`: a new voyage or a new day starts clean, but for an hour's sleep begun and not finished. */
@@ -165,7 +167,7 @@ function parse(raw: string | null): ShipDay | null {
   try {
     const d = JSON.parse(raw ?? 'null') as Partial<ShipDay> | null;
     if (!d || !isNum(d.since) || !isNum(d.day) || !isNum(d.served) || !isNum(d.meals) || !isNum(d.slept) || !Array.isArray(d.done)) return null;
-    return { since: d.since, day: d.day, served: d.served, meals: d.meals, slept: d.slept, dawns: isNum(d.dawns) ? d.dawns : 0, done: d.done.filter(isTask), crew: Array.isArray(d.crew) ? d.crew.filter(isGoalTask) : [] };
+    return { since: d.since, day: d.day, served: d.served, meals: d.meals, slept: d.slept, dawns: isNum(d.dawns) ? d.dawns : 0, done: d.done.filter(isTask), crew: Array.isArray(d.crew) ? d.crew.filter(isGoalTask) : [], owed: d.owed === true };
   } catch {
     return null;
   }
@@ -179,7 +181,7 @@ export class ShipDayLog {
   private listeners = new Set<() => void>();
   private key: string | null;
   private doers = new Set<(task: TaskId, now: number, last: boolean) => void>();
-  private finishers = new Set<() => void>();
+  private finishers = new Set<() => boolean>();
   private seen: number | null = null;
 
   constructor(userId: string | null) {
@@ -199,20 +201,26 @@ export class ShipDayLog {
     return () => { this.doers.delete(fn); };
   };
 
-  /** Called when a crewmate's work finishes the list. */
-  onCrewFinished = (fn: () => void): (() => void) => {
+  /**
+   * Called when a crewmate's work finishes the list. Return false when you cannot
+   * take it in yet (the voyage is still loading): it is asked again at each look.
+   */
+  onCrewFinished = (fn: () => boolean): (() => void) => {
     this.finishers.add(fn);
     return () => { this.finishers.delete(fn); };
   };
 
-  /** What the crew have done today. */
+  /** What the crew have done today, at each look. */
   share(tasks: readonly TaskId[]): void {
     const d = this.state;
     const fresh = d ? tasks.filter((t) => isGoalTask(t) && !d.crew.includes(t)) : [];
-    if (!d || !fresh.length) return;
-    const was = allDone(d);
-    this.set({ ...d, crew: [...d.crew, ...fresh] });
-    if (!was && allDone(this.state!)) this.finishers.forEach((fn) => fn());
+    if (d && fresh.length) {
+      const next = { ...d, crew: [...d.crew, ...fresh] };
+      this.set({ ...next, owed: d.owed || (!allDone(d) && allDone(next)) });
+    }
+    if (!this.state?.owed) return;
+    const taken = [...this.finishers].map((fn) => fn()).some(Boolean);
+    if (taken) this.set({ ...this.state, owed: false });
   }
 
   private set(next: ShipDay): void {
