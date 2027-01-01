@@ -117,10 +117,12 @@ BUSY
   # open, told it that it is the node now (desktop/src/nodeMode.cjs) and ended well.
   if /usr/lib/swarmos/node can; then
     engines() { pgrep -af '^/opt/Swarm Browser/swarm-browser( |$)' | grep -v -- ' --type='; }
-    handed_over() { systemctl --user show swarmos-node -p ActiveState -p Result -p ExecMainCode -p ExecMainStatus | sort | tr '\n' ' ' | grep -qx 'ActiveState=inactive ExecMainCode=1 ExecMainStatus=0 Result=success '; }
+    # systemd forgets a service that ended well, so this is in the journal, which needs the password: there is one from the second start on.
+    node_said() { echo zyx87654 | sudo -S -k journalctl -b -q -o cat USER_UNIT=swarmos-node.service 2> /dev/null; }
+    handed_over() { local said; said=$(node_said); grep -q '^Started ' <<< "$said" && ! grep -Eq '^Failed |Main process exited|Failed with result' <<< "$said" && ! systemctl --user is-active swarmos-node; }
     one_node() { [ "$(engines | wc -l)" = 1 ] && { engines | grep -q -- ' --node' || handed_over; }; }
     check 'the node runs, and once' within 30 one_node
-    say "node: $(engines | tr '\n' '|' | cut -c1-400)$(systemctl --user show swarmos-node -p ActiveState -p Result -p ExecMainCode -p ExecMainStatus | tr '\n' ' ')"
+    say_node="$(engines | tr '\n' '|' | cut -c1-300)"; say "node: $say_node $(node_said | tail -n 6 | tr '\n' '|' | cut -c1-500)"
   fi
   check 'the browser runs in its sandbox' sh -c 'pgrep -f "^/opt/Swarm Browser/swarm-browser.*--type=renderer" && ! pgrep -f -- "[-]-no-sandbox"'
   check 'AppArmor knows the browser' sh -c 'grep -q "^swarm-browser" /proc/$(pgrep -o -f "^/opt/Swarm Browser/swarm-browser")/attr/current'
