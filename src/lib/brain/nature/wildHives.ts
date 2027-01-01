@@ -45,12 +45,13 @@ const BIOME_TAG = 'nature.biome.v1';
 export const SWARM_RANGE_M = 160;
 export const WIND_RANGE_M = 1250;
 /**
- * From this day (2 January 2027, 12:03 UTC) a swarm settles only past the horizon of the hive it leaves: further than
+ * From this day (5 January 2027, 08:37 UTC) a swarm settles only past the horizon of the hive it leaves: further than
  * `HORIZON_M`, where somebody standing at the old hive can see neither the new one nor the tree it hangs in. So that
  * it can still find land, it also flies further. Hives founded before stay where they are: never move this day once it
- * has passed.
+ * has passed. It lies some days after the release, because a page still on the release before settles swarms by the old
+ * rule and would show other hives.
  */
-export const HORIZON_DAY = 60;
+export const HORIZON_DAY = 80;
 export const HORIZON_M = 250;
 export const HORIZON_SWARM_RANGE_M = 800;
 export const HORIZON_WIND_RANGE_M = 1700;

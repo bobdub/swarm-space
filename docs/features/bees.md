@@ -23,7 +23,7 @@ to its new tree, where it builds a hive in 20 seconds.
 A swarm settles past the horizon of the hive it leaves: 250 to 800 m away, in a
 free wild patch with at least two trees and a flower, one colony to a patch. One
 swarm in ten is caught by the wind and can come down up to 1,700 m away. The
-world holds 240 colonies at most. This holds from 2 January 2027, 12:03 UTC;
+world holds 240 colonies at most. This holds from 5 January 2027, 08:37 UTC;
 before that a swarm settled within 160 m, or 1,250 m with the wind, and the hives
 founded then stay where they are.
 
