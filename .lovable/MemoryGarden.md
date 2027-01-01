@@ -3808,3 +3808,8 @@ After tending: what one of the crew does is ticked for all of them, and a day fi
 Before tending: the gardener said the pop-ups had not stopped. Only one voice had been lowered; the ship had a dozen more. Written during the work, not before it.
 
 After tending: everything she merely wants to mention is written in the chat. She still calls out when the air is going, or when a door will not open to your hand. Boundary, stated plainly: this is The Raven alone. The village and the rest of SWARM still speak up as they did.
+
+### January 2, 2027 — The old loaf stays on the shelf
+Before tending: a helper wanted to add one missing loaf, and for a quarter of an hour half the shelf was bare. Written during the work, not before it.
+
+After tending: the baker used to clear the shelf before the new bread was carried in. Now all of it is carried in first, and only then it changes places with the old. If somebody stumbles, the old bread is put back. Boundary, stated plainly: this was tried on a pretend shelf, and the first real baking is still to come. It is for Swarm Browser's shelf; the one of SwarmOS is tended by another hand.
