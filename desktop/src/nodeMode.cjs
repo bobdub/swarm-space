@@ -27,7 +27,7 @@ function becomeNode(page) {
   page?.executeJavaScript("dispatchEvent(new Event('swarm:account')); 0").catch(() => {})
 }
 
-/** The words to start again with. */
-const again = () => [...process.argv.slice(1).filter((word) => word !== NODE && word !== SHOW && word.startsWith('--')), ...(node ? [NODE, SHOW] : [])]
+/** The words to start again with. `show` is whether the window comes back too. */
+const again = ({ show = true } = {}) => [...process.argv.slice(1).filter((word) => word !== NODE && word !== SHOW && word.startsWith('--')), ...(node ? [NODE, ...(show ? [SHOW] : [])] : [])]
 
 module.exports = { isNode, asks, becomeNode, again }

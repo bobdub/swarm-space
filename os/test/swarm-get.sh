@@ -332,6 +332,12 @@ started $outside 'swarm-browser 600'
 clean :98 -y && says '^  Swarm Browser' && says 'still open, so its cache stays' || fail "autoclean did not find the browser on SwarmOS's screen"
 ! kill -0 $inside 2> /dev/null || fail "autoclean left the browser on SwarmOS's screen open"
 kill -0 $outside && [ -d "${cache%/.cache/*}/.config/Swarm Browser/Cache" ] || fail "autoclean closed a browser outside SwarmOS, or took its cache"
+# One that hangs does not go when it is asked to.
+"${as_tester[@]}" env DISPLAY=:98 sh -c 'trap "" TERM; exec "$1" 600' - "$work/swarm-browser" & hangs=$!
+started $hangs 'swarm-browser 600'
+clean :98 -y && says 'does not answer, so it is ended' || fail "autoclean does not say that it ends a browser that hangs"
+! kill -0 $hangs 2> /dev/null || fail "autoclean left a browser that hangs"
+kill -0 $outside || fail "autoclean ended a browser outside SwarmOS"
 kill $outside $login
 cp -p "$work/desktop" /usr/lib/swarmos/desktop
 ok "autoclean asks first, and closes the browser on SwarmOS's own screen, not one on another"

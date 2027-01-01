@@ -229,7 +229,10 @@ until chosen. In SWARM it is *Settings, Storage, Share files when Swarm Browser 
 opens it again or quits. Where the desktop has no such icons, starting Swarm Browser again
 brings the window back. The page is loaded afresh as it goes out of sight, which ends any
 call, so a closed window never leaves a microphone or camera on (`src/keepSharing.cjs`,
-`src/tray.cjs`).
+`src/tray.cjs`). The tabs wait as they were, and are there again when the window is.
+
+A page that hangs never says that it may go. Closing its window or quitting gives it five seconds, and then ends it. Out of
+sight, a page that answers nothing for two minutes is ended and loaded anew.
 
 While no window is open, two limits hold: 1 MB a second and 50 GB a calendar month, until the
 person picks others in Settings. They cover torrents, file pieces, Media Coins, the pages and files of
