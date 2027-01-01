@@ -70,6 +70,13 @@ describe('remixing what was taught', () => {
     expect(paintRemix(drawings, style, 'cat', '3')).toEqual(paintRemix(drawings, style, 'cat', '3'));
   });
 
+  it('refuses a picture whose own marks bring it near the drawing again', () => {
+    for (let i = 1; i <= 40; i++) {
+      const made = paintRemix([PIC], style, 'cat', `${i}.0`);
+      if (made) expect(likeness(made.picture, PIC)).toBeLessThan(TOO_CLOSE);
+    }
+  });
+
   it('puts parts of two drawings together', () => {
     // Eyes come from one and legs from the other: more lines than either has.
     const most = Math.max(...many([sitting, standing]).map((p) => linesOf(p.picture).filter((l) => l.p.length >= 4).length));

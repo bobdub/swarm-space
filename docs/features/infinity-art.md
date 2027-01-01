@@ -55,7 +55,7 @@ bobdub, 2 January 2027: "we don't want direct reproductions". `artRemix.ts`:
 - From two or more it blends two: their large lines are matched and brought to a
   place and size in between, and the picture takes lines from both.
 - `likeness` compares where its lines are and which way they run with every
-  drawing for that prompt, also mirrored, before its own marks are counted. From
+  drawing for that prompt, also mirrored, both without its own marks and with them. From
   `TOO_CLOSE` (0.72) on the picture is refused. A slightly bent copy scores about
   0.9; remixes usually score 0.3 to 0.65. It gets 12 tries, each bolder.
 

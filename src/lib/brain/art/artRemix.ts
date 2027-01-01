@@ -7,8 +7,8 @@
  * size in between, and the picture takes lines from both.
  *
  * `likeness` says how near its lines are to a drawing it learned from, either
- * way round, without the marks it added. From `TOO_CLOSE` on a picture is not
- * shown. The same drawings, style, topic and seed always give the same picture.
+ * way round, both without the marks it added and with them. From `TOO_CLOSE` on a
+ * picture is not shown. The same drawings, style, topic and seed always give the same picture.
  */
 import { LAB_MATERIALS, type LabMaterialId } from '@/lib/remix/labMaterials';
 import { openStudioField } from '@/lib/remix/labField';
@@ -285,8 +285,8 @@ export function paintRemix(drawings: LabPicture[], style: ArtStyle, topic: strin
     i++;
   }
 
-  const subject = pictureFromStrokes(own);
-  if (!subject || drawings.some((d) => likeness(subject, d) >= TOO_CLOSE)) return null;
+  // Without its own marks, so they can't hide a copy; and with them, as it will be seen.
+  const copies = (pic: LabPicture | null) => !pic || drawings.some((d) => likeness(pic, d) >= TOO_CLOSE);
   const picture = pictureFromStrokes([...extra, ...own]);
-  return picture ? { picture, q: field.q, materials: palette } : null;
+  return !picture || copies(pictureFromStrokes(own)) || copies(picture) ? null : { picture, q: field.q, materials: palette };
 }
