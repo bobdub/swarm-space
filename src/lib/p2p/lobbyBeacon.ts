@@ -395,11 +395,13 @@ export class LobbyBeacon {
       for (const id of others.slice(0, LOBBY_DIALS_PER_LIST)) mesh.relayKnock(id, newcomerId);
     };
     // This connection may never open: what came with the dial has to do then.
+    let told: string[] | null = null;
     const unheard = setTimeout(() => {
       const hello = parseLobbyHello(conn.metadata);
       const mesh = this.ready();
       if (!hello?.wants || !mesh || this.held?.peer !== peer || hello.peerId === mesh.getPeerId() || mesh.isBlocked(hello.peerId)) return;
-      knock(mesh, hello.peerId, othersFor(mesh, hello.peerId));
+      told = othersFor(mesh, hello.peerId);
+      knock(mesh, hello.peerId, told);
     }, LOBBY_UNHEARD_MS);
     conn.on('data', (raw) => {
       const hello = parseLobbyHello(raw);
@@ -415,7 +417,7 @@ export class LobbyBeacon {
       if (!held && !hello.replace) return;
       if (held) reply.heldMs = Math.max(0, this.now() - held.since);
       if (hello.leaving) reply.covers = this.promiseToStay(hello.peerId, mesh.getPeerId());
-      if (!hello.replace) reply.peers = othersFor(mesh, hello.peerId);
+      if (!hello.replace) reply.peers = told ?? othersFor(mesh, hello.peerId); // the ones told to dial, if they were
       try { conn.send(JSON.stringify(reply)); } catch { /* ignore */ }
       // Older versions do not say whether they are looking; a holder who wants to leave mostly is not.
       if (hello.replace || !(hello.wants ?? !hello.leaving)) return;
@@ -507,7 +509,8 @@ export class LobbyBeacon {
   ): Promise<{ answered: boolean; silent: boolean; empty: number[] }> {
     const free: number[] = [];
     let answered = false;
-    let asked = false;
+    /** Asked, and neither answered nor free: also when the connection to them failed. */
+    const silent = new Set<number>();
     const mesh = this.ready();
     if (!mesh) return { answered, silent: false, empty: free };
     const selfId = mesh.getPeerId();
@@ -517,7 +520,7 @@ export class LobbyBeacon {
     await this.waitFor<void>((done) => {
       const settle = (slot: number, empty: boolean) => {
         if (!pending.delete(slot)) return;
-        if (empty) free.push(slot);
+        if (empty) { free.push(slot); silent.delete(slot); }
         if (pending.size === 0) done();
       };
       peer.on('error', (err) => {
@@ -527,12 +530,14 @@ export class LobbyBeacon {
       });
       void opened.then(() => {
         if (!this.ready()) return;
-        asked = true;
+        for (const slot of pending) silent.add(slot);
         for (const slot of [...pending]) {
           let conn: LobbyConn;
           try { conn = peer.connect(lobbySlotId(slot), { reliable: true, metadata: hello }); } catch { settle(slot, false); continue; }
           let holder: Holder | null = null;
+          let wasOpen = false;
           conn.on('open', () => {
+            wasOpen = true;
             try { conn.send(JSON.stringify(hello)); } catch { /* ignore */ }
           });
           conn.on('data', (raw) => {
@@ -540,6 +545,7 @@ export class LobbyBeacon {
             if (!answer) return;
             if (holder) { holder.reply?.(answer); return; }
             if (!pending.has(slot)) return;
+            silent.delete(slot);
             if (answer.peerId !== selfId) {
               answered = true;
               // There is more to ask: keep the connection.
@@ -553,12 +559,12 @@ export class LobbyBeacon {
             if (!holder) { try { conn.close(); } catch { /* ignore */ } }
           });
           conn.on('error', () => settle(slot, false));
-          // Closed without a word: the holder is just leaving.
-          conn.on('close', () => { settle(slot, true); holder?.reply?.(); });
+          // Closed without a word: the holder is just leaving. One that never opened says nothing about the slot.
+          conn.on('close', () => { settle(slot, wasOpen); holder?.reply?.(); });
         }
       });
     });
-    return { answered, silent: asked && pending.size > 0, empty: free };
+    return { answered, silent: silent.size > 0, empty: free };
   }
 
   /** We want to leave: ask the holders, the latest first, until one promises to stay. */

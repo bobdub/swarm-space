@@ -44,6 +44,8 @@ class FakeSignaling {
   sent: Array<{ to: string; msg: LobbyHello }> = [];
   /** No direct connection to these comes about: they only hear of the dial, over signaling. */
   unreachable = new Set<string>();
+  /** How long a dial to one of those takes to fail, as PeerJS says it: an error, then a close. */
+  failsAfterMs = Infinity;
   make = async (id: string) => { this.made.push(id); return new FakePeer(this, id); };
   slots(): number[] { return [0, 1, 2, 3].filter((i) => this.peers.has(lobbySlotId(i))); }
 }
@@ -99,7 +101,11 @@ class FakePeer extends Emitter {
       }
       const theirs = new FakeConn(this.id, this.server);
       theirs.metadata = options?.metadata;
-      if (this.server.unreachable.has(target)) { holder.emit('connection', theirs); return; }
+      if (this.server.unreachable.has(target)) {
+        holder.emit('connection', theirs);
+        if (this.server.failsAfterMs < Infinity) setTimeout(() => { mine.emit('error', { type: 'negotiation-failed' }); mine.close(); }, this.server.failsAfterMs);
+        return;
+      }
       holder.conns.push(theirs);
       mine.other = theirs;
       theirs.other = mine;
@@ -719,8 +725,9 @@ describe('lobby beacon', () => {
       await flush();
     };
 
-    it('two newcomers find each other though every slot of the first row is silent', async () => {
+    it.each([Infinity, 5_000])('two newcomers find each other though every slot of the first row is silent (dials fail after %d ms)', async (failsAfterMs) => {
       const server = new FakeSignaling();
+      server.failsAfterMs = failsAfterMs;
       await silence(server, [0, 1, 2, 3]);
       const [a, b] = [fakeMesh('peer-newcomer00a'), fakeMesh('peer-newcomer00b')];
       const lobbies = [a, b].map((mesh) => new LobbyBeacon(() => mesh, server.make));
@@ -778,6 +785,26 @@ describe('lobby beacon', () => {
       await vi.advanceTimersByTimeAsync(LOBBY_UNHEARD_MS + 10);
       expect(mesh.knocks).toEqual(['peer-newcomer001']);
       expect(mesh.relays).toEqual([['peer-friend00001', 'peer-newcomer001']]);
+      veteran.stop();
+    });
+
+    it('a late connection is told of the same peers that were told to dial', async () => {
+      const server = new FakeSignaling();
+      const mesh = fakeMesh('peer-veteran0001', Array.from({ length: 30 }, (_, i) => `peer-friend${i}`));
+      const veteran = new LobbyBeacon(() => mesh, server.make);
+      veteran.start();
+      await flush();
+      const probe = await server.make('lobbyprobe-x');
+      await flush();
+      const hello = { type: 'lobby-hello', peerId: 'peer-newcomer001', wants: true };
+      const conn = probe.connect(lobbySlotId(veteran.heldSlot()!), { metadata: hello });
+      const answers: LobbyHello[] = [];
+      conn.on('data', (raw) => answers.push(parseLobbyHello(raw)!));
+      await vi.advanceTimersByTimeAsync(LOBBY_UNHEARD_MS + 10);
+      conn.send(JSON.stringify(hello));
+      await flush();
+      expect(mesh.relays).toHaveLength(LOBBY_DIALS_PER_LIST);
+      expect(answers[0].peers!.slice(0, LOBBY_DIALS_PER_LIST)).toEqual(mesh.relays.map(([via]) => via));
       veteran.stop();
     });
   });
