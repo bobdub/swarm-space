@@ -220,6 +220,11 @@ in [land grid](land-grid.md) and [player buildings](player-buildings.md), and ho
 How it works: `src/lib/brain/groundMap.ts` reads the ground, land and buildings, `src/components/brain/groundMapDraw.ts` draws
 them, and `mapWorld` in `ship/spaceChart.ts` says which map serves. Nothing is sent or stored.
 
+A planet moves metres between a step of the physics and the frame after it, so the physics takes whoever walks on one along
+at the top of each frame (`carryAlong` in `uqrcPhysics.ts`), and `placedAt(id)` says at which pose a body's place is true.
+Read a place on another world with that pose. Read with any other, the map shakes and land can't be claimed, because the
+block under you seems to change (fixed 1 January 2027).
+
 ## A crew of seven
 
 She has seven places. The first seven aboard have them; an eighth is set down at the foot of the ramp and told she

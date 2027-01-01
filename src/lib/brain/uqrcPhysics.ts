@@ -305,6 +305,8 @@ export class UqrcPhysics {
   private causalProbeRuns = 0;
   private causalRelaxations = 0;
   private lastPose: EarthPose | null = null;
+  /** Walkers on other worlds: the pose their `pos` is true at, and that `pos`, to tell when somebody put them elsewhere. */
+  private carried = new Map<string, { pose: EarthPose; at: [number, number, number] }>();
   /** Seconds of body-time owed to the field operator (FIELD_HZ clock). */
   private fieldAccum = 0;
 
@@ -410,6 +412,40 @@ export class UqrcPhysics {
    */
   beginFrame(nowMs: number): void {
     this.frameMs = nowMs;
+    this.carryAlong(getEarthPose());
+  }
+
+  /**
+   * The pose a body's `pos` is true at: the last step's, or this frame's for a
+   * walker on another world. Read where somebody is on a moving world with this
+   * one, never with whatever pose it is by now.
+   */
+  placedAt(id: string): EarthPose {
+    const b = this.bodies.get(id);
+    return (b && this.carriedPose(b)) ?? this.lastPose ?? getEarthPose();
+  }
+
+  private carriedPose(b: Body): EarthPose | null {
+    const c = this.carried.get(b.id);
+    return c && c.at.every((v, i) => v === b.pos[i]) ? c.pose : null;
+  }
+
+  /**
+   * Take whoever walks on the Moon or a planet along to this frame. Those worlds
+   * cross the scene by many metres between a step and the frame after it, so
+   * a place read from the step would be one somewhere else on the ground, or off it.
+   */
+  private carryAlong(pose: EarthPose): void {
+    for (const b of this.bodies.values()) {
+      const f = b.footing && footingById(b.footing.id);
+      const from = this.carriedPose(b);
+      if (!f?.world || !from || from === pose) continue;
+      const end = f.frame(pose);
+      b.vel = quatRotate(pose.spinQuat, dirFromFrame(end, dirToFrame(f.frame(from), quatRotate(from.invSpinQuat, b.vel))));
+      const w = earthLocalPointToWorld(fromFrame(end, b.footing!.now), pose);
+      b.pos[0] = w[0]; b.pos[1] = w[1]; b.pos[2] = w[2];
+      this.carried.set(b.id, { pose, at: w });
+    }
   }
 
   /** How far (0..1) the frame at `nowMs` lies between the last two steps. */
@@ -495,6 +531,7 @@ export class UqrcPhysics {
 
   removeBody(id: string): void {
     this.bodies.delete(id);
+    this.carried.delete(id);
     this.airborne.delete(id);
     this.landings.delete(id);
     this.intent.delete(id);
@@ -974,7 +1011,8 @@ export class UqrcPhysics {
    * stepped inside that frame and the frame carries them (`footing.ts`). The
    * field is the Earth's and has no say there. Returns false on the Earth.
    */
-  private stepOnFooting(b: Body, prevPose: EarthPose, pose: EarthPose): boolean {
+  private stepOnFooting(b: Body, lastPose: EarthPose, pose: EarthPose): boolean {
+    const prevPose = this.carriedPose(b) ?? lastPose;
     if (!b.pos.every(Number.isFinite) || !b.vel.every(Number.isFinite)) return false;
     const from = worldToEarthLocal(b.pos, prevPose);
     const f = footingAt(from, prevPose);
@@ -1755,6 +1793,8 @@ export class UqrcPhysics {
       //     `prevLocal → local` and remap through the CURRENT frame pose,
       //     so bodies stay welded to the ground between fixed steps.
       for (const b of this.bodies.values()) {
+        if (b.footing && (b.kind === 'self' || b.kind === 'avatar')) this.carried.set(b.id, { pose, at: [...b.pos] });
+        else this.carried.delete(b.id);
         const rel: [number, number, number] = [
           b.pos[0] - pose.center[0],
           b.pos[1] - pose.center[1],
