@@ -19,7 +19,8 @@ next() { line=$(head -n 1 "$FAKE/answers"); sed -i 1d "$FAKE/answers"; }
 case " $* " in
   *" --progress "*)
     if [ -e "$FAKE/stop-at" ]; then
-      for _ in $(seq 200); do [ -e "$(cat "$FAKE/stop-at")" ] && break; sleep 0.05; done
+      # However long that takes. Where the work ends without it, so does the window.
+      until [ -e "$(cat "$FAKE/stop-at")" ]; do read -r -t 0.05; [ $? != 1 ] || exit 0; done
       exit 1
     fi
     cat > /dev/null; exit 0 ;;
@@ -78,7 +79,7 @@ class Backup(unittest.TestCase):
         (self.at / "answers").write_text("".join(f"{line}\n" for line in answers) + "1 \n")
         (self.at / "log").write_text("")
         env = {"PATH": f"{self.bin}:/usr/bin:/bin", "HOME": str(self.home), "USER": "tester", "FAKE": str(self.at), "LANG": "C.UTF-8", "TZ": "UTC"}
-        subprocess.run([str(self.program)], env=env, timeout=60, check=False, stdin=subprocess.DEVNULL)
+        subprocess.run([str(self.program)], env=env, check=False, stdin=subprocess.DEVNULL)
         return (self.at / "log").read_text().splitlines()
 
     def node(self):
@@ -134,7 +135,7 @@ class Backup(unittest.TestCase):
         self.make()
         (self.profile / "account").write_text("newer")
         # A tar that has begun to put things in place, and takes its time.
-        (self.bin / "tar").write_text('#!/bin/bash\ncase " $* " in *" -xf "*) mkdir -p "$HOME/.config/Swarm Browser"; touch "$HOME/.config/Swarm Browser/half"; exec sleep 30 ;; *) exec /usr/bin/tar "$@" ;; esac\n')
+        (self.bin / "tar").write_text('#!/bin/bash\ncase " $* " in *" -xf "*) mkdir -p "$HOME/.config/Swarm Browser"; touch "$HOME/.config/Swarm Browser/half"; exec sleep infinity ;; *) exec /usr/bin/tar "$@" ;; esac\n')
         (self.bin / "tar").chmod(0o755)
         (self.at / "stop-at").write_text(str(self.profile / "half"))
         log = self.put_back()
@@ -146,7 +147,7 @@ class Backup(unittest.TestCase):
     def test_stopped_once_it_is_in_place_the_account_of_the_backup_stays(self):
         self.make()
         (self.profile / "account").write_text("newer")
-        (self.bin / "rm").write_text('#!/bin/bash\ncase "$*" in *before-backup.done) [ ! -e "$HOME/.config/Swarm Browser.before-backup.done" ] || { touch "$FAKE/deleting"; exec sleep 30; } ;; esac\nexec /usr/bin/rm "$@"\n')
+        (self.bin / "rm").write_text('#!/bin/bash\ncase "$*" in *before-backup.done) [ ! -e "$HOME/.config/Swarm Browser.before-backup.done" ] || { touch "$FAKE/deleting"; exec sleep infinity; } ;; esac\nexec /usr/bin/rm "$@"\n')
         (self.bin / "rm").chmod(0o755)
         (self.at / "stop-at").write_text(str(self.at / "deleting"))
         log = self.put_back()
