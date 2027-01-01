@@ -79,10 +79,13 @@ export interface Line {
   onEnd(listener: () => void): void;
 }
 
-/** Speaks in values over a line (`failed` hears what could not be said), and keeps their order though a key takes a moment to write. */
+/**
+ * Speaks in values over a line (`failed` hears what could not be said), and keeps their order though a key takes a moment to
+ * write. What `hear` starts is not waited for: a long answer must not hold up what is said after it.
+ */
 export function speak<Said, Heard>(line: Line, hear: (said: Heard) => void, failed: (error: unknown, said?: Said) => void): (said: Said) => void {
   let outbox = Promise.resolve();
   let inbox = Promise.resolve();
-  line.onText((text) => { inbox = inbox.then(async () => hear(await decode(text) as Heard)).catch(failed); });
+  line.onText((text) => { inbox = inbox.then(async () => { hear(await decode(text) as Heard); }).catch(failed); });
   return (said) => { outbox = outbox.then(async () => line.send(await encode(said))).catch((error) => failed(error, said)); };
 }

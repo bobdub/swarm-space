@@ -11,7 +11,7 @@ const CALLS = new Set<string>([...ASK, ...TELL, ...TRY, ...NUMBERED])
 export function serveMesh(line: Line, mesh: StandaloneSwarmMesh): void {
   const said = new Map<string, string>()
   const channels = new Map<string, () => void>()
-  const say = speak<MeshAnswer, MeshAsk>(line, take, (error, unsaid) => {
+  const say = speak<MeshAnswer, MeshAsk>(line, (asked) => { void take(asked) }, (error, unsaid) => {
     if (unsaid?.say === 'result') say({ say: 'result', r: unsaid.r, error: (error as Error).message })
     else console.error('[mesh] The page was not understood:', error)
   })
