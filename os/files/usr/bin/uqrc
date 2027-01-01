@@ -43,6 +43,19 @@ def call(request, patience=0.5):
         return None
 
 
+def absent():
+    """Why nothing answered. A computer that is very busy is no reason to say that the manifold is not there."""
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as link:
+            link.settimeout(0.5)
+            link.connect(DOOR)
+        return "The manifold runs, but did not answer in time: the computer is very busy."
+    except BlockingIOError:
+        return "The manifold runs, but did not answer in time: the computer is very busy."
+    except OSError:
+        return "The manifold is not running. This starts it: sudo systemctl start swarmos-uqrc"
+
+
 def number(words, at, otherwise):
     try:
         return float(words[at])
@@ -63,7 +76,7 @@ def bar(level, width=10):
 def show():
     state = call({"op": "state"}, patience=2)
     if not isinstance(state, dict) or "synapses" not in state:
-        return "The manifold is not running. Everything works without it:\nnothing waits for its answer.\n"
+        return absent() + "\nEverything works without it: nothing waits for its answer.\n"
     gates = state["gates"]
     lines = [
         f"Q_Score {state['q']:.4f}    pressure on the lattice {state['context']:.4f}    steps {state['ticks']}",

@@ -655,6 +655,8 @@ HANDS
   check 'swarm-get autoclean names it, and closes nothing unasked' sh -c 'echo zyx87654 | sudo -S -k swarm-get autoclean > /tmp/clean.said; grep -qi "^  .*galculator" /tmp/clean.said && grep -q "Nothing was closed or cleared" /tmp/clean.said && pgrep -x galculator && pgrep -x swarm-browser'
   check 'and after a yes it closes all of it, the browser too' sh -c 'echo zyx87654 | sudo -S -k swarm-get autoclean -y > /tmp/clean.said; grep -q "^Freed: " /tmp/clean.said && ! pgrep -x galculator && ! pgrep -x swarm-browser'
   say "autoclean said: $(tr '\n' '|' < /tmp/clean.said | cut -c1-400)"
+  sleep 15 # longer than RestartSec in swarmos-node.service
+  check 'and nothing starts the browser again' sh -c '! pgrep -x swarm-browser && ! systemctl --user is-active swarmos-node'
   check 'but not the bar' pgrep -x tint2
   [ -e "$HOME/installed-from-here" ] && say 'this is the stick it was installed from'
   [ -e /etc/swarmos-first-start ] && say 'files of the first image are there'

@@ -138,6 +138,14 @@ async function main() {
   const elsewhere = http.createServer((_request, response) => { reached++; response.end('{}') }).listen(0, '127.0.0.1')
   const here = http.createServer((_request, response) => { response.writeHead(307, { location: `http://127.0.0.1:${elsewhere.address().port}/` }).end() }).listen(0, '127.0.0.1')
   await until('the servers', () => elsewhere.listening && here.listening)
+  // The app does not start anew by itself (replaced.cjs) while somebody works here, or while posts wait for an open vault.
+  const inUse = [desk.inUse]
+  desk.close()
+  await until('the window to close', () => desk.window === null)
+  inUse.push(desk.inUse)
+  desk.vault.lock()
+  inUse.push(desk.inUse)
+  assert.deepEqual(inUse, [true, true, false])
   const refused = await session.fromPartition('publishing-desk-out')
     .fetch(`http://127.0.0.1:${here.address().port}/`, { method: 'POST', body: '{}', redirect: 'error', headers: { 'X-API-KEY': SECRET } }).then(() => false, () => true)
 

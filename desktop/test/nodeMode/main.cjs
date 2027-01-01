@@ -23,7 +23,7 @@ const { Connection } = require('../../src/connection.cjs')
 const { LocalServices } = require('../../src/localServices.cjs')
 const { NodeAccount } = require('../../src/nodeAccount.cjs')
 const { becomeNode } = require('../../src/nodeMode.cjs')
-const { SwarmWindow, runningPage, showAnyWindow } = require('../../src/browserWindow.cjs')
+const { PATIENCE, SwarmWindow, runningPage, showAnyWindow } = require('../../src/browserWindow.cjs')
 const { getLibrary } = require('../../src/library.cjs')
 
 /** Waits as long as it takes: runElectron.cjs ends what never comes. */
@@ -93,6 +93,32 @@ async function main() {
   await until(() => swarm.window.isDestroyed() || !swarm.window.isVisible())
   seen.stays = !swarm.window.isDestroyed()
 
+  // Its tabs are there again, though the page was at another place meanwhile.
+  showAnyWindow()
+  await until(() => at() === '/feed')
+  seen.again = getLibrary().savedTabs()
+
+  // A page that hangs answers nothing. Its window closes all the same, and the node goes on with a page that works.
+  const hang = (page) => new Promise((hangs) => {
+    page.on('console-message', ({ message }) => { if (message === 'hangs') hangs() })
+    page.executeJavaScript('console.log("hangs"); for (;;);').catch(() => {})
+  })
+  PATIENCE.closing = 500
+  await hang(swarm.page)
+  swarm.window.close()
+  await until(() => !swarm.window.isVisible())
+  seen.hung = [at(), await swarm.page.executeJavaScript('1 + 1'), swarm.window.isDestroyed()]
+
+  // One that hangs while nobody sees it is ended too.
+  PATIENCE.outOfSight = 400
+  const unseen = new SwarmWindow(connection, `${APP_ORIGIN}/`, { standby: true })
+  const gone = new Promise((done) => unseen.page.once('render-process-gone', done))
+  await until(() => unseen.page.getURL() && !unseen.page.isLoadingMainFrame())
+  await hang(unseen.page)
+  await gone
+  seen.unseen = true
+  unseen.window.destroy()
+
   // SwarmOS opens the browser right after it started the node: nothing is asked for before the connection answers for the page.
   let answers
   const late = new SwarmWindow({ watch: (page) => new Promise((done) => { answers = done }).then(() => connection.watch(page)) }, `${APP_ORIGIN}/`, { saved: kept, standby: true })
@@ -105,8 +131,11 @@ async function main() {
   answers()
   await until(() => late.page.getURL() === `${APP_ORIGIN}/feed` && !late.page.isLoadingMainFrame())
   seen.late = late.window.isVisible()
-  console.log(`RESULT ${JSON.stringify(seen)}`)
-  app.exit(0)
+
+  // And the app can be quit while a page hangs.
+  app.once('will-quit', () => console.log(`RESULT ${JSON.stringify(seen)}`))
+  await hang(late.page)
+  app.quit()
 }
 
 app.whenReady().then(main).catch((error) => {

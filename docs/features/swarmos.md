@@ -192,6 +192,10 @@ A newer version is written to the stick the same way. The account stays (below),
     identity's key, as at any sign-up. Then the file goes. An account that is there already is never replaced.
   - **One password stays one.** When the account's password is changed in SWARM, SwarmOS asks whether to use the new one at the start and
     for `sudo` too (`swarm-account`, `follow`). Changed under *Settings, Password*, only SwarmOS has the new one, and that window says so.
+  - **It never holds the computer up.** A page that hangs is ended when its window is closed, and also when nobody sees it
+    (`PATIENCE` in `desktop/src/browserWindow.cjs`). A browser that can't start is tried four times in ten minutes, not for ever.
+  - **A new version** takes the place of the one that runs, which starts anew by itself once no window is open
+    (`desktop/src/replaced.cjs`). The browser's own package brings its AppArmor profile and loads it.
   - **SwarmOS in use before this** keeps its accounts as they are, with the offer to link them (below). Its node runs too.
   - The browser and SwarmOS are updated apart from each other. With a browser from before this, the set-up offers the sign-up in the browser.
 - **Signaling** (`swarmos-signaling.service`, `signaling`), which bobdub asked for on 31 December 2026, starts with SwarmOS and
@@ -381,7 +385,8 @@ now, as bobdub asked on 29 December 2026: nothing here installs an older version
   `autoremove`, no `clean`, no mending of the system's packages. Swarm Browser also updates itself; `upgrade` is the same
   from the terminal, for it and for every app we build later.
 - `autoclean` clears thumbnails and Swarm Browser's cache folders (`Cache`, `Code Cache`, `GPUCache`) once the browser is
-  closed. The account beside them is never touched. Swarm Browser is opened again from the bar.
+  closed. The account beside them is never touched. Swarm Browser is opened again from the bar. The node ends with it, and
+  starts again with the next start. A browser that does not answer within 15 seconds is ended, unless it has a question open.
 - The packages' list is `swarmos-app.json` on the release `swarmos`
   (`{"app":"swarmos-app","version":"YYYY.MM.DD.HHMM","files":{name: sha256}}`, made like the browser's list). Until it is
   published, `update` says so.

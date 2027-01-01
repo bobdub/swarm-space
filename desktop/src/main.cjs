@@ -1,14 +1,15 @@
 'use strict'
 
 const path = require('node:path')
-const { app, Menu, session, shell } = require('electron')
+const { app, BrowserWindow, Menu, session, shell } = require('electron')
 const { APP_ORIGIN, isAppUrl, toAppUrl, isSystemLink, isAllowed, opensHere } = require('./address.cjs')
 const { Connection } = require('./connection.cjs')
 const { MintMeBridge } = require('./mintmeBridge.cjs')
 const { LocalServices } = require('./localServices.cjs')
 const { SignalingServers, findDoors } = require('./signalingServers.cjs')
 const { NodeAccount } = require('./nodeAccount.cjs')
-const { asks, becomeNode } = require('./nodeMode.cjs')
+const { asks, becomeNode, isNode, again } = require('./nodeMode.cjs')
+const { whenReplaced } = require('./replaced.cjs')
 const { SharingService } = require('./keepSharing.cjs')
 const swarmos = require('./swarmosLink.cjs')
 const { SwarmWindow, connectLibrary, connectSite, everyWindow, outOfSight, runningPage, showAnyWindow, windowOfPage } = require('./browserWindow.cjs')
@@ -173,6 +174,15 @@ async function start({ links, wanted }) {
   app.on('browser-window-created', (_event, each) => each.once('closed', () => setImmediate(() => { if (!runningPage()) desk.close() })))
   window.once('closed', () => setImmediate(() => { if (!runningPage()) desk.close() }))
   stayUpToDate(connection, { showMenu })
+  whenReplaced({
+    // The Desk and the small windows can stay open after the browser's own have gone.
+    isFree: () => isNode() && outOfSight() && !desk.inUse
+      && !BrowserWindow.getAllWindows().some((each) => each.isVisible() || each.isMinimized()),
+    startAnew: () => {
+      app.relaunch({ args: again({ show: false }) })
+      app.quit()
+    }
+  })
 }
 
 app.on('window-all-closed', () => app.quit())
