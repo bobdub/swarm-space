@@ -72,8 +72,8 @@ scheduleIdle(() => {
 // ── SwarmOS — its set-up makes one account for the computer and for SWARM, and
 // this page makes the identity that goes with it. Elsewhere this does nothing.
 void import('./lib/app/nodeAccount')
-  .then((m) => m.makeNodeAccount())
-  .catch((err) => console.warn('[main] the account of SwarmOS was not made', err));
+  .then((m) => m.startNodeAccount())
+  .catch((err) => console.warn('[main] the account of SwarmOS failed', err));
 
 // ── SwarmOS — a member who is signed in already is offered, once, to open the
 // computer with this account too. Elsewhere this does nothing.

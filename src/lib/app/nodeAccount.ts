@@ -67,3 +67,13 @@ export async function makeNodeAccount(): Promise<void> {
     await say({ made: true });
   });
 }
+
+/**
+ * Asks now, and again when the app says so: somebody may have opened the browser while the set-up was still on screen.
+ * The app's word is listened for first, so an account that comes to wait in between is not missed.
+ */
+export function startNodeAccount(): void {
+  const make = () => void makeNodeAccount().catch((error) => console.warn('[nodeAccount] The account was not made:', error));
+  window.addEventListener('swarm:account', make);
+  make();
+}

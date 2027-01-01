@@ -245,6 +245,7 @@ name. A `POST` with a salt of 16 bytes and 200,000 or 250,000 rounds gives the A
 password itself, and `{"made": true}` or `false` ends it. The page's side is `src/lib/app/nodeAccount.ts`, and
 what it stores is what a sign-up stores. A private tab and a page of any other address get nothing.
 As with any account, the page holds the identity's key once it has made it.
+The page asks when it loads, and again when the node starts while the browser is open already (`swarm:account`).
 
 ## Publishing Desk
 
