@@ -246,8 +246,10 @@ told. Someone who drops out while she is under way is put back aboard when they 
 lasts, up to a day, if there is still room. With nobody left aboard it lasts 5 minutes, unless her anchor is down. Walking off while she stands gives your place up, and so does the
 button below.
 
-Who comes aboard and who leaves is told in the Brain's chat, never in a pop-up, and only once it has lasted 5 seconds, so a
-crewmate with a shaky connection makes no news. Each device writes those lines for its own player; they are not sent.
+The ship's news is told in the Brain's chat, never in a pop-up: who comes aboard or leaves, who has the controls, the autopilot,
+the anchor, a crewmate turned ghost, tasks, Credits and the new day. What can flicker with a shaky connection is told only once
+it has lasted 5 seconds. A pop-up is kept for what you must act on at once (air, power or heat running out, nowhere to land
+while you fly her) and for an answer to what you just did (the ship is full, a door is shut, you are back in the village). Each device writes those lines for its own player; they are not sent.
 
 **The button by the back door** takes you home to the village circle while she stands on the ground. Hold it. Its
 sign says VILLAGE there and SPACEWALK from the moment she lifts off. In the air it stays shut and the tavern door is
@@ -387,7 +389,7 @@ seconds later, once that is settled.
   device from what each person sends in `rd` (when they came aboard, what they hold and since when).
 - `src/lib/raven/ship/crewTasks.ts`: the tasks the crew have done today on this voyage, passed on in presence (`rt`) by
   everyone aboard. Older versions neither send nor show them.
-- `src/lib/raven/ship/crewNews.ts`: when somebody coming or going has lasted long enough to be told in the chat.
+- `src/lib/raven/ship/crewNews.ts`: when a change aboard has lasted long enough to be told in the chat.
 - `src/lib/raven/ship/crewCalendar.ts`: the year's checked days and who has today's, passed on in presence (`rn`).
 - `src/components/brain/raven/ship/monthArt.ts`: the 13 month pictures, drawn from shapes, on `CalendarBoard.tsx`.
   Days are only ever added, and the earliest check-off wins.

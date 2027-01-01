@@ -76,7 +76,7 @@ export interface RavenHost {
   /** The bunk room's DWMW screen. */
   screen: ScreenState;
   setScreen: (screen: ScreenState) => void;
-  /** Who came aboard and who left, for this player's own chat. Never sent. */
+  /** The ship's news, for this player's own chat. Never sent. */
   news: BrainChatLine[];
   tell: (text: string) => void;
 }
@@ -142,29 +142,29 @@ export function useRavenHost(variant: BrainVariant, userId: string | null, guest
     const raven = getRaven();
     raven?.supplies.done(task, now);
     void purse.pay(task, now, inCompany()).then((paid) => {
-      if (paid) toast.success(`+${paid} Credits`, { id: 'raven-paid', description: task === 'morning' ? 'Good morning.' : task === 'sleep' ? `That makes ${purse.today(now)} today.` : undefined });
+      if (paid) tell(`You earned ${paid} Credits.${task === 'morning' ? ' Good morning.' : task === 'sleep' ? ` That makes ${purse.today(now)} today.` : ''}`);
     }, unpaid);
-  }), [day, purse]);
+  }), [day, purse, tell]);
 
   // It also lights a star, and a day with every task done moves the story on.
   const { dispatch, owner } = log;
   useEffect(() => {
     const read = () => playerStore(owner).getSnapshot().voyage;
-    const tell = ({ clue, finale, offer }: Found) => toast.success('Every task done today', { id: 'raven-goal', description: finale ?? clue ?? (offer ? 'Captain Otto wants a heading from you. He is in the ship log.' : 'A new goal comes at midnight.') });
+    const tellDay = ({ clue, finale, offer }: Found) => tell(`Every task done today. ${finale ?? clue ?? (offer ? 'Captain Otto wants a heading from you. He is in the ship log.' : 'A new goal comes at midnight.')}`);
     const offDone = day.onDone((task, _now, last) => {
       const done = TASKS.find((t) => t.id === task);
       if (!done) return;
       const found = recordTask(read, dispatch, done.label, last);
-      if (last) tell(found);
-      else if (found.offer) toast.message('Captain Otto wants a heading from you', { id: 'raven-goal', description: 'He is in the ship log.' });
+      if (last) tellDay(found);
+      else if (found.offer) tell('Captain Otto wants a heading from you. He is in the ship log.');
     });
     const offCrew = day.onCrewFinished(() => {
       const found = recordCrewDay(read, dispatch);
-      if (found) tell(found);
+      if (found) tellDay(found);
       return !!found;
     });
     return () => { offDone(); offCrew(); };
-  }, [day, dispatch, owner]);
+  }, [day, dispatch, owner, tell]);
 
   // Checking off the crew's calendar pays the one whose mark stands.
   useEffect(() => {
@@ -173,12 +173,12 @@ export function useRavenHost(variant: BrainVariant, userId: string | null, guest
       const now = getEarthPoseTime();
       const due = getRaven()?.calendar.due(now);
       if (due) void purse.payCalendar(due, now).then((paid) => {
-        if (paid) toast.success(`+${paid} Credits`, { id: 'raven-paid', description: 'You checked off the crew’s calendar today.' });
+        if (paid) tell(`You earned ${paid} Credits for checking off the crew’s calendar today.`);
       }, unpaid);
     };
     const id = window.setInterval(look, 1000);
     return () => window.clearInterval(id);
-  }, [purse]);
+  }, [purse, tell]);
 
   // The crew notice what you do anywhere in the world, aboard or not.
   useEffect(() => {
@@ -282,7 +282,7 @@ export function RavenWorld({ host, selfId, busy, toVillage }: { host: RavenHost;
           <ShipLife
             whereAmI={whereAmI} voyage={voyage} mind={host.mind} flight={raven} day={host.day} onWork={setWork} onHome={goHome}
             logOpen={host.logOpen} onOpenLog={host.openLog} onCloseLog={host.closeLog} busy={busy || host.screen === 'max'}
-            onTavern={tavern} screen={host.screen} setScreen={host.setScreen}
+            onTavern={tavern} onNews={host.tell} screen={host.screen} setScreen={host.setScreen}
           />
           <Ropes raven={raven} />
         </group>
@@ -301,7 +301,7 @@ export function RavenHud({ host, mobile, toVillage }: { host: RavenHost; mobile:
 function Hud({ raven, host, flying, mobile, toVillage }: { raven: RavenFlight; host: RavenHost; flying: boolean; mobile: boolean; toVillage: () => void }) {
   const outside = useOnRope();
   const seen = useCrewWatch(raven, host.tell);
-  useSurvival(raven, host.day, toVillage);
+  useSurvival(raven, host.day, toVillage, host.tell);
   // One card open at a time; both start folded on a small screen.
   const [card, setCard] = useState<'day' | 'crew' | null>(() => (!mobile && window.innerHeight > 720 ? 'day' : null));
   const toggle = (id: 'day' | 'crew') => () => setCard((c) => (c === id ? null : id));

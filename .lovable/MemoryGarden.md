@@ -3785,8 +3785,15 @@ Before tending: the gardener and a friend were flying The Raven together, and ne
 
 After tending: each friend is set down where the ship was when the world last took a step, not where the sky has turned to since, so they stay aboard out among the stars. Boundary, stated plainly: this was tried with two made-up players and the game's own physics, not yet by two people on two devices, and each of them needs the new version to see the other.
 
+
+
 ### January 2, 2027 — One list on the galley wall
 Before tending: two people shared a ship and kept seven chores each, and neither could see what the other had done. Written during the work, not before it.
 
 After tending: what one of the crew does is ticked for all of them, and a day finished together is finished for each. Only the hands that did the work are paid. Boundary, stated plainly: this was tried with made-up crewmates, not yet by two people aboard, and a crewmate on an older version adds no ticks.
 
+
+### January 2, 2027 — The ship keeps her voice down
+Before tending: the gardener said the pop-ups had not stopped. Only one voice had been lowered; the ship had a dozen more. Written during the work, not before it.
+
+After tending: everything she merely wants to mention is written in the chat. She still calls out when the air is going, or when a door will not open to your hand. Boundary, stated plainly: this is The Raven alone. The village and the rest of SWARM still speak up as they did.
