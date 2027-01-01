@@ -179,6 +179,16 @@ jobs:
           shopt -s nullglob
           for picture in os/dist/test/*.ppm; do convert "$picture" "${picture%.ppm}.png"; done
 
+      # As in swarmos-arm64.yml: `base64 -d` turns the lines of one picture back into its PNG.
+      - name: Write the picture of a start that got stuck into the log
+        if: failure()
+        run: |
+          shopt -s nullglob
+          for picture in os/dist/test/*-stuck.png; do
+            convert "$picture" -colors 16 -strip /tmp/picture.png
+            base64 -w 4000 /tmp/picture.png | sed "s/^/picture $(basename "$picture" .png) /"
+          done
+
       - name: Write the pictures of the first start into the log
         if: always() && inputs.show
         run: |

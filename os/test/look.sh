@@ -19,6 +19,14 @@ exec bash <<'LOOK'
   # Whether a window has these words in its name.
   shown() { for id in $(xprop -root _NET_CLIENT_LIST | grep -o '0x[0-9a-f]*'); do xprop -id "$id" _NET_WM_NAME; done | grep -q "$@"; }
   say "$(. /etc/os-release; echo "$PRETTY_NAME")"
+  # Where this stops without a word, boot.sh only sees that nothing comes any more. So shortly before boot.sh gives up, something
+  # of its own, which outlives this shell, tells what there is: programs, memory and the last words of the system.
+  cat > /tmp/stalled <<'STALLED'
+exec 3> /dev/tcp/10.0.2.100/7
+{ echo "the test began $(ps -o etime= -p "$1" || echo 'and is gone, long') ago"; free -m; ps -ww -eo pid,ppid,stat,wchan:20,etimes,rss,args --forest | grep -v ' \[.*\]$'
+  echo zyx87654 | sudo -S -k journalctl -b --no-pager -n 80 -o short-monotonic; } 2>&1 | cut -c1-240 | sed 's/^/swarmos-test: stalled: /' >&3
+STALLED
+  systemd-run --user --quiet --unit=swarmos-test-stalled --on-active=$((slow > 1 ? 4800 : 1260)) bash /tmp/stalled $$
   # Nobody touches this computer while the test runs, and a screen that went dark and locked could not be looked at.
   dark_after() { xset q | grep -Eq "timeout: +$1 " && xset q | grep -Eq "Standby: $1 +Suspend: $1 +Off: $1$"; }
   check 'the screen does not go dark by itself' within 60 dark_after 0
@@ -660,6 +668,7 @@ HANDS
   check 'but not the bar' pgrep -x tint2
   [ -e "$HOME/installed-from-here" ] && say 'this is the stick it was installed from'
   [ -e /etc/swarmos-first-start ] && say 'files of the first image are there'
+  systemctl --user stop swarmos-test-stalled.timer
   sync
   say end
 LOOK
