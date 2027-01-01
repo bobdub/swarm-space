@@ -1,5 +1,7 @@
-import { createLocalAccount, getCachedPrivateKey, listRealAccounts, opensAccount } from '@/lib/auth';
+import { createLocalAccount, getCachedPrivateKey, getCurrentUser, listRealAccounts, opensAccount } from '@/lib/auth';
 import { arrayBufferToBase64, importKeyRaw } from '@/lib/crypto';
+import { isGuestUser } from '@/lib/preview/guestAccess';
+import { refreshIdentity } from '@/lib/session/refreshAfterMerge';
 import { ensureSessionRestore } from '@/lib/session/sessionStore';
 
 /** Swarm Browser's own address, which only the app answers (desktop/src/connection.cjs). */
@@ -49,6 +51,7 @@ export async function makeNodeAccount(): Promise<void> {
       await say({ made: Boolean(namesake && await opensAccount(namesake, keyFor)) });
       return;
     }
+    const wasGuest = isGuestUser(getCurrentUser());
     const user = await createLocalAccount(name, name, keyFor);
     try {
       localStorage.setItem('flux_storage_consent', 'granted');
@@ -65,6 +68,8 @@ export async function makeNodeAccount(): Promise<void> {
       console.warn('[nodeAccount] The recovery vault waits for the next sign-in:', error);
     }
     await say({ made: true });
+    // The page may be in a room or a call as the guest, and would go on as one there.
+    if (wasGuest) await refreshIdentity();
   });
 }
 
