@@ -3755,6 +3755,11 @@ Before tending: a helper saw a computer start with an empty screen, once, and co
 
 After tending: two came to the same door in the same breath. One got in, and the other was sent away by the doorman, who told nobody inside that somebody had asked for a window. Now whoever is sent away says it twice, and inside it counts once. Boundary, stated plainly: this was caught by starting a real SwarmOS over and over, and then made to happen every time. It was not seen on the gardener's own computer.
 
+### January 2, 2027 — One at a time, please
+Before tending: another helper sent word of a computer where two had moved into the same room, and neither knew of the other. Written during the work, not before it.
+
+After tending: a lodger who left in a hurry had left the lock hanging. Two newcomers both saw that it was an old one. The first took it down and hung up a new one, and the second took that down as well. Now they queue, and only the one in front may touch the lock. Boundary, stated plainly: this was made to happen here and then no longer could. Whether it is what happened on that other computer, its notes do not say for certain.
+
 ### January 1, 2027 — A porch with more than one bell
 Before tending: the gardener said that new people stood alone again, whichever door they came in by, unless somebody gave them a link. Written during the work, not before it.
 

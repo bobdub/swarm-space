@@ -11,6 +11,7 @@ const { settleAddress } = require('./move/move.cjs')
 const { startAppUpdate } = require('./appUpdate.cjs')
 const { asks, becomeNode } = require('./nodeMode.cjs')
 const { isOnlyApp, onLaterStart } = require('./oneApp.cjs')
+const { inTurn } = require('./inTurn.cjs')
 
 const SMOKE_TEST = process.argv.includes('--smoke-test')
 
@@ -74,11 +75,12 @@ async function start() {
   }
 }
 
-if (SMOKE_TEST || isOnlyApp(app)) {
-  start().catch((error) => {
-    console.error(error)
-    app.exit(1)
-  })
-} else {
-  app.quit()
+async function run() {
+  if (SMOKE_TEST || await inTurn(app.getPath('userData'), () => isOnlyApp(app))) await start()
+  else app.quit()
 }
+
+run().catch((error) => {
+  console.error(error)
+  app.exit(1)
+})
