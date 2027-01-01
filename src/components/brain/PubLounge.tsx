@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
+import { Still, StillYard } from '@/components/brain/Still';
 import { Lamp } from '@/components/brain/Lamp';
 import { useBarLightsOn } from '@/lib/brain/barLightsStore';
 import { usePubScreen } from '@/lib/pub/pubScreenStore';
@@ -160,9 +161,10 @@ export function PubLounge() {
   const D = THREE.DoubleSide;
   return (
     <group>
+      <LoungeSign on={showing} />
+      <Still of={lightsOn}>
       <Stairs />
       <Rails />
-      <LoungeSign on={showing} />
 
       {/* The wall to the arcade, open at its doorway */}
       <Box r={0} f={(DOORWAY.north + LOUNGE.north) / 2} y={wallY} size={[T, LOUNGE_WALL_H, LOUNGE.north - DOORWAY.north]} color={WALL} side={D} />
@@ -200,6 +202,7 @@ export function PubLounge() {
       {lightsOn && (
         <Lamp position={[-4.6, LOUNGE_FLOOR + LOUNGE_WALL_H - 0.35, SCREEN_F]} color={LAMP} intensity={16} distance={18} decay={1.4} />
       )}
+      </Still>
     </group>
   );
 }

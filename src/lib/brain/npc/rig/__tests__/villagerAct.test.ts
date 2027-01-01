@@ -5,7 +5,9 @@ import type { Npc } from '../../npcTypes';
 import { VILLAGE_CENTRE } from '../../villageSite';
 import { bartenderOn, partyOn, pubSpot, type PubRole } from '../../villagePub';
 import { villagerSeconds } from '../../villageSchedule';
-import { listResourceSites } from '@/lib/world/baseResources';
+import { listWorkSites } from '@/lib/world/baseResources';
+import { getHens, henPoseAt } from '@/lib/brain/land/chickens';
+import { normalToTangent } from '@/lib/world/landGrid';
 import { toolInHand, villagerAct } from '../villagerAct';
 
 function npc(over: Partial<Npc> = {}): Npc {
@@ -24,7 +26,7 @@ const inPub = (name: string, role: PubRole, phase: number, hour: number) => {
 
 describe('villagerAct', () => {
   it('chops with an axe and picks without one, turned to the wood', () => {
-    const wood = listResourceSites().find((s) => s.kind === 'wood')!;
+    const wood = listWorkSites().find((s) => s.kind === 'wood')!;
     const at = { currentDrive: 'gather' as const, tx: wood.tx + 0.8, tz: wood.tz };
     expect(villagerAct(npc(at), 'chop')).toMatchObject({ act: 'chop', face: { tx: wood.tx, tz: wood.tz } });
     expect(villagerAct(npc(at), null).act).toBe('pick');
@@ -32,7 +34,7 @@ describe('villagerAct', () => {
 
   it('takes the tool its work needs, and never has the unicycle in its hand', () => {
     const owned = ['ride_unicycle', 'tool_axe_stone', 'tool_pick_stone', 'tool_shovel_stone', 'tool_fishing_rod', 'tool_boundary_marker'];
-    const stone = listResourceSites().find((s) => s.kind === 'stone')!;
+    const stone = listWorkSites().find((s) => s.kind === 'stone')!;
     expect(toolInHand(npc({ currentDrive: 'craft', tx: stone.tx, tz: stone.tz }), owned)).toBe('tool_pick_stone');
     expect(toolInHand(npc({ currentDrive: 'gather' }), owned)).toBe('tool_axe_stone');
     expect(toolInHand(npc({ currentDrive: 'fish' }), owned)).toBe('tool_fishing_rod');
@@ -41,8 +43,25 @@ describe('villagerAct', () => {
   });
 
   it('casts only with a rod in hand', () => {
-    expect(villagerAct(npc({ currentDrive: 'fish' }), 'fish').act).toBe('fish');
-    expect(villagerAct(npc({ currentDrive: 'fish' }), 'chop').act).toBe('scoop');
+    const { tx, tz } = listWorkSites().find((s) => s.id.startsWith('shore-'))!;
+    expect(villagerAct(npc({ currentDrive: 'fish', tx, tz }), 'fish').act).toBe('fish');
+    expect(villagerAct(npc({ currentDrive: 'fish', tx, tz }), 'chop').act).toBe('scoop');
+  });
+
+  it('works at nothing in the middle of the village, where there is no water, tree or animal', () => {
+    for (const currentDrive of ['fish', 'drink', 'gather', 'hunt'] as const) {
+      expect(villagerAct(npc({ currentDrive }), 'fish').act, currentDrive).toBe('stand');
+    }
+  });
+
+  it('crouches for a hen that is really there, turned to her', () => {
+    const t = villagerSeconds('Aria', DAY * 24 + 12);
+    const hen = getHens().find((h) => h.id === 'hen:v0-1')!;
+    const at = normalToTangent(henPoseAt(hen, t).n);
+    const hunter = npc({ currentDrive: 'hunt', tx: at.tx + 0.8, tz: at.tz });
+    const seen = villagerAct(hunter, 'whittle', t);
+    expect(seen.act).toBe('hunt');
+    expect(Math.hypot(seen.face!.tx - hunter.tx, seen.face!.tz - hunter.tz)).toBeLessThan(0.9);
   });
 
   it('sleeps, and sits down to a meal only inside', () => {

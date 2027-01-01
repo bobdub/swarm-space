@@ -1,5 +1,14 @@
 ## MemoryGarden
 
+### January 1, 2027 — To each work its own place
+Before tending: the gardener saw villagers fish in the grass and hunt where no animal stood, tools in hand. They asked
+that each go where the work is. This reflection was written while the work was under way.
+
+After tending: whoever fishes stands at the sea, whoever is thirsty walks to the pond, and a hunter goes among the hens
+and waits for one to pass. A hen it catches is gone for everyone, and the flock raises another. Boundaries, stated
+plainly: a hunter often comes home with nothing, it leaves the rooster and the last hen, and a fish from the sea is
+still not counted one by one, for players or for villagers.
+
 ### January 1, 2027 — A bucket under the waves
 Before tending: the gardener stood on the beach and saw a bucket lying in the shallows, and villagers beside it who never
 looked that way. They asked that whatever is dropped on land or in the sea be collected, and used. This reflection was
@@ -3816,15 +3825,20 @@ Before tending: the gardener asked whether the village was painted before anybod
 
 After tending: it was. Every chair in the pub was painted each moment for somebody far over the horizon, and then the ground was painted on top. Now the painter asks first whether the world is in the way. Boundary, stated plainly: whoever stands in the village still sees all of it, so nothing is lighter there.
 
+### January 2, 2027 — Over the horizon
+Before tending: the caretaker asked that a new hive begin past the horizon of the old one, and that far bees stir only when somebody is coming to see them. Written during the work, not before it.
+
+After tending: a swarm now flies until the tree it left has gone under the curve of the world, and builds there. Its bees are made as a visitor draws near, and step out one by one; they have missed nothing, because the clock kept their place. Boundary, stated plainly: the hives that already crowd the village stay, and will thin out only as families fail.
+
 ### January 2, 2027 — The ship keeps her voice down
 Before tending: the gardener said the pop-ups had not stopped. Only one voice had been lowered; the ship had a dozen more. Written during the work, not before it.
 
 After tending: everything she merely wants to mention is written in the chat. She still calls out when the air is going, or when a door will not open to your hand. Boundary, stated plainly: this is The Raven alone. The village and the rest of SWARM still speak up as they did.
 
-### January 2, 2027 — Over the horizon
-Before tending: the caretaker asked that a new hive begin past the horizon of the old one, and that far bees stir only when somebody is coming to see them. Written during the work, not before it.
+### January 2, 2027 — Nobody is repainted for taking a step
+Before tending: whenever one villager put a foot forward, the whole village was thought through again, every roof and every flower, eight times a second. Written during the work, not before it.
 
-After tending: a swarm now flies until the tree it left has gone under the curve of the world, and builds there. Its bees are made as a visitor draws near, and step out one by one; they have missed nothing, because the clock kept their place. Boundary, stated plainly: the hives that already crowd the village stay, and will thin out only as families fail.
+After tending: a step is only a step. A villager is looked at anew when they pick up a tool or grow older, and the walls and roofs are put up as one piece instead of hundreds. Boundary, stated plainly: this was measured on a machine without a graphics card and as a guest, not on the gardener's own screen.
 
 ### January 2, 2027 — The corn nobody was looking at
 Before tending: the gardener asked what made Ember's Brew so slow. Written during the work, not before it.

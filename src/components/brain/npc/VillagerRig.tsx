@@ -6,7 +6,9 @@
  * (`lib/brain/npc/rig`): speed over the ground, what it is doing, what it
  * holds and who stands near.
  *
- * Read-only: it moves no block and writes no store.
+ * Read-only: it moves no block and writes no store. A villager's steps come
+ * from the registry, never through React: `npc` here is as it was when last
+ * rendered, which is only when what it holds or looks like changes.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
@@ -14,7 +16,7 @@ import * as THREE from 'three';
 import { blockOffsetInFrame } from '@/lib/brain/blockFrame';
 import { getBuilderBlockEngine } from '@/lib/brain/builderBlockEngine';
 import { getEarthPoseTime } from '@/lib/brain/earth';
-import { listNpcs } from '@/lib/brain/npc/npcRegistry';
+import { getNpc, listNpcs, subscribeNpc } from '@/lib/brain/npc/npcRegistry';
 import { hash01 } from '@/lib/brain/npc/npcIdentity';
 import { toolKindOf } from '@/lib/brain/npc/npcTools';
 import { NpcUnicycle, wheelFor, type NpcWheel } from './NpcUnicycle';
@@ -92,18 +94,23 @@ function StillBody({ npc, plan, geometry, upright, rides, children }: BodyProps)
   const wheel = useRef<NpcWheel>(null);
   const { size, ride } = useMemo(() => wheelFor(plan), [plan]);
   const last = useRef({ tx: npc.tx, tz: npc.tz });
+  const { id } = npc;
   useLayoutEffect(() => {
-    const dx = npc.tx - last.current.tx;
-    const dz = npc.tz - last.current.tz;
-    last.current = { tx: npc.tx, tz: npc.tz };
-    const g = group.current;
-    if (!g) return;
-    const metres = Math.hypot(dx, dz);
-    const moving = metres > 0.02;
-    if (moving) g.rotation.set(0, headingOf(dx, dz), 0);
-    g.position.y = (rides && moving ? ride.hipY - plan.hipY : 0) - CORE_UP;
-    wheel.current?.set(moving, g.rotation.y, metres);
-  }, [npc, rides, ride, plan]);
+    const stand = ({ tx, tz }: { tx: number; tz: number }) => {
+      const dx = tx - last.current.tx;
+      const dz = tz - last.current.tz;
+      last.current = { tx, tz };
+      const g = group.current;
+      if (!g) return;
+      const metres = Math.hypot(dx, dz);
+      const moving = metres > 0.02;
+      if (moving) g.rotation.set(0, headingOf(dx, dz), 0);
+      g.position.y = (rides && moving ? ride.hipY - plan.hipY : 0) - CORE_UP;
+      wheel.current?.set(moving, g.rotation.y, metres);
+    };
+    stand(getNpc(id) ?? last.current);
+    return subscribeNpc(id, stand);
+  }, [id, rides, ride, plan]);
   const grip = useMemo(() => {
     const i = plan.limbs.findIndex((l) => l.kind === 'arm' && l.side === -1);
     return gripAt(plan).add(new THREE.Vector3(...restJoints(plan)[limbJoint(i) + 2].at));
@@ -142,7 +149,7 @@ const camera = new THREE.Vector3();
 const place = new THREE.Vector3();
 const scale = new THREE.Vector3();
 
-function MovingBody({ npc, plan, geometry, upright, tool, drink, rides, children }: BodyProps) {
+function MovingBody({ npc: rendered, plan, geometry, upright, tool, drink, rides, children }: BodyProps) {
   const group = useRef<THREE.Group>(null);
   const wheelAt = useRef<THREE.Group>(null);
   const wheel = useRef<NpcWheel>(null);
@@ -157,16 +164,17 @@ function MovingBody({ npc, plan, geometry, upright, tool, drink, rides, children
     return { bone: bones[limbJoint(i) + 2], grip: gripAt(plan) };
   }, [plan, bones]);
 
-  const speed = npcWalkSpeed(npc);
+  const speed = npcWalkSpeed(rendered);
   const walk = useMemo(() => ({ speed, stride: solveGait(plan, speed).stride }), [plan, speed]);
 
   const self = useRef<ReturnType<typeof firstState> | null>(null);
-  self.current ??= firstState(npc);
+  self.current ??= firstState(rendered);
 
   useFrame((state, delta) => {
     const s = self.current;
     const g = group.current;
     if (!s || !g) return;
+    const npc = getNpc(rendered.id) ?? rendered;
     const dt = Math.min(0.1, delta);
     const now = state.clock.elapsedTime;
     const seconds = getEarthPoseTime();
