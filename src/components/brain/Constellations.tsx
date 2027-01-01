@@ -26,7 +26,8 @@ import {
   setGazeProgress,
   setSkyView,
 } from '@/lib/brain/starHuntStore';
-import { isSkyBlocked } from '@/lib/brain/skyBlockers';
+import { isGroundThatWay, isSkyBlocked } from '@/lib/brain/skyBlockers';
+import { upAt } from '@/lib/brain/worldGround';
 
 /** Same shell as the background stars (galaxy.ts puts them at 70–90 units). */
 const SKY_RADIUS = 75 * WORLD_SCALE;
@@ -146,11 +147,10 @@ export function Constellations() {
       if (!dark || isIndoors()) return;
       // Nor through a ship's wall. Her windows are open to the sky.
       if (isSkyBlocked(camera, ray)) return;
-      const ux = camPos[0] - pose.center[0];
-      const uy = camPos[1] - pose.center[1];
-      const uz = camPos[2] - pose.center[2];
-      const ul = Math.hypot(ux, uy, uz) || 1;
-      const sinAltOf = (d: Vec3) => (d[0] * ux + d[1] * uy + d[2] * uz) / ul;
+      // The ground of the world you are on, or a planet in the sky, is no patch of stars.
+      if (isGroundThatWay(camPos, dir, pose)) return;
+      const up = upAt(camPos, pose);
+      const sinAltOf = (d: Vec3) => d[0] * up[0] + d[1] * up[1] + d[2] * up[2];
       const id = figureAtDirection(dir, reaches);
       if (!id) {
         if (sinAltOf(dir) >= MISS_HINT_SIN_ALT) {
@@ -206,21 +206,18 @@ export function Constellations() {
     // Which unfound figure, high enough to count, your gaze holds.
     let target: string | null = null;
     if (dark && !indoors) {
-      const ux = camPos[0] - pose.center[0];
-      const uy = camPos[1] - pose.center[1];
-      const uz = camPos[2] - pose.center[2];
-      const ul = Math.hypot(ux, uy, uz) || 1;
+      const up = upAt(camPos, pose);
       camera.getWorldDirection(h.forward);
       const fwd: Vec3 = [h.forward.x, h.forward.y, h.forward.z];
       let best = FIND_CONE_DEG;
       for (const [id, centre] of centres) {
-        const sinAlt = (centre[0] * ux + centre[1] * uy + centre[2] * uz) / ul;
+        const sinAlt = centre[0] * up[0] + centre[1] * up[1] + centre[2] * up[2];
         const off = gazeOffsetDeg(fwd, centre);
         if (off > best || sinAlt < MIN_SIN_ALT || foundTonight(id, night)) continue;
         best = off;
         target = id;
       }
-      if (target && isSkyBlocked(camera, h.forward)) target = null;
+      if (target && (isSkyBlocked(camera, h.forward) || isGroundThatWay(camPos, fwd, pose))) target = null;
     }
     setSkyView({ night, dark, indoors });
     // Moving from one figure to another starts the hold over.

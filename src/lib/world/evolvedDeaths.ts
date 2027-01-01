@@ -12,12 +12,17 @@
  * (`keptIn`). Once an epoch is well past, only `kept` still counts and the
  * list of dead is let go. `kept` is what `evolution/lineage.ts` steps the lineage on with.
  *
+ * Epochs here are the Earth's, whatever world a place is on: life on each world
+ * counts from its own beginning, always a whole number of epochs after the
+ * Earth's (`earthEpoch`), so one clock serves every record.
+ *
  * Records are never dropped by age, because the history of a place is worked
  * out from its beginning: only the size cap applies, oldest first.
  */
 import { getEarthPoseTime } from '@/lib/brain/earth';
 import { EPOCH_SECONDS, LIFE_GENESIS_S } from '@/lib/brain/evolution/constants';
 import type { NurseryEnv } from '@/lib/brain/evolution/environment';
+import { EARTH_LIFE, type LifeWorld } from '@/lib/brain/evolution/lifeWorld';
 import { SurvivorCount } from '@/lib/brain/evolution/lifecycle';
 import type { Checkpoint } from '@/lib/brain/evolution/lineage';
 
@@ -56,6 +61,9 @@ let version = 0;
 
 const keyOf = (r: Pick<Deaths, 'site' | 'epoch' | 'lineage'>) => `${r.site}:${r.epoch}:${r.lineage}`;
 const tollKey = (site: string, epoch: number) => `${site}:${epoch}`;
+/** An epoch of a world's own life, by the Earth's count. */
+export const earthEpoch = (epoch: number, { genesisS }: LifeWorld = EARTH_LIFE): number =>
+  epoch + Math.round((genesisS - LIFE_GENESIS_S) / EPOCH_SECONDS);
 const epochNow = () => Math.floor((getEarthPoseTime() - LIFE_GENESIS_S) / EPOCH_SECONDS);
 const isPast = (epoch: number) => epoch < epochNow() - DEAD_LISTED_EPOCHS;
 const isId = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 0xffffffff;
@@ -173,12 +181,13 @@ export function keptAt(site: string, epoch: number): ReadonlyMap<number, number>
  * than `budget` has.
  */
 export function keptIn(site: { id: string; env: NurseryEnv }, cp: Checkpoint, budget: { ticks: number }): ReadonlyMap<number, number> | null | undefined {
-  const toll = keptAt(site.id, cp.epoch);
+  const epoch = earthEpoch(cp.epoch, site.env.world);
+  const toll = keptAt(site.id, epoch);
   if (!toll) return undefined;
-  const here = [...toll.keys()].map((lineage) => load().get(keyOf({ site: site.id, epoch: cp.epoch, lineage }))!);
+  const here = [...toll.keys()].map((lineage) => load().get(keyOf({ site: site.id, epoch, lineage }))!);
   const dead = here.flatMap((r) => r.dead);
   if (dead.length > 0 && here.some((r) => r.apart)) {
-    const key = tollKey(site.id, cp.epoch);
+    const key = tollKey(site.id, epoch);
     // Deaths heard of later, here or in an epoch before, make it another count.
     const of = `${[...dead].sort((a, b) => a - b).join()}|${cp.lineages.map((l) => `${l.id}:${l.share}`).join()}`;
     let held = counts.get(key);
@@ -193,7 +202,7 @@ export function keptIn(site: { id: string; env: NurseryEnv }, cp: Checkpoint, bu
       }));
     }
   }
-  return keptAt(site.id, cp.epoch);
+  return keptAt(site.id, epoch);
 }
 
 /** Everything that died in `epoch`. */

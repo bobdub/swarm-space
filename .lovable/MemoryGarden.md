@@ -1,5 +1,14 @@
 ## MemoryGarden
 
+### January 1, 2027 — Ground that holds still
+Before tending: the gardener stood on Verdane and found that the map shook, the ground answered as if it were sky, the
+bucket stayed empty and no land could be had. This reflection was written while the work was under way.
+
+After tending: the planet had moved on by the time anyone asked where the gardener stood, so each answer was a step
+behind. Now whoever walks there is taken along, and the place under their feet stays the same place. The ground is
+ground, and what grows there can be gathered. A boundary, stated plainly: what is taken there is dead for everyone, as
+on the Earth, and no line can be cast into those pools yet.
+
 ### January 1, 2027 — Words given back to those who said them
 Before tending: the gardener asked whether the people of the brewer's village could learn how they speak from the book,
 each by name, and said that its author had given leave. This reflection was written while the work was under way.

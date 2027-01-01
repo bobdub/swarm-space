@@ -971,12 +971,15 @@ function EarthPoseTicker({ selfId }: { selfId: string | null }) {
   // the ground and every world layer agree on where Earth is this frame.
   useFrame(() => {
     try {
-      // The scene goes along with a traveller far from the Earth. Their place is
-      // read Earth-local, which does not move when the scene does.
-      const at = (selfId && getBrainPhysics().getBody(selfId)?.local) || null;
-      followTraveller(at ? quatRotate(getEarthPose().spinQuat, at) : [0, 0, 0]);
+      // The scene goes along with a traveller far from the Earth. Their way from it is
+      // taken at the pose they were placed at: so far out, the Earth's turning since
+      // would swing it, and the whole scene, by hundreds of metres.
+      const physics = getBrainPhysics();
+      const at = selfId && physics.getBody(selfId)?.pos;
+      const { center } = physics.placedAt(selfId ?? '');
+      followTraveller(at ? [at[0] - center[0], at[1] - center[1], at[2] - center[2]] : [0, 0, 0]);
       beginEarthFrame();
-      getBrainPhysics().beginFrame(performance.now());
+      physics.beginFrame(performance.now());
     } catch {
       /* best-effort */
     }

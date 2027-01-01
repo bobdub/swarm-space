@@ -34,6 +34,7 @@ import { playerSwingEnergy } from '@/lib/world/swingEnergy';
 import { recordLocalPlacement, removeLocalPlacement, type PlacementRecord } from '@/lib/world/worldPlacementsStore';
 import { placePrefabAtHit } from '@/lib/world/placementController';
 import { gridToWorldPoint } from '@/lib/world/landGrid';
+import { dirToScene, landUnder, pointToScene, worldRadius } from '@/lib/brain/worldGround';
 import { tangentToCell } from '@/lib/world/landPlots';
 import { canBuildAtWorldPoint, canDigAtNormal, worldPointToTangent } from '@/lib/world/landPermissions';
 import { breakRoadBlock, isPavedRoad } from '@/lib/world/roads';
@@ -621,8 +622,8 @@ function tryWorkEvolved(toolPrefabId: string, selfId?: string): boolean {
   const prefab = getPrefab(toolPrefabId);
   if (!work || !self || !prefab) return false;
   const pose = getEarthPose();
-  const height = Math.hypot(self.pos[0] - pose.center[0], self.pos[1] - pose.center[1], self.pos[2] - pose.center[2]) - EARTH_RADIUS;
-  const { body, spent } = findEvolved(worldPosToLocalNormal(self.pos, pose), height, work);
+  const { world, n, r } = landUnder(self.pos, pose);
+  const { body, spent } = findEvolved(n, r - worldRadius(world), work, world);
   if (!body) {
     if (spent) {
       swingProgress(toolPrefabId, prefab.label, spent === 'bee'
@@ -631,16 +632,15 @@ function tryWorkEvolved(toolPrefabId: string, selfId?: string): boolean {
     }
     return spent !== null;
   }
-  const r = EARTH_RADIUS + body.height + 0.3;
-  const w = quatRotate(pose.spinQuat, [body.n[0] * r, body.n[1] * r, body.n[2] * r]);
-  const point: Vec3 = [pose.center[0] + w[0], pose.center[1] + w[1], pose.center[2] + w[2]];
+  const out = worldRadius(world) + body.height + 0.3;
+  const point = pointToScene([body.n[0] * out, body.n[1] * out, body.n[2] * out], world, pose);
   const cuts = work !== 'gather' && body.kin !== 'chicken';
   // Same land rule as for any tree or hive.
   if (cuts && landBlocks(point, selfId)) return true;
   // Before the body is taken: what is worked is met.
   discoverEvolved(body);
   const name = speciesLabel(body.speciesId);
-  const up = quatRotate(pose.spinQuat, body.n);
+  const up = dirToScene(body.n, world, pose);
   const probe = resolveSwingProbe(point, up, prefab.color, prefab.mass);
   const show = (label: string, ok: boolean, material: ImpactMaterial = 'flora') =>
     emitTargetImpact(point, up, prefab.color, probe.intensity, label, ok, material);
@@ -707,9 +707,10 @@ function wrongToolForEvolved(toolPrefabId: string, selfId?: string): boolean {
   const work = evolvedWorkOf(toolPrefabId);
   const self = selfId ? getBrainPhysics().getBody(selfId) : undefined;
   if (!work || work === 'other' || !self) return false;
-  const pose = getEarthPose();
-  const height = Math.hypot(self.pos[0] - pose.center[0], self.pos[1] - pose.center[1], self.pos[2] - pose.center[2]) - EARTH_RADIUS;
-  const says = EVOLVED_TOOL[evolvedInReach(worldPosToLocalNormal(self.pos, pose), height) ?? ''];
+  const { world, n, r } = landUnder(self.pos);
+  const kin = evolvedInReach(n, r - worldRadius(world), world);
+  // The pools of the planets take no line yet.
+  const says = world !== 'earth' && (kin === 'fish' || kin === 'shark') ? 'This one is too quick to gather.' : EVOLVED_TOOL[kin ?? ''];
   if (!says) return false;
   swingProgress(toolPrefabId, getPrefab(toolPrefabId)?.label ?? '', says);
   return true;
