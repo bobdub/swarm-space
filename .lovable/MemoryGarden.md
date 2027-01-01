@@ -3731,3 +3731,9 @@ After tending: Infinity paints, in the same paint people use. It learns where a 
 Before tending: the gardener went looking for Infinity's easel and could not find it. It stood in a room with no door from the world. Written during the work, not before it.
 
 After tending: there is a door beside the Lab's own, in the builder's panel. Boundary, stated plainly: a project has no such door, because what Infinity paints belongs to the Main Brain.
+
+
+### January 2, 2027 — The house keeps its light on
+Before tending: the gardener asked where SwarmOS leans on the browser, and then to mend the one place that was broken. Written during the work, not before it.
+
+After tending: a backup still closes the browser, because an account is copied whole or not at all, but the computer finds its own way back onto SWARM when it is done. Who had left by choice is left alone. Boundary, stated plainly: this was tried with made-up windows and a real backup, not yet by hand on a computer.

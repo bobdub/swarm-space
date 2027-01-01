@@ -57,6 +57,8 @@ bobdub asked for that on 1 January 2027: an image is 1.8 GB and takes an hour to
 - **Make a full backup** on a stick or disk that is open in Files: the whole home folder with the account, files, added programs and Personal
   Servers, closed with a password of its own (gpg, AES-256). It is read back before it counts as made. It comes in parts under 4 GB, because most sticks
   take no larger file. Not in it: the system, the start password, the administrator's name and the Wi-Fi passwords.
+- **The browser is closed for these**, because the account has to be copied or replaced whole, and with it the node. Once it is done, or could
+  not be, SwarmOS goes back on SWARM by itself, with no window. Who had left SWARM before stays away (`os/test/backup_test.py`).
 - **Put a full backup back**: it is read through first, and nothing changes when the password is wrong or a part is missing. The browser's folder is
   replaced as a whole, other files with the same names are replaced, and the rest stays. All of this has the rights of the person and
   not of root, so a backup from elsewhere can't change the system. After putting it on a second computer, use one of the two at a time:
