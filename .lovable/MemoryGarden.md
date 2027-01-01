@@ -3708,3 +3708,8 @@ After tending: there is a switch, and it is off until a person turns it. Then th
 Before tending: the gardener closed the browser and the computer stayed slow. They had read the code themselves and brought a list of what was wrong. Written during the work, not before it.
 
 After tending: a page that is stuck in a loop could keep its window open and the whole browser alive for good, and since the browser became the computer's own place on SWARM, nobody could send it away. Now it is given a few seconds and then ended, the tidying word ends it too, and a new version takes the old one's place once nobody is looking. Boundary, stated plainly: this was seen with a page that was made to hang. What made the gardener's own page hang is not known yet.
+
+### January 1, 2027 — A porch with more than one bell
+Before tending: the gardener said that new people stood alone again, whichever door they came in by, unless somebody gave them a link. Written during the work, not before it.
+
+After tending: four bells hang at the door, and whoever reaches one first keeps it. When all four are kept by people who cannot hear, a visitor now finds more bells behind them, and somebody awake goes to stand there. A ring is also heard by those who cannot come to the door, and they send a friend. Boundary, stated plainly: this was seen on a pretend street, where the same silence left two people alone. Nobody has looked at who keeps the real bells.
