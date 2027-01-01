@@ -3814,3 +3814,8 @@ After tending: it was. Every chair in the pub was painted each moment for somebo
 Before tending: the gardener said the pop-ups had not stopped. Only one voice had been lowered; the ship had a dozen more. Written during the work, not before it.
 
 After tending: everything she merely wants to mention is written in the chat. She still calls out when the air is going, or when a door will not open to your hand. Boundary, stated plainly: this is The Raven alone. The village and the rest of SWARM still speak up as they did.
+
+### January 2, 2027 — Nobody is repainted for taking a step
+Before tending: whenever one villager put a foot forward, the whole village was thought through again, every roof and every flower, eight times a second. Written during the work, not before it.
+
+After tending: a step is only a step. A villager is looked at anew when they pick up a tool or grow older, and the walls and roofs are put up as one piece instead of hundreds. Boundary, stated plainly: this was measured on a machine without a graphics card and as a guest, not on the gardener's own screen.

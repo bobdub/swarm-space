@@ -118,7 +118,7 @@ export function chestOrder(purpose: ChestPurpose, held: number, day: number, { m
 // ── What the ledger says was served tonight ──────────────────────────────
 
 export interface Served { qty: number; drinkId?: string; atMs: number }
-type Tab = Partial<Record<ChestPurpose, Served>>;
+export type Tab = Partial<Record<ChestPurpose, Served>>;
 const EMPTY: Tab = {};
 let tab: Tab = EMPTY;
 let tabSlot: number | null = null;
