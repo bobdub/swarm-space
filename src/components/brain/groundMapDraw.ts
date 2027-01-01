@@ -1,5 +1,5 @@
 /** Draws the ground of the Moon or a planet (`groundMap.ts`) on the mini-map: you in the middle, north up. */
-import { getEarthPose, type Vec3 } from '@/lib/brain/earth';
+import { getEarthPose, type EarthPose, type Vec3 } from '@/lib/brain/earth';
 import { groundVersion } from '@/lib/brain/globe';
 import {
   blockLines, blockUnder, buildsOn, isOpposite, paintRelief, placeOn, plotsOn, ravenOn, type GroundWorld, type MapBuild, type PlotLook,
@@ -25,6 +25,8 @@ const REPAINT_M = 25;
 const CELLS = 128;
 /** Blocks smaller than this on the map (pixels) get no lines. */
 const LINES_FROM_PX = 4;
+/** She is no body of the physics, but moves with its steps. */
+const RAVEN = 'the-raven';
 /** The Raven nearer than this (m) is under your own arrow. */
 const BESIDE_M = 15;
 
@@ -50,9 +52,16 @@ export class GroundMapView {
 
   constructor(private readonly selfId: string, private readonly size: number, private readonly dpr: number) {}
 
-  draw(ctx: CanvasRenderingContext2D, world: GroundWorld, at: Vec3, range: number, now: number, bodies: readonly Pick<Body, 'id' | 'kind' | 'pos'>[]): void {
+  /**
+   * `poseOf` gives the pose each body's place is true at (`placedAt` of the physics). The world moves on
+   * between that and the next frame: read at any other pose, the whole map would shake.
+   */
+  draw(
+    ctx: CanvasRenderingContext2D, world: GroundWorld, at: Vec3, range: number, now: number,
+    bodies: readonly Pick<Body, 'id' | 'kind' | 'pos'>[], poseOf: (bodyId: string) => EarthPose = () => getEarthPose(),
+  ): void {
     const { size, selfId } = this;
-    const pose = getEarthPose();
+    const pose = poseOf(selfId);
     const radius = worldRadius(world);
     const frame = this.frame = getNorthFrame(dirOverWorld(at, world, pose), this.frame);
 
@@ -115,7 +124,7 @@ export class GroundMapView {
       if (b.kind !== 'piece') mark({ kind: b.kind, key: b.key, n: b.n, label: b.kind === 'house' ? 'House' : 'Bar' });
     }
 
-    const raven = ravenOn(world, pose);
+    const raven = ravenOn(world, poseOf(RAVEN));
     const toRaven = raven && bearingTo(frame, raven, radius).distanceM;
     if (raven && toRaven! > BESIDE_M) mark({ kind: 'raven', key: 'raven', n: raven, label: 'The Raven' });
     drawLabels(ctx, named, size);
@@ -124,7 +133,7 @@ export class GroundMapView {
     ctx.fillStyle = 'hsl(265, 80%, 70%)';
     for (const b of bodies) {
       if (b.id === selfId || b.kind !== 'avatar' || isMutedBody(b.id)) continue;
-      const n = placeOn(world, b.pos as Vec3, pose);
+      const n = placeOn(world, b.pos as Vec3, poseOf(b.id));
       const p = n && toMap(n);
       if (!p) continue;
       ctx.beginPath(); ctx.arc(p[0], p[1], 4, 0, Math.PI * 2); ctx.fill();
@@ -145,10 +154,9 @@ export class GroundMapView {
     drawNorthAndBorder(ctx, size);
   }
 
-  note(world: GroundWorld, at: Vec3): GroundNote {
-    const pose = getEarthPose();
-    const n = dirOverWorld(at, world, pose);
-    const raven = ravenOn(world, pose);
+  note(world: GroundWorld, at: Vec3, poseOf: (bodyId: string) => EarthPose = () => getEarthPose()): GroundNote {
+    const n = dirOverWorld(at, world, poseOf(this.selfId));
+    const raven = ravenOn(world, poseOf(RAVEN));
     const way = raven && bearingTo(getNorthFrame(n, this.frame), raven, worldRadius(world));
     return {
       world,

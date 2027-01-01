@@ -21,6 +21,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { toast } from 'sonner';
+import type { BrainChatLine } from '@/components/brain/BrainChatPanel';
 import type { ScreenState } from './ship/EpisodeFilm';
 import { RavenShip } from './ship/RavenShip';
 import { ShipLife } from './ship/ShipLife';
@@ -42,6 +43,7 @@ import { getRaven, inCompany, isOnRope, isPilotingRaven, launchRaven, subscribeR
 import { ShipDayLog, TASKS } from '@/lib/raven/ship/shipDay';
 import { recordTask } from '@/lib/raven/ship/shipStory';
 import { Purse } from '@/lib/raven/ship/purse';
+import { networkNow } from '@/lib/time/networkClock';
 import { isOnlinePlay } from '@/lib/world/playMode';
 import { goToTavern } from '@/lib/raven/ship/tavernDoor';
 import type { StationId } from '@/lib/raven/ship/shipLayout';
@@ -74,7 +76,13 @@ export interface RavenHost {
   /** The bunk room's DWMW screen. */
   screen: ScreenState;
   setScreen: (screen: ScreenState) => void;
+  /** Who came aboard and who left, for this player's own chat. Never sent. */
+  news: BrainChatLine[];
+  tell: (text: string) => void;
 }
+
+/** This many lines of ship's news stay in the chat. */
+const NEWS_MAX = 20;
 
 /** Mesh peers online anywhere in SWARM, not only in the Brain: linked to us, or known by their beacon. Read afresh every two seconds. */
 let inSwarm = { at: -Infinity, ids: new Set<string>() };
@@ -110,6 +118,11 @@ export function useRavenHost(variant: BrainVariant, userId: string | null, guest
   const openLog = useCallback(() => setLogOpen(true), []);
   const closeLog = useCallback(() => setLogOpen(false), []);
   const [screen, setScreen] = useState<ScreenState>('off');
+  const [news, setNews] = useState<BrainChatLine[]>([]);
+  const tell = useCallback((text: string) => {
+    const line: BrainChatLine = { id: `raven-news-${crypto.randomUUID()}`, author: 'The Raven', text, ts: networkNow(), systemNotice: 'crew' };
+    setNews((prev) => [...prev, line].slice(-NEWS_MAX));
+  }, []);
 
   // A new day when the player comes back to the tab.
   const { refreshDay } = log;
@@ -171,7 +184,7 @@ export function useRavenHost(variant: BrainVariant, userId: string | null, guest
     };
   }, [enabled, mind]);
 
-  return { enabled, log, mind, chats, day, purse, logOpen, openLog, closeLog, screen, setScreen };
+  return { enabled, log, mind, chats, day, purse, logOpen, openLog, closeLog, screen, setScreen, news, tell };
 }
 
 /** The Raven, once she is in the world. */
@@ -278,7 +291,7 @@ export function RavenHud({ host, mobile, toVillage }: { host: RavenHost; mobile:
 
 function Hud({ raven, host, flying, mobile, toVillage }: { raven: RavenFlight; host: RavenHost; flying: boolean; mobile: boolean; toVillage: () => void }) {
   const outside = useOnRope();
-  const seen = useCrewWatch(raven);
+  const seen = useCrewWatch(raven, host.tell);
   useSurvival(raven, host.day, toVillage);
   // One card open at a time; both start folded on a small screen.
   const [card, setCard] = useState<'day' | 'crew' | null>(() => (!mobile && window.innerHeight > 720 ? 'day' : null));
