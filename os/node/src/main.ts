@@ -3,6 +3,8 @@
 //   swarm-node              runs until it is told to stop
 //   swarm-node move         the same, and first takes over the account of Swarm Browser, whose page brings it (src/swarmos.ts). It is
 //                           on SWARM only once all of it is here. Otherwise it ends, and nothing has changed
+//   swarm-node copy         writes the account to a small file, for before an update, and says where that is (slim.mjs)
+//   swarm-node back <file>  makes the account what it was in such a file. No node may run. What it was until then is kept beside it
 //   swarm-node ask <word>   asks the one that runs: status, account (the set-up left one to make), or
 //                           sharing '{"on":true,"speed":1,"data":50}'
 //
@@ -41,6 +43,31 @@ async function ask(what: string, more?: string) {
   for await (const part of socket.setEncoding('utf8')) said += part
   process.stdout.write(said)
   process.exitCode = said && !('error' in JSON.parse(said)) ? 0 : 1
+}
+
+async function copyOf({ home, storage }: typeof import('./globals.mjs')) {
+  const copy = path.join(home, 'copy.db')
+  const { copySlim } = await import('./slim.mjs')
+  copySlim(storage, copy)
+  return { copy }
+}
+/** With the node, which has the storage to itself, or without one. */
+async function copy() {
+  const there = await new Promise<boolean>((resolve) => {
+    const socket = net.connect(place, () => { socket.destroy(); resolve(true) }).on('error', () => resolve(false))
+  })
+  if (there) return ask('copy')
+  const around = await import('./globals.mjs')
+  console.log(JSON.stringify(await copyOf(around)))
+  around.storage.close()
+}
+async function back(file: string) {
+  const { home, storage } = await import('./globals.mjs')
+  const { copySlim, putBack } = await import('./slim.mjs')
+  copySlim(storage, path.join(home, 'replaced.db'))
+  putBack(storage, path.resolve(file))
+  storage.settle()
+  storage.close()
 }
 
 async function serve(moving = false) {
@@ -83,6 +110,7 @@ async function serve(moving = false) {
       await begin()
       return {}
     },
+    copy: () => copyOf(around),
     unmoved: () => {
       if (engine) return { error: 'not moving' }
       around.storage.empty()
@@ -115,7 +143,9 @@ if (word === 'ask') await ask(what, more).catch((error) => {
 })
 else if (word === undefined) await serve()
 else if (word === 'move') await serve(true)
+else if (word === 'copy') await copy()
+else if (word === 'back' && what) await back(what)
 else {
-  console.error('swarm-node [move | ask status | ask account | ask sharing <choice>]')
+  console.error('swarm-node [move | copy | back <file> | ask status | ask account | ask sharing <choice>]')
   process.exitCode = 2
 }

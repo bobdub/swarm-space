@@ -18,7 +18,7 @@ import Index from '../node_modules/fake-indexeddb/build/esm/lib/Index.js'
 import ObjectStore from '../node_modules/fake-indexeddb/build/esm/lib/ObjectStore.js'
 import RecordStore from '../node_modules/fake-indexeddb/build/esm/lib/RecordStore.js'
 
-const TABLES = `
+export const TABLES = `
   CREATE TABLE IF NOT EXISTS databases (name TEXT PRIMARY KEY, version REAL NOT NULL) WITHOUT ROWID;
   CREATE TABLE IF NOT EXISTS stores (id INTEGER PRIMARY KEY AUTOINCREMENT, database TEXT NOT NULL, name TEXT NOT NULL,
     path TEXT NOT NULL, generator REAL, indexes TEXT NOT NULL);
