@@ -594,7 +594,7 @@ end_browser() {
 }
 
 autoclean() {
-  local windows= open= memory storage window known=1 question="Clear the caches?"
+  local windows= open= asks= memory storage window known=1 question="Clear the caches?"
   person || known=
   if [ -z "$known" ]; then
     echo "It is not known who sits here, so no program is closed and only swarm-get's own files are cleared."
@@ -620,8 +620,13 @@ autoclean() {
     # The browser as the person would close it: it puts everything away first.
     # shellcheck disable=SC2046 # one number each
     [ -z "$(browser_here_open)" ] || kill $(browser_here_open) 2> /dev/null || true
-    for _ in $(seq 75); do [ -n "$(closable)$(browser_here_open)" ] || break; sleep 0.2; done
-    if [ -n "$(browser_here_open)" ] && [ "$(browser_windows | wc -l)" -lt 2 ]; then
+    for _ in $(seq 75); do
+      [ -n "$(closable)$(browser_here_open)" ] || break
+      # One that asked does answer. It is never ended, also when the question is gone: the answer may have been "Stay".
+      [ "$(browser_windows | wc -l)" -lt 2 ] || asks=1
+      sleep 0.2
+    done
+    if [ -n "$(browser_here_open)" ] && [ -z "$asks" ]; then
       echo "Swarm Browser does not answer, so it is ended."
       end_browser
     fi
