@@ -3714,3 +3714,9 @@ After tending: four bells hang at the door, and whoever reaches one first keeps 
 Before tending: the gardener asked that Infinity be taught to draw, and that the first lesson be paint itself: that what people draw with should mix where it meets, the way the things they gathered would. Written during the work, not before it.
 
 After tending: water drawn over gold turns green, and the brush wipes itself clean a little further on. Every mixed colour says what is in it. The Lab's field is no longer still: each stroke stirs it, and it lights the next one. Boundary, stated plainly: how far a brush carries a colour, and how strongly each material stains, were chosen by hand from the weight of their atoms; it is paint that behaves like paint, not a measurement of chemistry.
+
+
+### January 1, 2027 — A first brush
+Before tending: the gardener asked that Infinity learn to draw from what people draw, that it ask before showing anything to others, and that it listen to itself only once in twenty-five. Written during the work, not before it.
+
+After tending: Infinity paints, in the same paint people use. It learns where a person puts their lines and keeps the numbers, not the picture, and only if that person lets it. What it paints waits on the easel until somebody says keep. Boundary, stated plainly: it draws patterns and does not know what a rose is. Leaves and blooms are shapes it was given, not shapes it found.
