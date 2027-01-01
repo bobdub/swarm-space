@@ -13,11 +13,11 @@
  *   - Uses registry/body-block state only; no local fake drift model.
  *   - No Math.random in visuals.
  */
-import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { subscribe as subscribeRegistry } from '@/lib/brain/npc/npcRegistry';
-import type { Npc, NpcDrive, NpcSlotKind } from '@/lib/brain/npc/npcTypes';
+import type { Npc, NpcSlotKind } from '@/lib/brain/npc/npcTypes';
 import { BuilderBlockView } from '@/components/brain/builder/BuilderBlockView';
 import { onNpcDecision } from '@/lib/brain/npc/npc.bus';
 import { bootNpcWorld } from '@/lib/brain/npc/bootNpcWorld';
@@ -26,9 +26,9 @@ import { retainNpcScene, reportNpcViewerDistance } from '@/lib/brain/npc/npcScen
 import { getEarthLocalSiteFrame, worldPosToLocalNormal } from '@/lib/brain/earth';
 import { NIGHT_BEACH_DEG, arcMetres } from '@/lib/brain/sea/seaLife';
 import { subscribeDroppedTools, toolsOwnedByNpc } from '@/lib/world/droppedToolsStore';
-import { toolKindOf } from '@/lib/brain/npc/npcTools';
 import { colorFromId } from '@/lib/brain/npc/rig/bodyPlan';
-import { DRIVE_TOOL } from '@/lib/brain/npc/rig/villagerAct';
+import { headingOf } from '@/lib/brain/npc/rig/motion';
+import { toolInHand } from '@/lib/brain/npc/rig/villagerAct';
 import { getBuilderRenderMode, useBuilderRenderMode } from '@/lib/brain/builderRenderModeStore';
 import { CRATE_LIFT } from '@/lib/brain/npc/villagePub';
 import { pubCompany, pubNow } from '@/lib/brain/npc/villageSchedule';
@@ -38,6 +38,7 @@ import { VILLAGE_SHARK_ROD_ID } from '@/lib/brain/sea/rodCraft';
 import { drinkInHand, useVillageTab } from '@/lib/world/tradingStand/villageTab';
 import { VillageHomesLayer } from './VillageHomesLayer';
 import { HeldGlass, HeldToolMesh, LandedShark } from './HeldProps';
+import { NpcUnicycle, canRide, type NpcWheel } from './NpcUnicycle';
 import { CORE_UP, VillagerRig } from './VillagerRig';
 
 const npcBlockBodyId = (id: string, slot: NpcSlotKind) => `npc:${slot}:${id}:${slot}`;
@@ -54,13 +55,6 @@ function useOwnedTools(npcName: string): string[] {
     return subscribeDroppedTools(refresh);
   }, [npcName]);
   return owned;
-}
-
-/** Which owned tool is in hand: the one the current work needs, else the first. */
-function toolInHand(owned: string[], drive: NpcDrive | undefined): string | null {
-  if (owned.length === 0) return null;
-  const want = drive ? DRIVE_TOOL[drive] : undefined;
-  return (want && owned.find((id) => toolKindOf(id) === want)) || owned[0];
 }
 
 /** The right arm lies along -x in its block's frame; its hand is at that end. */
@@ -115,15 +109,16 @@ function NpcBodies({ npc }: { npc: Npc }) {
   const mode = useBuilderRenderMode();
   const owned = useOwnedTools(npc.name);
   // Tools stay at home on an evening out, and a night at the beach takes a shark rod.
-  const inHand = npc.atPub ? null : npc.sharkNight ? VILLAGE_SHARK_ROD_ID : toolInHand(owned, npc.currentDrive);
+  const inHand = npc.atPub ? null : npc.sharkNight ? VILLAGE_SHARK_ROD_ID : toolInHand(npc, owned);
+  const rides = canRide(npc, owned);
   const { drinkId, crate } = usePubProps(npc);
   const landed = npc.sharkNight === 'landed';
-  if (mode === 'light') return <PlainBody npc={npc} inHand={inHand} drinkId={drinkId} crate={crate} landed={landed} />;
+  if (mode === 'light') return <PlainBody npc={npc} inHand={inHand} drinkId={drinkId} crate={crate} landed={landed} rides={rides} />;
   return (
     <BuilderBlockView bodyId={npcBlockBodyId(npc.id, 'core')}>
       {() => (
         <>
-          <VillagerRig key={mode} npc={npc} animated={mode === 'game'} inHand={inHand} drinkId={drinkId} />
+          <VillagerRig key={mode} npc={npc} animated={mode === 'game'} inHand={inHand} drinkId={drinkId} rides={rides} />
           {crate > 0 && <Crate lift={crate} />}
           {landed && <Catch />}
         </>
@@ -132,11 +127,30 @@ function NpcBodies({ npc }: { npc: Npc }) {
   );
 }
 
+/** Light's bodies are all one size: the unicycle under them, and how far it raises them (m). */
+const PLAIN_WHEEL = { size: 0.62, lift: 0.22 };
+
 /** Light: a sphere, a capsule trunk and four capsule limbs in one colour. */
-function PlainBody({ npc, inHand, drinkId, crate, landed }: { npc: Npc; inHand: string | null; drinkId: string | null; crate: number; landed: boolean }) {
+function PlainBody({ npc, inHand, drinkId, crate, landed, rides }: { npc: Npc; inHand: string | null; drinkId: string | null; crate: number; landed: boolean; rides: boolean }) {
   const pulseRef = useRef<number>(0); // seconds remaining on pulse
 
   const color = useMemo(() => colorFromId(npc.id), [npc.id]);
+
+  // Six plain slots on a wheel: all of them go up by what the seat lifts the body.
+  const wheel = useRef<NpcWheel>(null);
+  const last = useRef({ tx: npc.tx, tz: npc.tz, heading: 0 });
+  const [moving, setMoving] = useState(false);
+  useLayoutEffect(() => {
+    const at = last.current;
+    const dx = npc.tx - at.tx;
+    const dz = npc.tz - at.tz;
+    const metres = Math.hypot(dx, dz);
+    const heading = metres > 0.02 ? headingOf(dx, dz) : at.heading;
+    last.current = { tx: npc.tx, tz: npc.tz, heading };
+    setMoving(metres > 0.02);
+    wheel.current?.set(metres > 0.02, heading, metres);
+  }, [npc]);
+  const lift = rides && moving ? PLAIN_WHEEL.lift : 0;
 
   useEffect(() => {
     const unsub = onNpcDecision((evt) => {
@@ -159,7 +173,7 @@ function PlainBody({ npc, inHand, drinkId, crate, landed }: { npc: Npc; inHand: 
       {npc.body.map((slot) => (
         <BuilderBlockView key={`${npc.id}:${slot.kind}`} bodyId={npcBlockBodyId(npc.id, slot.kind)}>
           {() => (
-            <>
+            <group position={[0, lift, 0]}>
               <NpcBodyMesh slotKind={slot.kind} color={color} pulseRef={pulseRef} />
               {slot.kind === 'arm_r' && inHand && (
                 <group position={[NPC_HAND_X, 0, 0.05]}><HeldToolMesh prefabId={inHand} /></group>
@@ -169,7 +183,8 @@ function PlainBody({ npc, inHand, drinkId, crate, landed }: { npc: Npc; inHand: 
               )}
               {slot.kind === 'core' && crate > 0 && <Crate lift={crate} />}
               {slot.kind === 'core' && landed && <Catch />}
-            </>
+              {slot.kind === 'core' && rides && <group position={[0, -CORE_UP - lift, 0]}><NpcUnicycle ref={wheel} size={PLAIN_WHEEL.size} /></group>}
+            </group>
           )}
         </BuilderBlockView>
       ))}

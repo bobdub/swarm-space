@@ -13,7 +13,8 @@
  *
  * Tools an NPC picked up (see npc/npcTools) make the same work go
  * further: an axe fells 2 wood, a knife dresses 2 food from every
- * catch, a bucket carries 2 water, a fishing rod lands 2 food. Only the NPC's own stores grow; the
+ * catch, a bucket carries 2 water, a fishing rod lands 2 food, a sickle
+ * cuts 2 grass and picks 2 vegetables. Only the NPC's own stores grow; the
  * labour weight sent to the ledger is unchanged, so payouts stay as they
  * were.
  *
@@ -108,9 +109,9 @@ export function interact(
 }
 
 /** What gathering for crafting at each site yields, and the tool that doubles it. */
-const GATHERED: Partial<Record<ResourceSite['kind'], { kind: RawKind; tool: NpcToolKind }>> = {
-  stone: { kind: 'rock', tool: 'mine' },     // broken off a boulder with a pick
-  fiber: { kind: 'fiber', tool: 'whittle' }, // grass cut with a knife
+const GATHERED: Partial<Record<ResourceSite['kind'], { kind: RawKind; tools: readonly NpcToolKind[] }>> = {
+  stone: { kind: 'rock', tools: ['mine'] },             // broken off a boulder with a pick
+  fiber: { kind: 'fiber', tools: ['reap', 'whittle'] }, // grass cut with a sickle or a knife
 };
 
 /**
@@ -125,11 +126,11 @@ function craft(npc: Npc, site: ResourceSite, tools: ReadonlySet<NpcToolKind>): W
   const got = GATHERED[site.kind];
   if (!got) return { ok: false, verb: 'craft' };
   if (!harvestSite(site.id)) return { ok: false, verb: 'craft' };
-  const withTool = tools.has(got.tool);
+  const withTool = got.tools.find((t) => tools.has(t));
   const qty = withTool ? 2 : 1;
   deposit(npc.id, got.kind, qty);
   emit(npc.id, site, 0.8, 0.6, 1.4);
-  return { ok: true, verb: 'craft', gained: { kind: got.kind, qty }, ...(withTool ? { usedTool: got.tool } : {}) };
+  return { ok: true, verb: 'craft', gained: { kind: got.kind, qty }, ...(withTool ? { usedTool: withTool } : {}) };
 }
 
 /**
@@ -149,10 +150,12 @@ export function digClay(npc: Npc, tools: ReadonlySet<NpcToolKind> = NO_TOOLS): W
  * One piece of work in the villager's own garden (`villageGarden.ts`):
  * picking ripe vegetables brings in food, tending only keeps them growing.
  */
-export function gardenWork(npc: Npc, picking: boolean): WetWorkOutcome {
-  if (picking) deposit(npc.id, 'food', 1);
+export function gardenWork(npc: Npc, picking: boolean, tools: ReadonlySet<NpcToolKind> = NO_TOOLS): WetWorkOutcome {
+  const sickle = tools.has('reap');
+  const qty = sickle ? 2 : 1;
+  if (picking) deposit(npc.id, 'food', qty);
   emitWorldMutation({ actorId: npc.id, targetKey: `garden:${npc.name}`, effectiveCut: 0.4, resistance: 0.3, laborWeight: 1.0 });
-  return { ok: true, verb: 'grow', ...(picking ? { gained: { kind: 'food' as const, qty: 1 } } : {}) };
+  return { ok: true, verb: 'grow', ...(picking ? { gained: { kind: 'food' as const, qty }, ...(sickle ? { usedTool: 'reap' as const } : {}) } : {}) };
 }
 
 /** What one piece of work at each craft-yard station uses and makes. */

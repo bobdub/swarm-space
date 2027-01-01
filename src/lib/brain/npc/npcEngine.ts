@@ -18,6 +18,7 @@ import { initChemistry, clearChemistry } from './npcChemistry';
 import { resolveLocalAnchorId } from './localAnchor';
 import { npcIdForName } from './npcIdentity';
 import { VILLAGE_CENTRE } from './villageSite';
+import { faceAnchor } from './npcTravel';
 import {
   isSeedUnique,
   register,
@@ -41,8 +42,12 @@ function seedOffset(id: string): { tx: number; tz: number } {
   return { tx: VILLAGE_CENTRE.tx + Math.cos(a) * r, tz: VILLAGE_CENTRE.tz + Math.sin(a) * r };
 }
 
+/** What a villager's body is glued to: the village, or the face it is on when far off. */
+const bodyAnchor = (npc: Npc): string => (npc.face ? faceAnchor(npc.face) : npc.anchorPeerId);
+
 function syncNpcBlocks(npc: Npc): void {
   const engine = getBuilderBlockEngine();
+  const anchorPeerId = bodyAnchor(npc);
   const up = npc.up ?? 0;
   for (const slot of npc.body) {
     const id = `${npc.id}:${slot.kind}`;
@@ -51,6 +56,7 @@ function syncNpcBlocks(npc: Npc): void {
     // lattice nor fires an `upgrade` event to every engine listener.
     const current = engine.getBlock(id);
     if (current
+      && current.anchorPeerId === anchorPeerId
       && current.rightOffset === npc.tx + slot.rightOffset
       && current.forwardOffset === npc.tz + slot.forwardOffset
       && current.upOffset === slot.upOffset + up
@@ -62,6 +68,8 @@ function syncNpcBlocks(npc: Npc): void {
       && current.meta.npcSex === npc.sex
       && current.meta.slotKind === slot.kind) continue;
     engine.upgradeBlock(id, {
+      // Only when it changes: naming it makes the engine pin the block anew.
+      ...(current?.anchorPeerId === anchorPeerId ? null : { anchorPeerId }),
       rightOffset: npc.tx + slot.rightOffset,
       forwardOffset: npc.tz + slot.forwardOffset,
       upOffset: slot.upOffset + up,
@@ -210,7 +218,7 @@ export function reanchorNpc(npcId: string, anchorPeerId: string): boolean {
   const engine = getBuilderBlockEngine();
   for (const slot of next.body) {
     engine.upgradeBlock(`${npcId}:${slot.kind}`, {
-      anchorPeerId,
+      anchorPeerId: bodyAnchor(next),
       rightOffset: next.tx + slot.rightOffset,
       forwardOffset: next.tz + slot.forwardOffset,
       upOffset: slot.upOffset + (next.up ?? 0),

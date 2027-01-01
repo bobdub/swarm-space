@@ -1,7 +1,8 @@
 /**
  * homeIsland — the dry land the villagers can walk to from their village.
  *
- * Villagers do not swim, so their world is the island the village stands
+ * Their routine never takes villagers into the water (only a dropped tool
+ * does, `npcTravel.ts`), so their world is the island the village stands
  * on: every stretch of ground above mean sea level that joins up with the
  * village circle. It is found once by flooding out from the circle over a
  * grid of the baked terrain every peer shares, so every device agrees on

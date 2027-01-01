@@ -41,6 +41,19 @@ export interface PoseInput {
   /** Where it wants to look, from straight ahead (radians): left is positive, down is positive. */
   lookYaw: number;
   lookPitch: number;
+  /** On a unicycle. */
+  ride?: Ride;
+}
+
+/** A unicycle under a body: how far on it is (0 to 1), and its measures (m). */
+export interface Ride {
+  on: number;
+  /** Height of the hips in the seat, of the hub, and length of a crank. */
+  hipY: number;
+  hubY: number;
+  crank: number;
+  /** How far the wheel has turned (radians), forward. At 0 the left pedal is in front. */
+  angle: number;
 }
 
 export interface Pose {
@@ -135,7 +148,9 @@ export function poseBody(out: Pose, plan: BodyPlan, input: PoseInput): Pose {
   const { phase, move, seconds } = input;
   const gait = solveGait(plan, input.speed);
   out.gait = gait;
-  const run = Math.min(1, gait.froude) * move;
+  const ride = input.ride?.on ? input.ride : null;
+  const on = ride?.on ?? 0;
+  const run = Math.min(1, gait.froude) * move * (1 - on);
 
   actPose(actNow, plan, input.now);
   if (input.before && input.mix < 1) {
@@ -151,8 +166,8 @@ export function poseBody(out: Pose, plan: BodyPlan, input: PoseInput): Pose {
 
   // Hips and trunk. Hips swing towards the leg that goes ahead, shoulders against them.
   const swing = Math.cos(phase * Math.PI * 2);
-  const hipYaw = -0.1 * swing * move;
-  const hipY = mixed(act.hipY, hipHeight(gait, phase), move);
+  const hipYaw = -0.1 * swing * move * (1 - on);
+  const hipY = mixed(mixed(act.hipY, hipHeight(gait, phase), move), ride?.hipY ?? 0, on);
   out.hips.set(0, hipY, act.hipZ * (1 - move));
   out.turns[HIPS].identity();
   const lean = mixed(act.lean, 0.05 + 0.16 * run, move);
@@ -173,9 +188,13 @@ export function poseBody(out: Pose, plan: BodyPlan, input: PoseInput): Pose {
     if (l.kind === 'leg') {
       footStep(gait, p, step);
       // Standing feet stay on their own spot while the hips move over them.
-      const z = mixed(act.footZ - act.hipZ, step.z, move);
-      const y = mixed(act.footY, step.y, move);
-      const pitch = step.pitch * move;
+      let z = mixed(act.footZ - act.hipZ, step.z, move);
+      let y = mixed(act.footY, step.y, move);
+      const pitch = step.pitch * move * (1 - on);
+      if (ride) {
+        z = mixed(z, l.side * ride.crank * Math.cos(ride.angle), on);
+        y = mixed(y, ride.hubY - l.side * ride.crank * Math.sin(ride.angle), on);
+      }
       solveLeg(l, hipY, z, y, pitch, angles);
       out.turns[j].setFromAxisAngle(X, angles.hip);
       out.turns[j + 1].setFromAxisAngle(X, angles.knee);
@@ -194,6 +213,8 @@ export function poseBody(out: Pose, plan: BodyPlan, input: PoseInput): Pose {
       mixed(right ? act.ry : act.ly, -Math.cos(gone) * long, move),
       mixed(right ? act.rz : act.lz, Math.sin(gone) * long, move),
     );
+    // Arms out to the sides for balance.
+    if (ride) wrist.set(mixed(wrist.x, l.side * 0.55 * A, on), mixed(wrist.y, -0.68 * A, on), mixed(wrist.z, 0.25 * A, on));
     const fold = reach(l, wrist, out.turns[j]);
     out.turns[j + 1].setFromAxisAngle(X, -fold);
     out.turns[j + 2].setFromAxisAngle(X, right ? act.wrist * (1 - move) : 0);
