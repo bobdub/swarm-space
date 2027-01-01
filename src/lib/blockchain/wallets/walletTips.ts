@@ -17,6 +17,7 @@ import { INFINITY_GIFT_VAULT } from "../infinity/vaults";
 import { availableTipWeights, resolveTipWeight, TIP_FORMAT_VERSION, type TipWeight } from "./tipWeight";
 import { getAll } from "@/lib/store";
 import type { SwarmCoin } from "../types";
+import { coalesced } from "@/lib/utils/coalesced";
 import { assertStorageWritable } from "@/lib/storage/quotaGuard";
 import type { SwarmTransaction } from "../types";
 import { isNativeMintMeCustody as isNativeMintMeDeposit, mintMeAmount, mintMeUnits, NATIVE_MINTME_ASSET_ID } from "./nativeMintmeLedger";
@@ -118,10 +119,14 @@ export async function receiveWalletTip(tx: SwarmTransaction): Promise<boolean> {
   return true;
 }
 
+/** The running sync's own channel to this member's other tabs: a message sent on it doesn't come back to this tab. */
+let otherTabs: BroadcastChannel | undefined;
+
 export async function broadcastTip(tx: SwarmTransaction): Promise<void> {
   const { getSwarmMeshStandalone } = await import("@/lib/p2p/swarmMesh.standalone");
   getSwarmMeshStandalone().broadcast("wallet-tips", tx);
   try {
+    if (otherTabs) { otherTabs.postMessage(tx); return; }
     const bc = new BroadcastChannel(networkScoped("swarm-wallet-tips"));
     bc.postMessage(tx);
     bc.close();
@@ -209,9 +214,14 @@ async function planCreatorSettlement(userId: string, tokenId: string, amount: nu
 export function startWalletTipSync(): () => void {
   let stopped = false;
   let unsubscribe: (() => void) | undefined;
-  const accept = (value: unknown) => {
+  const accept = async (value: unknown) => {
     if (value && typeof value === "object") {
       const tx = value as SwarmTransaction;
+      const chain = getSwarmChain();
+      await chain.whenReady();
+      // Every peer sends every transfer on its ledger again twice a minute, so nearly all of these are old
+      // news: checking each signature and looking through the whole inbox for each froze the page.
+      if (stopped || chain.hasTransaction(tx.id)) return;
       if (isNativeMintMeDeposit(tx)) void getSwarmChain().acceptNativeMintMeDeposit(tx).then(ok => {
         if (ok) window.dispatchEvent(new Event("blockchain-transaction"));
       }).catch(() => {});
@@ -225,11 +235,11 @@ export function startWalletTipSync(): () => void {
     }
   };
   let bc: BroadcastChannel | undefined;
-  try { bc = new BroadcastChannel(networkScoped("swarm-wallet-tips")); bc.onmessage = e => accept(e.data); } catch { /* unavailable */ }
+  try { bc = new BroadcastChannel(networkScoped("swarm-wallet-tips")); bc.onmessage = e => void accept(e.data).catch(() => {}); otherTabs = bc; } catch { /* unavailable */ }
   void import("@/lib/p2p/swarmMesh.standalone").then(({ getSwarmMeshStandalone }) => {
-    if (!stopped) unsubscribe = getSwarmMeshStandalone().onMessage("wallet-tips", (_peer, tx) => accept(tx));
+    if (!stopped) unsubscribe = getSwarmMeshStandalone().onMessage("wallet-tips", (_peer, tx) => void accept(tx).catch(() => {}));
   });
-  const notifyMine = async () => {
+  const notifyMine = coalesced("wallet tips", async () => {
     const uid = getCurrentUser()?.id;
     if (!uid || stopped) return;
     const chain = getSwarmChain();
@@ -245,11 +255,19 @@ export function startWalletTipSync(): () => void {
       const { notifyNewHolders } = await import("../creatorHolderNotices");
       await notifyNewHolders(ledger, uid, token).catch(() => 0);
     }
-  };
+  });
+  /** What the ledger held at the last round: a transfer can also arrive inside a peer's block, which says nothing itself. */
+  let held = "";
   const replay = async () => {
-    void notifyMine().catch(() => {});
+    void notifyMine();
     const chain = getSwarmChain();
     await chain.whenReady();
+    const holds = `${chain.getChain().at(-1)?.hash}:${chain.getPendingTransactions().length}`;
+    if (holds !== held && !stopped) {
+      held = holds;
+      window.dispatchEvent(new Event("blockchain-transaction"));
+      window.dispatchEvent(new Event("wallet-tip-updated"));
+    }
     for (const tx of [...chain.getChain().flatMap(b => b.transactions), ...chain.getPendingTransactions()]) {
       if ((tx.type === "wallet_tip" || isNativeMintMeDeposit(tx) || isNativeEthCustody(tx) || isCustomTokenSync(tx)) && !stopped) {
         await broadcastTip(tx).catch(() => {});
@@ -258,5 +276,5 @@ export function startWalletTipSync(): () => void {
   };
   void replay().catch(() => {});
   const timer = window.setInterval(() => void replay().catch(() => {}), 30_000);
-  return () => { stopped = true; bc?.close(); unsubscribe?.(); window.clearInterval(timer); };
+  return () => { stopped = true; if (otherTabs === bc) otherTabs = undefined; bc?.close(); unsubscribe?.(); window.clearInterval(timer); };
 }

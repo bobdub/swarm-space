@@ -77,16 +77,22 @@ export async function notifyTipReceived(tx: SwarmTransaction, userId: string): P
   return true;
 }
 
+/** Ledger entries already seen to, and for whom, so a look at the whole ledger doesn't read the inbox once for each again. */
+const seenTo = new WeakMap<SwarmTransaction, string>();
+
 /** Notify `userId` of every tip in the ledger addressed to them since notices began. */
 export async function notifyReceivedTips(ledger: readonly SwarmTransaction[], userId: string, now = networkNow()): Promise<number> {
   if (!userId) return 0;
   const since = readSince(userId, now);
   let added = 0;
   for (const tx of ledger) {
-    if (tx.type !== "wallet_tip" || tx.to !== userId) continue;
+    if (tx.type !== "wallet_tip" || tx.to !== userId || seenTo.get(tx) === userId) continue;
     const at = Date.parse(tx.timestamp);
     if (!Number.isFinite(at) || at < since) continue;
-    if (await notifyTipReceived(tx, userId).catch(() => false)) added++;
+    try {
+      if (await notifyTipReceived(tx, userId)) added++;
+      seenTo.set(tx, userId);
+    } catch { /* a busy store: the next look tries it again */ }
   }
   return added;
 }
