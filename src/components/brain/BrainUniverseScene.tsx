@@ -298,6 +298,10 @@ import {
 
 /** Where there is no WebGL the world is drawn with the processor: plainer and slower, but there. */
 const drawSoftly = (canvas: HTMLCanvasElement | OffscreenCanvas) => new SoftRenderer(canvas as HTMLCanvasElement) as unknown as THREE.WebGLRenderer;
+/** The Earth as what hides things: a little under the sea, for the last of the water is seen through. */
+const SEEN_THROUGH_M = 2;
+const earthGlobe = { center: new THREE.Vector3(), radius: EARTH_RADIUS - SEEN_THROUGH_M };
+const earthInTheWay = () => { earthGlobe.center.set(...getEarthPose().center); return earthGlobe; };
 const WITH_WEBGL = { antialias: true, alpha: true };
 
 /** Field snapshot cadence — the project's 2.5 min throttled-write rule. */
@@ -2870,7 +2874,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
   }, [initialBootTransform]);
   const handleCanvasCreated = useCallback(
     ({ camera, gl }: { camera: THREE.Camera; gl: THREE.WebGLRenderer }) => {
-      queueShaders(gl);
+      queueShaders(gl, earthInTheWay);
       if (!initialBootTransform) return;
       const { up, forward, right } = initialBootTransform;
       // Build the same surface-frame basis the rig uses on tick 1 so

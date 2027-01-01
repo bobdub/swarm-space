@@ -1,15 +1,17 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import type { Globe } from '../sight';
 import { BUDGET_MS, prepareShaders, queueShaders } from '../shaderQueue';
 
 /** A renderer whose every program takes `slowMs` to build, on a clock of its own. */
-function make(slowMs: number) {
+function make(slowMs: number, globe: Globe | null = null) {
   const clock = { ms: 0 };
   const built: THREE.Material[] = [];
   const drawn: string[][] = [];
   let target: unknown = null;
   const gl = {
     getRenderTarget: () => target,
+    getDrawingBufferSize: (to: THREE.Vector2) => to.set(1000, 1000),
     setRenderTarget: (to: unknown) => { target = to; },
     compile: (alone: THREE.Object3D) => alone.traverse((o) => { built.push((o as THREE.Mesh).material as THREE.Material); }),
     properties: { get: () => ({ programs: new Map([['a', { getUniforms: () => { clock.ms += slowMs; } }]]) }) },
@@ -19,7 +21,7 @@ function make(slowMs: number) {
       drawn.push(seen);
     },
   } as unknown as THREE.WebGLRenderer;
-  queueShaders(gl, () => clock.ms);
+  queueShaders(gl, () => globe, () => clock.ms);
   return { gl, clock, built, drawn };
 }
 
@@ -71,10 +73,10 @@ describe('shaderQueue', () => {
   it('puts the layers back when the drawing fails', () => {
     const clock = { ms: 0 };
     const gl = {
-      getRenderTarget: () => null, compile: () => { clock.ms += BUDGET_MS; throw new Error('bad shader'); },
+      getRenderTarget: () => null, getDrawingBufferSize: (to: THREE.Vector2) => to.set(1000, 1000), compile: () => { clock.ms += BUDGET_MS; throw new Error('bad shader'); },
       properties: { get: () => ({}) }, render: () => { throw new Error('lost'); },
     } as unknown as THREE.WebGLRenderer;
-    queueShaders(gl, () => clock.ms);
+    queueShaders(gl, () => null, () => clock.ms);
     const { scene, meshes, camera } = world(2);
     expect(() => gl.render(scene, camera)).toThrow('lost');
     expect(meshes.map((m) => m.layers.mask)).toEqual([1, 1]);
@@ -84,7 +86,7 @@ describe('shaderQueue', () => {
     const { gl, built } = make(1);
     const { scene, camera } = world(1);
     gl.render(scene, camera);
-    gl.setRenderTarget({} as THREE.WebGLRenderTarget);
+    gl.setRenderTarget({ height: 500 } as THREE.WebGLRenderTarget);
     gl.render(scene, camera);
     gl.render(scene, camera);
     expect(built).toHaveLength(2);
@@ -100,6 +102,34 @@ describe('shaderQueue', () => {
     expect(built).toEqual(meshes.map((m) => m.material));
     gl.render(scene, camera);
     expect(built[2]).toBe(hidden.material);
+  });
+
+  it('builds first for what is in the frame, though it stands last in the scene', () => {
+    const { gl, built, drawn } = make(BUDGET_MS);
+    const { scene, meshes, camera } = world(0);
+    for (const [name, z] of [['behind', 5], ['ahead', -5]] as const) {
+      const mesh = new THREE.Mesh(new THREE.SphereGeometry(1), new THREE.MeshBasicMaterial());
+      mesh.name = name; mesh.position.z = z; scene.add(mesh); meshes.push(mesh);
+    }
+    gl.render(scene, camera);
+    expect(built).toEqual([meshes[1].material]);
+    gl.render(scene, camera);
+    expect(built).toEqual([meshes[1].material, meshes[0].material]);
+    expect(drawn[1]).toContain('ahead');
+  });
+
+  it('leaves out what the globe hides, has its programs ready all the same, and puts it back on its layers', () => {
+    const { gl, built, drawn } = make(1, { center: new THREE.Vector3(0, 0, -20), radius: 10 });
+    const { scene, camera } = world(0);
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(1), new THREE.MeshBasicMaterial());
+    mesh.position.z = -40; scene.add(mesh);
+    gl.render(scene, camera);
+    expect(drawn[0]).toEqual([]);
+    expect(built).toEqual([mesh.material]);
+    expect([mesh.layers.mask, mesh.visible, scene.matrixWorldAutoUpdate]).toEqual([1, true, true]);
+    mesh.position.x = 30; // Come out from behind it: seen in that very frame.
+    gl.render(scene, camera);
+    expect(drawn[1]).toEqual(['']);
   });
 
   it('leaves a renderer without programs as it is', () => {
