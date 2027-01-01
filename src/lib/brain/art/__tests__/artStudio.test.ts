@@ -32,11 +32,11 @@ describe('when Infinity may paint and learn', () => {
   it('is off until the member turns it on', () => {
     expect(whyQuiet()).toBe('off');
     expect(paintNext()).toBeNull();
-    expect(learnFinishedPicture('mint:a', PIC)).toBe(false);
+    expect(learnFinishedPicture('mint:a', 'ann', PIC)).toBe(false);
     nothing();
     setArtOn(true);
     expect(whyQuiet()).toBeNull();
-    expect(learnFinishedPicture('mint:a', PIC)).toBe(true);
+    expect(learnFinishedPicture('mint:a', 'ann', PIC)).toBe(true);
     expect(getArtState().memory.humans).toBe(1);
   });
 
@@ -44,10 +44,10 @@ describe('when Infinity may paint and learn', () => {
     signIn('mia');
     setArtOn(true);
     setShyMode(true);
-    expect([whyQuiet(), paintNext(), paintWhenIdle(), learnFinishedPicture('mint:a', PIC)]).toEqual(['shy', null, null, false]);
+    expect([whyQuiet(), paintNext(), paintWhenIdle(), learnFinishedPicture('mint:a', 'mia', PIC)]).toEqual(['shy', null, null, false]);
     setShyMode(false);
     saveHubPrefs({ infinityChatMode: 'off' });
-    expect([whyQuiet(), paintNext(), paintWhenIdle(), learnFinishedPicture('mint:a', PIC)]).toEqual(['muted', null, null, false]);
+    expect([whyQuiet(), paintNext(), paintWhenIdle(), learnFinishedPicture('mint:a', 'mia', PIC)]).toEqual(['muted', null, null, false]);
     nothing();
     signIn('guest', { _guest: true });
     setArtOn(true);
@@ -56,7 +56,7 @@ describe('when Infinity may paint and learn', () => {
 
   it('keeps accounts on one device apart', () => {
     setArtOn(true);
-    learnFinishedPicture('mint:a', PIC);
+    learnFinishedPicture('mint:a', 'ann', PIC);
     signIn('ben');
     expect(getArtState().on).toBe(false);
     nothing();
@@ -66,10 +66,10 @@ describe('when Infinity may paint and learn', () => {
 describe('what it learns from', () => {
   it('learns a picture once, never its own, and keeps no picture', () => {
     setArtOn(true);
-    expect(learnFinishedPicture('mint:a', PIC)).toBe(true);
-    expect(learnFinishedPicture('mint:a', PIC)).toBe(false);
-    expect(learnFinishedPicture(`${INFINITY_MINT}1_ann_x`, PIC)).toBe(false);
-    expect(learnFinishedPicture('mint:b', { ...PIC, strokes: [] })).toBe(false);
+    expect(learnFinishedPicture('mint:a', 'ann', PIC)).toBe(true);
+    expect(learnFinishedPicture('mint:a', 'ann', PIC)).toBe(false);
+    expect(learnFinishedPicture(`${INFINITY_MINT}1_ann_x`, 'ann', PIC)).toBe(false);
+    expect(learnFinishedPicture('mint:b', 'ann', { ...PIC, strokes: [] })).toBe(false);
     expect(getArtState().turn).toBe(0);
     expect(JSON.stringify(localStorage)).not.toContain('strokes');
   });
@@ -85,9 +85,16 @@ describe('what it learns from', () => {
     expect(earlierPictures()).toEqual([]);
   });
 
+  it('learns nothing for somebody who signed in while the picture was being saved', () => {
+    signIn('ben');
+    setArtOn(true);
+    expect(learnFinishedPicture('mint:a', 'ann', PIC)).toBe(false);
+    nothing();
+  });
+
   it('forgets everything when asked', () => {
     setArtOn(true);
-    learnFinishedPicture('mint:a', PIC);
+    learnFinishedPicture('mint:a', 'ann', PIC);
     paintNext();
     forgetArt();
     nothing();
@@ -143,6 +150,15 @@ describe('painting, and looking first', () => {
 });
 
 describe('one in 25', () => {
+  it.each([['turned off', () => setArtOn(false)], ['told to forget', forgetArt]])('teaches nothing when %s while the picture is being kept', async (_, change) => {
+    setArtOn(true);
+    for (let i = 0; i < SELF_TURN; i++) paintNext();
+    const keeping = keepWaiting();
+    change();
+    expect(await keeping).not.toBeNull();
+    expect(getArtState().memory.self).toEqual([]);
+  });
+
   it('learns from itself only on a 25th picture, and only a kept one', async () => {
     setArtOn(true);
     for (let i = 1; i <= SELF_TURN * 2; i++) {

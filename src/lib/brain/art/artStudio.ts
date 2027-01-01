@@ -178,9 +178,9 @@ function entry(s: PictureSummary, source: ArtTurn['source'], turn: number, q: nu
   };
 }
 
-/** The member finished this picture in the Lab, for the Main Brain. */
-export function learnFinishedPicture(id: string, picture: LabPicture): boolean {
-  if (whyQuiet() || id.startsWith(INFINITY_MINT)) return false;
+/** `maker` finished this picture in the Lab, for the Main Brain. Only the member signed in now teaches. */
+export function learnFinishedPicture(id: string, maker: string, picture: LabPicture): boolean {
+  if (whyQuiet() || getCurrentUser()?.id !== maker || id.startsWith(INFINITY_MINT)) return false;
   const state = getArtState();
   const sound = readPicture(picture);
   if (!sound?.strokes.length || state.learned.includes(id)) return false;
@@ -203,7 +203,7 @@ export function earlierPictures(records: MintedRecord[] = listMintedPrefabs()): 
 /** Only when the member asks for it. */
 export function learnEarlierPictures(): number {
   // Oldest first, so the newest shape the style most.
-  return earlierPictures().reverse().filter((r) => learnFinishedPicture(r.id, r.prefab.picture!)).length;
+  return earlierPictures().reverse().filter((r) => learnFinishedPicture(r.id, r.actorId, r.prefab.picture!)).length;
 }
 
 // ── Painting ─────────────────────────────────────────────────────────────
@@ -275,13 +275,15 @@ export async function keepWaiting(): Promise<MintedRecord | null> {
     await hydrateMintedPrefabs();
     rec = await mintPrefab({ prefab, actorId: user.id });
   } catch (err) {
-    save({ waiting: before.waiting });
+    if (getCurrentUser()?.id === user.id) save({ waiting: before.waiting });
     throw err;
   }
   if (getCurrentUser()?.id !== user.id) return rec;
   const state = getArtState();
   const others = state.recent.slice(0, -1);
-  const teaches = waiting.turn % SELF_TURN === 0 && judge(summary, others) === 'ok';
+  // Turned off, or told to forget, while it was being kept: then it teaches nothing.
+  const teaches = waiting.turn % SELF_TURN === 0 && !whyQuiet()
+    && state.log.some((t) => t.source === 'self' && t.turn === waiting.turn) && judge(summary, others) === 'ok';
   save({
     log: settle(state.log, waiting.turn, { outcome: 'kept', ...(teaches ? { learned: true } : {}) }),
     ...(teaches ? { memory: learnFromSelf(state.memory, lessonOf(summary)) } : {}),

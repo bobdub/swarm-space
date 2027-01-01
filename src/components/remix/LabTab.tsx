@@ -219,7 +219,7 @@ export function LabTab({ embedded = false, projectId = null, onBack }: LabTabPro
         // No project tag: the asset joins the shared Main Brain catalog.
         const rec = await mintMolecule({ molecule, actorId: who, sizePreset, picture });
         // Shared with everybody now; Infinity may look at it if the member lets it.
-        if (picture) learnFinishedPicture(rec.id, picture);
+        if (picture) learnFinishedPicture(rec.id, who, picture);
       } else {
         await submitMoleculeToProject({ projectId: target, molecule, actorId: who, sizePreset, picture });
       }
