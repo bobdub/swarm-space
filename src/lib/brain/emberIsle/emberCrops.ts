@@ -1,7 +1,7 @@
 /**
  * emberCrops — what grows in the fields of Ember's Brew, and the yellow
  * bricks of the way to the throne: rows of the same few shapes, so each kind
- * is drawn as one instanced mesh (`components/brain/EmberCropLayer.tsx`).
+ * is drawn as instanced meshes (`components/brain/EmberCropLayer.tsx`).
  * How the plants grow and are picked is in `cropGrowth.ts`; a `blueberry` is
  * the fruit on one `bush`. The spots are worked out from the plan's own fields and are the same for
  * everyone; nothing is sent or stored.

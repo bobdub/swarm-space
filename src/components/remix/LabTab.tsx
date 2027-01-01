@@ -220,8 +220,8 @@ export function LabTab({ embedded = false, projectId = null, onBack }: LabTabPro
         // No project tag: the asset joins the shared Main Brain catalog.
         const rec = await mintMolecule({ molecule, actorId: who, sizePreset, picture });
         // Shared with everybody now; Infinity may look at it if the member lets it.
-        if (picture) learnFinishedPicture(rec.id, who, picture);
-        else if (drawing) learnFinishedDrawing(rec.id, who, drawing);
+        if (picture) learnFinishedPicture(rec.id, who, picture, name);
+        else if (drawing) learnFinishedDrawing(rec.id, who, drawing, name);
       } else {
         await submitMoleculeToProject({ projectId: target, molecule, actorId: who, sizePreset, picture });
       }
@@ -260,7 +260,7 @@ export function LabTab({ embedded = false, projectId = null, onBack }: LabTabPro
         rodMix: isRod ? reserved : undefined,
         projectId: onMainBrain ? undefined : target,
       });
-      if (onMainBrain && drawing) learnFinishedDrawing(rec.id, who, drawing);
+      if (onMainBrain && drawing) learnFinishedDrawing(rec.id, who, drawing, name);
       toast({
         title: isRod ? 'Rod made' : 'Tool forged',
         description: isRod ? `${rec.tool.label} is in your Tools and Lab tabs. Take it to the water and cast.` : `${rec.tool.label} is in your Tools and Lab tabs. Equip it to ${FORGE_TOOL_ACTIONS.find((a) => a.id === toolAction)?.label.toLowerCase()}.`,

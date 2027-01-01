@@ -36,6 +36,10 @@ close to the dragons (31 December 2026), and on 1 January 2027 for a full contin
   each plant comes up from seed, ripens in the time the villagers' gardens take (about two hours), stands ripe for some
   days, dies and seeds again, each in its own time by the shared clock. A Bucket picks a ripe one for 1 Food (corn, wheat,
   pumpkin, blueberries) or 1 Fibre (tobacco, the grass along the trail), and it grows again from seed for that player.
+  The fields hold about 11,200 plants and bricks. They are drawn in patches of 16 m (`cropPatches.ts`), so those out of view cost nothing,
+  and in plainer shapes of the same size and colour from 20 m and again from 70 m (`emberCropShapes.ts`). Before that they
+  took about three quarters of the time to draw a picture there, even where no field could be seen.
+  Its people, animals and crops are not worked out at all while the viewer is far from the island (`emberFar.ts`).
 - **The story's trees and flowers** (`emberPlants.ts`, drawn by `StoryPlant.tsx`): the Tree of Fruit, the big tree by Cane's
   grave, the rope tree, the black flower and the flowers by the hives are ordinary wild plants with the story's look, as
   bobdub asked on 1 January 2027 ("we have to follow the same rules as everywhere else"). An axe fells a tree for everyone

@@ -1,19 +1,9 @@
 /**
- * resourceTargeting — read-only adapter from NPC drives → resource sites.
- *
- * Pure: never mutates economy, never touches the field, never writes
- * builderBlockEngine. The NpcSwarmLayer uses this to drift NPCs toward
- * a sensible target site for their current drive.
+ * resourceTargeting — which kind of place an NPC's drive is done at. Pure.
+ * Where those places are is in `baseResources.ts` and `npc/huntingGrounds.ts`.
  */
 import type { NpcDrive } from '@/lib/brain/npc/npcTypes';
-import {
-  listResourceSites,
-  type ResourceKind,
-  type ResourceSite,
-} from './baseResources';
-
-/** Shared with NpcSwarmLayer — inside this radius the NPC is "at" the site. */
-export const ARRIVE_RADIUS = 1.5;
+import type { ResourceKind } from './baseResources';
 
 /** Map an NPC drive to the resource kind it should head for, if any. */
 export function driveToResourceKind(drive: NpcDrive | undefined): ResourceKind | null {
@@ -27,26 +17,4 @@ export function driveToResourceKind(drive: NpcDrive | undefined): ResourceKind |
     case 'eat':              return 'animal';
     default:                 return null;
   }
-}
-
-/** Nearest site of `kind` to `(tx, tz)`, or null if none. */
-export function nearestSite(
-  tx: number,
-  tz: number,
-  kind: ResourceKind,
-): ResourceSite | null {
-  let best: ResourceSite | null = null;
-  let bestD = Infinity;
-  for (const s of listResourceSites()) {
-    if (s.kind !== kind) continue;
-    if (s.yieldLeft <= 0) continue;
-    const dx = s.tx - tx;
-    const dz = s.tz - tz;
-    const d = dx * dx + dz * dz;
-    if (d < bestD) {
-      bestD = d;
-      best = s;
-    }
-  }
-  return best;
 }

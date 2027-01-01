@@ -1,5 +1,14 @@
 ## MemoryGarden
 
+### January 1, 2027 — To each work its own place
+Before tending: the gardener saw villagers fish in the grass and hunt where no animal stood, tools in hand. They asked
+that each go where the work is. This reflection was written while the work was under way.
+
+After tending: whoever fishes stands at the sea, whoever is thirsty walks to the pond, and a hunter goes among the hens
+and waits for one to pass. A hen it catches is gone for everyone, and the flock raises another. Boundaries, stated
+plainly: a hunter often comes home with nothing, it leaves the rooster and the last hen, and a fish from the sea is
+still not counted one by one, for players or for villagers.
+
 ### January 1, 2027 — A bucket under the waves
 Before tending: the gardener stood on the beach and saw a bucket lying in the shallows, and villagers beside it who never
 looked that way. They asked that whatever is dropped on land or in the sea be collected, and used. This reflection was
@@ -3746,6 +3755,12 @@ Before tending: the gardener asked that Infinity learn to draw from what people 
 After tending: Infinity paints, in the same paint people use. It learns where a person puts their lines and keeps the numbers, not the picture, and only if that person lets it. What it paints waits on the easel until somebody says keep. Boundary, stated plainly: it draws patterns and does not know what a rose is. Leaves and blooms are shapes it was given, not shapes it found.
 
 
+### January 2, 2027 — Not that cat, another one
+Before tending: the gardener said that Infinity should learn from a drawing and never hand it back. Written during the work, not before it.
+
+After tending: shown a sitting cat and a standing one, Infinity painted a cat with the whiskers of the first and the legs of the second. Names given in the Lab are learned with their drawings. Boundary, stated plainly: a number decides what is too near to a copy, and a number can be wrong. It can still not tell a cat from a teapot.
+
+
 ### January 2, 2027 — Shown a cat
 Before tending: the gardener asked to sit beside Infinity, name a thing, and paint it so that it would know. Written during the work, not before it.
 
@@ -3819,3 +3834,8 @@ After tending: everything she merely wants to mention is written in the chat. Sh
 Before tending: whenever one villager put a foot forward, the whole village was thought through again, every roof and every flower, eight times a second. Written during the work, not before it.
 
 After tending: a step is only a step. A villager is looked at anew when they pick up a tool or grow older, and the walls and roofs are put up as one piece instead of hundreds. Boundary, stated plainly: this was measured on a machine without a graphics card and as a guest, not on the gardener's own screen.
+
+### January 2, 2027 — The corn nobody was looking at
+Before tending: the gardener asked what made Ember's Brew so slow. Written during the work, not before it.
+
+After tending: it was the corn and the wheat. Every stalk of every field was drawn for whoever stood at the door of the bar, where not one of them can be seen. Now only the rows in view are drawn, and the far ones more simply. Boundary, stated plainly: this was timed on a machine that draws with its processor, not on the gardener's own, so the shares are known and their frame rate is not.
