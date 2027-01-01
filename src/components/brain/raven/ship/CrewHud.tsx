@@ -1,7 +1,7 @@
 /**
  * CrewHud — who is aboard and at which post, the panel of the post you hold,
- * the bunk you sleep in, and the way back for someone who dropped out. Says so when somebody comes
- * or goes, and when the controls change hands.
+ * the bunk you sleep in, and the way back for someone who dropped out. Says in the chat when somebody
+ * comes or goes, and in a pop-up when the controls change hands.
  */
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ChevronDown, ChevronUp, X } from 'lucide-react';
@@ -15,6 +15,7 @@ import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
 import {
   CREW_MAX, LIFE_SUPPORT_PER_S, POSTS, bearingTo, postName, sayBearing, saySight, sightOf, type CrewMember, type PostId,
 } from '@/lib/raven/ship/crew';
+import { CrewNews } from '@/lib/raven/ship/crewNews';
 import { WORLDS, WORLD_IDS, courseName, worldNamed, type World } from '@/lib/raven/ship/worlds';
 import { type ShipDayLog } from '@/lib/raven/ship/shipDay';
 import { sayAsleep } from './ShipDayCard';
@@ -89,12 +90,13 @@ interface Seen {
   crew: readonly CrewMember[];
 }
 
-/** Watches the ship twice a second, mends Health while life support is worked, and tells the news. */
-export function useCrewWatch(raven: RavenFlight): Seen {
+/** Watches the ship twice a second, mends Health while life support is worked, and tells the news. `onNews` gets who came and went, for the chat; keep it the same between renders. */
+export function useCrewWatch(raven: RavenFlight, onNews: (text: string) => void): Seen {
   const [seen, setSeen] = useState<Seen>({ aboard: false, underWay: false, canReturn: false, stranded: null, pilot: null, auto: null, anchored: false, crew: [] });
   const old = useRef<Seen | null>(null);
   useEffect(() => {
     old.current = null;
+    const news = new CrewNews();
     let turned = raven.turnedAway();
     let last = performance.now();
     const look = () => {
@@ -118,9 +120,10 @@ export function useCrewWatch(raven: RavenFlight): Seen {
           id: 'raven-anchor', description: next.anchored ? 'She waits here while any of her crew is online in SWARM.' : 'Left empty for five minutes, she flies home.',
         });
       }
+      for (const { id, came } of news.look(next.aboard ? next.crew.filter((m) => !m.self).map((m) => m.id) : null, now)) {
+        onNews(`${crewName(id)} ${came ? 'came aboard' : 'left the ship'}.`);
+      }
       if (was?.aboard && next.aboard) {
-        for (const m of next.crew) if (!m.self && !was.crew.some((o) => o.id === m.id)) toast.message(`${crewName(m.id)} came aboard`, { id: `raven-crew-${m.id}` });
-        for (const m of was.crew) if (!m.self && !next.crew.some((o) => o.id === m.id)) toast.message(`${crewName(m.id)} left the ship`, { id: `raven-crew-${m.id}` });
         const mine = next.crew.find((m) => m.self)?.id;
         if (was.pilot !== next.pilot && was.pilot !== mine && next.pilot !== mine) {
           if (next.pilot) toast.message(`${crewName(next.pilot)} has the controls`, { id: 'raven-pilot', description: undefined });
@@ -152,7 +155,7 @@ export function useCrewWatch(raven: RavenFlight): Seen {
     look();
     const id = window.setInterval(look, LOOK_MS);
     return () => window.clearInterval(id);
-  }, [raven]);
+  }, [raven, onNews]);
   return seen;
 }
 

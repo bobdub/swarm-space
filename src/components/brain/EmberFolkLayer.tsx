@@ -28,6 +28,7 @@ import { solveGait } from '@/lib/brain/npc/rig/gait';
 import { sharedStride } from '@/lib/brain/npc/rig/motion';
 import { HIPS, TRUNK, blankPose, limbJoint, poseBody } from '@/lib/brain/npc/rig/pose';
 import { HIVE_DOOR, mergeParts, troll } from './emberIsleProps';
+import { OneByOne } from './OneByOne';
 import { HeldGlass } from './npc/HeldProps';
 import { gripAt, villagerGeometry } from './npc/villagerGeometry';
 import { makeSkinned } from './npc/VillagerRig';
@@ -151,11 +152,12 @@ export function EmberFolkLayer({ middle }: { middle: THREE.Vector3 }) {
     return () => window.clearInterval(timer);
   }, []);
   return (
-    <>
+    // The first look at somebody works out the ways they walk that day.
+    <OneByOne>
       {people.map((f) => (f.drawn
         ? <Folk key={f.npc.id} folk={f} middle={middle} animated={animated} />
         : <Troll key={f.npc.id} folk={f} middle={middle} />))}
-    </>
+    </OneByOne>
   );
 }
 

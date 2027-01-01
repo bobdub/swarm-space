@@ -30,6 +30,7 @@ const LINK_INTERVAL_MS = 2 * 60_000;
 const INITIATE_INTERVAL_MS = 2 * 60_000;
 const REFLECT_INTERVAL_MS = 20 * 60_000;
 const DEEP_INTERVAL_MS = 45 * 60_000;
+const PAINT_INTERVAL_MS = 10 * 60_000;
 const LINK_CURSOR_KEY = 'infinity-synapse-cursor';
 const LINK_BATCH = 120;
 
@@ -219,8 +220,15 @@ async function deepTask(): Promise<void> {
   publish({ lastDeepAt: now });
 }
 
+/** Seamless: a picture for its person to look at, if they want any (`artStudio`). Never posted. */
+async function paintTask(): Promise<void> {
+  const { paintWhenIdle } = await import('@/lib/brain/art/artStudio');
+  paintWhenIdle();
+}
+
 const TASKS: Task[] = [
   { id: 'link', minTier: 'base', everyMs: LINK_INTERVAL_MS, run: linkMemory },
+  { id: 'paint', minTier: 'base', everyMs: PAINT_INTERVAL_MS, run: paintTask },
   { id: 'initiate', minTier: 'initiate', everyMs: INITIATE_INTERVAL_MS, run: initiate },
   { id: 'reflect', minTier: 'reflect', everyMs: REFLECT_INTERVAL_MS, run: reflectTask },
   { id: 'deep', minTier: 'deep', everyMs: DEEP_INTERVAL_MS, run: deepTask },

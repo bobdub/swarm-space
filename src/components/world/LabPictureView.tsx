@@ -44,13 +44,13 @@ export function HungPicture({ picture, wallWidth, wallHeight }: {
   );
 }
 
-export function LabPictureThumb({ picture, className }: { picture: LabPicture; className?: string }) {
+export function LabPictureThumb({ picture, className, size = 160 }: { picture: LabPicture; className?: string; size?: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const ctx = ref.current?.getContext('2d');
     if (ctx) drawPicture(ctx, picture);
   }, [picture]);
-  const k = 160 / Math.max(picture.w, picture.h);
+  const k = size / Math.max(picture.w, picture.h);
   return (
     <canvas
       ref={ref}
