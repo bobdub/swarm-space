@@ -65,6 +65,8 @@ export function remoteMesh(line: Line): Promise<StandaloneSwarmMesh> {
   };
   const windowLock = new MeshTab({
     onLost: () => {
+      // Calls end here and say goodbye while this window can still send.
+      run(beforeStop, []);
       here = false;
       ask((r) => ({ do: 'here', r, on: false })).catch(() => { /* the node is gone */ });
       goAway();

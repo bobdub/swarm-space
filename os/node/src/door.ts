@@ -3,12 +3,15 @@
 // its localStorage (localDoor.ts), and after {"ask":"mesh"} its mesh (meshDoor.ts).
 import fs from 'node:fs'
 import net from 'node:net'
-import type { Line } from '@/lib/osNode/wire'
+import { KeyObject } from 'node:crypto'
+import { readKeysWith, type Line } from '@/lib/osNode/wire'
 import { serveLocal } from './localDoor'
 import { serveStorage } from './storageDoor'
 
 /** What a line can become, by the word that asks for it. */
 export type Lines = Record<string, (line: Line) => void>
+
+readKeysWith((key) => KeyObject.from(key as Parameters<typeof KeyObject.from>[0]).export({ format: 'jwk' }) as JsonWebKey)
 
 /** The longest question. What a page stores over its own line may be longer. */
 const LONGEST = 4096

@@ -75,7 +75,7 @@ test('a file that takes long holds up nothing that is said after it', async () =
 })
 
 test('of two windows one is on the mesh, and the other when it is asked to or the first is closed', async () => {
-  const { mesh, arrive } = madeUp()
+  const { mesh, sent, arrive } = madeUp()
   let windows = 0
   const attended = (here: boolean) => { windows += here ? 1 : -1 }
   const first = await open(mesh, attended), second = await open(mesh, attended)
@@ -96,11 +96,14 @@ test('of two windows one is on the mesh, and the other when it is asked to or th
 
   const phases: string[] = []
   first.theirs.onPhaseChange((phase) => phases.push(phase))
+  let left = 0
+  first.theirs.onBeforeStop(() => { left += 1; void first.theirs.send('chat', 'peer-b', 'goodbye') })
   await second.theirs.useThisTab()
   assert.deepEqual([look(first), look(second)], [[true, 'off', 0], [false, 'online', 1]])
   assert.equal(await say(), 'second')
   assert.equal(windows, 1)
   assert.equal(phases.at(-1), 'off')
+  assert.deepEqual([left, sent.at(-1)], [1, ['chat', 'peer-b', 'goodbye']])
 
   const back = new Promise<void>((resolve) => { first.theirs.onPhaseChange((phase) => { if (phase === 'online') resolve() }) })
   second.close()
