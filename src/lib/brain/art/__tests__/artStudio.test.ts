@@ -150,6 +150,16 @@ describe('painting, and looking first', () => {
 });
 
 describe('one in 25', () => {
+  it('still teaches when the next picture is painted while the 25th is being kept', async () => {
+    setArtOn(true);
+    for (let i = 0; i < SELF_TURN; i++) paintNext();
+    const keeping = keepWaiting();
+    expect(paintNext()?.turn).toBe(SELF_TURN + 1);
+    await keeping;
+    expect(getArtState().memory.self).toHaveLength(1);
+    expect(getArtState().waiting?.turn).toBe(SELF_TURN + 1);
+  });
+
   it.each([['turned off', () => setArtOn(false)], ['told to forget', forgetArt]])('teaches nothing when %s while the picture is being kept', async (_, change) => {
     setArtOn(true);
     for (let i = 0; i < SELF_TURN; i++) paintNext();

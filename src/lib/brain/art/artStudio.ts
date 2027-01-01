@@ -280,7 +280,8 @@ export async function keepWaiting(): Promise<MintedRecord | null> {
   }
   if (getCurrentUser()?.id !== user.id) return rec;
   const state = getArtState();
-  const others = state.recent.slice(0, -1);
+  // As it was when Keep was pressed: its own look was the last then, and a newer one may follow by now.
+  const others = before.recent.slice(0, -1);
   // Turned off, or told to forget, while it was being kept: then it teaches nothing.
   const teaches = waiting.turn % SELF_TURN === 0 && !whyQuiet()
     && state.log.some((t) => t.source === 'self' && t.turn === waiting.turn) && judge(summary, others) === 'ok';
