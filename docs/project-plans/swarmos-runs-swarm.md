@@ -2,7 +2,7 @@
 
 Requested by bobdub on January 1, 2027: "Make the OS run SWARM not the browser."
 
-Status: step 1 is built (`os/node`) and runs on no SwarmOS yet. Steps 2 to 4 are a plan.
+Status: step 1 is built (`os/node`), and the first part of step 2, the storage. None of it runs on a SwarmOS yet. The rest is a plan.
 
 ## Why
 
@@ -33,6 +33,13 @@ Not shown yet: finding each other through the public relays, and weeks of use.
 
 1. **The engine as a program of SwarmOS** (built). `os/node`: lasting storage (`src/storage.mjs`), what the engine expects around it (`src/globals.mjs`), the account the set-up leaves, the choice to share, and a socket that only the person can open. It is tested with every pull request.
 2. **The browser as a window on it.** SWARM's page in Swarm Browser asks the node for its storage, its peers and its identity, through the app (`swarm://local/...`), and starts no engine when a node answers. Calls and the 3D world run in the page, with the connection set up by the node. This comes before anybody's account moves, because an account in a place the browser can't show is of no use.
+   - **Storage** (built): the page's IndexedDB at the other end of a line (`src/lib/osNode/remoteStorage.ts`), served by the node (`storageDoor.ts`) at a socket only the person can open (`door.ts`). Page and engine see the same databases and never write at the same time. SWARM's own store (`src/lib/store.ts`) ran on it in a Chromium page on January 1, 2027. Not in Swarm Browser yet.
+   - **localStorage**: the page needs it at once, without waiting, so it gets a copy before it starts, and both sides tell each other what changes.
+   - **Connections and identity**: the page asks the node for the mesh. About 75 of its words are used by the page. Most of them are read at once (who is connected, which phase), so the page holds a copy of those.
+   - **Services** that the node runs (sites, recovery vaults, deletions) must not run in the page as well.
+   - **Keys**: a key that the page stores has to be made so that it can go to the node. Three places make one (`auth.ts`, `fileKeyWrap`, `agentStore.ts`).
+   - **Recordings** are Blobs, which the node doesn't keep. Their database stays in the browser.
+   - **The page comes from the node.** Page and engine share the databases, and their versions are in the code. So both have to be of one release: the node's package brings the page along, and Swarm Browser shows that one when a node answers.
 3. **The account lives in SwarmOS.** New SwarmOS: the set-up makes it there. SwarmOS in use: the offer to move it, one click, with the backup before it. The app goes out to people with this step.
 4. **One place for everything.** A SWARM window of SwarmOS's own: chats with notices, the Personal Server (linked by itself), shared files, torrents, sites, and how much is shared. A backup no longer closes the browser. The manifold (`uqrcd`) says how busy the computer is, and the node goes slower by it. It advises and never decides, as everywhere.
 

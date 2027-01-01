@@ -985,6 +985,46 @@ describe('the planets', () => {
     expect(b.where('bob').z).toBeCloseTo(3, 2);
   }, 30000);
 
+  it('keep a crewmate aboard whose news comes between a step and the next, as it does in every frame', () => {
+    const w = inSpace();
+    const fly = () => { const t = w.aim('cindra'); w.fly(t.off < 0.3 ? 1 : 0, t.turn, t.lift); };
+    w.run(200, fly);
+    expect(clear(w)).toBeGreaterThan(100_000);
+    w.physics.addBody({ id: 'peer-bob', kind: 'avatar', pos: [0, 0, 0], vel: [0, 0, 0], mass: 0, trust: 1, kinematic: true, meta: { attachedTo: 'earth-surface', peerId: 'bob' } } as Body);
+    const bob = w.physics.getBody('peer-bob')!;
+    const step = () => { (w.physics as unknown as { tick(): void }).tick(); w.raven.tick(w.physics, DT, w.now); };
+    step();
+    for (let i = 0; i < 60; i++) {
+      // The scene pins the next frame after the step, and then the news comes in.
+      w.now += DT;
+      setEarthPoseTime(w.now);
+      if (i % 20 === 0) bob.pos = w.raven.hear({ rd: { x: 1, y: 0, z: 3, j: 1 } }, w.now, 'bob')!;
+      fly();
+      step();
+      expect(w.raven.crew.aboard().map((m) => m.id)).toEqual(['bob', 'ann']);
+      expect(bob.footing?.id).toBe('the-raven');
+      const seen = w.where('peer-bob');
+      expect(Math.hypot(seen.x - 1, seen.y, seen.z - 3)).toBeLessThan(0.01);
+    }
+  });
+
+  it('draw a friend on the ground of a planet when their news comes between steps', () => {
+    const w = new World('ann');
+    w.run(DT);
+    const n = unit([0.3, 0.8, -0.2]);
+    const r = PLANETS.verdane.radius + PLANETS.verdane.globe.groundAt(n) + BODY_LIFT_M;
+    w.physics.addBody({ id: 'peer-bob', kind: 'avatar', pos: [0, 0, 0], vel: [0, 0, 0], mass: 0, trust: 1, kinematic: true, meta: { attachedTo: 'earth-surface', peerId: 'bob' } } as Body);
+    const bob = w.physics.getBody('peer-bob')!;
+    const step = () => { (w.physics as unknown as { tick(): void }).tick(); w.raven.tick(w.physics, DT, w.now); };
+    step();
+    w.now += DT;
+    setEarthPoseTime(w.now);
+    bob.pos = w.raven.hear({ rw: { k: 'verdane', p: n.map((v) => v * r) } }, w.now, 'bob')!;
+    step();
+    expect(bob.footing?.id).toBe('verdane');
+    expect(Math.hypot(...bob.footing!.now.map((v, i) => v - n[i] * r))).toBeLessThan(0.01);
+  });
+
   it('leaves you free to fly on where there is nothing, as far as the edge', () => {
     const w = inSpace();
     const away = () => Math.hypot(...toFrame(frameOf('space'), originOf(w.raven.now().pose)));
