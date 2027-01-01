@@ -33,6 +33,7 @@ async function main() {
   await session.defaultSession.setProxy({ mode: 'direct' })
 
   const lines = new Set()
+  let shows = true
   let shares = { on: false, out: true }
   const openDoor = () => new Promise((resolve) => {
     const door = net.createServer({ allowHalfOpen: true }, (socket) => {
@@ -48,7 +49,7 @@ async function main() {
           if (['storage', 'mesh', 'local'].includes(ask)) { line = ask; continue }
           if (ask === 'sharing' && choice?.on !== undefined && typeof choice.on !== 'boolean') { socket.end('{"error":"no"}\n'); continue }
           if (ask === 'sharing') shares = { ...shares, ...choice }
-          socket.end(`${JSON.stringify({ status: { phase: 'online' }, page: { dir: theirs }, sharing: shares }[ask] ?? { error: 'unknown' })}\n`)
+          socket.end(`${JSON.stringify({ status: { phase: 'online' }, page: shows ? { dir: theirs } : { error: 'none' }, sharing: shares }[ask] ?? { error: 'unknown' })}\n`)
         }
       })
     })
@@ -88,7 +89,11 @@ async function main() {
   seen.before = [await load(), await run('return (await fetch("/?local=node")).status'),
     await run('return (await (await fetch("/?local=account")).json()).name'), await run('return (await (await fetch("/?local=sharing")).json()).app')]
 
+  // One that runs and has no page, as while a new version is put in its place.
+  shows = false
   let close = await openDoor()
+  seen.withoutPage = [await load(), await load(hidden), await run('return (await fetch("/?local=account")).status')]
+  shows = true
   seen.page = await load()
   seen.account = await run('return (await fetch("/?local=account")).status')
   seen.said = await run(`${line} return Promise.all(['storage', 'mesh', 'local'].map((each) => line(url + '/' + each, 'hello')))`)
@@ -114,8 +119,12 @@ async function main() {
   }))
   close = await openDoor()
   seen.back = await back
-  await close()
+  fs.rmSync(path.join(theirs, 'index.html'))
+  seen.broken = await load()
   fs.rmSync(theirs, { recursive: true })
+  shows = false
+  seen.gone = await load()
+  await close()
   seen.removed = await load()
 
   node.close()

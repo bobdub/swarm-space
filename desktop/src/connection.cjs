@@ -96,7 +96,7 @@ class Connection {
     }
     if (!isApp && !listed && !this.hosted && found.length) return new Response('Not found', { status: 404 })
     // A page from the host would start an engine of its own beside the node's.
-    if (isApp && found === this.nodeCopies) return new Response(null, { status: 503 })
+    if (isApp && found === this.nodeCopies) return waitForNode()
     const theirs = await this.fromHost(name, isApp || this.hosted ? null : found.map(({ list }) => list.files[name]))
     if (theirs && isApp) this.hosted = true
     if (theirs) return send(name, theirs)

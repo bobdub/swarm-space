@@ -54,9 +54,19 @@ class OsNode {
     })
   }
 
+  /** Whether a node is there, also one that is too busy to answer. A socket that a stopped one left refuses. */
+  runs() {
+    if (!this.place) return Promise.resolve(false)
+    return new Promise((resolve) => {
+      const socket = net.connect(this.place)
+      const end = (there) => { socket.destroy(); resolve(there) }
+      socket.once('connect', () => end(true)).on('error', (error) => end(!['ENOENT', 'ECONNREFUSED'].includes(error.code)))
+    })
+  }
+
   /**
-   * Where this app's page comes from: { dir } for the folder the node names, { wait: true } while a node that was here before
-   * doesn't answer, or null without one. An app that was its window once never starts an engine of its own by itself, for
+   * Where this app's page comes from: { dir } for the folder the node names, { wait: true } while a node runs and names none, or
+   * one that was here before doesn't run, and null without one. An app that was its window once never starts an engine of its own by itself, for
    * as long as SwarmOS has the node: that one would be somebody else, with what this browser had before.
    */
   async page() {
@@ -67,7 +77,7 @@ class OsNode {
       return { dir: said.dir }
     }
     const before = this.before()
-    return before && fs.existsSync(before) ? { wait: true } : null
+    return (before && fs.existsSync(before)) || await this.runs() ? { wait: true } : null
   }
 
   before() {
@@ -82,7 +92,7 @@ class OsNode {
 
   /** A service of this app that the node has itself, such as the account of the set-up: offered only while there is no node. */
   without(service) {
-    const ours = async (isPrivate) => isPrivate || !(await this.ask('status'))
+    const ours = async (isPrivate) => isPrivate || !(await this.runs())
     return {
       offer: async ({ isPrivate = false } = {}) => ((await ours(isPrivate)) ? service.offer({ isPrivate }) : null),
       take: async (body, { isPrivate = false } = {}) => ((await ours(isPrivate)) ? service.take(body, { isPrivate }) : null)
@@ -102,7 +112,7 @@ class OsNode {
         try { choice = JSON.parse(body) } catch { return null }
         if (!choice || typeof choice !== 'object') return null
         // The node says nothing to a choice that is none. That must not end up as this app's own.
-        return withNode(isPrivate, choice, async () => (!isPrivate && await this.ask('status') ? null : service.take(body, { isPrivate })))
+        return withNode(isPrivate, choice, async () => (!isPrivate && await this.runs() ? null : service.take(body, { isPrivate })))
       }
     }
   }
