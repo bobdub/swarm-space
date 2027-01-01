@@ -33,7 +33,11 @@ const start = (program, args, options) => {
 function person(name) {
   const home = path.join(top, name), run = path.join(home, 'run')
   fs.mkdirSync(run, { recursive: true, mode: 0o700 })
-  return { home, run, env: { ...env, HOME: home, XDG_RUNTIME_DIR: run, XDG_DATA_HOME: '', XDG_CONFIG_HOME: '' } }
+  // SwarmOS's notices, which would otherwise come up on the screen of whoever runs this.
+  const bin = path.join(home, 'bin')
+  fs.mkdirSync(bin)
+  fs.writeFileSync(path.join(bin, 'dunstify'), '#!/bin/sh\necho "$*" >> "$HOME/notices"\n', { mode: 0o755 })
+  return { home, run, env: { ...env, PATH: `${bin}:${env.PATH}`, HOME: home, XDG_RUNTIME_DIR: run, XDG_DATA_HOME: '', XDG_CONFIG_HOME: '' } }
 }
 /** As SwarmOS's set-up leaves it (os/files/usr/lib/swarmos/node). */
 const leaveAccount = ({ run }, name) => fs.writeFileSync(path.join(run, 'swarmos-node-account'), `${name}\nzyx87654\n`, { mode: 0o600 })
@@ -138,6 +142,24 @@ test('SwarmOS is on SWARM with no browser, as the same person after every start,
   assert.equal(swarmos.ask('sharing', '{"speed":-1}'), null)
   assert.deepEqual({ ...swarmos.ask('sharing', '{"on":true,"speed":0}') }, { on: true, speed: 0, data: 50, out: true, node: true })
   await until(async () => await bobs.say('take', { id: 'film', to: again.peer }) === 3)
+
+  // A private message arrives with no browser, and SwarmOS says who wrote, but not what.
+  const notices = () => (fs.existsSync(`${ada.home}/notices`) ? fs.readFileSync(`${ada.home}/notices`, 'utf8').trim().split('\n') : [])
+  const arrived = async (n) => { const all = await bobs.say('written'); return all.length === n && all.every((status) => status === 'delivered') }
+  assert.equal(await bobs.say('write', { to: again.peer, text: 'the key is under the mat' }), true)
+  await until(() => arrived(1))
+  await until(() => notices().length === 1)
+  assert.match(notices()[0], /bob_1 wrote to you/)
+  assert.doesNotMatch(notices()[0], /mat/)
+  // A page that is on the mesh takes them itself. Once it has gone, they arrive here again.
+  const window = page(ada)
+  await window.say('look')
+  await until(() => swarmos.ask('status').attended)
+  await window.close()
+  await until(() => !swarmos.ask('status').attended)
+  await bobs.say('write', { to: again.peer, text: 'and the cat is fed' })
+  await until(() => arrived(2))
+  await until(() => notices().length === 2)
 
   await bobs.stop()
   await swarmos.stop()

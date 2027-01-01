@@ -50,11 +50,13 @@ Not shown yet: finding each other through the public relays, and weeks of use.
    - **Which engine runs** (built) is decided in one place, `/usr/lib/swarmos/node`. Where no browser ever had an account, it lives in SwarmOS from the start.
    - **Backups** (built) have the account from where it lives, and put back the place along with it.
    - **The package** (built): `swarm-node` (`os/apps/node`), 44 MB, with its own Node and its own page, for both processors. Its number in `os/apps/node/version` is raised by hand: a change in `os/node` or `src` reaches SwarmOS only with a higher one.
+   - **While no window is open** (built) the engine takes private messages in and SwarmOS says who wrote (`messages`, `notice.ts`). It also answers for sites, recovery vaults, HotBox Shares, the member's own bots and the arcade. Each of these has one owner at a time, as above.
    - **Computers on the same network** (built) find each other as before, and SwarmOS's own signaling is used.
 4. **One place for everything.** A SWARM window of SwarmOS's own: chats with notices, the Personal Server (linked by itself), shared files, torrents, sites, and how much is shared. A backup no longer closes the browser. The manifold (`uqrcd`) says how busy the computer is, and the node goes slower by it. It advises and never decides, as everywhere.
 
 ## Open
 
+- These still need the browser open, and worked with its hidden page before the move: hosted pages (their games run in a page's frame), what the member's own other devices are kept up to date with (`accountMirror.ts` holds state of the page in memory, so two at once could undo each other), pictures in chats, and the coin services.
 - The browser's old copy keeps its space until a later version offers to remove it.
 - A full backup of a moved account, put back on a SwarmOS without the engine, shows the browser's older copy until the Update Manager has installed the engine.
 - Calls need nothing more: the page makes their connections for sound and picture itself, as before, and only their set-up goes over the mesh.

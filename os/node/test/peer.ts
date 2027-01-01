@@ -6,19 +6,24 @@ console.log = console.info = console.debug = console.warn = () => {}
 process.on('unhandledRejection', () => {})
 const { startEngine } = await import('../src/engine')
 const store = await import('@/lib/store')
+const { getDirectMessenger } = await import('@/lib/chat/directMessages')
 const engine = await startEngine()
 const { mesh } = engine
 const CHUNK = 1_398_104
 const heard: unknown[] = []
 mesh.onMessage('os-node-test' as never, (from: string, payload: unknown) => heard.push({ from, payload, user: mesh.provenUserId(from) }))
 
-const words: Record<string, (said: { id: string; to: string; n: number }) => unknown> = {
+const words: Record<string, (said: { id: string; to: string; n: number; text: string }) => unknown> = {
   status: () => engine.status(),
   account: () => { engine.account(); return true },
   link: ({ to }) => { mesh.connectToPeer(to); return true },
   links: () => mesh.getConnectedPeerIds().map((id: string) => ({ id, user: mesh.provenUserId(id) })),
   tell: ({ to }) => mesh.send('os-node-test' as never, to, { hello: 'from the node' }),
   heard: () => heard,
+  /** A private message. */
+  write: async ({ to, text }) => Boolean(await getDirectMessenger()?.send(to, text)),
+  /** How far each of those written here has come. */
+  written: async () => (await store.getAll<{ status: string }>('direct_messages')).map(({ status }) => status),
   share: () => engine.share({ on: true, speed: 0 }).then(() => true),
   /** Keeps a file of `n` pieces here. */
   keep: async ({ id, n }) => {

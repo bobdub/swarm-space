@@ -8,14 +8,20 @@ import { NearbyServer } from '../../../desktop/src/nearby/server.cjs'
 import { NodeAccount } from '../../../desktop/src/nodeAccount.cjs'
 import { findDoors, SignalingServers } from '../../../desktop/src/signalingServers.cjs'
 import { getCurrentUser } from '@/lib/auth'
+import { attachAgentsToMesh } from '@/lib/agents/agentMesh'
 import { startNodeAccount } from '@/lib/app/nodeAccount'
+import { attachArcadeToMesh } from '@/lib/arcade/arcadeMesh'
 import { attachVaultCustodyToMesh } from '@/lib/backup/vaultCustodyMesh'
+import { attendDirectMessages } from '@/lib/chat/attendMessages'
+import { stopDirectMessages } from '@/lib/chat/directMessages'
+import { attachHotBoxToMesh } from '@/lib/hotbox/hotboxMesh'
 import { chooseSharing, sharingChoice, startBackgroundSharing, type SharingChoice } from '@/lib/p2p/backgroundSharing'
 import { startContentLifecycle } from '@/lib/p2p/contentLifecycle'
 import { getSwarmMeshStandalone } from '@/lib/p2p/swarmMesh.standalone'
 import { isGuestUser } from '@/lib/preview/guestAccess'
 import { ensureSessionRestore, subscribeSession } from '@/lib/session/sessionStore'
 import { attachSiteSyncToMesh } from '@/lib/sites/siteMesh'
+import { sayWhoWrote } from './notice'
 
 const MOST = 100_000
 const isAmount = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= MOST
@@ -86,9 +92,7 @@ export async function startEngine() {
     if (member) void mesh.start()
     else mesh.stop()
   }
-  subscribeSession(join)
   await ensureSessionRestore()
-  join()
   startNodeAccount()
 
   startContentLifecycle()
@@ -99,9 +103,28 @@ export async function startEngine() {
   let open = 0
   const serve = () => {
     if (windows) for (const stop of letGo.splice(0)) stop()
-    else if (!letGo.length) letGo = [attachVaultCustodyToMesh(), attachSiteSyncToMesh()]
+    else if (!letGo.length) letGo = [attachVaultCustodyToMesh(), attachSiteSyncToMesh(), attachHotBoxToMesh(), attachAgentsToMesh(), attachArcadeToMesh(), messages()]
   }
-  serve()
+  /** Private messages are for one person, so they are let go of when somebody else signs in. */
+  const messages = () => {
+    const user = getCurrentUser()
+    if (!user || isGuestUser(user)) return () => {}
+    const stop = attendDirectMessages(mesh, {
+      userId: user.id, displayName: user.username, identityKey: user.publicKey,
+      onLine: (_line, name) => sayWhoWrote(name ?? ''),
+    })
+    return () => { stop(); stopDirectMessages() }
+  }
+  let who: string | undefined
+  const follow = () => {
+    join()
+    const now = getCurrentUser()?.id
+    if (now !== who) for (const stop of letGo.splice(0)) stop()
+    who = now
+    serve()
+  }
+  subscribeSession(follow)
+  follow()
 
   return {
     mesh,

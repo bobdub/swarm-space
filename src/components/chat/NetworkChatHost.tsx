@@ -15,11 +15,10 @@ import {
 } from '@/lib/chat/networkChatStore';
 import { useNetworkChatPeers } from '@/hooks/useNetworkChatPeers';
 import { getSwarmMeshStandalone } from '@/lib/p2p/swarmMesh.standalone';
-import { startDirectMessages, stopDirectMessages, conversationIdFor } from '@/lib/chat/directMessages';
+import { attendDirectMessages } from '@/lib/chat/attendMessages';
+import { stopDirectMessages, conversationIdFor } from '@/lib/chat/directMessages';
 import { armChatChirpAudio, chirpForRemoteLine } from '@/lib/brain/chatChirp';
 import { onRoomChatMessage } from '@/lib/streaming/webrtcSignalingBridge.standalone';
-import { readReaction } from '@/lib/chat/reactions';
-import { isWalletExplicitlyLocked, WALLET_LOCK_EVENT } from '@/lib/auth';
 import { DirectMessageUnlockGate } from './DirectMessageUnlockGate';
 import {
   useConnectedChatPeers,
@@ -93,42 +92,12 @@ export function NetworkChatHost(): JSX.Element | null {
       stopDirectMessages();
       return;
     }
-    let messenger: ReturnType<typeof startDirectMessages>;
     try {
-      messenger = startDirectMessages(getSwarmMeshStandalone(), { userId, displayName, identityKey });
-    } catch {
-      return;
-    }
-    const offDm = messenger.subscribe((e) => {
-      if (e.type === 'message' && e.record.senderId !== userId && !readReaction(e.record.text)) {
-        chirpForRemoteLine({ id: e.record.id, peerId: e.record.peerId, authorId: e.record.senderId });
-      }
-    });
-    // A link that comes back re-handshakes, so lines that failed while it
-    // was down are re-sent in both directions.
-    let offPeers = () => {};
-    try {
-      let known = new Set<string>(getSwarmMeshStandalone().getConnectedPeerIds());
-      offPeers = getSwarmMeshStandalone().onPeersChange(() => {
-        const now = new Set(getSwarmMeshStandalone().getConnectedPeerIds());
-        for (const peerId of now) if (!known.has(peerId)) void messenger.refresh(peerId);
-        known = now;
+      return attendDirectMessages(getSwarmMeshStandalone(), {
+        userId, displayName, identityKey,
+        onLine: ({ id, peerId, senderId }) => chirpForRemoteLine({ id, peerId, authorId: senderId }),
       });
-    } catch {
-      /* mesh not available */
-    }
-    // Unlocking resumes direct messages: both sides re-send what waited.
-    const onLockChange = () => {
-      if (!isWalletExplicitlyLocked()) void messenger.resume();
-    };
-    window.addEventListener(WALLET_LOCK_EVENT, onLockChange);
-    window.addEventListener('storage', onLockChange);
-    return () => {
-      offDm();
-      offPeers();
-      window.removeEventListener(WALLET_LOCK_EVENT, onLockChange);
-      window.removeEventListener('storage', onLockChange);
-    };
+    } catch { /* mesh not available */ }
   }, [userId, displayName, identityKey]);
 
   // Brain Chat lines chirp on every page, chat open or not. A chat view that
