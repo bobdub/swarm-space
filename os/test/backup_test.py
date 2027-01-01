@@ -38,7 +38,14 @@ STUBS = {
     "findmnt": "#!/bin/bash\necho vfat\n",
     "systemctl": '#!/bin/bash\necho "systemctl $*" >> "$FAKE/log"\n',
     "pkexec": '#!/bin/bash\necho "pkexec $*" >> "$FAKE/log"\n[ ! -e "$FAKE/refused" ]\n',
-    "node": '#!/bin/bash\n[ "$1" = start ] && echo on > "$FAKE/node" && touch "$FAKE/browser" && echo "node start" >> "$FAKE/log"\n',
+    # "engine": SwarmOS's own, which goes on without the browser.
+    "node": """#!/bin/bash
+case $1 in
+  start) echo on > "$FAKE/node"; if [ -e "$HOME/.config/swarmos-engine" ]; then touch "$FAKE/engine"; else touch "$FAKE/browser"; fi; echo "node start" >> "$FAKE/log" ;;
+  runs) [ -e "$FAKE/engine" ] ;;
+  stop) rm -f "$FAKE/engine"; echo off > "$FAKE/node"; echo "node stop" >> "$FAKE/log" ;;
+esac
+""",
 }
 
 
@@ -125,6 +132,40 @@ class Backup(unittest.TestCase):
         log = self.put_back("0 ")
         self.assertIn("systemctl reboot", log)
         self.assertNotIn("node start", log)
+
+    def live_in_swarmos(self, account):
+        self.browser(False)
+        (self.at / "engine").touch()
+        (self.home / ".config/swarmos-engine").write_text("here")
+        (self.home / ".local/share/swarmos-node").mkdir(parents=True, exist_ok=True)
+        (self.home / ".local/share/swarmos-node/swarm.db").write_text(account)
+
+    def test_an_account_that_lives_in_swarmos_is_stopped_copied_and_put_back(self):
+        self.live_in_swarmos("first")
+        log = self.make()
+        self.assertLess(log.index("node stop"), log.index("node start"))
+        self.live_in_swarmos("second")
+        self.put_back("1 ")
+        self.assertEqual((self.home / ".local/share/swarmos-node/swarm.db").read_text(), "first")
+        self.assertTrue((self.at / "engine").exists())
+
+    def test_a_backup_from_before_the_move_has_the_account_in_the_browser_again(self):
+        self.make()
+        self.live_in_swarmos("moved")
+        self.put_back("1 ")
+        self.assertFalse((self.home / ".config/swarmos-engine").exists())
+        self.assertFalse((self.home / ".local/share/swarmos-node").exists())
+        self.assertTrue((self.at / "browser").exists())
+
+    def test_one_that_can_not_be_put_back_leaves_the_account_in_swarmos(self):
+        self.make()
+        self.live_in_swarmos("moved")
+        (self.bin / "tar").write_text('#!/bin/bash\ncase " $* " in *" -xf "*) /usr/bin/tar "$@"; exit 2 ;; *) exec /usr/bin/tar "$@" ;; esac\n')
+        (self.bin / "tar").chmod(0o755)
+        self.put_back("0 ")
+        self.assertEqual((self.home / ".local/share/swarmos-node/swarm.db").read_text(), "moved")
+        self.assertTrue((self.home / ".config/swarmos-engine").exists())
+        self.assertTrue((self.at / "engine").exists())
 
     def test_a_wrong_password_leaves_the_browser_open(self):
         self.make()

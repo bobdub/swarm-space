@@ -97,6 +97,7 @@ jobs:
           python3 os/test/signaling_test.py
           python3 os/test/place_test.py
           python3 os/test/backup_test.py
+          python3 os/test/node_test.py
           wait $manifold
 
       - name: Update it, and start it

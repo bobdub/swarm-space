@@ -1,0 +1,65 @@
+#!/bin/bash
+# Moves the SWARM account from Swarm Browser into SwarmOS, when the person says so: Settings, or once by itself after the
+# engine of SwarmOS was installed (--once, openbox's autostart). SwarmOS is on SWARM with it from then on, and the browser is its window.
+#
+# The browser's page brings the account and compares every piece (src/lib/osNode/move.ts). What the browser has stays as it is,
+# so until all of it has arrived, and when something fails, the account goes on living in the browser.
+set -uo pipefail
+# shellcheck disable=SC2034 # for dialogs.sh
+title="SWARM account" icon=swarm-browser
+work=$(mktemp -d)
+trap 'rm -rf "${work:?}"' EXIT
+. /usr/lib/swarmos/dialogs.sh
+asked="$HOME/.config/swarmos-move-asked"
+profile="$HOME/.config/Swarm Browser"
+if ! /usr/lib/swarmos/node movable; then
+  [ "${1:-}" = --once ] || tell dialog-information "Your SWARM account does not have to move."
+  exit 0
+fi
+if [ "${1:-}" = --once ]; then
+  # A start that saves nothing would only forget it again.
+  [ ! -e "$asked" ] && [ -s /run/swarmos-part ] || exit 0
+  : > "$asked"
+fi
+
+ask "SwarmOS can be on SWARM by itself now, without Swarm Browser. Your account moves from the browser into SwarmOS, and the browser shows it as before.
+
+It takes less memory, your computer stays on SWARM when the browser is closed, and nothing about you changes for others.
+
+Swarm Browser is closed and opened again for it, so end your calls first. A copy of your account is made before, and the one in the browser stays. Settings has this later too." "Move my account" || exit 0
+
+# What the account takes up, and the same again with room to spare.
+need=$(($(du -smc "$profile/IndexedDB" "$profile/Local Storage" 2> /dev/null | tail -n 1 | cut -f1) * 3 / 2 + 300))
+free=$(df --output=avail -BM "$HOME" | tail -n 1 | tr -dc 0-9)
+[ "$free" -gt $need ] || { tell dialog-warning "Your account needs $need MB for the move, and $free MB are free. Nothing has changed."; exit 1; }
+
+browser_open() { pgrep -u "$(id -u)" -x swarm-browser > /dev/null; }
+if browser_open; then
+  pkill -u "$(id -u)" -x swarm-browser
+  for _ in $(seq 100); do browser_open || break; sleep 0.2; done
+  ! browser_open || { tell dialog-warning "Swarm Browser is still open, perhaps with a question for you. Close it, then try again."; exit 1; }
+fi
+back() { /usr/lib/swarmos/node start; swarm-browser & }
+
+# As the one before an update (snapshot), and beside it: that one goes with the next update.
+copy="$HOME/.local/share/swarmos-before-move.tar.zst"
+account() {
+  local names=(".config/Swarm Browser/Local Storage") name
+  while IFS= read -r name; do
+    case $name in
+      *.blob) [ "$(du -sm "$HOME/$name" | cut -f1)" -gt 100 ] || names+=("$name") ;;
+      *) names+=("$name") ;;
+    esac
+  done < <(cd "$HOME" && ls -d ".config/Swarm Browser/IndexedDB/"*)
+  mkdir -p "$(dirname "$copy")" && (umask 077; tar -C "$HOME" -cf - "${names[@]}" | zstd -q -f -T0 -o "$copy.new") && mv "$copy.new" "$copy" && sync -f "$copy"
+}
+export -f account
+export copy
+if ! busy "Making a copy of your account first." bash -c 'set -o pipefail; account' || ! /usr/lib/swarmos/node move; then
+  rm -f "$copy.new"
+  back
+  failed "The move could not begin. Your account is in Swarm Browser as before."
+  exit 1
+fi
+# Its page says how far it is, and how it went.
+swarm-browser > /dev/null 2>&1 &
