@@ -25,12 +25,14 @@ on:
     paths:
       - 'os/**'
       - '!os/windows/**' # swarmos-windows.yml
+      - '!os/node/**' # pr-checks.yml, and in no package yet
       - '.github/workflows/swarmos.yml'
   push:
     branches: [main]
     paths:
       - 'os/**'
       - '!os/windows/**'
+      - '!os/node/**'
       - '.github/workflows/swarmos.yml'
   workflow_dispatch:
     inputs:

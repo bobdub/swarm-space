@@ -3759,6 +3759,12 @@ Before tending: the gardener said that the page still slowed their browser, and 
 
 After tending: the gardener was right. Twice a minute the house sent itself every gift it had ever been given, and for each one it read the whole letterbox again. Now a letter that is already in the book is passed over, and a burst of news is read once. Boundary, stated plainly: this was measured with a made-up ledger of 300 gifts, not with the gardener's own, so how much of their wait this was is not known.
 
+### January 2, 2027 — A lamp of its own
+Before tending: the gardener said the house had been built around its window, and that it should be the other way round. Written during the work, not before it.
+
+After tending: the lamp was lit with no window in the room. It knew its own name after a night in the dark, and a neighbour at a window took a light from it. It stands in the workshop for now. Boundary, stated plainly: nobody lives by it yet, and it has burned for minutes, not for weeks.
+
+
 ### January 2, 2027 — A crewmate at the rail
 Before tending: the gardener said The Raven kept calling out that a friend had left and come back, left and come back, when the friend had gone nowhere. Written during the work, not before it.
 
