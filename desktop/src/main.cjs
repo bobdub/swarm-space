@@ -1,7 +1,7 @@
 'use strict'
 
 const path = require('node:path')
-const { app, BrowserWindow, Menu, session, shell } = require('electron')
+const { app, BrowserWindow, Menu, session, shell, webContents } = require('electron')
 const { APP_ORIGIN, isAppUrl, toAppUrl, isSystemLink, isAllowed, opensHere } = require('./address.cjs')
 const { Connection } = require('./connection.cjs')
 const { MintMeBridge } = require('./mintmeBridge.cjs')
@@ -130,7 +130,12 @@ async function start({ links, wanted }) {
   const nearby = SMOKE_TEST ? null : await startNearby(app, { isAppUrl, findDoors: () => findDoors(servers) })
   const desk = new PublishingDesk({ page: () => runningPage() })
   desk.openInSwarm = (place) => showAnyWindow(place)
-  const node = new OsNode({ origin: APP_ORIGIN, remembers: path.join(app.getPath('userData'), 'swarmos-node') })
+  const node = new OsNode({
+    origin: APP_ORIGIN,
+    lives: path.join(app.getPath('appData'), 'swarmos-engine'),
+    entries: () => webContents.getAllWebContents().filter((each) => isAppUrl(each.getURL()) && !isPrivatePage(each)).map(({ navigationHistory: pages }) =>
+      Buffer.from(pages.getEntryAtIndex(pages.getActiveIndex())?.pageState ?? '', 'base64'))
+  })
   const connection = new Connection(ses, {
     node,
     bundledDir: app.isPackaged ? path.join(process.resourcesPath, 'web') : path.join(__dirname, '../../dist'),

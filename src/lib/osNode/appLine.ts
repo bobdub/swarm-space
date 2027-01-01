@@ -3,13 +3,22 @@ import type { Line } from './wire';
 /** Swarm Browser says where the node is reached (desktop/src/osNode.cjs). */
 const ASK = '/?local=node';
 
-/** Where the lines to SwarmOS's node start, or null while it doesn't answer. */
-export async function nodeAddress(): Promise<string | null> {
+/** Where the lines to SwarmOS's node start. `moving`: it takes over what the browser has, and is on SWARM only after that (move.ts). */
+export interface NodeAddress { url: string; moving: boolean }
+
+/** Null while the node doesn't answer. */
+export async function nodeAddress(): Promise<NodeAddress | null> {
   try {
     const res = await fetch(ASK, { cache: 'no-store' });
-    const said = res.ok ? ((await res.json()) as { url?: unknown } | null) : null;
-    return typeof said?.url === 'string' ? said.url : null;
+    const said = res.ok ? ((await res.json()) as { url?: unknown; moving?: unknown } | null) : null;
+    return typeof said?.url === 'string' ? { url: said.url, moving: said.moving === true } : null;
   } catch { return null; }
+}
+
+/** Says something to the node that only Swarm Browser passes on, and gives back the answer, or null when it was not heard. */
+export async function tellNode(body: object): Promise<unknown> {
+  const res = await fetch(ASK, { method: 'POST', body: JSON.stringify(body) });
+  return res.ok ? res.json() : null;
 }
 
 /** One line to the node: a message is one thing said. What is said before it is open waits. */

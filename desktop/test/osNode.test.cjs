@@ -21,6 +21,11 @@ test('with an engine in SwarmOS this app is its window, and never an engine besi
   assert.deepEqual(seen.private, ['own page', 404], 'a private tab is nobody')
   assert.deepEqual(seen.sharing, [{ on: false, out: false }, { on: true, out: false }, 400], "what is shared is the node's choice")
 
+  assert.deepEqual(seen.notMoving, [400, 400], 'keys are for a move alone')
+  assert.equal(seen.moving, true)
+  assert.deepEqual(seen.keys, [true, true, true, true, true], 'each key does on SwarmOS what it did in the browser')
+  assert.deepEqual(seen.odd, [400, 400, {}, 'moved'])
+
   assert.equal(seen.waits, waits, 'a node that is away is waited for')
   assert.equal(seen.privateWaits, 'own page')
   assert.equal(seen.back, 'page of the node')

@@ -3,8 +3,9 @@
  * the node's storage, keys and mesh take the place of the browser's own before anything of SWARM is read, and then it is the
  * same page as everywhere. Without the node it waits, and never starts an engine of its own.
  */
-import { lineTo, nodeAddress } from '@/lib/osNode/appLine';
-import { remoteLocalStorage } from '@/lib/osNode/remoteLocal';
+import { lineTo, nodeAddress, tellNode, type NodeAddress } from '@/lib/osNode/appLine';
+import { move, type OpenKeys } from '@/lib/osNode/move';
+import { keepInLocal, remoteLocalStorage } from '@/lib/osNode/remoteLocal';
 import { remoteIndexedDB } from '@/lib/osNode/remoteStorage';
 import { keepKeys } from '@/lib/osNode/wire';
 
@@ -13,7 +14,7 @@ const TRY_AGAIN_MS = 1_000;
 const BROWSERS_OWN = new Set(['imagination-recordings', 'external-storage-handles']);
 
 const wait = () => new Promise((resolve) => setTimeout(resolve, TRY_AGAIN_MS));
-async function address(): Promise<string> {
+async function address(): Promise<NodeAddress> {
   for (;;) {
     const found = await nodeAddress();
     if (found) return found;
@@ -32,10 +33,50 @@ function bothDatabases(own: IDBFactory, node: IDBFactory): IDBFactory {
   };
 }
 
+/** Chromium writes a closed key out in the page's history entry, and only Swarm Browser can read that (desktop/src/closedKeys.cjs). */
+const openKeys: OpenKeys = async (keys) => {
+  const word = `keys-${crypto.randomUUID()}`;
+  history.replaceState({ word, keys }, '');
+  try {
+    const said = await tellNode({ keys: keys.length, word }) as { keys?: { format: 'raw' | 'pkcs8'; bytes: string }[] } | null;
+    return (said?.keys ?? []).map(({ format, bytes }) => ({ format, bytes: Uint8Array.from(atob(bytes), (each) => each.charCodeAt(0)) }));
+  } finally { history.replaceState(null, ''); }
+};
+
+/** The person said yes to having the account in SwarmOS. Then this page brings it there, and comes back as the node's window. */
+async function bring(url: string, root: HTMLElement): Promise<void> {
+  const show = (...lines: string[]) => root.replaceChildren(...lines.map((text) => Object.assign(document.createElement('p'), { textContent: text })));
+  Object.assign(root.style, { display: 'grid', placeContent: 'center', minHeight: '100vh', padding: '2rem', textAlign: 'center' });
+  show('Your account is moving to SwarmOS…');
+  // One tab does it. The others come after it, and find it done.
+  await navigator.locks.request('swarmos-move', async () => {
+    if (!(await nodeAddress())?.moving) return;
+    try {
+      const records = await move({ databases: indexedDB, local: localStorage }, {
+        databases: remoteIndexedDB(lineTo(url, 'storage')),
+        keepLocal: (entries) => keepInLocal(lineTo(url, 'local'), entries),
+      }, {
+        stays: BROWSERS_OWN,
+        openKeys,
+        tell: (share) => show(`Your account is moving to SwarmOS: ${Math.floor(share * 100)}%`, 'Leave the computer on. What the browser has stays as it is.'),
+      });
+      if (!await tellNode({ moved: records })) throw new Error('SwarmOS did not take it');
+    } catch (error) {
+      console.error('[swarmos] The account was not moved:', error);
+      await tellNode({ moved: null });
+      show('Your account could not be moved to SwarmOS, and nothing has changed.', error instanceof Error ? error.message : '');
+      const button = root.appendChild(Object.assign(document.createElement('button'), { textContent: 'Go on in Swarm Browser', autofocus: true }));
+      await new Promise((resolve) => button.addEventListener('click', resolve, { once: true }));
+    }
+  });
+  location.reload();
+}
+
 async function start(): Promise<void> {
   const root = document.getElementById('root')!;
   root.textContent = 'SwarmOS is starting SWARM…';
-  const at = await address();
+  const { url: at, moving } = await address();
+  if (moving) return bring(at, root);
   const put = (name: string, value: unknown) => Object.defineProperty(window, name, { value, configurable: true });
 
   keepKeys();

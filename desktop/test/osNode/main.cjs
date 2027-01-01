@@ -8,12 +8,12 @@ const fs = require('node:fs')
 const net = require('node:net')
 const os = require('node:os')
 const path = require('node:path')
-const { app, BrowserWindow, session } = require('electron')
+const { app, BrowserWindow, session, webContents } = require('electron')
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-os-node-test-'))
 app.setPath('userData', path.join(root, 'data'))
 
-const { APP_ORIGIN } = require('../../src/address.cjs')
+const { APP_ORIGIN, isAppUrl } = require('../../src/address.cjs')
 const { Connection } = require('../../src/connection.cjs')
 const { LocalServices } = require('../../src/localServices.cjs')
 const { OsNode } = require('../../src/osNode.cjs')
@@ -34,6 +34,8 @@ async function main() {
 
   const lines = new Set()
   let shows = true
+  let moving = false
+  const told = []
   let shares = { on: false, out: true }
   const openDoor = () => new Promise((resolve) => {
     const door = net.createServer({ allowHalfOpen: true }, (socket) => {
@@ -49,7 +51,8 @@ async function main() {
           if (['storage', 'mesh', 'local'].includes(ask)) { line = ask; continue }
           if (ask === 'sharing' && choice?.on !== undefined && typeof choice.on !== 'boolean') { socket.end('{"error":"no"}\n'); continue }
           if (ask === 'sharing') shares = { ...shares, ...choice }
-          socket.end(`${JSON.stringify({ status: { phase: 'online' }, page: shows ? { dir: theirs } : { error: 'none' }, sharing: shares }[ask] ?? { error: 'unknown' })}\n`)
+          if (['moved', 'unmoved'].includes(ask)) { told.push(ask); moving = false; socket.end('{}\n'); continue }
+          socket.end(`${JSON.stringify({ status: moving ? { moving } : { phase: 'online' }, page: shows ? { dir: theirs } : { error: 'none' }, sharing: shares }[ask] ?? { error: 'unknown' })}\n`)
         }
       })
     })
@@ -59,7 +62,11 @@ async function main() {
     }))
   })
 
-  const node = new OsNode({ origin: APP_ORIGIN, remembers: path.join(root, 'remembers'), run: root })
+  const lives = path.join(root, 'lives')
+  // As in main.cjs.
+  const entries = () => webContents.getAllWebContents().filter((each) => isAppUrl(each.getURL())).map(({ navigationHistory: pages }) =>
+    Buffer.from(pages.getEntryAtIndex(pages.getActiveIndex())?.pageState ?? '', 'base64'))
+  const node = new OsNode({ origin: APP_ORIGIN, lives, entries, run: root })
   const account = { offer: () => ({ name: 'the set-up' }), take: () => ({}) }
   const sharing = { offer: () => ({ on: false, out: false, app: true }), take: () => ({ app: true }) }
   const connection = new Connection(session.defaultSession, {
@@ -94,6 +101,7 @@ async function main() {
   let close = await openDoor()
   seen.withoutPage = [await load(), await load(hidden), await run('return (await fetch("/?local=account")).status')]
   shows = true
+  fs.writeFileSync(lives, `${path.join(root, 'node')}\n`)
   seen.page = await load()
   seen.account = await run('return (await fetch("/?local=account")).status')
   seen.said = await run(`${line} return Promise.all(['storage', 'mesh', 'local'].map((each) => line(url + '/' + each, 'hello')))`)
@@ -108,6 +116,32 @@ async function main() {
   seen.private = [await load(hidden), await run('return (await fetch("/?local=node")).status', hidden)]
   const choose = (body) => `const res = await fetch('/?local=sharing', { method: 'POST', body: ${JSON.stringify(JSON.stringify(body))} }); return res.ok ? res.json() : res.status`
   seen.sharing = [await run('return (await fetch("/?local=sharing")).json()'), await run(choose({ on: true })), await run(choose({ on: 'yes' }))]
+
+  // The account goes from this browser to the node, and with it keys that no script can read.
+  const tell = (body) => `const say = async (body) => { const res = await fetch('/?local=node', { method: 'POST', body: JSON.stringify(body) }); return res.ok ? res.json() : res.status }; ${body}`
+  const word = `keys-${require('node:crypto').randomUUID()}`
+  const closed = tell(`
+    const { subtle } = crypto, same = (a, b) => String(new Uint8Array(a)) === String(new Uint8Array(b)), text = new TextEncoder().encode('hello'), how = { name: 'AES-GCM', iv: new Uint8Array(12) }
+    const lock = await subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt'])
+    const pen = (await subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign', 'verify']))
+    const half = (await subtle.generateKey({ name: 'ECDH', namedCurve: 'P-384' }, false, ['deriveBits']))
+    const stamp = await subtle.generateKey({ name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+    const seed = await subtle.importKey('raw', text, 'HKDF', false, ['deriveBits'])
+    const keys = [lock, pen.privateKey, half.privateKey, stamp, seed]
+    history.replaceState({ word: '${word}', keys }, '')
+    const { keys: said } = await say({ keys: 5, word: '${word}' })
+    history.replaceState(null, '')
+    const [l, p, h, s, d] = await Promise.all(said.map(({ format, bytes }, at) => subtle.importKey(format, Uint8Array.from(atob(bytes), (c) => c.charCodeAt(0)), keys[at].algorithm, false, keys[at].usages)))
+    const from = (key) => subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt: text, info: text }, key, 256)
+    return [same(await subtle.encrypt(how, lock, text), await subtle.encrypt(how, l, text)),
+      await subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, pen.publicKey, await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, p, text), text),
+      same(await subtle.deriveBits({ name: 'ECDH', public: half.publicKey }, half.privateKey, 384), await subtle.deriveBits({ name: 'ECDH', public: half.publicKey }, h, 384)),
+      same(await subtle.sign('HMAC', stamp, text), await subtle.sign('HMAC', s, text)), same(await from(seed), await from(d))]`)
+  seen.notMoving = [await run(tell(`return say({ keys: 1, word: '${word}' })`)), await run(tell('return say({ moved: 3 })'))]
+  moving = true
+  seen.moving = await run('return (await (await fetch("/?local=node")).json()).moving')
+  seen.keys = await run(closed)
+  seen.odd = [await run(tell("return say({ keys: 1, word: 'https' })")), await run(tell('return say({ moved: 3 })'), hidden), await run(tell('return say({ moved: 3 })')), told.join()]
 
   await close()
   // It answers 503, which Electron shows as any page. The page looks again by itself.
@@ -125,6 +159,7 @@ async function main() {
   shows = false
   seen.gone = await load()
   await close()
+  fs.rmSync(path.join(root, 'node'), { recursive: true })
   seen.removed = await load()
 
   node.close()

@@ -33,19 +33,19 @@ const start = (program, args, options) => {
 function person(name) {
   const home = path.join(top, name), run = path.join(home, 'run')
   fs.mkdirSync(run, { recursive: true, mode: 0o700 })
-  return { home, run, env: { ...env, HOME: home, XDG_RUNTIME_DIR: run, XDG_DATA_HOME: '' } }
+  return { home, run, env: { ...env, HOME: home, XDG_RUNTIME_DIR: run, XDG_DATA_HOME: '', XDG_CONFIG_HOME: '' } }
 }
 /** As SwarmOS's set-up leaves it (os/files/usr/lib/swarmos/node). */
 const leaveAccount = ({ run }, name) => fs.writeFileSync(path.join(run, 'swarmos-node-account'), `${name}\nzyx87654\n`, { mode: 0o600 })
 
 /** The program of SwarmOS. */
-function node(who) {
-  const child = start(process.execPath, ['--no-warnings', built('main')], { env: who.env })
+function node(who, ...words) {
+  const child = start(process.execPath, ['--no-warnings', built('main'), ...words], { env: who.env })
   const ask = (...words) => {
     const { stdout, status } = spawnSync(process.execPath, ['--no-warnings', built('main'), 'ask', ...words], { env: who.env, encoding: 'utf8' })
     return status === 0 ? JSON.parse(stdout) : null
   }
-  return { ask, stop: async () => { child.kill('SIGTERM'); assert.equal(await child.over, 0) } }
+  return { ask, child, stop: async () => { child.kill('SIGTERM'); assert.equal(await child.over, 0) } }
 }
 /** The same engine, which the test can tell what to do. */
 const peer = (who) => talk(who, 'peer')
@@ -196,4 +196,62 @@ test('a page is a window on the node: it is the same person, and hears, says and
   await until(() => swarmos.ask('status').attended === false)
   await dans.stop()
   await swarmos.stop()
+})
+
+test('the account of Swarm Browser moves to SwarmOS whole, or not at all', async () => {
+  const mia = person('mia'), lives = path.join(mia.home, '.config/swarmos-engine')
+  const mover = async (...words) => {
+    const child = start(process.execPath, ['--no-warnings', built('mover'), ...words], { env: mia.env })
+    const [said] = await Promise.all([new Response(child.stdout).text(), child.over])
+    return JSON.parse(said)
+  }
+  const browser = path.join(mia.home, 'browser')
+  const { user } = await mover('make', browser)
+  const bring = (...wrong) => mover('move', browser, ...wrong)
+  // A key that did not come over right.
+  let swarmos = node(mia, 'move')
+  assert.deepEqual(await until(() => swarmos.ask('status')), { moving: true })
+  const failed = await bring('key')
+  assert.equal(failed.failed, 'A key was not read right')
+  assert.deepEqual(swarmos.ask('unmoved'), {})
+  assert.equal(await swarmos.child.over, 0)
+  assert.equal(fs.existsSync(lives), false, 'the account still lives in the browser')
+
+  // One that stopped on the way, as when the power went. What it had is of no use to the next.
+  swarmos = node(mia, 'move')
+  await until(() => swarmos.ask('status'))
+  await bring('key')
+  swarmos.child.kill('SIGKILL')
+  await swarmos.child.over
+  assert.equal(fs.existsSync(lives), false)
+
+  swarmos = node(mia, 'move')
+  await until(() => swarmos.ask('status'))
+  const went = await bring()
+  assert.equal(went.failed, undefined)
+  assert.ok(went.keys >= 1 && went.moved > 60)
+  assert.equal(went.last, 1)
+  assert.equal(went.still, failed.still, 'what the browser has stays')
+  assert.deepEqual(swarmos.ask('moved'), {})
+  const now = swarmos.ask('status')
+  assert.equal(now.account.id, user)
+  assert.ok(path.isAbsolute(fs.readFileSync(lives, 'utf8').trim()))
+  assert.equal(swarmos.ask('moved'), null, 'once is enough')
+  await until(() => swarmos.ask('status').phase === 'online')
+  await swarmos.stop()
+
+  // It is there at the next start, and is never taken over again.
+  const again = node(mia, 'move')
+  assert.equal(await again.child.over, 1)
+  swarmos = node(mia)
+  const next = await until(() => swarmos.ask('status'))
+  assert.deepEqual([next.account.id, next.peer], [user, now.peer])
+  await swarmos.stop()
+  // The pieces and everything odd.
+  const { DatabaseSync } = await import('node:sqlite')
+  const sql = new DatabaseSync(path.join(mia.home, '.local/share/swarmos-node/swarm.db'))
+  const count = (database, store) => sql.prepare('SELECT count(*) AS n FROM records JOIN stores ON stores.id = records.store WHERE database = ? AND name = ?').get(database, store).n
+  assert.deepEqual([count('odd', 'loose'), count('odd', 'counted')], [1, 1])
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM databases WHERE name = 'imagination-recordings'").get().n, 0)
+  sql.close()
 })

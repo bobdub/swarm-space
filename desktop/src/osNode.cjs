@@ -11,7 +11,9 @@ const fs = require('node:fs')
 const net = require('node:net')
 const path = require('node:path')
 const { randomBytes, timingSafeEqual } = require('node:crypto')
+const { setTimeout: wait } = require('node:timers/promises')
 const { WebSocketServer } = require('ws')
+const { keysIn } = require('./closedKeys.cjs')
 
 /** What a line can be, as in os/node/src/door.ts. */
 const LINES = ['storage', 'local', 'mesh']
@@ -22,14 +24,21 @@ const LARGEST = 256 * 1024 * 1024
 /** When this much waits for one side, the other is not read from for now. */
 const MUCH = 8 * 1024 * 1024
 const ANSWER_MS = 5_000
+/** How long what a page put in its history may take to get here. */
+const KEYS_MS = 20_000
+const WORD = /^keys-[0-9a-f-]{36}$/
 
 const same = (a, b) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b))
 
 class OsNode {
-  /** `origin` is the one address whose page may use it. `remembers` is a file that keeps where the node's page was. */
-  constructor({ origin, remembers, run = process.env.XDG_RUNTIME_DIR }) {
+  /**
+   * `origin` is the one address whose page may use it. `lives` is the file in which SwarmOS says that the account lives in it, and
+   * where its node is (os/node/src/main.ts). `entries` gives what Chromium wrote of the history of this app's pages.
+   */
+  constructor({ origin, lives, entries = () => [], run = process.env.XDG_RUNTIME_DIR }) {
     this.origin = origin
-    this.remembers = remembers
+    this.lives = lives
+    this.entries = entries
     this.place = process.platform === 'linux' && run ? path.join(run, 'swarm-node.sock') : null
     this.word = randomBytes(32).toString('hex')
     this.listening = null
@@ -37,13 +46,13 @@ class OsNode {
   }
 
   /** Asks the node one thing, and gives back the answer, or null when there is no node or it doesn't know. */
-  ask(what, choice) {
+  ask(what, choice, ms = ANSWER_MS) {
     if (!this.place) return Promise.resolve(null)
     return new Promise((resolve) => {
       let heard = ''
       const socket = net.connect(this.place)
       const end = (said) => { socket.destroy(); resolve(said) }
-      socket.setTimeout(ANSWER_MS, () => end(null))
+      socket.setTimeout(ms, () => end(null))
       socket.setEncoding('utf8').on('data', (part) => { heard += part }).on('error', () => end(null)).on('end', () => {
         try {
           const said = JSON.parse(heard)
@@ -66,28 +75,47 @@ class OsNode {
 
   /**
    * Where this app's page comes from: { dir } for the folder the node names, { wait: true } while a node runs and names none, or
-   * one that was here before doesn't run, and null without one. An app that was its window once never starts an engine of its own by itself, for
-   * as long as SwarmOS has the node: that one would be somebody else, with what this browser had before.
+   * the one that has the account doesn't run, and null without one. Where the account lives in SwarmOS this app never starts an engine of its
+   * own, for as long as the node is there: that one would be somebody else, with what this browser had before.
    */
   async page() {
     if (!this.place) return null
     const said = await this.ask('page')
-    if (typeof said?.dir === 'string' && path.isAbsolute(said.dir)) {
-      if (this.before() !== said.dir) fs.writeFileSync(this.remembers, said.dir)
-      return { dir: said.dir }
-    }
-    const before = this.before()
-    return (before && fs.existsSync(before)) || await this.runs() ? { wait: true } : null
+    if (typeof said?.dir === 'string' && path.isAbsolute(said.dir)) return { dir: said.dir }
+    return this.hasAccount() || await this.runs() ? { wait: true } : null
   }
 
-  before() {
-    try { return fs.readFileSync(this.remembers, 'utf8') } catch { return null }
+  hasAccount() {
+    try {
+      const node = fs.readFileSync(this.lives, 'utf8').trim()
+      return path.isAbsolute(node) && fs.existsSync(node)
+    } catch { return false }
   }
 
   /** `swarm://local/node`: where the page speaks with the node. A private tab is nobody, and gets nothing. */
   async offer({ isPrivate = false } = {}) {
-    if (isPrivate || !(await this.ask('status'))) return null
-    return { url: `ws://127.0.0.1:${await this.listen()}/${this.word}` }
+    const said = isPrivate ? null : await this.ask('status')
+    return said && { url: `ws://127.0.0.1:${await this.listen()}/${this.word}`, moving: said.moving === true }
+  }
+
+  /**
+   * What the page says while it brings the account from this browser to SwarmOS (src/swarmos.ts): that it is done, that it failed, or
+   * that it needs what is in keys no script can read. At any other time nothing is listened to.
+   */
+  async take(body, { isPrivate = false } = {}) {
+    if (isPrivate || (await this.ask('status'))?.moving !== true) return null
+    let said
+    try { said = JSON.parse(body) } catch { return null }
+    if (said?.moved === null) return this.ask('unmoved')
+    if (Number.isSafeInteger(said?.moved)) return this.ask('moved', undefined, 0)
+    if (!Number.isSafeInteger(said?.keys) || !WORD.test(said.word)) return null
+    for (const end = Date.now() + KEYS_MS; Date.now() < end; await wait(50)) {
+      for (const entry of this.entries()) {
+        const keys = keysIn(entry, said.word, said.keys)
+        if (keys) return { keys }
+      }
+    }
+    return null
   }
 
   /** A service of this app that the node has itself, such as the account of the set-up: offered only while there is no node. */

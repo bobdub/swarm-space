@@ -1,5 +1,13 @@
 ## MemoryGarden
 
+### January 1, 2027 — A house carried whole
+Before tending: the gardener had built a home in the ground itself, and the one who was to live there still slept in the
+window. This reflection was written while the work was under way.
+
+After tending: a person can be carried over with all they have, each thing looked at twice, and the old room is left as it
+was. If one thing does not arrive, nobody has moved. Even the locks come along, which no hand but the house's own may open.
+Boundaries, stated plainly: nobody is asked yet, nothing of this is on anyone's computer, and a very full house was not tried.
+
 ### January 1, 2027 — A bucket under the waves
 Before tending: the gardener stood on the beach and saw a bucket lying in the shallows, and villagers beside it who never
 looked that way. They asked that whatever is dropped on land or in the sea be collected, and used. This reflection was

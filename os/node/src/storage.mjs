@@ -327,6 +327,12 @@ export function openStorage(folder) {
     if (busy) throw new Error('The storage could not be written out')
   }
 
+  /** Nothing is kept any more. Only for before anything was opened, or after all of it was closed. */
+  const empty = () => {
+    for (const name of [...databases.keys()]) databases.delete(name)
+    localStorage.clear()
+  }
+
   const databases = new Databases()
   for (const { name, version } of sql.prepare('SELECT name, version FROM databases').all()) {
     databases.set(name, new Database(name, version))
@@ -339,7 +345,7 @@ export function openStorage(folder) {
   /** Hears of each change of localStorage, whoever makes it. Gives back how to stop. */
   const onLocal = (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } }
 
-  return { idb, localStorage, onLocal, file, sql, settle, close: () => sql.close() }
+  return { idb, localStorage, onLocal, file, sql, settle, empty, close: () => sql.close() }
 }
 
 /** localStorage, or sessionStorage without `sql`. `changed` hears of each change just before it shows. */
