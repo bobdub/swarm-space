@@ -186,6 +186,20 @@ describe('pose', () => {
     expect(forward(right, 0)).toBeGreaterThan(forward(leftArm, 0));
   });
 
+  it('sits on a unicycle and keeps each foot on its pedal', () => {
+    const leg = plan.limbs[0];
+    const ride = { on: 1, hipY: leg.thick + 0.5, hubY: 0.18, crank: 0.08, angle: 0 };
+    const knee = (angle: number, i: number) => {
+      const pose = poseBody(blankPose(plan), plan, input({ speed: 4.8, move: 1, phase: 0.3, ride: { ...ride, angle } }));
+      expect(pose.hips.y).toBeCloseTo(ride.hipY, 6);
+      return pose.turns[limbJoint(i) + 1].angleTo(new Quaternion());
+    };
+    const down = plan.limbs[0].side === 1 ? Math.PI / 2 : -Math.PI / 2;
+    // The leg whose pedal is at the bottom is the straighter one.
+    expect(knee(down, 0)).toBeLessThan(knee(-down, 0));
+    expect(knee(down, 0)).toBeLessThan(knee(down, 1));
+  });
+
   it('is the same on every device at the same moment, and holds no chance', () => {
     const at = (s: number) => poseBody(blankPose(plan), plan, input({ now: doing('chop', { seconds: s, holds: true }), seconds: s })).turns.map((t) => t.toArray());
     expect(at(1234.5)).toEqual(at(1234.5));

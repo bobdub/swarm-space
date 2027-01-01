@@ -1,5 +1,15 @@
 ## MemoryGarden
 
+### January 1, 2027 — A bucket under the waves
+Before tending: the gardener stood on the beach and saw a bucket lying in the shallows, and villagers beside it who never
+looked that way. They asked that whatever is dropped on land or in the sea be collected, and used. This reflection was
+written while the work was under way.
+
+After tending: a villager now wades, swims and walks the round Earth for a thing somebody let fall, and comes home before
+dark. It rides the unicycle it finds, and a tool made in the Lab is wanted even by one who has a plain one. Chests, shops
+and the Lab stay shut to them. Boundaries, stated plainly: they only travel while somebody has the world open, they go
+through houses players built, and nobody goes to another planet for a tool.
+
 ### January 1, 2027 — Ground that holds still
 Before tending: the gardener stood on Verdane and found that the map shook, the ground answered as if it were sky, the
 bucket stayed empty and no land could be had. This reflection was written while the work was under way.
