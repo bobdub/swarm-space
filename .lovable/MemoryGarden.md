@@ -3746,6 +3746,12 @@ Before tending: the gardener asked that Infinity learn to draw from what people 
 After tending: Infinity paints, in the same paint people use. It learns where a person puts their lines and keeps the numbers, not the picture, and only if that person lets it. What it paints waits on the easel until somebody says keep. Boundary, stated plainly: it draws patterns and does not know what a rose is. Leaves and blooms are shapes it was given, not shapes it found.
 
 
+### January 2, 2027 — Not that cat, another one
+Before tending: the gardener said that Infinity should learn from a drawing and never hand it back. Written during the work, not before it.
+
+After tending: shown a sitting cat and a standing one, Infinity painted a cat with the whiskers of the first and the legs of the second. Names given in the Lab are learned with their drawings. Boundary, stated plainly: a number decides what is too near to a copy, and a number can be wrong. It can still not tell a cat from a teapot.
+
+
 ### January 2, 2027 — Shown a cat
 Before tending: the gardener asked to sit beside Infinity, name a thing, and paint it so that it would know. Written during the work, not before it.
 
@@ -3819,3 +3825,8 @@ After tending: everything she merely wants to mention is written in the chat. Sh
 Before tending: the caretaker asked that a new hive begin past the horizon of the old one, and that far bees stir only when somebody is coming to see them. Written during the work, not before it.
 
 After tending: a swarm now flies until the tree it left has gone under the curve of the world, and builds there. Its bees are made as a visitor draws near, and step out one by one; they have missed nothing, because the clock kept their place. Boundary, stated plainly: the hives that already crowd the village stay, and will thin out only as families fail.
+
+### January 2, 2027 — The corn nobody was looking at
+Before tending: the gardener asked what made Ember's Brew so slow. Written during the work, not before it.
+
+After tending: it was the corn and the wheat. Every stalk of every field was drawn for whoever stood at the door of the bar, where not one of them can be seen. Now only the rows in view are drawn, and the far ones more simply. Boundary, stated plainly: this was timed on a machine that draws with its processor, not on the gardener's own, so the shares are known and their frame rate is not.
