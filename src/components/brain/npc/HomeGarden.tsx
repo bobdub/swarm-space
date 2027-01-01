@@ -8,6 +8,7 @@
  */
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
+import { Still, StillYard } from '@/components/brain/Still';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { FLOWER_BED, HARVEST_CRATE, VEG_BED, drawnOffset } from '@/lib/brain/npc/villageHomeShape';
 import { groundElevationAt } from '@/lib/brain/groundHeight';
@@ -204,9 +205,11 @@ function HarvestCrate({ name, y, side, crop, left }: CrateState & { name: string
   const a = HARVEST_CRATE.angle * side;
   return (
     <group position={[Math.sin(a) * HARVEST_CRATE.r, y, Math.cos(a) * HARVEST_CRATE.r]} rotation={[0, a, 0]}>
+      <Still>
       <mesh geometry={crateGeometry()} dispose={null} castShadow receiveShadow>
         <meshStandardMaterial color={CRATE_WOOD} roughness={0.9} />
       </mesh>
+      </Still>
       <Plants key={crop} geometry={pickedGeometry(crop)} color={PICKED[crop].color} at={pile} />
     </group>
   );
@@ -249,11 +252,13 @@ export function HomeGarden({ name, tx, tz, yaw, growth, picked, crop, crate }: H
   }, [vegetables, growth, picked]);
   return (
     <group>
+      <Still of={crate.side}>
       {beds.map((g, i) => (
         <mesh key={i} geometry={g} receiveShadow>
           <meshStandardMaterial color={SOIL} roughness={1} />
         </mesh>
       ))}
+      </Still>
       <Plants geometry={stem()} color={LEAF} at={flowers} />
       <Plants geometry={bloom()} at={flowers} />
       <HarvestCrate name={name} y={crateY} {...crate} />

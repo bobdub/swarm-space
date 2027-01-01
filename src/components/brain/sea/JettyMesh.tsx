@@ -3,6 +3,7 @@
  * ones players build. Drawn in Earth-local coordinates (`EarthLocalGroup`),
  * placed once from its `DockSite`.
  */
+import { Still, StillYard } from '@/components/brain/Still';
 import { useMemo, useRef, type ReactNode } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
@@ -98,7 +99,7 @@ export function JettyMesh({ site, ghost = false }: { site: DockSite; ghost?: boo
   const jetty = useMemo(() => buildJetty(site), [site]);
   const see = ghost ? { transparent: true, opacity: 0.55, emissive: '#c89a5a', emissiveIntensity: 0.4 } : null;
   return (
-    <>
+    <StillYard><Still of={site}>
       {jetty.planks.map((p, i) => (
         <mesh key={`plank-${i}`} position={p.position} quaternion={p.quaternion} receiveShadow castShadow={!ghost}>
           <boxGeometry args={[JETTY_WIDTH, PLANK_T, p.length]} />
@@ -111,6 +112,6 @@ export function JettyMesh({ site, ghost = false }: { site: DockSite; ghost?: boo
           <meshStandardMaterial color={PILE} roughness={0.95} {...see} />
         </mesh>
       ))}
-    </>
+    </Still></StillYard>
   );
 }
