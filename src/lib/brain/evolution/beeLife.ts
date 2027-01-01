@@ -79,8 +79,10 @@ export interface BeePlace {
 /** Where bees can live. Answers must depend on shared terrain alone. */
 export interface BeeGround {
   place(site: number, day?: number): BeePlace;
-  /** Places a swarm from `site` can reach, always in the same order; `far` when the wind carries it. */
+  /** Places round `site`, always in the same order, whose bees share its flowers and its drones; `far` for those within the wind's reach. */
   near(site: number, far: boolean, day?: number): readonly number[];
+  /** Places a swarm from `site` may settle in, `far` when the wind carries it; `near` when left out. */
+  reach?(site: number, far: boolean, day?: number): readonly number[];
   /** A hive people keep like the village's: never lost, and settled by them from the village on `day`. No place has it `near`. */
   kept?: { site: number; day: number };
 }
@@ -245,6 +247,7 @@ export function stepBees(p: BeePopulation, ground: BeeGround): BeePopulation {
     c.queen = crown(c, hash32(c.id, day, 0x0e1) || 1, ground.place(c.site, day).env);
   }
 
+  const reach = ground.reach ?? ground.near;
   const young: Colony[] = [];
   for (const c of kept) {
     if (kept.length + young.length >= MAX_COLONIES) break;
@@ -254,7 +257,7 @@ export function stepBees(p: BeePopulation, ground: BeeGround): BeePopulation {
     const windy = hash32(id, 0x31d) % WIND_ONE_IN === 0;
     let best = VILLAGE_SITE;
     let bestScore = 0;
-    for (const s of ground.near(c.site, windy, day)) {
+    for (const s of reach(c.site, windy, day)) {
       if (held.has(s)) continue;
       const score = ground.place(s, day).forage * (0.5 + u01(hash32(id, s, 0x51)));
       if (score > bestScore) { bestScore = score; best = s; }

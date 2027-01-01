@@ -36,7 +36,7 @@ import { isByEmberIsle } from '../emberIsle/emberIsleSite';
 import { EMBER_HIVE, planNormal } from '../emberIsle/emberIslePlan';
 import { EMBER_HIVE_ID, isEmberHiveDown } from '../emberIsle/emberPlants';
 import {
-  EMBER_HIVE_PATCH, isWildPatchLoaded, wildPatch, wildPatchCentre, wildPatchesNear, wildPieceNormal, type WildPatch, type WildPiece,
+  EMBER_HIVE_PATCH, WILD_PATCH_RADIUS_M, isWildPatchLoaded, wildPatch, wildPatchCentre, wildPatchesNear, wildPieceNormal, type WildPatch, type WildPiece,
 } from './wildLand';
 import { hoursSince, solarHourAt } from './wildClock';
 
@@ -44,6 +44,17 @@ const BIOME_TAG = 'nature.biome.v1';
 /** How far (m) a swarm flies to a new home, and how far one can be blown. */
 export const SWARM_RANGE_M = 160;
 export const WIND_RANGE_M = 1250;
+/**
+ * From this day (5 January 2027, 08:37 UTC) a swarm settles only past the horizon of the hive it leaves: further than
+ * `HORIZON_M`, where somebody standing at the old hive can see neither the new one nor the tree it hangs in. So that
+ * it can still find land, it also flies further. Hives founded before stay where they are: never move this day once it
+ * has passed. It lies some days after the release, because a page still on the release before settles swarms by the old
+ * rule and would show other hives.
+ */
+export const HORIZON_DAY = 80;
+export const HORIZON_M = 250;
+export const HORIZON_SWARM_RANGE_M = 800;
+export const HORIZON_WIND_RANGE_M = 1700;
 /** A patch bees settle in has at least this many trees and flowers. */
 const MIN_TREES = 2;
 const MIN_FLOWERS = 1;
@@ -120,6 +131,19 @@ export const beeGround: BeeGround = {
       reach.set(key, near);
     }
     return near;
+  },
+  reach(site, far, day = 0) {
+    if (day < HORIZON_DAY) return beeGround.near(site, far, day);
+    const key = `${site}:${far}:horizon`;
+    let past = reach.get(key);
+    if (!past) {
+      const from = siteNormal(site);
+      // Either hive may hang at the edge of its patch, on the side toward the other.
+      const inSight = new Set(wildPatchesNear(from, HORIZON_M + 2 * (WILD_PATCH_RADIUS_M + HIVE_REACH)));
+      past = wildPatchesNear(from, far ? HORIZON_WIND_RANGE_M : HORIZON_SWARM_RANGE_M).filter((i) => !inSight.has(i) && livable(i, day));
+      reach.set(key, past);
+    }
+    return past;
   },
 };
 
@@ -360,6 +384,8 @@ export function syncWildHives(now = Date.now()): boolean {
 
   const events = listNatureEvents();
   for (const c of colonies) {
+    // Nothing at all is made ready for a hive whose land is not placed: nobody is near it.
+    if (c.site >= 0 && !isWildPatchLoaded(c.site)) continue;
     const meta = queenMeta(c, day, waiting.get(c.id));
     if (c.site === VILLAGE_SITE) {
       const hive = engine.getBlock(HIVE_BODY_ID);
@@ -375,7 +401,7 @@ export function syncWildHives(now = Date.now()): boolean {
       continue;
     }
     const flight = today.get(c.id);
-    if (!isWildPatchLoaded(c.site) || (flight && t < flight.arrivesAt)) continue;
+    if (flight && t < flight.arrivesAt) continue;
     const patch = wildPatch(c.site)!;
     const arrived = flight ? now - (t - flight.arrivesAt) * 1000 : -Infinity;
     const at = events.filter((e) => e.anchorPeerId === patch.anchorId);
