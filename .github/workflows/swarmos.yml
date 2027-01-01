@@ -25,7 +25,7 @@ on:
     paths:
       - 'os/**'
       - '!os/windows/**' # swarmos-windows.yml
-      - '!os/node/**' # pr-checks.yml, and in no package yet
+      - '!os/node/**' # pr-checks.yml. People get it with a higher number in os/apps/node/version
       - '.github/workflows/swarmos.yml'
   push:
     branches: [main]
@@ -75,6 +75,7 @@ jobs:
 
   update:
     name: Update the published SwarmOS
+    needs: engine
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -100,7 +101,14 @@ jobs:
           python3 os/test/node_test.py
           wait $manifold
 
+      - uses: actions/download-artifact@v4
+        with:
+          name: Swarm-Node
+          path: os/dist/engine
+
       - name: Update it, and start it
+        env:
+          SWARM_ENGINE: os/dist/engine
         run: |
           sudo chmod 666 /dev/kvm
           bash os/test/update.sh os/dist/test
@@ -121,11 +129,12 @@ jobs:
             os/dist/test/*.log
           if-no-files-found: ignore
 
-      # Our apps that reach a SwarmOS in use with no new image: its own desktop, and the Personal Server.
+      # Our apps that reach a SwarmOS in use with no new image: its own desktop, the Personal Server, and the engine for SWARM.
       - name: Build the apps
         run: |
           bash os/apps/system/build.sh os/dist/apps
           bash os/apps/personal-server/build.sh os/dist/apps
+          cp os/dist/engine/Swarm-Node* os/dist/apps/
           [ "$(dpkg-deb -f os/dist/apps/Swarm-System.deb Package)" = swarm-system ]
           [ "$(dpkg-deb -f os/dist/apps/Swarm-Personal-Server.deb Package)" = swarm-personal-server ]
           ls -l os/dist/apps
@@ -137,8 +146,7 @@ jobs:
           path: os/dist/apps
           retention-days: 14
 
-  # SwarmOS's own engine for SWARM, with its page (os/apps/node). It is built and tried here, and not published yet:
-  # docs/project-plans/swarmos-runs-swarm.md says what comes first.
+  # SwarmOS's own engine for SWARM, with its page (os/apps/node).
   engine:
     name: Build SWARM for SwarmOS
     runs-on: ubuntu-24.04

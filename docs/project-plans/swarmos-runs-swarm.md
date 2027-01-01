@@ -2,7 +2,7 @@
 
 Requested by bobdub on January 1, 2027: "Make the OS run SWARM not the browser."
 
-Status: steps 1 and 2 are built, and of step 3 the move itself. None of it runs on a SwarmOS yet. The rest is a plan.
+Status: steps 1 to 3 are built. Step 3 reaches people through the Update Manager once it passed in a whole SwarmOS (`os/test/look-node.sh`). Step 4 is a plan.
 
 ## Why
 
@@ -40,16 +40,22 @@ Not shown yet: finding each other through the public relays, and weeks of use.
    - **Keys** (built): a key that scripts may not take out goes over the line too, and scripts can't take it out on the other side either (`keepKeys` in `wire.ts`).
    - **Recordings** are Blobs, and a folder a person chose is a handle. The node keeps neither, so these two databases stay in the browser (built).
    - **One window at a time is on the mesh** (built), as with two tabs of a browser today (`meshTab.ts`).
-   - **The page comes from the node** (built, not packaged): page and engine share the databases, and their versions are in the code. So both have to be of one release. `vite build --mode swarmos` makes the page that starts at `src/swarmos.ts`, and Swarm Browser shows it when a node answers (`desktop/src/osNode.cjs`). Once the account lives in SwarmOS (`~/.config/swarmos-engine` says so) the app waits for the node, and never starts an engine of its own by itself. Private tabs never get the node.
+   - **The page comes from the node** (built): page and engine share the databases, and their versions are in the code. So both have to be of one release. `vite build --mode swarmos` makes the page that starts at `src/swarmos.ts`, and Swarm Browser shows it when a node answers (`desktop/src/osNode.cjs`). Once the account lives in SwarmOS (`~/.config/swarmos-engine` says so) the app waits for the node, and never starts an engine of its own by itself. Private tabs never get the node.
    - **Tried in Swarm Browser** on January 1, 2027, by hand: the same person and peer as the node, linked to another, a file fetched, nothing stored in the browser's own databases, and back by itself after the node was stopped and started. A meeting between two such browsers carried sound and picture both ways, and ended for both when one left. Not tried: two windows, and a call over the internet.
 3. **The account lives in SwarmOS.** New SwarmOS: the set-up makes it there. SwarmOS in use: the offer to move it, one click, with the backup before it. The app goes out to people with this step.
    - **The move** (built): `swarm-node move` takes the account and is on no SWARM meanwhile. Swarm Browser's page reads what the browser has, gives it to the node and compares each piece after reading it back (`src/lib/osNode/move.ts`). Only then `~/.config/swarmos-engine` is written, and the account lives in SwarmOS. Whatever fails or stops before that changes nothing. The browser's copy is only read.
    - **Keys that no script can read** go along, or what they close would be lost. The page puts them in its own history entry, where Chromium writes them out for the app (`desktop/src/closedKeys.cjs`). The app listens to that only while the node says a move is under way, and each key is tried against the old one before it counts.
    - **Tried in Swarm Browser** on January 1, 2027, by hand: an account with 200 MB beside it moved in 15 seconds, and the page came back as the same person.
-   - **Not built:** the offer, backups that know where the account lives, and the package.
+   - **The offer** (built): once after the engine was installed, and later under *Settings, Move my SWARM account into SwarmOS* (`move-account`). It makes a copy first, `~/.local/share/swarmos-before-move.tar.zst`, which leaves out large files. Those stay in the browser's own storage, like everything else there.
+   - **Which engine runs** (built) is decided in one place, `/usr/lib/swarmos/node`. Where no browser ever had an account, it lives in SwarmOS from the start.
+   - **Backups** (built) have the account from where it lives, and put back the place along with it.
+   - **The package** (built): `swarm-node` (`os/apps/node`), 44 MB, with its own Node and its own page, for both processors. Its number in `os/apps/node/version` is raised by hand: a change in `os/node` or `src` reaches SwarmOS only with a higher one.
+   - **Computers on the same network** (built) find each other as before, and SwarmOS's own signaling is used.
 4. **One place for everything.** A SWARM window of SwarmOS's own: chats with notices, the Personal Server (linked by itself), shared files, torrents, sites, and how much is shared. A backup no longer closes the browser. The manifold (`uqrcd`) says how busy the computer is, and the node goes slower by it. It advises and never decides, as everywhere.
 
 ## Open
 
+- The browser's old copy keeps its space until a later version offers to remove it.
+- A full backup of a moved account, put back on a SwarmOS without the engine, shows the browser's older copy until the Update Manager has installed the engine.
 - Calls need nothing more: the page makes their connections for sound and picture itself, as before, and only their set-up goes over the mesh.
 - The data of somebody who used SWARM in the browser for a long time has to be copied out of the browser's storage once (step 3), at about 14 MB a second on one computer. Many gigabytes were not tried.

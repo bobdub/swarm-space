@@ -18,6 +18,8 @@ exec bash <<'LOOK'
   page() { titles | grep -q 'Imagination.* - Swarm Browser'; }
 
   if [ "$what" = good ]; then
+    # Offered when look-node.sh asks for it, and not over what the other tests look at.
+    : > "$HOME/.config/swarmos-move-asked"
     # The set-up of the first start comes first, and is left for the next start to look at.
     within 120 pgrep -f '^yad --title=Welcome to SWARM'
     pkill -f '^yad --title=Welcome to SWARM'
