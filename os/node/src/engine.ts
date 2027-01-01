@@ -75,6 +75,7 @@ export async function startEngine() {
   // What answers others for this account runs once: in the window that is on the mesh (meshDoor.ts), and here while there is none.
   let letGo: (() => void)[] = []
   let windows = 0
+  let open = 0
   const serve = () => {
     if (windows) for (const stop of letGo.splice(0)) stop()
     else if (!letGo.length) letGo = [attachVaultCustodyToMesh(), attachSiteSyncToMesh()]
@@ -83,12 +84,16 @@ export async function startEngine() {
 
   return {
     mesh,
-    /** A window came to be on the mesh, or left it. */
+    /** A page came to be on the mesh, or left it. */
     attended(here: boolean) {
       windows += here ? 1 : -1
-      sharing.out = windows === 0
-      window.dispatchEvent(new CustomEvent('swarm:sharing', { detail: sharing.offer() }))
       serve()
+    },
+    /** Somebody opened a window of the browser, or closed it. Its page alone says nothing: it can go on without a window. */
+    seen(on: boolean) {
+      open += on ? 1 : -1
+      sharing.out = open === 0
+      window.dispatchEvent(new CustomEvent('swarm:sharing', { detail: sharing.offer() }))
     },
     /** Asks again whether the set-up left an account to make. */
     account: () => window.dispatchEvent(new Event('swarm:account')),
@@ -101,7 +106,7 @@ export async function startEngine() {
         peer: mesh.getPeerId(),
         peers: mesh.getConnectedPeerIds().length,
         sharing: sharingChoice(),
-        /** A window of the browser has SWARM's services. */
+        /** A page of the browser has SWARM's services. */
         attended: windows > 0,
         memory: process.memoryUsage.rss(),
       }

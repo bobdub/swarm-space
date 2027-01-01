@@ -159,9 +159,15 @@ test('a page is a window on the node: it is the same person, and hears, says and
   const seen = await window.say('look')
   assert.equal(seen.me, online.peer)
   // While it is open, it has the services that answer others.
-  // And its files are shared as in any browser, whatever was chosen for the time without a window.
-  const open = swarmos.ask('status')
-  assert.deepEqual([open.attended, open.sharing.out, open.sharing.on], [true, false, false])
+  // Its files are shared as in any browser while somebody has it open, and a page that goes on without a window gives none away.
+  const shares = () => { const { attended, sharing } = swarmos.ask('status'); return `${attended} ${!sharing.out} ${sharing.on}` }
+  assert.equal(shares(), 'true false false')
+  await window.say('open', { on: true })
+  await until(() => shares() === 'true true false')
+  await window.say('open', { on: false })
+  await until(() => shares() === 'true false false')
+  await window.say('open', { on: true })
+  await until(() => shares() === 'true true false')
   assert.deepEqual([seen.phase, seen.stats, seen.server, seen.seeders, seen.linked], ['online', 'online', '127.0.0.1', true, []])
 
   // It links, and both sides know who the other is. To Dan, the page and the node are one.

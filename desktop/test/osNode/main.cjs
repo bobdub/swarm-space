@@ -68,7 +68,8 @@ async function main() {
     Buffer.from(pages.getEntryAtIndex(pages.getActiveIndex())?.pageState ?? '', 'base64'))
   const node = new OsNode({ origin: APP_ORIGIN, lives, entries, run: root })
   const account = { offer: () => ({ name: 'the set-up' }), take: () => ({}) }
-  const sharing = { offer: () => ({ on: false, out: false, app: true }), take: () => ({ app: true }) }
+  const followed = []
+  const sharing = { offer: () => ({ on: false, out: false, app: true }), take: () => ({ app: true }), follow: ({ on }) => followed.push(on) }
   const connection = new Connection(session.defaultSession, {
     bundledDir: own, savedDir: path.join(root, 'saved'), version: '1.12.98', node,
     services: new LocalServices({ account: node.without(account), sharing: node.sharing(sharing), node })
@@ -115,7 +116,7 @@ async function main() {
   seen.refused = [await run(knock(`${url}/mesh`), stranger), await run(knock(`${url.slice(0, -1)}x/mesh`)), await run(knock(`${url}/status`))]
   seen.private = [await load(hidden), await run('return (await fetch("/?local=node")).status', hidden)]
   const choose = (body) => `const res = await fetch('/?local=sharing', { method: 'POST', body: ${JSON.stringify(JSON.stringify(body))} }); return res.ok ? res.json() : res.status`
-  seen.sharing = [await run('return (await fetch("/?local=sharing")).json()'), await run(choose({ on: true })), await run(choose({ on: 'yes' }))]
+  seen.sharing = [await run('return (await fetch("/?local=sharing")).json()'), await run(choose({ on: true })), await run(choose({ on: 'yes' })), followed]
 
   // The account goes from this browser to the node, and with it keys that no script can read.
   const tell = (body) => `const say = async (body) => { const res = await fetch('/?local=node', { method: 'POST', body: JSON.stringify(body) }); return res.ok ? res.json() : res.status }; ${body}`

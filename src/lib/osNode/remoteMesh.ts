@@ -1,4 +1,5 @@
 import { StandaloneSwarmMesh, type SwarmPeer } from '@/lib/p2p/swarmMesh.standalone';
+import { onSharingChange, sharingChoice } from '@/lib/p2p/backgroundSharing';
 import { MeshTab } from '@/lib/p2p/meshTab';
 import { ASK, AWAY, HEAR, ONLY_HERE, READ, TELL, type MeshAnswer, type MeshAsk, type MeshState, type Name } from './meshWords';
 import { speak, type Line } from './wire';
@@ -73,6 +74,14 @@ export function remoteMesh(line: Line): Promise<StandaloneSwarmMesh> {
     },
     onFree: () => { comeHere().catch(report); },
   }, () => 'swarmos-node');
+  /** The app says whether a window is open (backgroundSharing.ts), and the node shares files by it. */
+  let seen = false;
+  const look = () => {
+    const now = sharingChoice()?.out === false;
+    if (now === seen) return;
+    seen = now;
+    say({ do: 'seen', on: seen });
+  };
   const isLinked = (peerId: string) => read('getConnectedPeerIds').includes(peerId);
 
   function settle(r: number, { value, error, waiting }: { value?: unknown; error?: string; waiting?: number }) {
@@ -212,12 +221,15 @@ export function remoteMesh(line: Line): Promise<StandaloneSwarmMesh> {
   };
 
   return new Promise((resolve, reject) => {
+    const looksAway = onSharingChange(look);
+    look();
     begun = () => {
       begun = () => {};
       windowLock.claim().then((mine) => (mine ? comeHere() : undefined)).then(() => resolve(mesh as unknown as StandaloneSwarmMesh), reject);
     };
     line.onEnd(() => {
       over = true;
+      looksAway();
       reject(new Error('SwarmOS\'s node does not answer'));
       for (const r of [...open.keys()]) settle(r, { error: 'SwarmOS\'s node does not answer' });
       goAway();

@@ -14,6 +14,8 @@ const MOST = 100_000
 let choice = null
 let quitting = false
 let onChange = () => {}
+let onChosen = () => {}
+let hasEngine = () => false
 
 const isAmount = (value) => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= MOST
 
@@ -42,7 +44,20 @@ function change(next) {
   onChange()
 }
 
-const setKeepsSharing = (keep) => change({ keep: keep === true })
+/** Chosen in the menu or at the Publishing Desk. */
+function setKeepsSharing(keep) {
+  change({ keep: keep === true })
+  onChosen({ on: keep === true })
+}
+
+/**
+ * Where SwarmOS is on SWARM by itself (osNode.cjs) the choice is its own, and this app's is a copy of it. `has` says whether it is so, and
+ * `chosen` passes on what was chosen here. This app then has no reason to go on without a window.
+ */
+function followEngine({ has, chosen }) {
+  hasEngine = has
+  onChosen = chosen
+}
 
 /** `listener` passes the choice on to the page and the menu. */
 function whenSharingChanges(listener) { onChange = listener }
@@ -58,6 +73,13 @@ class SharingService {
     return isPrivate ? null : sharingNow(this.isOut())
   }
 
+  /** SwarmOS says what is chosen. The menu and the pages show that. */
+  follow({ on, speed, data }) {
+    if (typeof on !== 'boolean' || !isAmount(speed) || !isAmount(data)) return
+    const now = sharing()
+    if (now.keep !== on || now.speed !== speed || now.data !== data) change({ keep: on, speed, data })
+  }
+
   take(body, { isPrivate = false } = {}) {
     if (isPrivate || typeof body !== 'string' || body.length > 256) return null
     let said
@@ -70,7 +92,7 @@ class SharingService {
 }
 
 /** True when a window being closed should be hidden instead. */
-const staysOpen = () => (keepsSharing() || isNode()) && !quitting
+const staysOpen = () => (keepsSharing() || isNode()) && !quitting && !hasEngine()
 
 /** Quitting was called off: a page asked to stay. */
 function stayedOpen() {
@@ -79,4 +101,4 @@ function stayedOpen() {
 
 app.on('before-quit', () => { quitting = true })
 
-module.exports = { keepsSharing, setKeepsSharing, whenSharingChanges, sharingNow, SharingService, staysOpen, stayedOpen }
+module.exports = { keepsSharing, setKeepsSharing, followEngine, whenSharingChanges, sharingNow, SharingService, staysOpen, stayedOpen }
