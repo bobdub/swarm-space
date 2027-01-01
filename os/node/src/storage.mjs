@@ -11,6 +11,7 @@ import v8 from 'node:v8'
 import { createPrivateKey, createPublicKey, createSecretKey, KeyObject } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import * as idb from 'fake-indexeddb'
+import { likeStorage } from '../../../src/lib/osNode/likeStorage.mjs'
 // fake-indexeddb does not offer its inner parts by name, and package.json holds it at one exact version.
 import Database from '../node_modules/fake-indexeddb/build/esm/lib/Database.js'
 import Index from '../node_modules/fake-indexeddb/build/esm/lib/Index.js'
@@ -333,38 +334,23 @@ export function openStorage(folder) {
   }
   idb.indexedDB._databases = databases
 
-  return { idb, localStorage: openLocal(sql), file, sql, settle, close: () => sql.close() }
+  const listeners = new Set()
+  const localStorage = openLocal(sql, (key, value) => { for (const each of listeners) each(key, value) })
+  /** Hears of each change of localStorage, whoever makes it. Gives back how to stop. */
+  const onLocal = (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } }
+
+  return { idb, localStorage, onLocal, file, sql, settle, close: () => sql.close() }
 }
 
-/** localStorage, or sessionStorage without `sql`. Its names can be listed and read like those of any object, as in a browser. */
-export function openLocal(sql) {
+/** localStorage, or sessionStorage without `sql`. `changed` hears of each change just before it shows. */
+export function openLocal(sql, changed = () => {}) {
   const kept = new Map(sql ? sql.prepare('SELECT key, value FROM local').all().map(({ key, value }) => [key, value]) : [])
   const put = sql?.prepare('INSERT INTO local (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value')
   const drop = sql?.prepare('DELETE FROM local WHERE key = ?')
-  const storage = {
-    get length() { return kept.size },
-    key: (at) => [...kept.keys()][at] ?? null,
-    getItem: (key) => kept.get(String(key)) ?? null,
-    setItem: (key, value) => {
-      put?.run(String(key), String(value))
-      kept.set(String(key), String(value))
-    },
-    removeItem: (key) => {
-      drop?.run(String(key))
-      kept.delete(String(key))
-    },
-    clear: () => {
-      sql?.exec('DELETE FROM local')
-      kept.clear()
-    },
-  }
-  const isOwn = (name) => typeof name === 'symbol' || name in storage
-  return new Proxy(storage, {
-    get: (_, name) => (isOwn(name) ? storage[name] : kept.get(name)),
-    set: (_, name, value) => { storage.setItem(name, value); return true },
-    deleteProperty: (_, name) => { storage.removeItem(name); return true },
-    has: (_, name) => isOwn(name) || kept.has(name),
-    ownKeys: () => [...kept.keys()],
-    getOwnPropertyDescriptor: (_, name) => (kept.has(name) ? { value: kept.get(name), writable: true, enumerable: true, configurable: true } : undefined),
+  return likeStorage(kept, (key, value) => {
+    if (key === null) sql?.exec('DELETE FROM local')
+    else if (value === null) drop?.run(key)
+    else put?.run(key, value)
+    changed(key, value)
   })
 }

@@ -1,9 +1,10 @@
 // The node's door: a socket in the person's own runtime folder, which nobody else on the computer can open. A question is one
-// line of JSON, and so is its answer. After {"ask":"storage"} the line stays open and is the page's IndexedDB (storageDoor.ts), and after
-// {"ask":"mesh"} it is its mesh (meshDoor.ts).
+// line of JSON, and so is its answer. After {"ask":"storage"} the line stays open and is the page's IndexedDB (storageDoor.ts), after {"ask":"local"}
+// its localStorage (localDoor.ts), and after {"ask":"mesh"} its mesh (meshDoor.ts).
 import fs from 'node:fs'
 import net from 'node:net'
 import type { Line } from '@/lib/osNode/wire'
+import { serveLocal } from './localDoor'
 import { serveStorage } from './storageDoor'
 
 /** What a line can become, by the word that asks for it. */
@@ -39,7 +40,7 @@ export function lineOf(socket: net.Socket, first = ''): Line {
 }
 
 export function openDoor(place: string, answers: Record<string, (choice?: object) => unknown>, more: Lines = {}): net.Server {
-  const lines: Lines = { storage: serveStorage, ...more }
+  const lines: Lines = { storage: serveStorage, local: serveLocal, ...more }
   const server = net.createServer({ allowHalfOpen: true }, (socket) => {
     let heard = ''
     socket.setEncoding('utf8').on('error', () => socket.destroy())
