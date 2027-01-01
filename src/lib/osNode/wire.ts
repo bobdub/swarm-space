@@ -10,12 +10,22 @@ type Tagged = { $: string; v?: unknown; [more: string]: unknown };
 const VIEWS = new Map<string, new (bytes: ArrayBuffer) => ArrayBufferView>([Uint8Array, Uint8ClampedArray, Int8Array, Uint16Array, Int16Array, Uint32Array, Int32Array, Float32Array,
   Float64Array, BigInt64Array, BigUint64Array, DataView].map((View) => [View.name, View]));
 
+/** Where the browser or Node does it itself that is ten times as fast, which whole files feel. */
+type Quick = { toBase64?: () => string };
+const Quick = Uint8Array as unknown as { fromBase64?: (text: string) => Uint8Array<ArrayBuffer> };
+type NodeBytes = { from(what: ArrayBufferLike | string, at?: number | 'base64', size?: number): Uint8Array & { toString(how: 'base64'): string } };
+const InNode = (globalThis as { Buffer?: NodeBytes }).Buffer;
+
 function toText(bytes: Uint8Array): string {
+  const quick = (bytes as Quick).toBase64?.() ?? InNode?.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64');
+  if (quick !== undefined) return quick;
   let text = '';
   for (let at = 0; at < bytes.length; at += 0x8000) text += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
   return btoa(text);
 }
 function toBytes(text: string): Uint8Array<ArrayBuffer> {
+  if (Quick.fromBase64) return Quick.fromBase64(text);
+  if (InNode) return new Uint8Array(InNode.from(text, 'base64'));
   const binary = atob(text);
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
@@ -25,6 +35,23 @@ function toBytes(text: string): Uint8Array<ArrayBuffer> {
 /** What is in the page's keys that scripts may not take out. Only this file reads it. */
 const inside = new WeakMap<CryptoKey, JsonWebKey>();
 let read = async (key: CryptoKey): Promise<JsonWebKey> => inside.get(key) ?? crypto.subtle.exportKey('jwk', key);
+/** What is in a key the browser made before, and the app read for the person who moves to SwarmOS (move.ts). */
+export function learnKey(key: CryptoKey, jwk: JsonWebKey): void { inside.set(key, jwk); }
+/** Every key in a value, in the same order for a copy of it. */
+export function keysOf(value: unknown, found = new Set<CryptoKey>(), seen = new Set<unknown>()): Set<CryptoKey> {
+  if (typeof value !== 'object' || value === null || ArrayBuffer.isView(value) || seen.has(value)) return found;
+  seen.add(value);
+  if (value instanceof CryptoKey) found.add(value);
+  else for (const each of value instanceof Map ? [...value.keys(), ...value.values()] : value instanceof Set ? value : Object.values(value)) keysOf(each, found, seen);
+  return found;
+}
+/** As `structuredClone`, and what is known of the keys in it is known of their copies too. */
+export function copyOf<T>(value: T): T {
+  const copy = structuredClone(value);
+  const copies = [...keysOf(copy)];
+  [...keysOf(value)].forEach((key, at) => { const jwk = inside.get(key); if (jwk) inside.set(copies[at], jwk); });
+  return copy;
+}
 /** SwarmOS's node can read every key it has (door.ts). */
 export function readKeysWith(reader: (key: CryptoKey) => JsonWebKey): void { read = async (key) => reader(key); }
 

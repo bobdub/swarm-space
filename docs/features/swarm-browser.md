@@ -255,7 +255,8 @@ the identity. The page waits at `/sites` and the saved tabs are left as they are
 puts the window on what runs, through the router, without loading the page afresh. If the person was first, the later
 `--node` only turns that app into the node. Closing the last window goes on out of sight, whatever *Keep sharing* says. Without that choice a node
 with no window stays on SWARM but gives no files or sites away. With or without it, it mines nothing until a window is open. The page
-is loaded afresh first, so no camera, microphone or shared screen stays on. After an update it starts again as the node, with its window.
+is loaded afresh first, so no camera, microphone or shared screen stays on. Where SwarmOS's own engine has the account, closing the
+last window closes the app, and *Keep sharing* is the engine's choice, which shares files as usual only while a window is open. After an update it starts again as the node, with its window.
 
 `swarm://local/account` (`nodeAccount.cjs`) is there only while the set-up of SwarmOS waits for its SWARM account. A `GET` gives the
 name. A `POST` with a salt of 16 bytes and 200,000 or 250,000 rounds gives the AES key PBKDF2 makes of the password, never the

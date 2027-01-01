@@ -1,5 +1,13 @@
 ## MemoryGarden
 
+### January 1, 2027 — A house carried whole
+Before tending: the gardener had built a home in the ground itself, and the one who was to live there still slept in the
+window. This reflection was written while the work was under way.
+
+After tending: a person can be carried over with all they have, each thing looked at twice, and the old room is left as it
+was. If one thing does not arrive, nobody has moved. Even the locks come along, which no hand but the house's own may open.
+Boundaries, stated plainly: nobody is asked yet, nothing of this is on anyone's computer, and a very full house was not tried.
+
 ### January 1, 2027 — To each work its own place
 Before tending: the gardener saw villagers fish in the grass and hunt where no animal stood, tools in hand. They asked
 that each go where the work is. This reflection was written while the work was under way.
@@ -3839,6 +3847,11 @@ After tending: everything she merely wants to mention is written in the chat. Sh
 Before tending: whenever one villager put a foot forward, the whole village was thought through again, every roof and every flower, eight times a second. Written during the work, not before it.
 
 After tending: a step is only a step. A villager is looked at anew when they pick up a tool or grow older, and the walls and roofs are put up as one piece instead of hundreds. Boundary, stated plainly: this was measured on a machine without a graphics card and as a guest, not on the gardener's own screen.
+
+### January 2, 2027 — The same room, seen from the other side
+Before tending: the house could speak by itself, and the window people look through still had a house of its own behind it. Written during the work, not before it.
+
+After tending: the real window was put in the real wall. The same name, the same voice, and the cellar is one. When the house slept, the window said so and waited, and did not light a second fire. Boundary, stated plainly: nobody's own window is hung like this yet. Two made-up friends saw and heard each other through it, on one computer.
 
 ### January 2, 2027 — The corn nobody was looking at
 Before tending: the gardener asked what made Ember's Brew so slow. Written during the work, not before it.

@@ -8172,6 +8172,12 @@ export function getSwarmMeshStandalone(): StandaloneSwarmMesh {
   return _instance;
 }
 
+/** SwarmOS has the engine, and this page speaks as it (src/swarmos.ts). Set before anything asks for the mesh. */
+export function setSwarmMesh(mesh: StandaloneSwarmMesh): void {
+  if (_instance) throw new Error('This page is on SWARM already');
+  _instance = mesh;
+}
+
 export function destroySwarmMeshStandalone(): void {
   _instance?.stop();
   _instance = null;

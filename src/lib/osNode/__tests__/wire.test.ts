@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { decode, encode, keepKeys } from '../wire';
+import { copyOf, decode, encode, keepKeys } from '../wire';
 
 it('a key of the page that scripts may not take out is stored by SwarmOS, and stays closed to scripts', async () => {
   const before = crypto.subtle.generateKey;
@@ -19,6 +19,10 @@ it('a key of the page that scripts may not take out is stored by SwarmOS, and st
     expect(new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, there.aes, await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, aes, text)))).toEqual(text);
     const how = { name: 'ECDSA', hash: 'SHA-256' };
     expect(await crypto.subtle.verify(how, ec.publicKey, await crypto.subtle.sign(how, there.ec.privateKey, text), text)).toBe(true);
+    // What IndexedDB is given is copied first, and the copy is as good.
+    const copy = copyOf({ deep: [new Map([['key', aes]])], ec }) as { deep: Map<string, CryptoKey>[]; ec: CryptoKeyPair };
+    expect(copy.deep[0].get('key')).not.toBe(aes);
+    await expect(encode(copy)).resolves.toContain('"closed":true');
     // It can go back again.
     expect(((await decode(await encode(there.aes))) as CryptoKey).usages).toEqual(['encrypt', 'decrypt']);
   } finally { crypto.subtle.generateKey = before; }

@@ -8,8 +8,13 @@ import readline from 'node:readline'
 
 console.log = console.info = console.debug = () => {}
 process.env.SWARM_NODE_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-window-'))
-await import('../src/globals.mjs')
+const { answer } = await import('../src/globals.mjs')
 const { lineOf } = await import('../src/door')
+const { startBackgroundSharing } = await import('@/lib/p2p/backgroundSharing')
+// As the app says it (desktop/src/keepSharing.cjs).
+const sharing = { on: false, speed: 1, data: 50, out: true, node: false }
+answer('sharing', { offer: () => sharing })
+await startBackgroundSharing()
 const { remoteMesh } = await import('@/lib/osNode/remoteMesh')
 const { remoteIndexedDB } = await import('@/lib/osNode/remoteStorage')
 const lineFor = (word: string) => {
@@ -51,6 +56,7 @@ const words: Record<string, (said: { id: string; to: string; on: boolean }) => u
   auto: ({ on }) => { mesh.setToggle('autoConnect', on); return mesh.getToggles().autoConnect },
   block: ({ to }) => { mesh.blockPeer(to); return mesh.isBlocked(to) },
   stop: () => { mesh.stop(); return mesh.getPhase() },
+  open: ({ on }) => { window.dispatchEvent(new CustomEvent('swarm:sharing', { detail: { ...sharing, out: !on } })); return true },
   start: async () => { await mesh.start(); return true },
 }
 for await (const line of readline.createInterface({ input: process.stdin })) {

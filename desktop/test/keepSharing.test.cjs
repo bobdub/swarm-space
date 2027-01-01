@@ -16,6 +16,7 @@ test('the last window goes on out of sight only when asked to, and quitting stil
     out: true,
     told: [[true, true, 5], [false, true, 5]],
     otherCloses: true, hides: true, runsOn: `${APP_ORIGIN}/sites`, callOver: true,
+    follows: { on: false, speed: 3, data: 4, out: false, node: false }, chosen: [{ on: true }, { on: true }],
     comesBack: true, tray: [1, 0], closes: true, quits: true
   })
 })

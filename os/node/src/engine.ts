@@ -24,8 +24,9 @@ class Sharing {
   constructor() {
     try { this.take(fs.readFileSync(this.file, 'utf8')) } catch { /* nothing was chosen yet */ }
   }
-  /** `out`: there is no window here, so the limits always count. */
-  offer() { return { ...this.choice, out: true, node: true } }
+  /** No window is open. While one is, files are shared as in any browser, and the choice and its limits don't count. */
+  out = true
+  offer() { return { ...this.choice, out: this.out, node: true } }
   take(body: string) {
     let said: Partial<SharingChoice> | null
     try { said = JSON.parse(body) } catch { return null }
@@ -50,7 +51,8 @@ class Account extends NodeAccount {
 /** Starts all of it. SWARM is joined once there is an account, and never as a guest. */
 export async function startEngine() {
   answer('account', new Account())
-  answer('sharing', new Sharing())
+  const sharing = new Sharing()
+  answer('sharing', sharing)
   await startBackgroundSharing()
   const mesh = getSwarmMeshStandalone()
 
@@ -73,6 +75,7 @@ export async function startEngine() {
   // What answers others for this account runs once: in the window that is on the mesh (meshDoor.ts), and here while there is none.
   let letGo: (() => void)[] = []
   let windows = 0
+  let open = 0
   const serve = () => {
     if (windows) for (const stop of letGo.splice(0)) stop()
     else if (!letGo.length) letGo = [attachVaultCustodyToMesh(), attachSiteSyncToMesh()]
@@ -81,10 +84,16 @@ export async function startEngine() {
 
   return {
     mesh,
-    /** A window came to be on the mesh, or left it. */
+    /** A page came to be on the mesh, or left it. */
     attended(here: boolean) {
       windows += here ? 1 : -1
       serve()
+    },
+    /** Somebody opened a window of the browser, or closed it. Its page alone says nothing: it can go on without a window. */
+    seen(on: boolean) {
+      open += on ? 1 : -1
+      sharing.out = open === 0
+      window.dispatchEvent(new CustomEvent('swarm:sharing', { detail: sharing.offer() }))
     },
     /** Asks again whether the set-up left an account to make. */
     account: () => window.dispatchEvent(new Event('swarm:account')),
@@ -97,7 +106,7 @@ export async function startEngine() {
         peer: mesh.getPeerId(),
         peers: mesh.getConnectedPeerIds().length,
         sharing: sharingChoice(),
-        /** A window of the browser has SWARM's services. */
+        /** A page of the browser has SWARM's services. */
         attended: windows > 0,
         memory: process.memoryUsage.rss(),
       }

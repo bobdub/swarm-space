@@ -149,3 +149,38 @@ test('localStorage is one of a browser, and is kept', (t) => {
   assert.deepEqual(run(folder, `say([Object.keys(localStorage), localStorage.length, localStorage.a, localStorage.getItem('gone'), 'b.c' in localStorage, { ...localStorage }, typeof localStorage.getItem, localStorage.nothing === undefined])`),
     [['a', 'b.c', 'getItem2'], 3, '1', null, true, { a: '1', 'b.c': 'two', getItem2: 'y' }, 'function', true])
 })
+
+test('the slim copy has the account without what is large, and puts it back beside what is large now', (t) => {
+  const folder = place(t), copy = path.join(folder, 'copy.db')
+  const slim = `const { copySlim, putBack } = await import(${JSON.stringify(new URL('../src/slim.mjs', import.meta.url).href)});`
+  run(folder, `${PEOPLE} ${slim}
+    const files = await open('files', 2, (db) => { db.createObjectStore('pieces') })
+    const tx = db.transaction(['people', 'log'], 'readwrite')
+    tx.objectStore('people').put({ id: 1, town: 'Rotorua', mail: 'a' }); tx.objectStore('log').add('first'); await end(tx)
+    const more = files.transaction('pieces', 'readwrite')
+    for (let i = 0; i < 4; i++) more.objectStore('pieces').put('x'.repeat(50_000), i)
+    await end(more)
+    localStorage.setItem('me', 'ada')
+    copySlim(storage, ${JSON.stringify(copy)}, { large: 100_000 })`)
+  assert.ok(fs.statSync(copy).size < 150_000, 'the pieces are not in it')
+  assert.equal(fs.statSync(copy).mode & 0o077, 0, 'only this person reads it')
+  // Time goes by.
+  run(folder, `const db = await open('people', 2, (db) => { db.createObjectStore('newer').put(1, 1) })
+    const tx = db.transaction(['people', 'log'], 'readwrite')
+    tx.objectStore('people').put({ id: 1, town: 'Taupo', mail: 'b' }); tx.objectStore('people').put({ id: 2, town: 'Taupo', mail: 'c' }); tx.objectStore('log').clear(); await end(tx)
+    const files = await open('files'), more = files.transaction('pieces', 'readwrite')
+    more.objectStore('pieces').put('new', 9); await end(more)
+    localStorage.setItem('me', 'bob'); localStorage.setItem('other', '1'); await open('late', 1)`)
+  run(folder, `${slim} putBack(storage, ${JSON.stringify(copy)})`)
+  const now = run(folder, `const db = await open('people'), files = await open('files')
+    const all = (from, name) => done(from.transaction(name).objectStore(name).getAll())
+    const found = await done(db.transaction('people').objectStore('people').index('town').getKey('Rotorua')), log = await all(db, 'log')
+    const next = await done(db.transaction('log', 'readwrite').objectStore('log').add('second'))
+    say([db.version, [...db.objectStoreNames], await all(db, 'people'), found, log, next,
+      await done(files.transaction('pieces').objectStore('pieces').getAllKeys()), { ...localStorage }, (await indexedDB.databases()).map(({ name }) => name).sort()])`)
+  assert.deepEqual(now, [1, ['log', 'people'], [{ id: 1, town: 'Rotorua', mail: 'a' }], 1, ['first'], 2, [0, 1, 2, 3, 9], { me: 'ada' }, ['files', 'people']])
+  // One that is no copy changes nothing.
+  fs.writeFileSync(path.join(folder, 'odd'), 'odd')
+  run(folder, `${slim} let failed = false; try { putBack(storage, ${JSON.stringify(path.join(folder, 'odd'))}) } catch { failed = true } say(failed)`)
+  assert.equal(run(folder, `say(localStorage.getItem('me'))`), 'ada')
+})
