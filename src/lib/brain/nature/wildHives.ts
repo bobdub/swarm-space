@@ -36,7 +36,7 @@ import { isByEmberIsle } from '../emberIsle/emberIsleSite';
 import { EMBER_HIVE, planNormal } from '../emberIsle/emberIslePlan';
 import { EMBER_HIVE_ID, isEmberHiveDown } from '../emberIsle/emberPlants';
 import {
-  EMBER_HIVE_PATCH, isWildPatchLoaded, wildPatch, wildPatchCentre, wildPatchesNear, wildPieceNormal, type WildPatch, type WildPiece,
+  EMBER_HIVE_PATCH, WILD_PATCH_RADIUS_M, isWildPatchLoaded, wildPatch, wildPatchCentre, wildPatchesNear, wildPieceNormal, type WildPatch, type WildPiece,
 } from './wildLand';
 import { hoursSince, solarHourAt } from './wildClock';
 
@@ -138,7 +138,8 @@ export const beeGround: BeeGround = {
     let past = reach.get(key);
     if (!past) {
       const from = siteNormal(site);
-      const inSight = new Set(wildPatchesNear(from, HORIZON_M));
+      // Either hive may hang at the edge of its patch, on the side toward the other.
+      const inSight = new Set(wildPatchesNear(from, HORIZON_M + 2 * (WILD_PATCH_RADIUS_M + HIVE_REACH)));
       past = wildPatchesNear(from, far ? HORIZON_WIND_RANGE_M : HORIZON_SWARM_RANGE_M).filter((i) => !inSight.has(i) && livable(i, day));
       reach.set(key, past);
     }

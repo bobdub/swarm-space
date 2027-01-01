@@ -113,13 +113,16 @@ describe('spreading over the real ground', () => {
     // Somebody standing there (eyes at 3 m) sees neither the new hive nor the 6 m tree it hangs in.
     const seen = (h: number) => EARTH_RADIUS * Math.acos(EARTH_RADIUS / (EARTH_RADIUS + h));
     expect(HORIZON_M).toBeGreaterThan(seen(3) + seen(6));
-    const metres = (a: number, b: number) => {
-      const [p1, p2] = [siteNormal(a), siteNormal(b)];
-      return Math.acos(Math.min(1, p1[0] * p2[0] + p1[1] * p2[1] + p1[2] * p2[2])) * EARTH_RADIUS;
-    };
+    const metres = (p1: readonly number[], p2: readonly number[]) => Math.acos(Math.min(1, p1[0] * p2[0] + p1[1] * p2[1] + p1[2] * p2[2])) * EARTH_RADIUS;
+    let later = p;
     const after = founded.filter((f) => f!.colony.founded >= HORIZON_DAY);
-    expect(after.length).toBeGreaterThan(20);
-    for (const f of after) expect(metres(f!.colony.parentSite, f!.colony.site)).toBeGreaterThan(HORIZON_M);
+    while (later.day < 200) {
+      later = stepBees(later, beeGround);
+      for (const c of later.colonies) if (c.founded === later.day) after.push(flightOf(c));
+    }
+    expect(after.length).toBeGreaterThan(200);
+    // From the tree the one hangs in to the tree the other does, not from patch to patch.
+    for (const f of after) expect(metres(f!.from, f!.to)).toBeGreaterThan(HORIZON_M);
 
     const asBefore = { ...beeGround, reach: undefined };
     let a = beeGenesis(beeGround), b = beeGenesis(asBefore);
