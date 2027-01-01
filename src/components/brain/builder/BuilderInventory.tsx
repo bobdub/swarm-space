@@ -17,7 +17,7 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import * as ScrollArea from '@radix-ui/react-scroll-area';
-import { X, Hammer, Plus } from 'lucide-react';
+import { X, Hammer, Infinity as InfinityIcon, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   getPrefab,
@@ -55,6 +55,7 @@ import { LabPictureThumb } from '@/components/world/LabPictureView';
 import { pictureOfPrefab } from '@/lib/world/labPicture';
 import { readRodMix, rodRatings, rodScore } from '@/lib/brain/sea/rodCraft';
 import { ownsAnyWall, setPictureInHand } from '@/lib/world/pictureHanging';
+import { InfinityStudio } from '@/components/remix/InfinityStudio';
 import { LabTab } from '@/components/remix/LabTab';
 import { ProjectAppStore } from '@/components/brain/builder/ProjectAppStore';
 import type { UseBrainBuilder } from '@/lib/brain/useBrainBuilder';
@@ -115,13 +116,13 @@ export function BuilderInventory({
   useEffect(() => subscribeMintedPrefabs(setMints), []);
   useEffect(() => subscribeForgedTools(setForged), []);
   const [sectionId, setSectionId] = useState<string>('structures');
-  /** The Lab canvas, opened in place inside the Lab section. */
-  const [labOpen, setLabOpen] = useState(false);
-  useEffect(() => { if (!open || sectionId !== 'lab') setLabOpen(false); }, [open, sectionId]);
+  /** The Lab canvas or Infinity's studio, opened in place inside the Lab section. */
+  const [labOpen, setLabOpen] = useState<'canvas' | 'infinity' | null>(null);
+  useEffect(() => { if (!open || sectionId !== 'lab') setLabOpen(null); }, [open, sectionId]);
   /** The App Store embed on screen, opened in place like the Lab canvas. */
   const [openAppId, setOpenAppId] = useState<string | null>(null);
   useEffect(() => { if (!open || sectionId !== 'apps') setOpenAppId(null); }, [open, sectionId]);
-  const wide = labOpen || openAppId !== null;
+  const wide = labOpen !== null || openAppId !== null;
   const [totals, setTotals] = useState<Record<MaterialId, number>>(() => materialTotals());
 
   useEffect(() => subscribeMaterials(setTotals), []);
@@ -170,7 +171,7 @@ export function BuilderInventory({
           // exits fullscreen (and stops it), whichever listener runs first.
           if (document.querySelector('[data-testid="lab-canvas-fullscreen"], [data-panel-fullscreen]')) return;
           e.stopImmediatePropagation();
-          setLabOpen(false);
+          setLabOpen(null);
           setOpenAppId(null);
           return;
         }
@@ -366,13 +367,15 @@ export function BuilderInventory({
               <BuilderDropsPanel selfId={selfId} projectId={projectId} />
             ) : section.id === 'apps' && projectId ? (
               <ProjectAppStore projectId={projectId} openAppId={openAppId} onOpenApp={setOpenAppId} />
-            ) : section.id === 'lab' && labOpen ? (
-              <LabTab embedded projectId={projectId} onBack={() => setLabOpen(false)} />
+            ) : section.id === 'lab' && labOpen === 'canvas' ? (
+              <LabTab embedded projectId={projectId} onBack={() => setLabOpen(null)} />
+            ) : section.id === 'lab' && labOpen === 'infinity' && !projectId ? (
+              <InfinityStudio onBack={() => setLabOpen(null)} />
             ) : section.id === 'lab' ? (
               <div className="grid grid-cols-[repeat(auto-fill,minmax(132px,1fr))] gap-2" data-testid="inventory-lab">
                 <button
                   type="button"
-                  onClick={() => setLabOpen(true)}
+                  onClick={() => setLabOpen('canvas')}
                   data-testid="inventory-lab-create"
                   title={`Open the Lab canvas to draw for ${projectId ? 'this project' : 'the Main Brain'}`}
                   className="flex flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-primary/50 bg-primary/5 px-2 py-2.5 text-primary hover:border-primary hover:bg-primary/10"
@@ -383,6 +386,22 @@ export function BuilderInventory({
                   <span className="text-[12px] font-medium">Create in Lab</span>
                   <span className="text-[10px] text-primary/70">Draw with gathered materials</span>
                 </button>
+                {/* What Infinity paints goes to the Main Brain, so a project has no door to it. */}
+                {!projectId && (
+                  <button
+                    type="button"
+                    onClick={() => setLabOpen('infinity')}
+                    data-testid="inventory-lab-infinity"
+                    title="Let Infinity learn from your pictures and paint its own"
+                    className="flex flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-primary/50 bg-primary/5 px-2 py-2.5 text-primary hover:border-primary hover:bg-primary/10"
+                  >
+                    <span className="flex h-9 w-9 items-center justify-center rounded-md border border-primary/40">
+                      <InfinityIcon className="h-4 w-4" aria-hidden="true" />
+                    </span>
+                    <span className="text-[12px] font-medium">Infinity paints</span>
+                    <span className="text-[10px] text-primary/70">It learns from your pictures</span>
+                  </button>
+                )}
                 {labItems.map((p) => (
                   <InventoryTile
                     key={p.id}

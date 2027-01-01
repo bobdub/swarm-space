@@ -3727,6 +3727,12 @@ Before tending: the gardener asked that Infinity learn to draw from what people 
 After tending: Infinity paints, in the same paint people use. It learns where a person puts their lines and keeps the numbers, not the picture, and only if that person lets it. What it paints waits on the easel until somebody says keep. Boundary, stated plainly: it draws patterns and does not know what a rose is. Leaves and blooms are shapes it was given, not shapes it found.
 
 
+### January 1, 2027 — A door to the easel
+Before tending: the gardener went looking for Infinity's easel and could not find it. It stood in a room with no door from the world. Written during the work, not before it.
+
+After tending: there is a door beside the Lab's own, in the builder's panel. Boundary, stated plainly: a project has no such door, because what Infinity paints belongs to the Main Brain.
+
+
 ### January 2, 2027 — A door that opens slowly
 Before tending: the gardener said that the page was slowing their browser down again, and that it happened in the Brain. Written during the work, not before it.
 
