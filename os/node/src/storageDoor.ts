@@ -39,7 +39,11 @@ export function serveStorage(line: Line): void {
       else if ('tx' in said) fail(said.tx, error)
       else if ('id' in said) say({ say: 'refused', id: said.id, error: failure(error) })
     }
-  }, (error) => console.error('[storage] The page was not understood:', error))
+  }, (error, unsaid) => {
+    // Such as a key that was made never to be taken out. The page hears that, and is not left waiting.
+    if (unsaid?.say === 'result') say({ say: 'result', tx: unsaid.tx, r: unsaid.r, error: { name: 'DataCloneError', message: (error as Error).message } })
+    else console.error('[storage] The page was not understood:', error)
+  })
 
   /** What can't be answered to one request ends the transaction it was for. */
   function fail(tx: number, error: unknown) {

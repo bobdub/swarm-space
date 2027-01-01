@@ -143,7 +143,8 @@ class Transaction extends Source {
   error: DOMException | null = null;
   readonly durability = 'default';
   private open = new Map<number, { request: Request; make: (value: unknown) => unknown }>();
-  private state: 'active' | 'ending' | 'over' = 'active';
+  /** `closing`: the page wants no more in it, and its last answers are on their way. */
+  private state: 'active' | 'closing' | 'ending' | 'over' = 'active';
   private calledOff = false;
   constructor(readonly db: RemoteDatabase, private line: Talk, readonly id: number, private names: string[], readonly mode: IDBTransactionMode) {
     super();
@@ -169,9 +170,12 @@ class Transaction extends Source {
     this.mustBeActive();
     this.line.say({ do: 'shape', tx: this.id, what, store, args });
   }
-  commit() { this.mustBeActive(); this.end(); }
+  commit() { this.mustBeActive(); this.state = 'closing'; this.rest(); }
   abort() {
     if (this.state !== 'active') throw new DOMException('The transaction is over', 'InvalidStateError');
+    this.callOff();
+  }
+  private callOff() {
     this.state = 'ending';
     this.calledOff = true;
     this.line.say({ do: 'abort', tx: this.id });
@@ -179,7 +183,8 @@ class Transaction extends Source {
   private mustBeActive() { if (this.state !== 'active') throw new DOMException('The transaction is over', 'TransactionInactiveError'); }
   private end() { this.state = 'ending'; this.line.say({ do: 'commit', tx: this.id }); }
   /** Complete by itself once nothing is asked any more. */
-  private rest() { afterPromises(() => { if (this.state === 'active' && this.open.size === 0) this.end(); }); }
+  private rest() { afterPromises(() => { if (this.goesOn() && this.open.size === 0) this.end(); }); }
+  private goesOn() { return this.state === 'active' || this.state === 'closing'; }
 
   result(r: number, value: unknown, error?: Failure) {
     const found = this.open.get(r);
@@ -190,7 +195,7 @@ class Transaction extends Source {
       const why = failure(error);
       const ends = found.request.fail(why);
       this.tell('error', new Event('error', { bubbles: true }));
-      if (ends && this.state === 'active') { this.error = why; this.abort(); }
+      if (ends && this.goesOn()) { this.error = why; this.callOff(); }
     }
     this.rest();
   }

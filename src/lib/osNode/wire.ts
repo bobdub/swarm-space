@@ -6,8 +6,8 @@
  */
 type Tagged = { $: string; v?: unknown; [more: string]: unknown };
 
-const VIEWS = { Uint8Array, Uint8ClampedArray, Int8Array, Uint16Array, Int16Array, Uint32Array, Int32Array, Float32Array, Float64Array, BigInt64Array, BigUint64Array, DataView };
-type ViewName = keyof typeof VIEWS;
+const VIEWS = new Map<string, new (bytes: ArrayBuffer) => ArrayBufferView>([Uint8Array, Uint8ClampedArray, Int8Array, Uint16Array, Int16Array, Uint32Array, Int32Array, Float32Array,
+  Float64Array, BigInt64Array, BigUint64Array, DataView].map((View) => [View.name, View]));
 
 function toText(bytes: Uint8Array): string {
   let text = '';
@@ -63,8 +63,9 @@ async function back(said: unknown): Promise<unknown> {
       return crypto.subtle.importKey('jwk', v as JsonWebKey, await back(algorithm) as AlgorithmIdentifier, true, usages as KeyUsage[]);
     }
   }
-  if (!Object.hasOwn(VIEWS, kind)) throw new Error(`SwarmOS sent something unknown: ${kind}`);
-  return new (VIEWS[kind as ViewName] as new (bytes: ArrayBuffer) => ArrayBufferView)(toBytes(v as string).buffer);
+  const View = VIEWS.get(kind);
+  if (!View) throw new Error(`SwarmOS sent something unknown: ${kind}`);
+  return new View(toBytes(v as string).buffer);
 }
 
 /** JSON has every character of ours but half pairs, and those it writes as escapes. */
