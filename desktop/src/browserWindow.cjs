@@ -111,8 +111,14 @@ class SwarmWindow {
     this.layout()
 
     this.window.loadFile(path.join(__dirname, 'toolbar/toolbar.html')).catch(() => {})
+    /** What to load once the connection answers for the page. Before that a page would be asked for on the network. */
+    this.first = standby ? OUT_OF_SIGHT : this.onPage.path
     connection.watch(this.page)
-      .then(() => this.load(this.standby ? OUT_OF_SIGHT : this.onPage.path))
+      .then(() => {
+        const first = this.first
+        this.first = null
+        return this.load(first)
+      })
       .catch((error) => { if (!this.page.isDestroyed()) console.error('The page did not open:', error.message) })
     if (standby) return
     if (this.tabs.active.hasOwnPage) this.web.show(this.tabs.active)
@@ -126,6 +132,10 @@ class SwarmWindow {
   holds(page) { byPage.set(page, this) }
 
   load(appPath) {
+    if (this.first !== null) {
+      this.first = appPath
+      return Promise.resolve()
+    }
     return this.page.loadURL(`${APP_ORIGIN}${appPath}`).catch(() => {})
   }
 

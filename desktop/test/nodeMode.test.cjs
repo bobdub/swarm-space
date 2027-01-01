@@ -27,7 +27,9 @@ test('SwarmOS starts the node without a window, and opening the browser attaches
     made: 200,
     after: [false, 'tester_1\n', 404],
     attached: [true, 0, 'the same', { paths: ['/brain', '/wallet', '/feed'], active: 2 }],
-    stays: true
+    stays: true,
+    early: [],
+    late: true
   })
 })
 

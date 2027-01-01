@@ -86,6 +86,19 @@ async function main() {
   swarm.window.close()
   await until(() => swarm.window.isDestroyed() || !swarm.window.isVisible())
   seen.stays = !swarm.window.isDestroyed()
+
+  // SwarmOS opens the browser right after it started the node: nothing is asked for before the connection answers for the page.
+  let answers
+  const late = new SwarmWindow({ watch: (page) => new Promise((done) => { answers = done }).then(() => connection.watch(page)) }, `${APP_ORIGIN}/`, { saved: kept, standby: true })
+  const asked = []
+  late.page.on('did-start-navigation', ({ url, isMainFrame, isSameDocument }) => { if (isMainFrame && !isSameDocument) asked.push(url.slice(APP_ORIGIN.length)) })
+  late.comeBack()
+  late.openLink('/feed')
+  await new Promise((done) => setTimeout(done, 300))
+  seen.early = [...asked]
+  answers()
+  await until(() => late.page.getURL() === `${APP_ORIGIN}/feed` && !late.page.isLoadingMainFrame())
+  seen.late = late.window.isVisible()
   console.log(`RESULT ${JSON.stringify(seen)}`)
   app.exit(0)
 }
