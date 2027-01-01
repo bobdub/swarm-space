@@ -10,6 +10,7 @@ import { listWorkSites } from '@/lib/world/baseResources';
 import { villageNormal } from '../homeIsland';
 import { seedFromString } from '../personalitySeed';
 import { INITIAL_NPCS } from '../seedCommunity';
+import { POND_CENTRE, POND_RIM_M } from '@/lib/brain/nature/pond';
 import { villageFeatures } from '../villageFeatures';
 import { liveDay, newLife, type LifeState, type Night } from '../villageLife';
 import { PUB_SITE_ID } from '../villagePub';
@@ -28,36 +29,39 @@ const hoursOf = (day: number, v: (typeof villagers)[number], is: (s: ReturnType<
   return segs.reduce((sum, s, i) => sum + (is(s) ? (segs[i + 1]?.start ?? 24) - s.start : 0), 0);
 };
 
-describe('real destinations (Base and Game)', () => {
-  it('has water that no low tide uncovers and standing trees, all within range', () => {
+const isPond = (f: { tx: number; tz: number }) => Math.hypot(f.tx - POND_CENTRE.right, f.tz - POND_CENTRE.forward) < POND_RIM_M;
+
+describe('real destinations (every pick)', () => {
+  it('has sea that no low tide uncovers, a pond and standing trees', () => {
     const features = villageFeatures();
-    for (const kind of ['water', 'wood'] as const) expect(features.filter((f) => f.kind === kind).length).toBeGreaterThan(3);
+    for (const kind of ['sea', 'pond', 'wood'] as const) expect(features.filter((f) => f.kind === kind).length).toBeGreaterThan(3);
     for (const f of features) {
+      if (f.kind === 'pond') { expect(isPond(f)).toBe(true); continue; }
       expect(fromVillageCentre(f.tx, f.tz)).toBeLessThanOrEqual(VILLAGE_RANGE_M);
-      if (f.kind === 'water') expect(groundElevationAt(villageNormal(f.tx, f.tz))).toBeLessThanOrEqual(TIDE_MIN_M);
+      if (f.kind === 'sea') expect(groundElevationAt(villageNormal(f.tx, f.tz))).toBeLessThanOrEqual(TIDE_MIN_M);
       else expect(f.id).toMatch(/^wild-\d+-tree-/);
     }
   });
 
   it('puts whoever drinks, fishes or cuts wood within reach of the thing itself', () => {
-    const sites = new Map(listWorkSites('base').map((s) => [s.id, s]));
+    const sites = new Map(listWorkSites().map((s) => [s.id, s]));
     let checked = 0;
-    for (const mode of ['base', 'game'] as const) for (const v of villagers) for (let h = 0; h < 72; h += 0.1) {
+    for (const mode of ['light', 'base', 'game'] as const) for (const v of villagers) for (let h = 0; h < 72; h += 0.1) {
       const p = villagePlan(v, villagerSeconds(v.name, (first + 30) * 24 + h), SPEED, mode);
       if (!['drink', 'fish', 'gather'].includes(p.drive) || p.siteId === PUB_SITE_ID || !p.arrived) continue;
       const site = sites.get(p.siteId!)!;
       expect(site.kind).toBe(p.drive === 'gather' ? 'wood' : 'water');
       expect(Math.hypot(site.tx - p.tx, site.tz - p.tz)).toBeLessThan(1.5);
+      if (p.sharks === null && p.drive !== 'gather') expect(site.id).toMatch(p.drive === 'drink' ? /^pond-/ : /^shore-/);
       checked += 1;
     }
     expect(checked).toBeGreaterThan(100);
   });
 
-  it('leaves Light, and what the stand sells, as they were', () => {
+  it('sends everyone to the same places on Light as on Base, and leaves what the stand sells as it was', () => {
     const v = villagers[0];
     const t = villagerSeconds(v.name, 4000 * 24 + 9);
-    expect(listWorkSites('light').some((s) => s.id === 'water-0')).toBe(true);
-    expect(villagePlan(v, t, SPEED)).toEqual(villagePlan(v, t, SPEED, 'light'));
+    expect(villagePlan(v, t, SPEED, 'base')).toEqual(villagePlan(v, t, SPEED, 'light'));
     localStorage.setItem('brain:builder-render-mode:v1', 'game');
     const light = villagerDay(v, 4000, 'light').some((s) => s.drive === 'drink');
     expect(light && gatheredOn(v, 4000, 24).some((g) => g.kind === 'water')).toBe(true);

@@ -46,7 +46,7 @@ import { hash01 } from './npcIdentity';
 import { driveToResourceKind } from '@/lib/world/resourceTargeting';
 import { listWorkSites, tickRegrowth } from '@/lib/world/baseResources';
 import { isWildTreeDown } from '@/lib/brain/nature/wildLand';
-import { digClay, gardenWork, stationWork, interact as wetInteract } from '@/lib/world/wetWork';
+import { digClay, dressHen, gardenWork, stationWork, interact as wetInteract } from '@/lib/world/wetWork';
 import type { StationId } from './villageCraftYard';
 import {
   listLooseTools,
@@ -69,6 +69,7 @@ import { syncCraftYard, syncVillageHomes, syncVillageStand, _resetVillageHomesFo
 import { consume, deposit } from './npcChemistry';
 import { gardenAt } from './villageGarden';
 import { CAST_S, landShark } from './sharkCatch';
+import { landHen } from './henCatch';
 
 export { retainNpcScene, isNpcSceneActive } from './npcSceneGate';
 
@@ -115,6 +116,9 @@ const WORK_PERIOD_S = 6;
 const _lastWorkSlot = new Map<string, number>();
 /** npcId → when the last shark it put by was landed (ms), so each feeds it once. */
 const _lastShark = new Map<string, number>();
+
+/** npcId → when the last hen it dressed was caught (ms), so each feeds it once. */
+const _lastHen = new Map<string, number>();
 
 /** Real walking speed (m/s) of `npc` along its routine. */
 export function npcWalkSpeed(npc: Npc): number {
@@ -256,6 +260,7 @@ function syncRoster(): void {
   const alive = new Set(listNpcs().map((n) => n.id));
   for (const id of _lastWorkSlot.keys()) if (!alive.has(id)) _lastWorkSlot.delete(id);
   for (const id of _lastShark.keys()) if (!alive.has(id)) _lastShark.delete(id);
+  for (const id of _lastHen.keys()) if (!alive.has(id)) _lastHen.delete(id);
   for (const id of _noTime.keys()) if (!alive.has(id)) _noTime.delete(id);
 }
 
@@ -336,6 +341,18 @@ function tickOne(npc: Npc, dtSeconds: number, frame: TickFrame): void {
     if (frame.seconds - shark.at < CAST_S) deposit(npc.id, 'food', SHARK_FOOD);
   }
 
+  // Hunting: a hen caught is gone for everyone, and feeds this villager.
+  if (picked === 'hunt' && plan.arrived && onSpot) {
+    const caught = landHen(npc, frame.seconds, speed);
+    if (caught && _lastHen.get(npc.id) !== caught.ms) {
+      _lastHen.set(npc.id, caught.ms);
+      if (frame.seconds - caught.at < WORK_PERIOD_S) {
+        dressHen(npc, caught.hen.id, owned);
+        recordOutcome(npc.id, 'hunt', true);
+      }
+    }
+  }
+
   // Wet work: once per WORK_PERIOD_S while standing on the block's spot.
   const kind = driveToResourceKind(picked);
   const slot = Math.floor(frame.seconds / WORK_PERIOD_S);
@@ -347,7 +364,8 @@ function tickOne(npc: Npc, dtSeconds: number, frame: TickFrame): void {
     _lastWorkSlot.set(npc.id, slot);
     // A drink or a meal at the pub needs no spring and no game.
     let contacted = !kind || atPub;
-    if (plan.sharks !== null) {
+    if (plan.sharks !== null || picked === 'hunt') {
+      // Waiting for the animal is the work; the catch is above.
       contacted = true;
     } else if (picked === 'build') {
       spendBuildMaterial(npc, frame.seconds);
@@ -367,7 +385,7 @@ function tickOne(npc: Npc, dtSeconds: number, frame: TickFrame): void {
       if (site && !(site.kind === 'wood' && isWildTreeDown(site.id))) contacted = wetInteract(npc, picked, site, owned).ok;
     }
     if (contacted) applyDriveOutcome(npc.id, picked);
-    recordOutcome(npc.id, picked, contacted);
+    if (picked !== 'hunt') recordOutcome(npc.id, picked, contacted);
     qDelta = contacted ? 0 : 0.05;
   }
 
@@ -515,5 +533,6 @@ export function _resetTickSchedulerForTest(): void {
   _lastHomeSyncAt = 0;
   _lastRosterSyncAt = 0;
   _lastShark.clear();
+  _lastHen.clear();
   _resetVillageHomesForTest();
 }

@@ -85,21 +85,21 @@ describe('villagePlan', () => {
     expect(moved).toBeGreaterThan(50);
   });
 
-  it('drinks at a real spring and works at real resource sites by day', () => {
+  it('drinks at the pond and works at real resource sites by day', () => {
     const v = villager('Cleo');
     const [w1, w2] = workDrives(v.seed);
     let drank = false;
     let worked = false;
     for (let h = 5; h < 18; h += 0.25) {
       const p = villagePlan(v, at(6, h), SPEED);
-      if (p.drive === 'drink') { expect(p.siteId).toMatch(/^water-/); drank = true; }
+      if (p.drive === 'drink') { expect(p.siteId).toMatch(/^pond-/); drank = true; }
       if (p.drive === w1 || p.drive === w2) worked = true;
     }
     expect(drank).toBe(true);
     expect(worked).toBe(true);
   });
 
-  it('strolls every part of the village over a few weeks, and works no farther than its range', () => {
+  it('strolls every part of the village over a few weeks, and works near it, but for a drink at the pond and a hunt', () => {
     const cells = 4;
     for (const spec of INITIAL_NPCS) {
       const v = villager(spec.name);
@@ -109,6 +109,7 @@ describe('villagePlan', () => {
       for (let day = 30; day < 70; day++) for (let h = 5; h < 19; h += 0.12) {
         const p = villagePlan(v, at(day, h), SPEED);
         if (!p.arrived) continue;
+        if (p.drive === 'drink' || p.drive === 'hunt') continue;
         if (p.drive !== 'explore') { expect(fromVillageCentre(p.tx, p.tz)).toBeLessThan(VILLAGE_RANGE_M + 10); continue; }
         // Every other stroll is out over the island (`homeIsland.test.ts`).
         if (!onVillagePlot(p.tx, p.tz)) continue;
