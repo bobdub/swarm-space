@@ -41,11 +41,11 @@ Not shown yet: finding each other through the public relays, and weeks of use.
    - **Recordings** are Blobs, and a folder a person chose is a handle. The node keeps neither, so these two databases stay in the browser (built).
    - **One window at a time is on the mesh** (built), as with two tabs of a browser today (`meshTab.ts`).
    - **The page comes from the node** (built, not packaged): page and engine share the databases, and their versions are in the code. So both have to be of one release. `vite build --mode swarmos` makes the page that starts at `src/swarmos.ts`, and Swarm Browser shows it when a node answers (`desktop/src/osNode.cjs`). An app that was the node's window once waits for it, and never starts an engine of its own by itself. Private tabs never get the node.
-   - **Tried in Swarm Browser** on January 1, 2027, by hand: the same person and peer as the node, linked to another, a file fetched, nothing stored in the browser's own databases, and back by itself after the node was stopped and started. Not tried: calls, and two windows.
+   - **Tried in Swarm Browser** on January 1, 2027, by hand: the same person and peer as the node, linked to another, a file fetched, nothing stored in the browser's own databases, and back by itself after the node was stopped and started. A meeting between two such browsers carried sound and picture both ways, and ended for both when one left. Not tried: two windows, and a call over the internet.
 3. **The account lives in SwarmOS.** New SwarmOS: the set-up makes it there. SwarmOS in use: the offer to move it, one click, with the backup before it. The app goes out to people with this step.
 4. **One place for everything.** A SWARM window of SwarmOS's own: chats with notices, the Personal Server (linked by itself), shared files, torrents, sites, and how much is shared. A backup no longer closes the browser. The manifold (`uqrcd`) says how busy the computer is, and the node goes slower by it. It advises and never decides, as everywhere.
 
 ## Open
 
-- Calls should need nothing more: the page makes their connections for sound and picture itself, as now, and only their set-up goes over the mesh. To be tried in Swarm Browser.
+- Calls need nothing more: the page makes their connections for sound and picture itself, as before, and only their set-up goes over the mesh.
 - The data of somebody who used SWARM in the browser for a long time has to be copied out of the browser's storage once (step 3), and how long that takes for many gigabytes is not known.
