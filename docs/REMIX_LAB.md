@@ -10,6 +10,7 @@ Route: `/remix` (lazy-loaded, behind `<AuthGuard/>`).
 
 ## Tabs
 
+- **Infinity** — where Infinity paints (`docs/features/infinity-art.md`).
 - **Lab** — 2D vector canvas + element/molecule picker + UQRC live HUD.
   Strokes carry pressure (→ local energy density), elements come from
   `SHELL_DEFS ∪ INNER_SYMBOLS`, molecules from `moleculeCatalog`. Mint

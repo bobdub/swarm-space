@@ -65,6 +65,7 @@ import { mixesOn, type PaintStroke, type PaintedMix } from '@/lib/remix/wetPaint
 import { pictureFromStrokes } from '@/lib/world/labPicture';
 import type { SizePreset } from '@/lib/remix/labMint';
 import { SIZE_PRESETS } from '@/lib/remix/labMint';
+import { learnFinishedPicture } from '@/lib/brain/art/artStudio';
 import { getCurrentUser } from '@/lib/auth';
 import { useToast } from '@/hooks/use-toast';
 
@@ -216,7 +217,9 @@ export function LabTab({ embedded = false, projectId = null, onBack }: LabTabPro
       const who = actorId();
       if (onMainBrain) {
         // No project tag: the asset joins the shared Main Brain catalog.
-        await mintMolecule({ molecule, actorId: who, sizePreset, picture });
+        const rec = await mintMolecule({ molecule, actorId: who, sizePreset, picture });
+        // Shared with everybody now; Infinity may look at it if the member lets it.
+        if (picture) learnFinishedPicture(rec.id, who, picture);
       } else {
         await submitMoleculeToProject({ projectId: target, molecule, actorId: who, sizePreset, picture });
       }

@@ -99,3 +99,43 @@ export function _disposeLabFieldForTest(): void {
   _field = null;
   _listeners.clear();
 }
+
+// ── Infinity's own field ─────────────────────────────────────────────────
+
+/** A field of Infinity's own, settled around a topic and a choice of materials. */
+export interface StudioField {
+  q: number;
+  /** How lively the field is where a material sits. */
+  reading: (id: LabMaterialId) => FieldReading;
+  /** Which way the field leans a line at a place on the paper (both 0..1), about -1..1. */
+  lean: (x: number, y: number) => number;
+}
+
+/** Ticks Infinity's field is smoothed before it paints. */
+const STUDIO_TICKS = 40;
+
+export function openStudioField(topic: string, materials: Partial<Record<LabMaterialId, number>>): StudioField {
+  const f = createField();
+  inject(f, topic, 0.8, 0);
+  // The same words read backwards fall elsewhere, so up and down differ from left and right.
+  inject(f, [...topic].reverse().join(''), 0.8, 1);
+  for (const [id, share] of Object.entries(materials) as [LabMaterialId, number][]) if (share > 0) stir(f, id, share * 12);
+  for (let i = 0; i < STUDIO_TICKS; i++) step(f);
+  // A few words touch few places on the ring; widen them until they reach across the paper.
+  const wide = (u: Float32Array) => {
+    const out = new Float32Array(f.L);
+    let top = 1e-6;
+    for (let x = 0; x < f.L; x++) {
+      for (let d = -24; d <= 24; d++) out[x] += u[(x + d + f.L) % f.L] * (1 - Math.abs(d) / 25);
+      top = Math.max(top, Math.abs(out[x]));
+    }
+    return out.map((v) => v / top);
+  };
+  const across = wide(f.axes[0]), down = wide(f.axes[1]);
+  const site = (v: number) => Math.max(0, Math.min(f.L - 1, Math.floor(v * f.L)));
+  return {
+    q: qScore(f),
+    reading: (id) => read(f, id),
+    lean: (x, y) => (across[site(x)] - down[site(y)]) / 2,
+  };
+}
