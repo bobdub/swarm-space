@@ -14,7 +14,7 @@ fs.rmSync(out, { recursive: true, force: true })
 
 const result = await build({
   absWorkingDir: here,
-  entryPoints: ['src/main.ts', ...(isTest ? ['test/peer.ts', 'test/door.test.ts'] : [])],
+  entryPoints: ['src/main.ts', ...(isTest ? ['test/peer.ts', 'test/door.test.ts', 'test/window.ts'] : [])],
   entryNames: '[name]',
   outdir: out,
   outExtension: { '.js': '.mjs' },

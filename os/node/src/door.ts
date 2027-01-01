@@ -1,9 +1,13 @@
 // The node's door: a socket in the person's own runtime folder, which nobody else on the computer can open. A question is one
-// line of JSON, and so is its answer. After {"ask":"storage"} the line stays open and is the page's IndexedDB (storageDoor.ts).
+// line of JSON, and so is its answer. After {"ask":"storage"} the line stays open and is the page's IndexedDB (storageDoor.ts), and after
+// {"ask":"mesh"} it is its mesh (meshDoor.ts).
 import fs from 'node:fs'
 import net from 'node:net'
 import type { Line } from '@/lib/osNode/wire'
 import { serveStorage } from './storageDoor'
+
+/** What a line can become, by the word that asks for it. */
+export type Lines = Record<string, (line: Line) => void>
 
 /** The longest question. What a page stores over its own line may be longer. */
 const LONGEST = 4096
@@ -34,7 +38,8 @@ export function lineOf(socket: net.Socket, first = ''): Line {
   }
 }
 
-export function openDoor(place: string, answers: Record<string, (choice?: object) => unknown>): net.Server {
+export function openDoor(place: string, answers: Record<string, (choice?: object) => unknown>, more: Lines = {}): net.Server {
+  const lines: Lines = { storage: serveStorage, ...more }
   const server = net.createServer({ allowHalfOpen: true }, (socket) => {
     let heard = ''
     socket.setEncoding('utf8').on('error', () => socket.destroy())
@@ -49,9 +54,9 @@ export function openDoor(place: string, answers: Record<string, (choice?: object
       let said: unknown
       try {
         const { ask, choice } = JSON.parse(heard.slice(0, end))
-        if (ask === 'storage') {
+        if (Object.hasOwn(lines, ask)) {
           socket.once('end', () => socket.end())
-          return serveStorage(lineOf(socket, heard.slice(end + 1)))
+          return lines[ask](lineOf(socket, heard.slice(end + 1)))
         }
         said = Object.hasOwn(answers, ask) ? await answers[ask](choice) : { error: 'unknown' }
       } catch (error) { said = { error: error instanceof Error ? error.message : 'failed' } }
