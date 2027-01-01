@@ -252,7 +252,8 @@ three. The app says `swarm:sharing` in the page whenever any of it changes. The 
 `swarm-browser --node` (`nodeMode.cjs`, Linux only) starts the app without a window: SwarmOS does so before anybody opens the
 browser ([swarmos.md](swarmos.md), *The node*). It is the same engine, with the same page and account, so nothing competes for
 the identity. The page waits at `/sites` and the saved tabs are left as they are. Opening the browser is a second start, which
-puts the window on what runs, through the router, without loading the page afresh. If the person was first, the later
+puts the window on what runs, through the router, without loading the page afresh. Both can start in the same moment: Chromium then turns one
+away without telling the other, so every later start says twice what it wants, and is heard once (`oneApp.cjs`). If the person was first, the later
 `--node` only turns that app into the node. Closing the last window goes on out of sight, whatever *Keep sharing* says. Without that choice a node
 with no window stays on SWARM but gives no files or sites away. With or without it, it mines nothing until a window is open. The page
 is loaded afresh first, so no camera, microphone or shared screen stays on. Where SwarmOS's own engine has the account, closing the

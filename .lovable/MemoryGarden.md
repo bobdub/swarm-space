@@ -3750,6 +3750,11 @@ Before tending: a helper wanted to add one missing loaf, and for a quarter of an
 
 After tending: the baker used to clear the shelf before the new bread was carried in. Now all of it is carried in first, and only then it changes places with the old. If somebody stumbles, the old bread is put back. Boundary, stated plainly: this was tried on a pretend shelf, and the first real baking is still to come. It is for Swarm Browser's shelf; the one of SwarmOS is tended by another hand.
 
+### January 2, 2027 — Two hands on one door
+Before tending: a helper saw a computer start with an empty screen, once, and could not say why. Written during the work, not before it.
+
+After tending: two came to the same door in the same breath. One got in, and the other was sent away by the doorman, who told nobody inside that somebody had asked for a window. Now whoever is sent away says it twice, and inside it counts once. Boundary, stated plainly: this was caught by starting a real SwarmOS over and over, and then made to happen every time. It was not seen on the gardener's own computer.
+
 ### January 1, 2027 — A porch with more than one bell
 Before tending: the gardener said that new people stood alone again, whichever door they came in by, unless somebody gave them a link. Written during the work, not before it.
 
