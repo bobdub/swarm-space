@@ -124,7 +124,7 @@ async function serve(moving = false) {
       await engine.share(choice ?? {})
       return engine.status().sharing
     },
-  }, { mesh: (line) => { if (engine) serveMesh(line, engine.mesh, engine.attended) } })
+  }, { mesh: (line) => { if (engine) serveMesh(line, engine.mesh, engine.attended, engine.seen) } })
 
   const stop = () => {
     server.close()

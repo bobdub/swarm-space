@@ -255,7 +255,8 @@ the identity. The page waits at `/sites` and the saved tabs are left as they are
 puts the window on what runs, through the router, without loading the page afresh. If the person was first, the later
 `--node` only turns that app into the node. Closing the last window goes on out of sight, whatever *Keep sharing* says. Without that choice a node
 with no window stays on SWARM but gives no files or sites away. With or without it, it mines nothing until a window is open. The page
-is loaded afresh first, so no camera, microphone or shared screen stays on. After an update it starts again as the node, with its window.
+is loaded afresh first, so no camera, microphone or shared screen stays on. Where SwarmOS's own engine has the account, closing the
+last window closes the app, and *Keep sharing* is the engine's choice, which shares files as usual only while a window is open. After an update it starts again as the node, with its window.
 
 `swarm://local/account` (`nodeAccount.cjs`) is there only while the set-up of SwarmOS waits for its SWARM account. A `GET` gives the
 name. A `POST` with a salt of 16 bytes and 200,000 or 250,000 rounds gives the AES key PBKDF2 makes of the password, never the
@@ -360,7 +361,9 @@ member's data.
 `swarm-browser`. The files for Windows and Linux are published together or not at all, because SwarmOS gets its browser
 from them. A Mac file whose build did not pass is left out of that version, since GitHub often has no Mac free: the
 other files are published, a Mac keeps what it has (`readList`), and running the failed jobs again adds it. A run that
-is started again after a newer one was published publishes nothing. Take new Electron versions regularly: they carry Chromium's security fixes, and
+is started again after a newer one was published publishes nothing. `scripts/app-publish.mjs` uploads
+all new files under other names first and then lets them take the names of the old ones, so a run that fails halfway leaves
+the downloads as they were. Take new Electron versions regularly: they carry Chromium's security fixes, and
 installed apps get them by themselves. Nothing is code signed yet:
 
 - **Windows** warns of an unknown publisher.

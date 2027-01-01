@@ -131,7 +131,9 @@ class OsNode {
   sharing(service) {
     const withNode = async (isPrivate, choice, otherwise) => {
       const said = isPrivate ? null : await this.ask('sharing', choice)
-      return said ? { ...said, out: service.offer().out } : otherwise()
+      if (!said) return otherwise()
+      service.follow(said)
+      return { ...said, out: service.offer().out }
     }
     return {
       offer: async ({ isPrivate = false } = {}) => withNode(isPrivate, {}, () => service.offer({ isPrivate })),

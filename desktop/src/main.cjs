@@ -11,7 +11,7 @@ const { NodeAccount } = require('./nodeAccount.cjs')
 const { OsNode } = require('./osNode.cjs')
 const { asks, becomeNode, isNode, again } = require('./nodeMode.cjs')
 const { whenReplaced } = require('./replaced.cjs')
-const { SharingService } = require('./keepSharing.cjs')
+const { SharingService, followEngine } = require('./keepSharing.cjs')
 const swarmos = require('./swarmosLink.cjs')
 const { SwarmWindow, connectLibrary, connectSite, everyWindow, outOfSight, runningPage, showAnyWindow, windowOfPage } = require('./browserWindow.cjs')
 const { getLibrary } = require('./library.cjs')
@@ -136,6 +136,7 @@ async function start({ links, wanted }) {
     entries: () => webContents.getAllWebContents().filter((each) => isAppUrl(each.getURL()) && !isPrivatePage(each)).map(({ navigationHistory: pages }) =>
       Buffer.from(pages.getEntryAtIndex(pages.getActiveIndex())?.pageState ?? '', 'base64'))
   })
+  followEngine({ has: () => node.hasAccount(), chosen: (choice) => { void node.ask('sharing', choice) } })
   const connection = new Connection(ses, {
     node,
     bundledDir: app.isPackaged ? path.join(process.resourcesPath, 'web') : path.join(__dirname, '../../dist'),

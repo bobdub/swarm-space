@@ -16,7 +16,7 @@ if (!process.argv.includes('--tray')) {
 
 const { APP_ORIGIN } = require('../../src/address.cjs')
 const { SwarmWindow, outOfSight, showAnyWindow } = require('../../src/browserWindow.cjs')
-const { SharingService, keepsSharing, setKeepsSharing } = require('../../src/keepSharing.cjs')
+const { SharingService, followEngine, keepsSharing, setKeepsSharing } = require('../../src/keepSharing.cjs')
 
 const until = async (check) => {
   for (let i = 0; i < 100; i++) {
@@ -64,11 +64,19 @@ async function main() {
   seen.comesBack = second.window.isVisible()
   seen.tray = [shown, trays]
 
-  setKeepsSharing(false)
+  // SwarmOS is on SWARM by itself: the choice is its own, it hears what is chosen here, and a closed window is closed.
+  const chosen = []
+  let engine = true
+  followEngine({ has: () => engine, chosen: (choice) => chosen.push(choice) })
+  service.follow({ on: false, speed: 3, data: 4 })
+  seen.follows = service.offer()
+  setKeepsSharing(true)
+  seen.chosen = chosen
   second.window.close()
   seen.closes = await until(() => allClosed)
 
   // Quitting is never held up by the choice to keep sharing, even while a window is on its way out of sight.
+  engine = false
   setKeepsSharing(true)
   allClosed = false
   const third = await open('/')
