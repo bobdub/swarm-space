@@ -60,6 +60,19 @@ exec bash <<'LOOK'
     check 'the first start says welcome' within 120 welcome
     check 'and the browser waits for it' sh -c '! pgrep -f "^/opt/Swarm Browser/swarm-browser"'
     picture welcome
+    # One set-up, one account: the node makes it, while the set-up is still open and with no window of the browser.
+    # The browser is the newest published one, and one from before 1 January 2027 can't do this.
+    if /usr/lib/swarmos/node can; then
+      check 'the set-up has an account made' sh -c 'echo zyx87654 | /usr/lib/swarmos/node account tester_1'
+      check 'and nobody else can read what it said' sh -c '[ "$(stat -c %a "$XDG_RUNTIME_DIR/swarmos-node-account")" = 600 ]'
+      made() { [ "$(/usr/lib/swarmos/node name)" = tester_1 ] && [ ! -e "$XDG_RUNTIME_DIR/swarmos-node-account" ]; }
+      check 'the node makes it' within 240 made
+      check 'as a service of SwarmOS' systemctl --user is-active swarmos-node
+      check 'without a window' sh -c '! xprop -root _NET_CLIENT_LIST | grep -o "0x[0-9a-f]*" | xargs -I@ xprop -id @ _NET_WM_NAME | grep "Swarm Browser"'
+    else
+      say 'this Swarm Browser is from before the node'
+    fi
+    check 'the terms of SWARM are there to read' grep -q 'Terms of Service' /usr/share/swarmos/terms.txt
     pkill -f '^yad --title=Welcome to SWARM'
     skipped() { ! pgrep -f '^/bin/bash /usr/lib/swarmos/setup' && [ -e "$HOME/.config/swarmos-welcomed" ]; }
     check 'the set-up can be left' within 30 skipped
@@ -88,6 +101,8 @@ exec bash <<'LOOK'
   sleep 5
   say "windows: $(titles)"
   check 'the browser opened SWARM' page
+  # It is a window on the node that runs already.
+  ! /usr/lib/swarmos/node can || check 'the node runs, and once' sh -c '[ "$(pgrep -fc -- "swarm-browser --node")" = 1 ]'
   check 'the browser runs in its sandbox' sh -c 'pgrep -f "^/opt/Swarm Browser/swarm-browser.*--type=renderer" && ! pgrep -f -- "[-]-no-sandbox"'
   check 'AppArmor knows the browser' sh -c 'grep -q "^swarm-browser" /proc/$(pgrep -o -f "^/opt/Swarm Browser/swarm-browser")/attr/current'
   check 'the bar is there' pgrep -x tint2

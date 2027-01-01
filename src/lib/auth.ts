@@ -1,7 +1,7 @@
 // Local authentication and identity management
 
 import { networkScoped } from "@/lib/blockchain/network";
-import { genIdentityKeyPair, wrapPrivateKey, unwrapPrivateKey, computeUserId, arrayBufferToBase64, base64ToArrayBuffer } from "./crypto";
+import { type Passphrase, genIdentityKeyPair, wrapPrivateKey, unwrapPrivateKey, computeUserId, arrayBufferToBase64, base64ToArrayBuffer } from "./crypto";
 import { put, get, getAll, remove } from "./store";
 import { awardGenesisCredits } from "./credits";
 import { vault, type SealedValue } from "./crypto/memoryVault";
@@ -569,10 +569,10 @@ function tellSwarmos(user: UserMeta, password: string): void {
 export async function createLocalAccount(
   username: string,
   displayName: string,
-  passphrase: string,
+  passphrase: Passphrase,
   options: { networkMode?: NetworkMode } = {}
 ): Promise<UserMeta> {
-  const normalizedPassphrase = passphrase.trim();
+  const normalizedPassphrase = typeof passphrase === "string" ? passphrase.trim() : passphrase;
   if (!normalizedPassphrase) {
     throw new Error("Passphrase is required to secure the identity key");
   }
@@ -621,7 +621,8 @@ export async function createLocalAccount(
   
   await cacheUnlockedPrivateKey(keys.privateKey, userId);
 
-  tellSwarmos(userMeta, normalizedPassphrase);
+  // SwarmOS made this account itself where it is the one who knows the password.
+  if (typeof normalizedPassphrase === "string") tellSwarmos(userMeta, normalizedPassphrase);
 
   // Announce only once the signing key and public deposit address are ready.
   window.dispatchEvent(new Event("user-login"));
@@ -683,6 +684,20 @@ export async function loginUser(passphrase?: string, { offerLink = true }: { off
       .catch((error) => console.warn("[auth] Genesis recovery vault deferred", error));
   }
   return privateKey;
+}
+
+/** Whether this password is the one of that account on this device. Throws when that can't be found out now. */
+export async function opensAccount(user: UserMeta, passphrase: Passphrase): Promise<boolean> {
+  const stored = (await get<{ k: string; v: WrappedKey }>("meta", user.wrappedKeyRef))?.v;
+  if (!stored || stored.rawStored || !stored.salt || !stored.iv) return false;
+  try {
+    await unwrapPrivateKey({ wrapped: stored.wrapped, salt: stored.salt, iv: stored.iv }, passphrase);
+    return true;
+  } catch (error) {
+    // What decrypting with the wrong key ends in.
+    if ((error as Error | null)?.name === "OperationError") return false;
+    throw error;
+  }
 }
 
 // Logout
