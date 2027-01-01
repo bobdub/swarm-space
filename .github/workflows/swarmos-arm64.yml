@@ -164,7 +164,7 @@ jobs:
         with:
           sparse-checkout: |
             os/release.sh
-            os/upload.sh
+            scripts/app-publish.mjs
             scripts/app-release.mjs
             scripts/app-sign.sh
           sparse-checkout-cone-mode: false
@@ -203,9 +203,8 @@ jobs:
         run: |
           gh release view swarmos > /dev/null 2>&1 ||
             gh release create swarmos --title "SwarmOS" --notes "SwarmOS for ARM computers, version $VERSION." --latest=false
-          bash os/upload.sh swarmos files/SwarmOS-*-arm64.iso* files/SHA256SUMS-arm64.txt
-          # Last, so that no SwarmOS reads a list whose image is not there yet.
-          bash os/upload.sh swarmos files/swarmos-arm64.json
+          # The list goes last, so that no SwarmOS reads one whose image is not there yet.
+          node scripts/app-publish.mjs swarmos files/SwarmOS-*-arm64.iso* files/SHA256SUMS-arm64.txt files/swarmos-arm64.json
           # bobdub asked for this: only the newest image is on the release, as one file. Here that is the newest
           # for ARM. The image for Intel is swarmos.yml's to replace.
           for old in $(gh release view swarmos --json assets --jq '.assets[].name' | grep '^SwarmOS-.*-arm64\.iso'); do
