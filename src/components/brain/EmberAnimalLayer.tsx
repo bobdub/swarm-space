@@ -12,6 +12,7 @@ import { getEarthPoseTime, type Vec3 } from '@/lib/brain/earth';
 import { emberAnimalPose, emberAnimalsAt, type EmberAnimal, type EmberAnimalKind } from '@/lib/brain/emberIsle/emberAnimals';
 import { emberIsleNormal } from '@/lib/brain/emberIsle/emberIslePlan';
 import { subscribeNatureEvents } from '@/lib/world/natureEventsStore';
+import { farFromEmber } from './emberFar';
 import { mergeParts } from './emberIsleProps';
 import { EMBER_BEASTS } from './emberIsleThings';
 
@@ -44,6 +45,7 @@ const Beast = memo(function Beast({ animal, middle, shapes, material }: { animal
   useFrame(({ camera }, dt) => {
     const g = group.current, body = up.current;
     if (!g || !body) return;
+    if (farFromEmber(camera, g.parent)) { g.visible = false; return; }
     const seconds = getEarthPoseTime(), pose = emberAnimalPose(animal, seconds), h = held.current;
     g.position.copy(at(pose.normal, pose.elevation)).sub(middle);
     g.visible = eye.setFromMatrixPosition(camera.matrixWorld).distanceTo(g.getWorldPosition(here)) < VIEW_M;
