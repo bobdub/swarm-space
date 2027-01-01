@@ -233,7 +233,9 @@ call, so a closed window never leaves a microphone or camera on (`src/keepSharin
 
 While no window is open, two limits hold: 1 MB a second and 50 GB a calendar month, until the
 person picks others in Settings. They cover torrents, file pieces, Media Coins, the pages and files of
-sites, chat pictures, copies of arcade games and the files of site drafts for the member's other devices. Small messages are neither held back nor counted, and with a window open nothing is.
+sites, pages of games hosted on this device, chat pictures, copies of arcade games, the files of site drafts for the member's other devices, files of a
+GroupWare Node, the data of sealed coins that were sold, and the account parcels carried for other members. Chat, moves in a game, the records peers keep in step
+and the member's own account are neither held back nor counted, and with a window open nothing is.
 Once the month's amount is sent, nothing more goes out until the next month or until a window is opened.
 A peer whose turn would come too late is told no, so that it can ask somebody else.
 
