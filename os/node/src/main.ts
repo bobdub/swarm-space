@@ -5,6 +5,7 @@
 //                           sharing '{"on":true,"speed":1,"data":50}'
 //
 // It is asked through the door (door.ts). SWARM_NODE_LOUD=1 also writes what the engine says to itself.
+import fs from 'node:fs'
 import net from 'node:net'
 import path from 'node:path'
 
@@ -14,6 +15,8 @@ if (!run) {
   process.exit(1)
 }
 const place = path.join(run, 'swarm-node.sock')
+/** The page that was built with this engine. */
+const web = path.resolve(process.env.SWARM_NODE_WEB || path.join(import.meta.dirname, '../web'))
 
 async function ask(what: string, more?: string) {
   const socket = net.connect(place)
@@ -45,6 +48,8 @@ async function serve() {
   const server = openDoor(place, {
     status: () => engine.status(),
     account: () => { engine.account(); return {} },
+    /** Swarm Browser shows the page that came with this engine, as the two share their databases. */
+    page: () => (fs.existsSync(path.join(web, 'index.html')) ? { dir: web } : { error: 'none' }),
     sharing: async (choice) => { await engine.share(choice ?? {}); return engine.status().sharing },
   }, { mesh: (line) => serveMesh(line, engine.mesh, engine.attended) })
 

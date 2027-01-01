@@ -8,6 +8,7 @@ const { MintMeBridge } = require('./mintmeBridge.cjs')
 const { LocalServices } = require('./localServices.cjs')
 const { SignalingServers, findDoors } = require('./signalingServers.cjs')
 const { NodeAccount } = require('./nodeAccount.cjs')
+const { OsNode } = require('./osNode.cjs')
 const { asks, becomeNode, isNode, again } = require('./nodeMode.cjs')
 const { whenReplaced } = require('./replaced.cjs')
 const { SharingService } = require('./keepSharing.cjs')
@@ -129,11 +130,13 @@ async function start({ links, wanted }) {
   const nearby = SMOKE_TEST ? null : await startNearby(app, { isAppUrl, findDoors: () => findDoors(servers) })
   const desk = new PublishingDesk({ page: () => runningPage() })
   desk.openInSwarm = (place) => showAnyWindow(place)
+  const node = new OsNode({ origin: APP_ORIGIN, remembers: path.join(app.getPath('userData'), 'swarmos-node') })
   const connection = new Connection(ses, {
+    node,
     bundledDir: app.isPackaged ? path.join(process.resourcesPath, 'web') : path.join(__dirname, '../../dist'),
     savedDir: path.join(app.getPath('userData'), 'offline-copy'),
     version: app.getVersion(),
-    services: new LocalServices({ 'mintme-bridge': new MintMeBridge({ origin: APP_ORIGIN }), signaling: nearby, 'publishing-desk': desk, account: new NodeAccount(), sharing: new SharingService(outOfSight) }),
+    services: new LocalServices({ 'mintme-bridge': new MintMeBridge({ origin: APP_ORIGIN }), signaling: nearby, 'publishing-desk': desk, account: node.without(new NodeAccount()), sharing: node.sharing(new SharingService(outOfSight)), node }),
     swarmos
   })
   guardPermissions(ses)

@@ -3808,3 +3808,8 @@ After tending: what one of the crew does is ticked for all of them, and a day fi
 Before tending: the gardener said the pop-ups had not stopped. Only one voice had been lowered; the ship had a dozen more. Written during the work, not before it.
 
 After tending: everything she merely wants to mention is written in the chat. She still calls out when the air is going, or when a door will not open to your hand. Boundary, stated plainly: this is The Raven alone. The village and the rest of SWARM still speak up as they did.
+
+### January 2, 2027 — The same room, seen from the other side
+Before tending: the house could speak by itself, and the window people look through still had a house of its own behind it. Written during the work, not before it.
+
+After tending: the real window was put in the real wall. The same name, the same voice, and the cellar is one. When the house slept, the window said so and waited, and did not light a second fire. Boundary, stated plainly: nobody's own window is hung like this yet, and nobody has called a friend through it.
