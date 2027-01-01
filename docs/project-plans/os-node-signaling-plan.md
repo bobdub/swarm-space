@@ -6,6 +6,8 @@ Status: steps 1 and 3 are built (31 December 2026, [Swarm Browser](../features/s
 
 How step 2 was settled: the node is Swarm Browser's own engine started by SwarmOS without a window, because the mesh runs only there and it leaves one identity. The set-up's password stays in SwarmOS and the browser's own program, which gives the page only derived keys. The page still makes and holds the identity's key, as on every other system, so "never raw private keys to a page" below is not met to the letter. Accounts from before are never merged or replaced: they keep the offer to link.
 
+On 1 January 2027 bobdub chose the other way round: SwarmOS runs SWARM and the browser is only its window ([swarmos-runs-swarm.md](swarmos-runs-swarm.md)). The mesh has since been shown to run outside the browser, so the reason above no longer holds.
+
 Settled by bobdub on 31 December 2026: public signaling is anonymous with basic rate limits, which replaces the line below against rate limiting. It starts only once the person accepts it in the welcome. Existing SwarmOS users keep the `swarm-account` link prompt as their way.
 
 ## Goal

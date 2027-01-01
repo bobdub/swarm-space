@@ -200,6 +200,9 @@ A newer version is written to the stick the same way. The account stays (below),
     (`desktop/src/replaced.cjs`). The browser's own package brings its AppArmor profile and loads it.
   - **SwarmOS in use before this** keeps its accounts as they are, with the offer to link them (below). Its node runs too.
   - The browser and SwarmOS are updated apart from each other. With a browser from before this, the set-up offers the sign-up in the browser.
+  - **Next: without the browser at all**, which bobdub asked for on 1 January 2027. `os/node` runs the same engine as a program of SwarmOS,
+    with no browser and with its own storage. It is built and tested with every change, and on no SwarmOS yet. The steps are in
+    [swarmos-runs-swarm.md](../project-plans/swarmos-runs-swarm.md).
 - **Signaling** (`swarmos-signaling.service`, `signaling`), which bobdub asked for on 31 December 2026, starts with SwarmOS and
   passes on the first messages between peers, so that they can connect: `OFFER`, `ANSWER`, `CANDIDATE`, `LEAVE` and `EXPIRE` with the
   fields PeerJS gives them, and nothing else. It is `personal-server-run --signal-only 7776`: a server without a folder

@@ -1,0 +1,142 @@
+// The node as SwarmOS starts it, beside a second engine it links to. Nothing here has a browser. What is waited for is waited
+// for until it is there: a slow computer fails nothing.
+import assert from 'node:assert/strict'
+import { spawn, spawnSync } from 'node:child_process'
+import fs from 'node:fs'
+import net from 'node:net'
+import os from 'node:os'
+import path from 'node:path'
+import readline from 'node:readline'
+import { after, before, test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+
+const here = path.dirname(fileURLToPath(import.meta.url))
+const built = (name) => path.join(here, '../dist-test', `${name}.mjs`)
+const top = fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-node-'))
+const children = []
+let env
+
+const until = async (look) => {
+  for (;;) {
+    const found = await look()
+    if (found) return found
+    await new Promise((resolve) => setTimeout(resolve, 100))
+  }
+}
+const start = (program, args, options) => {
+  const child = spawn(program, args, { stdio: ['pipe', 'pipe', 'inherit'], ...options })
+  children.push(child)
+  child.over = new Promise((resolve) => child.once('exit', resolve))
+  return child
+}
+/** The world of one person: their home and their runtime folder. */
+function person(name) {
+  const home = path.join(top, name), run = path.join(home, 'run')
+  fs.mkdirSync(run, { recursive: true, mode: 0o700 })
+  return { home, run, env: { ...env, HOME: home, XDG_RUNTIME_DIR: run, XDG_DATA_HOME: '' } }
+}
+/** As SwarmOS's set-up leaves it (os/files/usr/lib/swarmos/node). */
+const leaveAccount = ({ run }, name) => fs.writeFileSync(path.join(run, 'swarmos-node-account'), `${name}\nzyx87654\n`, { mode: 0o600 })
+
+/** The program of SwarmOS. */
+function node(who) {
+  const child = start(process.execPath, ['--no-warnings', built('main')], { env: who.env })
+  const ask = (...words) => {
+    const { stdout, status } = spawnSync(process.execPath, ['--no-warnings', built('main'), 'ask', ...words], { env: who.env, encoding: 'utf8' })
+    return status === 0 ? JSON.parse(stdout) : null
+  }
+  return { ask, stop: async () => { child.kill('SIGTERM'); assert.equal(await child.over, 0) } }
+}
+/** The same engine, which the test can tell what to do. */
+function peer(who) {
+  const child = start(process.execPath, ['--no-warnings', built('peer')], { env: who.env })
+  const lines = readline.createInterface({ input: child.stdout })[Symbol.asyncIterator]()
+  const say = async (word, more) => {
+    child.stdin.write(`${JSON.stringify({ do: word, ...more })}\n`)
+    return JSON.parse((await lines.next()).value)
+  }
+  return { say, stop: async () => { await say('stop'); await child.over } }
+}
+
+before(async () => {
+  // Signaling on this computer, in the place of the one on the internet: SwarmOS's own (personal-server-run).
+  const port = await new Promise((resolve) => {
+    const server = net.createServer().listen(0, '127.0.0.1', () => { const { port } = server.address(); server.close(() => resolve(port)) })
+  })
+  env = { ...process.env, SWARM_TEST_SIGNALING: JSON.stringify([{ host: '127.0.0.1', port, secure: false, path: '/signaling' }]) }
+  const server = person('signaling')
+  fs.mkdirSync(path.join(server.home, '.config'))
+  start('python3', [path.join(here, '../../files/usr/lib/swarmos/personal-server-run'), '--signal-only', String(port), 'public'], { env: server.env })
+  await until(() => fetch(`http://127.0.0.1:${port}/signaling/peerjs/id`).then((res) => res.ok, () => false))
+})
+after(() => {
+  for (const child of children) child.kill('SIGKILL')
+  fs.rmSync(top, { recursive: true, force: true })
+})
+
+test('SwarmOS is on SWARM with no browser, as the same person after every start, and gives files only when told to', async () => {
+  const ada = person('ada'), bob = person('bob')
+
+  // Ada's computer has a file already, from before this start.
+  let adas = peer(ada)
+  assert.equal(await adas.say('keep', { id: 'film', n: 3 }), 3)
+  assert.equal((await adas.say('status')).account, null)
+  await adas.stop()
+
+  let swarmos = node(ada)
+  const first = await until(() => swarmos.ask('status'))
+  assert.equal(first.account, null)
+  assert.equal(first.peers, 0)
+  assert.equal(first.phase, 'off') // nobody is on SWARM without an account
+
+  // The set-up leaves an account.
+  leaveAccount(ada, 'ada_1')
+  assert.deepEqual(swarmos.ask('account'), {})
+  const made = await until(() => { const s = swarmos.ask('status'); return s?.account && s.phase === 'online' && s })
+  assert.equal(made.account.name, 'ada_1')
+  await until(() => !fs.existsSync(path.join(ada.run, 'swarmos-node-account')))
+  assert.equal(fs.readFileSync(path.join(ada.home, '.config/swarmos-node-account'), 'utf8'), 'ada_1\n')
+  // As after a cut of the power at that moment: only what had reached the file itself.
+  const cut = person('cut'), its = path.join(cut.home, '.local/share/swarmos-node')
+  fs.mkdirSync(its, { recursive: true })
+  fs.copyFileSync(path.join(ada.home, '.local/share/swarmos-node/swarm.db'), path.join(its, 'swarm.db'))
+  const saved = peer(cut)
+  assert.deepEqual((await saved.say('status')).account, made.account)
+  await saved.stop()
+  const word = Buffer.from('zyx87654')
+  const data = path.join(ada.home, '.local/share/swarmos-node')
+  for (const file of fs.readdirSync(data)) assert.ok(!fs.readFileSync(path.join(data, file)).includes(word), `the password is in ${file}`)
+  assert.equal(fs.statSync(path.join(ada.run, 'swarm-node.sock')).mode & 0o077, 0)
+
+  // The same person after the next start.
+  await swarmos.stop()
+  swarmos = node(ada)
+  const again = await until(() => { const s = swarmos.ask('status'); return s?.phase === 'online' && s })
+  assert.deepEqual(again.account, made.account)
+  assert.equal(again.peer, made.peer)
+
+  // A second one on the same storage would be the same person twice.
+  const twice = start(process.execPath, ['--no-warnings', built('main')], { env: ada.env, stdio: 'ignore' })
+  assert.equal(await twice.over, 1)
+  assert.ok(swarmos.ask('status'))
+
+  // Bob links to it, and each knows who the other is.
+  leaveAccount(bob, 'bob_1')
+  const bobs = peer(bob)
+  await until(async () => (await bobs.say('status')).phase === 'online')
+  await bobs.say('link', { to: again.peer })
+  const [link] = await until(async () => { const links = await bobs.say('links'); return links[0]?.user && links })
+  assert.deepEqual(link, { id: again.peer, user: made.account.id })
+  assert.equal(swarmos.ask('status').peers, 1)
+
+  // Nothing leaves until the person chose it.
+  assert.equal(again.sharing.on, false)
+  assert.equal(await bobs.say('take', { id: 'film', to: again.peer }), 0)
+  assert.equal(swarmos.ask('sharing', '{"speed":-1}'), null)
+  assert.deepEqual({ ...swarmos.ask('sharing', '{"on":true,"speed":0}') }, { on: true, speed: 0, data: 50, out: true, node: true })
+  await until(async () => await bobs.say('take', { id: 'film', to: again.peer }) === 3)
+
+  await bobs.stop()
+  await swarmos.stop()
+  assert.equal(swarmos.ask('status'), null)
+})
