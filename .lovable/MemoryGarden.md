@@ -3746,6 +3746,12 @@ Before tending: the gardener asked that Infinity learn to draw from what people 
 After tending: Infinity paints, in the same paint people use. It learns where a person puts their lines and keeps the numbers, not the picture, and only if that person lets it. What it paints waits on the easel until somebody says keep. Boundary, stated plainly: it draws patterns and does not know what a rose is. Leaves and blooms are shapes it was given, not shapes it found.
 
 
+### January 2, 2027 — Shown a cat
+Before tending: the gardener asked to sit beside Infinity, name a thing, and paint it so that it would know. Written during the work, not before it.
+
+After tending: say a word, paint it, and Infinity paints it back in its own hand, never twice the same. A style can be learned from numbers; a cat cannot, so for a lesson it keeps the lines, here on this device and nowhere else. Boundary, stated plainly: it paints the cat it was shown. It does not know what a cat is.
+
+
 ### January 1, 2027 — A door to the easel
 Before tending: the gardener went looking for Infinity's easel and could not find it. It stood in a room with no door from the world. Written during the work, not before it.
 
@@ -3785,6 +3791,11 @@ Before tending: the gardener and a friend were flying The Raven together, and ne
 
 After tending: each friend is set down where the ship was when the world last took a step, not where the sky has turned to since, so they stay aboard out among the stars. Boundary, stated plainly: this was tried with two made-up players and the game's own physics, not yet by two people on two devices, and each of them needs the new version to see the other.
 
+
+### January 2, 2027 — A window that speaks with the house's voice
+Before tending: the lamp of its own was lit, but the window could only look into the cellar, and not call across the fields. Written during the work, not before it.
+
+After tending: whoever leans out of the window now speaks as the house, and the neighbours hear one voice and not two. Shutting the window leaves the house talking. Boundary, stated plainly: this was tried with a window made for the test, not yet with the one people look through.
 
 
 ### January 2, 2027 — One list on the galley wall

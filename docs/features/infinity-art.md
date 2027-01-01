@@ -14,6 +14,9 @@ is bobdub's of 1 January 2027, "Teach Infinity to draw".
    a running average of the newest 40 or so. Pictures for a project, cleared
    drawings and other people's pictures are never read. Earlier pictures are
    learned only when the member presses the button for it.
+   **Learn from anything I paint** is a second switch, off at first (bobdub, 2
+   January 2027). With it on, items, tools and rods finished in the Main Brain
+   are read too. Cleared drawings and projects still are not.
 3. Asked, or by itself at most every 2 hours while nothing waits, it paints one
    picture and shows it to the member only.
 4. Kept, it becomes an ordinary Lab picture named "… · Made by Infinity", which
@@ -28,7 +31,20 @@ field of its own (`openStudioField`) leans the lines and lights the colours. The
 brush is the player's own (`wetPaint.ts`), so colours mix where lines cross. The
 same memory, topic and turn always give the same picture.
 
-It does not draw things: a topic sets a mood.
+A topic sets a mood. It draws a thing only when somebody taught it that thing.
+
+## Teach now
+
+The member types a prompt, paints it, and presses Teach (`TeachInfinity.tsx`).
+Nothing is made, so the paint costs nothing. The drawing adds to the style like
+any other, and its lines are kept with the words (`artLessons.ts`): up to 3 for
+a prompt and 24 in all, the oldest going first.
+
+A topic that holds every word of a taught prompt is painted from one of its
+drawings (`paintTaught`): the same lines with the same brush, turned, stretched
+and bent a little differently each time. The prompt with the most words wins.
+Such a picture skips the gate, since a person chose it and will ask for it
+again. To teach Infinity itself on a 25th turn it must still pass.
 
 ## Keeping it from running away
 
@@ -42,7 +58,8 @@ It does not draw things: a topic sets a mood.
 ## Where it is kept
 
 One entry for each account in this device's local storage (`infinity-art:v1`),
-about 25 KB: numbers, the log of the last 300 turns, and the one waiting picture.
+about 25 KB: numbers, the log of the last 300 turns, and the one waiting picture,
+plus up to about 16 KB for each drawing taught with Teach now.
 It is not in Infinity's language memory and is never sent to a peer. "Forget what
 it learned" empties it.
 
