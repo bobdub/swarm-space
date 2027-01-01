@@ -1,10 +1,10 @@
-/** Attaches site sync to the app's mesh. Loaded once at boot, away from the first paint. */
+/** Attaches site sync to the app's mesh, and returns how to let go. Loaded once at boot, away from the first paint. */
 import { getSwarmMeshStandalone } from '@/lib/p2p/swarmMesh.standalone';
 import { wireSiteSync } from './siteSync';
 
-export function attachSiteSyncToMesh(): void {
+export function attachSiteSyncToMesh(): () => void {
   const mesh = getSwarmMeshStandalone();
-  wireSiteSync({
+  return wireSiteSync({
     send: (channel, peerId, payload) => mesh.send(channel, peerId, payload),
     onMessage: (channel, handler) => mesh.onMessage(channel, handler),
     getPeerIds: () => [...mesh.getConnectedPeerIds(), ...mesh.getRelayedPeerIds()],

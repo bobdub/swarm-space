@@ -33,15 +33,16 @@ export async function notifyRecoveryReady(event: CustodyAckEvent): Promise<void>
   });
 }
 
-export function attachVaultCustodyToMesh(): void {
-  if (isVaultCustodyAttached()) return;
+/** Returns how to let go again. */
+export function attachVaultCustodyToMesh(): () => void {
+  if (isVaultCustodyAttached()) return () => { /* the first caller lets go */ };
   const mesh = getSwarmMeshStandalone();
-  onCustodyAck((event) => { void notifyRecoveryReady(event).catch(() => { /* notification store busy */ }); });
+  const stopAcks = onCustodyAck((event) => { void notifyRecoveryReady(event).catch(() => { /* notification store busy */ }); });
   // A signed account tombstone (e.g. the retiring side of an account merge)
   // closes that identity's recovery vault here: drop it, never serve it again.
   setVaultRetirementCheck((userId) => isAccountRetired(userId));
-  onAccountRetired((userId) => { void retireHeldVault(userId).catch(() => { /* store busy */ }); });
-  startVaultCustody({
+  const stopRetired = onAccountRetired((userId) => { void retireHeldVault(userId).catch(() => { /* store busy */ }); });
+  const stopCustody = startVaultCustody({
     transport: mesh,
     getActiveUserId: () => {
       const me = getCurrentUser();
@@ -52,4 +53,5 @@ export function attachVaultCustodyToMesh(): void {
       return entry?.displayName || entry?.username || undefined;
     },
   });
+  return () => { stopAcks(); stopRetired(); stopCustody(); };
 }

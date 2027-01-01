@@ -48,14 +48,17 @@ function node(who) {
   return { ask, stop: async () => { child.kill('SIGTERM'); assert.equal(await child.over, 0) } }
 }
 /** The same engine, which the test can tell what to do. */
-function peer(who) {
-  const child = start(process.execPath, ['--no-warnings', built('peer')], { env: who.env })
+const peer = (who) => talk(who, 'peer')
+/** A page of the browser that is a window on `who`'s node. */
+const page = (who) => talk(who, 'window')
+function talk(who, program) {
+  const child = start(process.execPath, ['--no-warnings', built(program)], { env: who.env })
   const lines = readline.createInterface({ input: child.stdout })[Symbol.asyncIterator]()
   const say = async (word, more) => {
     child.stdin.write(`${JSON.stringify({ do: word, ...more })}\n`)
     return JSON.parse((await lines.next()).value)
   }
-  return { say, stop: async () => { await say('stop'); await child.over } }
+  return { say, stop: async () => { await say('stop'); await child.over }, close: async () => { child.stdin.end(); await child.over } }
 }
 
 before(async () => {
@@ -139,4 +142,58 @@ test('SwarmOS is on SWARM with no browser, as the same person after every start,
   await bobs.stop()
   await swarmos.stop()
   assert.equal(swarmos.ask('status'), null)
+})
+
+test('a page is a window on the node: it is the same person, and hears, says and fetches as the node', async () => {
+  const eve = person('eve'), dan = person('dan')
+  leaveAccount(eve, 'eve_1')
+  leaveAccount(dan, 'dan_1')
+  const swarmos = node(eve), dans = peer(dan)
+  const online = await until(() => { const s = swarmos.ask('status'); return s?.phase === 'online' && s.account && s })
+  const his = await until(async () => { const s = await dans.say('status'); return s.phase === 'online' && s })
+  await dans.say('keep', { id: 'song', n: 2 })
+  await dans.say('share')
+
+  assert.equal(online.attended, false)
+  const window = page(eve)
+  const seen = await window.say('look')
+  assert.equal(seen.me, online.peer)
+  // While it is open, it has the services that answer others.
+  assert.equal(swarmos.ask('status').attended, true)
+  assert.deepEqual([seen.phase, seen.stats, seen.server, seen.seeders, seen.linked], ['online', 'online', '127.0.0.1', true, []])
+
+  // It links, and both sides know who the other is. To Dan, the page and the node are one.
+  assert.equal(await window.say('link', { to: his.peer }), true)
+  assert.equal(await until(() => window.say('who', { to: his.peer })), his.account.id)
+  await until(async () => (await dans.say('links'))[0]?.user === online.account.id)
+  assert.deepEqual((await dans.say('links')).map(({ id }) => id), [online.peer])
+  assert.deepEqual((await window.say('look')).linked, [his.peer])
+  assert.equal(swarmos.ask('status').peers, 1)
+
+  assert.equal(await window.say('tell', { to: his.peer }), true)
+  assert.deepEqual(await until(async () => (await dans.say('heard'))[0]), { from: online.peer, payload: { hello: 'from the window', at: [1, { deep: true }] }, user: online.account.id })
+  await dans.say('tell', { to: online.peer })
+  assert.deepEqual(await until(async () => (await window.say('heard')).heard[0]), { from: his.peer, payload: { hello: 'from the node' }, user: his.account.id })
+  assert.equal(await window.say('ping', { to: his.peer }), true)
+  await until(async () => await window.say('take', { id: 'song', to: his.peer }) === 2)
+
+  // What was changed shows at once, and stays so in the node.
+  assert.equal(await window.say('auto', { on: false }), false)
+  const second = page(eve)
+  await until(async () => (await second.say('look')).toggles.autoConnect === false)
+
+  // Closing a page changes nothing for the node. Turning SWARM off in one turns it off for all.
+  await window.close()
+  assert.equal(swarmos.ask('status').peers, 1)
+  assert.equal(await second.say('stop'), 'off')
+  await until(() => swarmos.ask('status').phase === 'off')
+  await until(async () => (await dans.say('links')).length === 0)
+  await second.say('start')
+  await until(async () => (await second.say('look')).phase === 'online')
+  assert.equal((await second.say('look')).me, online.peer)
+  assert.equal(await second.say('block', { to: his.peer }), true)
+  await second.close()
+  await until(() => swarmos.ask('status').attended === false)
+  await dans.stop()
+  await swarmos.stop()
 })

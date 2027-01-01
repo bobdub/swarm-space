@@ -19,6 +19,7 @@ const words: Record<string, (said: { id: string; to: string; n: number }) => unk
   links: () => mesh.getConnectedPeerIds().map((id: string) => ({ id, user: mesh.provenUserId(id) })),
   tell: ({ to }) => mesh.send('os-node-test' as never, to, { hello: 'from the node' }),
   heard: () => heard,
+  share: () => engine.share({ on: true, speed: 0 }).then(() => true),
   /** Keeps a file of `n` pieces here. */
   keep: async ({ id, n }) => {
     const chunks = Array.from({ length: n }, (_, i) => `chunk-${id}-${i}`)

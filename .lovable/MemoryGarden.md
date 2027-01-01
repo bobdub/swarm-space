@@ -3792,6 +3792,11 @@ Before tending: the gardener and a friend were flying The Raven together, and ne
 After tending: each friend is set down where the ship was when the world last took a step, not where the sky has turned to since, so they stay aboard out among the stars. Boundary, stated plainly: this was tried with two made-up players and the game's own physics, not yet by two people on two devices, and each of them needs the new version to see the other.
 
 
+### January 2, 2027 — A window that speaks with the house's voice
+Before tending: the lamp of its own was lit, but the window could only look into the cellar, and not call across the fields. Written during the work, not before it.
+
+After tending: whoever leans out of the window now speaks as the house, and the neighbours hear one voice and not two. Shutting the window leaves the house talking. Boundary, stated plainly: this was tried with a window made for the test, not yet with the one people look through.
+
 
 ### January 2, 2027 — One list on the galley wall
 Before tending: two people shared a ship and kept seven chores each, and neither could see what the other had done. Written during the work, not before it.

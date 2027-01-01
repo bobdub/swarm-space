@@ -160,24 +160,29 @@ test('a newer version asks the others to close, and a page that is gone holds no
   assert.ok(!(await indexedDB.databases()).some(({ name }) => name === 'versions'))
 })
 
-test('a key that may leave the page goes over, and one that may not is refused', async () => {
+test('keys go over, those that may not be taken out too, and what can not go over is refused', async () => {
   const { idb } = open()
   const db = await openDb(idb, 'keys', 1, (db) => { db.createObjectStore('k') })
-  const make = (extractable: boolean) => crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, extractable, ['encrypt', 'decrypt'])
-  const key = await make(true), iv = new Uint8Array(12)
-  const sealed = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new Uint8Array([7]))
-  const tx = db.transaction('k', 'readwrite')
-  tx.objectStore('k').put({ key }, 1)
-  assert.equal(await over(tx), 'complete')
   const engine = await openDb(indexedDB, 'keys')
-  const theirs = await done(engine.transaction('k').objectStore('k').get(1)) as { key: CryptoKey }
-  assert.deepEqual(new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, theirs.key, sealed)), new Uint8Array([7]))
-  const stays = await make(false)
+  const iv = new Uint8Array(12)
+  for (const extractable of [true, false]) {
+    const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, extractable, ['encrypt', 'decrypt'])
+    const sealed = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new Uint8Array([7]))
+    const opens = async (theirs: { key: CryptoKey }) => {
+      assert.deepEqual(new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, theirs.key, sealed)), new Uint8Array([7]))
+      assert.equal(theirs.key.extractable, extractable)
+    }
+    const tx = db.transaction('k', 'readwrite')
+    tx.objectStore('k').put({ key }, 1)
+    assert.equal(await over(tx), 'complete')
+    await opens(await done(engine.transaction('k').objectStore('k').get(1)))
+    await opens(await done(db.transaction('k').objectStore('k').get(1)))
+  }
   const no = db.transaction('k', 'readwrite'), ended = over(no)
-  no.objectStore('k').put({ key: stays }, 2)
+  no.objectStore('k').put({ blob: new Blob(['x']) }, 2)
   assert.equal(await ended, 'DataCloneError')
   const own = engine.transaction('k', 'readwrite')
-  own.objectStore('k').put({ key: stays }, 3)
+  own.objectStore('k').put({ search: /x/ }, 3)
   await over(own)
   await assert.rejects(done(db.transaction('k').objectStore('k').get(3)), { name: 'DataCloneError' })
 })

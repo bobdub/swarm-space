@@ -41,11 +41,12 @@ async function serve() {
 
   // It brings parts of the engine, so it comes after what the engine needs around it.
   const { openDoor } = await import('./door')
+  const { serveMesh } = await import('./meshDoor')
   const server = openDoor(place, {
     status: () => engine.status(),
     account: () => { engine.account(); return {} },
     sharing: async (choice) => { await engine.share(choice ?? {}); return engine.status().sharing },
-  })
+  }, { mesh: (line) => serveMesh(line, engine.mesh, engine.attended) })
 
   const stop = () => {
     server.close()
