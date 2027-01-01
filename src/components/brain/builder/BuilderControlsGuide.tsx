@@ -86,6 +86,11 @@ export const CONTROL_GROUPS: ControlGroup[] = [
         also: 'Swing an axe or a pick at it. The ground stays public, and anyone can lay a road on it again',
         touch: 'Tap the road, then swing an axe or a pick. The ground stays public, and anyone can lay a road on it again',
       },
+      {
+        does: 'Ride a unicycle',
+        also: 'Make one in the Tools tab here and you are on it. It coasts, leans into turns and rolls faster downhill. Pull back to brake. The X button gets you off; click it to ride again',
+        touch: 'Make one in the Tools tab here and you are on it. It coasts, leans into turns and rolls faster downhill. Pull back to brake. The X button gets you off; tap it to ride again',
+      },
       { does: 'Buy land', also: 'Click its For Sale sign, or open the Market tab here', touch: 'Tap its For Sale sign, or open the Market tab here' },
       { does: 'Leave tokens for others to find', also: 'Open the Drops tab here, enter an amount and press Drop. It lies where you stand', touch: 'Open the Drops tab here, enter an amount and tap Drop. It lies where you stand' },
       { does: 'Pick up dropped tokens', also: 'Walk up to the coin and click it. You need to be connected to a peer', touch: 'Walk up to the coin and tap it. You need to be connected to a peer' },

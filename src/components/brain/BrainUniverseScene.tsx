@@ -38,6 +38,10 @@ import { stagePendingBuild } from '@/lib/world/pendingBuildsStore';
 import { BRAIN_PHYSICS_VERSION } from '@/lib/brain/brainPersistence';
 import { BrainBuilderBar, equipCatalogTool } from '@/components/brain/builder/BrainBuilderBar';
 import { isStoneHandTool } from '@/lib/brain/toolCatalog';
+import { isUnicycle } from '@/lib/brain/unicycle';
+import { isRiding, setRiding } from '@/lib/brain/riding';
+import { getHeldTool } from '@/lib/world/heldToolStore';
+import { RIDER_LIFT_M } from '@/components/world/UnicycleModel';
 import { BuildGridOverlay } from '@/components/world/BuildGridOverlay';
 import { PlotSurveyOverlay } from '@/components/world/PlotSurveyOverlay';
 import { LandPlotsOverlay } from '@/components/world/LandPlotsOverlay';
@@ -306,6 +310,8 @@ const VIEW_FOV = 60;
 const PILOT_FOV = 75;
 /** Far enough (m) to see any world from any other, and from well past the last of them. */
 const VIEW_FAR_M = 160_000;
+/** How much farther back the camera stands for a unicycle, to take in the wheel. */
+const RIDE_BACK_M = 2.6;
 const RUN_DURATION_MS = 4000;
 const RUN_COOLDOWN_MS = 6000;
 // Bolt sprint scales intent by 2.0. Combined with the 3× base walk
@@ -504,6 +510,8 @@ function PhysicsCameraRig({ selfId, fallbackId, room }: { selfId: string; fallba
   const pitchGliding = useRef(false);
   // Seated eye offset, eased so sitting/standing glides.
   const seatLift = useRef(0);
+  /** On a unicycle the eyes are higher up, and the camera stands back to take in the wheel. */
+  const rideBlend = useRef(0);
   const prevSeatNonce = useRef(0);
   // Overhead spectator blend (pub QA view): booms the eye up and back
   // without touching the body, so seating and physics are unaffected.
@@ -591,6 +599,7 @@ function PhysicsCameraRig({ selfId, fallbackId, room }: { selfId: string; fallba
   // Leaving the Brain while flying: the view is one for the whole app.
   useEffect(() => () => { if (wasPiloting.current) setCameraView(viewBefore.current); }, []);
   useEffect(() => () => setCloseUpRoom(false), []);
+  useEffect(() => () => setRiding(false), []);
 
   useFrame((_, dt) => {
     // 0. Look where the leading device looks.
@@ -716,6 +725,9 @@ function PhysicsCameraRig({ selfId, fallbackId, room }: { selfId: string; fallba
     const radialLen = Math.hypot(radialDx, radialDy, radialDz) || 1;
     // On the Moon, or aboard The Raven in space, "up" is theirs and not the Earth's.
     const footing = footingById(body?.footing?.id);
+    rideBlend.current += ((isRiding() ? 1 : 0) - rideBlend.current) * 0.12;
+    if (rideBlend.current < 0.001) rideBlend.current = 0;
+    const thirdBack = THIRD_PERSON_BACK_M + RIDE_BACK_M * rideBlend.current;
     const off = footingView.look(footing, source as [number, number, number], pose);
     const liveUp: [number, number, number] = off?.up ?? [
       radialDx / radialLen,
@@ -798,7 +810,8 @@ function PhysicsCameraRig({ selfId, fallbackId, room }: { selfId: string; fallba
       + topUpRef.current * boomAmt
       + SPECTATOR_UP_M * specAmt
       + THIRD_PERSON_UP_M * thirdAmt
-      + seatLift.current;
+      + seatLift.current
+      + RIDER_LIFT_M * rideBlend.current;
     let boomX = 0, boomY = 0, boomZ = 0;
     const viewFwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
     // Strip the radial component so the boom pulls back along the ground.
@@ -811,7 +824,7 @@ function PhysicsCameraRig({ selfId, fallbackId, room }: { selfId: string; fallba
     // In a house you see through your own eyes; the next frame draws it.
     try {
       const at = source as [number, number, number];
-      const back: [number, number, number] = [-bx * THIRD_PERSON_BACK_M, -by * THIRD_PERSON_BACK_M, -bz * THIRD_PERSON_BACK_M];
+      const back: [number, number, number] = [-bx * thirdBack, -by * thirdBack, -bz * thirdBack];
       closeUp.current = footing ? footingView.closeUp(footing, at, back, closeUp.current, pose) : deckCloseUp(
         worldPosToLocalNormal(at, pose),
         worldPosToLocalNormal([at[0] + back[0], at[1] + back[1], at[2] + back[2]], pose),
@@ -824,7 +837,7 @@ function PhysicsCameraRig({ selfId, fallbackId, room }: { selfId: string; fallba
       const back =
         TOP_VIEW_BACK_M * boomAmt
         + SPECTATOR_BACK_M * specAmt
-        + THIRD_PERSON_BACK_M * thirdAmt;
+        + thirdBack * thirdAmt;
       boomX = -bx * back;
       boomY = -by * back;
       boomZ = -bz * back;
@@ -921,6 +934,9 @@ function PhysicsCameraRig({ selfId, fallbackId, room }: { selfId: string; fallba
     // Following, the legs go as the leader's do.
     if (led) [fwd, right] = led.move;
     walk.current = [fwd, right];
+    // Got on by taking it from the builder; put aside to sit down or crew a boat.
+    physics.setWheel(selfId, isUnicycle(getHeldTool()?.prefabId) && !crewing && !seatedTransform(selfId));
+    setRiding(physics.getWheel(selfId)?.rolling === true);
     physics.setIntent(selfId, {
       fwd,
       right,
@@ -1201,12 +1217,17 @@ function SelfAvatarBody({ selfId, username }: { selfId: string; username: string
         pushForward[2] * intent.fwd + pushRight[2] * intent.right,
       ];
     }
+    // A wheel points where it rolls, not where its rider would like to go.
+    const wheel = seat || body?.kinematic ? undefined : physics.getWheel(selfId);
+    const lean = wheel?.rolling && wheel.heading ? wheel : undefined;
+    if (lean?.heading) movementDirection = quatRotate(getEarthPose().spinQuat, lean.heading);
     const lying = getRaven()?.asleep(null) ?? undefined;
     footing.current = footingById(body?.footing?.id);
-    return { position: pos, pinned: !!seat, movementDirection: lying ?? movementDirection, lying: !!lying };
+    return { position: pos, pinned: !!seat, movementDirection: lying ?? movementDirection, lying: !!lying, lean };
   }, [physics, selfId]);
-  const body = (
+  const draw = (rideOnly: boolean) => (
     <RemoteAvatarBody
+      rideOnly={rideOnly}
       position={renderPos.current}
       samplePose={samplePose}
       footing={footing}
@@ -1218,7 +1239,8 @@ function SelfAvatarBody({ selfId, username }: { selfId: string; username: string
     />
   );
   // Behind your own eyes you do not see yourself, but the water does.
-  return view === 'first' || downPit ? <MirrorOnly>{body}</MirrorOnly> : body;
+  // Looking down from a unicycle, there it is.
+  return view === 'first' || downPit ? <><MirrorOnly>{draw(false)}</MirrorOnly>{draw(true)}</> : draw(false);
 }
 
 /**
@@ -1227,7 +1249,7 @@ function SelfAvatarBody({ selfId, username }: { selfId: string; username: string
  * Earth-clamped capsule. Avatar mesh = the dragon/rabbit/etc. each peer
  * chose at the entry gate, broadcast via room presence.
  */
-function RemoteAvatarLayer({ peers }: { peers: { peerId: string; username: string; avatarId?: string; pv?: number; ghost?: boolean }[] }) {
+function RemoteAvatarLayer({ peers }: { peers: { peerId: string; username: string; avatarId?: string; pv?: number; ghost?: boolean; riding?: boolean }[] }) {
   const physics = getBrainPhysics();
   const [, force] = useState(0);
   // Tick the layer at ~10 Hz so React reconciles new position props
@@ -1266,6 +1288,7 @@ function RemoteAvatarLayer({ peers }: { peers: { peerId: string; username: strin
               label={p.username}
               avatarId={p.avatarId}
               peerPv={p.pv}
+              riding={p.riding === true}
             />
           </GhostTint>
         );

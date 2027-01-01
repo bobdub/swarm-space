@@ -46,6 +46,8 @@ import { goesStraightToHand } from '@/lib/brain/toolCatalog';
 import { PrefabIcon } from '@/components/world/PrefabIcon';
 import { toast } from 'sonner';
 import { craftTool } from '@/lib/world/craftedTools';
+import { isUnicycle } from '@/lib/brain/unicycle';
+import { fetchUnicycle } from '@/lib/world/unicycleParking';
 import { setHeldTool } from '@/lib/world/heldToolStore';
 import { getEarthPose } from '@/lib/brain/earth';
 import { poseTimeFromCreatedAt } from '@/lib/world/placementController';
@@ -65,6 +67,7 @@ export function equipCatalogTool(prefabId: string, actorId: string): void {
     toast.error(missing);
     return;
   }
+  if (isUnicycle(prefabId)) void fetchUnicycle(actorId);
   const now = Date.now();
   const source: PlacementRecord = {
     placementId: `equip-${prefabId}-${now}`,

@@ -9,6 +9,7 @@ outside walls. Buildings are in Builder Mode under **Buildings**; the Fishing Ro
 | Jetty & Boat | `structure_jetty` | A shoreline with 25 to 85% water round it and a deep enough berth, 800 m or more from any other jetty | Wood 48, Stone 8, Water 11, Fibre 16, Salt 4 |
 | Blank Bar | `structure_blank_bar` | 24 × 20 m, wholly on your own land (at least 80 connected blocks), 800 m or more from any other bar | Wood 60, Stone 48, Water 19, Fibre 20, Food 4, Honey 4, Clay 12 |
 | Fishing Rod | `tool_fishing_rod` | Carried | Made once from its materials and 1 Dirt (the worms), then free on that device |
+| Unicycle | `ride_unicycle` | Ridden | Made once, then free on every device of the account ([unicycle.md](unicycle.md)) |
 
 Costs, mass, curvature basin, water resistance and flammability are all derived from each item's elements
 (`constituents` in `prefabHouseCatalog.ts`). `solidFraction` is the share of a building's box that is
