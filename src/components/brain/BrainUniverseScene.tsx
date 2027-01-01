@@ -972,12 +972,15 @@ function EarthPoseTicker({ selfId }: { selfId: string | null }) {
   // the ground and every world layer agree on where Earth is this frame.
   useFrame(() => {
     try {
-      // The scene goes along with a traveller far from the Earth. Their place is
-      // read Earth-local, which does not move when the scene does.
-      const at = (selfId && getBrainPhysics().getBody(selfId)?.local) || null;
-      followTraveller(at ? quatRotate(getEarthPose().spinQuat, at) : [0, 0, 0]);
+      // The scene goes along with a traveller far from the Earth. Their way from it is
+      // taken at the pose they were placed at: so far out, the Earth's turning since
+      // would swing it, and the whole scene, by hundreds of metres.
+      const physics = getBrainPhysics();
+      const at = selfId && physics.getBody(selfId)?.pos;
+      const { center } = physics.placedAt(selfId ?? '');
+      followTraveller(at ? [at[0] - center[0], at[1] - center[1], at[2] - center[2]] : [0, 0, 0]);
       beginEarthFrame();
-      getBrainPhysics().beginFrame(performance.now());
+      physics.beginFrame(performance.now());
     } catch {
       /* best-effort */
     }
@@ -1450,7 +1453,6 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
   const chatOpen = chatWanted && !live;
   const [chatLines, setChatLines] = useState<BrainChatLine[]>([]);
   const appUpdateLine = useBrainAppUpdate(user, roomId);
-  const visibleChatLines = useMemo(() => appUpdateLine ? [...chatLines, appUpdateLine] : chatLines, [chatLines, appUpdateLine]);
   const [portalModalOpen, setPortalModalOpen] = useState(false);
   const [mapOpen, setMapOpen] = useState(false);
   // The top bar's height, for the windows that open under it on a phone.
@@ -1761,6 +1763,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
   }, [micOn, toggleMute, enableMic]);
   // The Raven: public village only.
   const raven = useRavenHost(variant, user?.id ?? null, isGuestUser(user));
+  const visibleChatLines = useMemo(() => [...chatLines, ...raven.news, ...(appUpdateLine ? [appUpdateLine] : [])], [chatLines, raven.news, appUpdateLine]);
   const flying = usePilotingRaven();
   const onRope = useOnRope();
   const toVillage = useCallback(() => { if (selfId) teleportBody(selfId, spawnNearSharedVillage(selfId, getEarthPose())); }, [selfId]);

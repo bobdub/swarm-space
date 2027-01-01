@@ -40,13 +40,17 @@ vi.mock('@/lib/brain/surfaceClass', () => ({ sampleSurfaceClass: () => 'ocean' }
 vi.mock('@/lib/brain/nature/natureCatalog', () => ({ getNatureSpec: () => undefined }));
 vi.mock('@/lib/brain/beach', () => ({ isBeachAt: () => false }));
 vi.mock('@/lib/brain/volcanoOrgan', () => ({ getVolcanoOrgan: () => ({}), SHARED_VOLCANO_ANCHOR_ID: 'volcano' }));
-vi.mock('@/lib/brain/earth', async (original) => ({
-  ...(await original<typeof import('@/lib/brain/earth')>()),
-  EARTH_RADIUS: 100,
-  getEarthPose: () => ({ center: [0, 0, 0], spinQuat: [0, 0, 0, 1], invSpinQuat: [0, 0, 0, 1] }),
-  quatRotate: (_q: unknown, v: number[]) => v,
-  worldPosToLocalNormal: (p: number[]) => { const r = Math.hypot(p[0], p[1], p[2]) || 1; return [p[0] / r, p[1] / r, p[2] / r]; },
-}));
+vi.mock('@/lib/brain/earth', async (original) => {
+  const earth = await original<typeof import('@/lib/brain/earth')>();
+  return {
+    ...earth,
+    EARTH_RADIUS: 100,
+    // The Moon and the planets hang where they really are.
+    getEarthPose: () => ({ ...earth.getEarthPoseAt(0), center: [0, 0, 0], spinQuat: [0, 0, 0, 1], invSpinQuat: [0, 0, 0, 1] }),
+    quatRotate: (_q: unknown, v: number[]) => v,
+    worldPosToLocalNormal: (p: number[]) => { const r = Math.hypot(p[0], p[1], p[2]) || 1; return [p[0] / r, p[1] / r, p[2] / r]; },
+  };
+});
 const land = vi.hoisted(() => ({ ok: true }));
 vi.mock('@/lib/brain/groundHeight', () => ({ groundElevationAt: () => 0 }));
 vi.mock('@/lib/brain/sea/seaSurface', () => ({ seaLevelAt: () => 1 }));

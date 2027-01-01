@@ -220,6 +220,11 @@ in [land grid](land-grid.md) and [player buildings](player-buildings.md), and ho
 How it works: `src/lib/brain/groundMap.ts` reads the ground, land and buildings, `src/components/brain/groundMapDraw.ts` draws
 them, and `mapWorld` in `ship/spaceChart.ts` says which map serves. Nothing is sent or stored.
 
+A planet moves metres between a step of the physics and the frame after it, so the physics takes whoever walks on one along
+at the top of each frame (`carryAlong` in `uqrcPhysics.ts`), and `placedAt(id)` says at which pose a body's place is true.
+Read a place on another world with that pose. Read with any other, the map shakes and land can't be claimed, because the
+block under you seems to change (fixed 1 January 2027).
+
 ## A crew of seven
 
 She has seven places. The first seven aboard have them; an eighth is set down at the foot of the ramp and told she
@@ -240,6 +245,9 @@ drops out or leaves the page for ten seconds, she holds steady and anyone aboard
 told. Someone who drops out while she is under way is put back aboard when they return, for as long as that voyage
 lasts, up to a day, if there is still room. With nobody left aboard it lasts 5 minutes, unless her anchor is down. Walking off while she stands gives your place up, and so does the
 button below.
+
+Who comes aboard and who leaves is told in the Brain's chat, never in a pop-up, and only once it has lasted 5 seconds, so a
+crewmate with a shaky connection makes no news. Each device writes those lines for its own player; they are not sent.
 
 **The button by the back door** takes you home to the village circle while she stands on the ground. Hold it. Its
 sign says VILLAGE there and SPACEWALK from the moment she lifts off. In the air it stays shut and the tavern door is
@@ -372,6 +380,7 @@ seconds later, once that is settled.
   Draw anything aboard inside her group or it will shake at speed.
 - `src/lib/raven/ship/crew.ts`: who has the seven places, the posts and the bunks, settled the same way on every
   device from what each person sends in `rd` (when they came aboard, what they hold and since when).
+- `src/lib/raven/ship/crewNews.ts`: when somebody coming or going has lasted long enough to be told in the chat.
 - `src/lib/raven/ship/crewCalendar.ts`: the year's checked days and who has today's, passed on in presence (`rn`).
 - `src/components/brain/raven/ship/monthArt.ts`: the 13 month pictures, drawn from shapes, on `CalendarBoard.tsx`.
   Days are only ever added, and the earliest check-off wins.

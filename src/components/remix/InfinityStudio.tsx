@@ -3,7 +3,7 @@
  * picture first, and decides what is kept (`artStudio.ts`).
  */
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { Brush, Check, X } from 'lucide-react';
+import { ArrowLeft, Brush, Check, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
@@ -24,7 +24,8 @@ const QUIET: Record<Quiet, string> = {
   muted: 'You turned Infinity off in the Brain chat, so it paints nothing. Turn it on there first.',
 };
 
-export function InfinityStudio() {
+/** `onBack` shows a way back, when it is opened inside the builder panel. */
+export function InfinityStudio({ onBack }: { onBack?: () => void } = {}) {
   const { toast } = useToast();
   const state = useSyncExternalStore(subscribeArt, getArtState, getArtState);
   const [topic, setTopic] = useState('');
@@ -59,6 +60,11 @@ export function InfinityStudio() {
   return (
     <section aria-label="Infinity's studio" className="grid gap-4 md:grid-cols-2" data-testid="infinity-studio">
       <div className="flex flex-col gap-3">
+        {onBack && (
+          <Button type="button" size="sm" variant="ghost" onClick={onBack} className="h-7 w-fit gap-1 text-[11px]" aria-label="Back to your Lab creations" data-testid="infinity-back">
+            <ArrowLeft className="h-3.5 w-3.5" />Back
+          </Button>
+        )}
         <label className="flex items-center gap-3 text-sm">
           <Switch checked={state.on} disabled={quiet === 'guest'} onCheckedChange={setArtOn} aria-label="Let Infinity learn and paint" />
           Let Infinity learn from my pictures and paint
@@ -66,7 +72,7 @@ export function InfinityStudio() {
         {quiet
           ? <p className="text-xs text-muted-foreground" role="status">{QUIET[quiet]}</p>
           : (
-            <div role="form" aria-label="Ask for a picture" className="flex gap-2">
+            <div role="form" aria-label="Ask for a picture" className="flex flex-wrap gap-2">
               <Input
                 value={topic}
                 maxLength={MAX_TOPIC}
@@ -74,7 +80,7 @@ export function InfinityStudio() {
                 onKeyDown={(e) => { if (e.key === 'Enter') paint(); }}
                 placeholder="A mood, such as night sea"
                 aria-label="Topic"
-                className="h-9 text-sm"
+                className="h-9 w-auto min-w-[9rem] flex-1 text-sm"
               />
               <Button type="button" size="sm" onClick={paint} className="h-9 gap-1" data-testid="infinity-paint">
                 <Brush className="h-4 w-4" />{waiting ? 'Paint another' : 'Paint'}

@@ -207,6 +207,7 @@ export function MiniMapHUD({ selfId, onClose }: Props) {
     let navAt = 0;
 
     const groundView = new GroundMapView(selfId, size, dpr);
+    const poseOf = (id: string) => physics.placedAt(id);
 
     let raf = 0;
     const draw = () => {
@@ -234,10 +235,10 @@ export function MiniMapHUD({ selfId, onClose }: Props) {
         if (world && world !== 'earth') {
           setMode('ground');
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-          groundView.draw(ctx, world, body.pos as Vec3, GROUND_RANGES_M[rangesRef.current.ground], now, physics.getBodies());
+          groundView.draw(ctx, world, body.pos as Vec3, GROUND_RANGES_M[rangesRef.current.ground], now, physics.getBodies(), poseOf);
           if (now - navAt > 250) {
             navAt = now;
-            const note = groundView.note(world, body.pos as Vec3);
+            const note = groundView.note(world, body.pos as Vec3, poseOf);
             setGround((old) => (JSON.stringify(old) === JSON.stringify(note) ? old : note));
           }
           raf = requestAnimationFrame(draw);

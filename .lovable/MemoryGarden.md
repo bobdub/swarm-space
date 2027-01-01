@@ -1,5 +1,14 @@
 ## MemoryGarden
 
+### January 1, 2027 — Ground that holds still
+Before tending: the gardener stood on Verdane and found that the map shook, the ground answered as if it were sky, the
+bucket stayed empty and no land could be had. This reflection was written while the work was under way.
+
+After tending: the planet had moved on by the time anyone asked where the gardener stood, so each answer was a step
+behind. Now whoever walks there is taken along, and the place under their feet stays the same place. The ground is
+ground, and what grows there can be gathered. A boundary, stated plainly: what is taken there is dead for everyone, as
+on the Earth, and no line can be cast into those pools yet.
+
 ### January 1, 2027 — Words given back to those who said them
 Before tending: the gardener asked whether the people of the brewer's village could learn how they speak from the book,
 each by name, and said that its author had given leave. This reflection was written while the work was under way.
@@ -3727,6 +3736,12 @@ Before tending: the gardener asked that Infinity learn to draw from what people 
 After tending: Infinity paints, in the same paint people use. It learns where a person puts their lines and keeps the numbers, not the picture, and only if that person lets it. What it paints waits on the easel until somebody says keep. Boundary, stated plainly: it draws patterns and does not know what a rose is. Leaves and blooms are shapes it was given, not shapes it found.
 
 
+### January 1, 2027 — A door to the easel
+Before tending: the gardener went looking for Infinity's easel and could not find it. It stood in a room with no door from the world. Written during the work, not before it.
+
+After tending: there is a door beside the Lab's own, in the builder's panel. Boundary, stated plainly: a project has no such door, because what Infinity paints belongs to the Main Brain.
+
+
 ### January 2, 2027 — A door that opens slowly
 Before tending: the gardener said that the page was slowing their browser down again, and that it happened in the Brain. Written during the work, not before it.
 
@@ -3743,3 +3758,8 @@ After tending: a backup still closes the browser, because an account is copied w
 Before tending: the gardener said that the page still slowed their browser, and thought that fetching notices was to blame. Written during the work, not before it.
 
 After tending: the gardener was right. Twice a minute the house sent itself every gift it had ever been given, and for each one it read the whole letterbox again. Now a letter that is already in the book is passed over, and a burst of news is read once. Boundary, stated plainly: this was measured with a made-up ledger of 300 gifts, not with the gardener's own, so how much of their wait this was is not known.
+
+### January 2, 2027 — A crewmate at the rail
+Before tending: the gardener said The Raven kept calling out that a friend had left and come back, left and come back, when the friend had gone nowhere. Written during the work, not before it.
+
+After tending: the ship waits five seconds before she believes it, and then writes it in the chat instead of calling across the deck. Boundary, stated plainly: the friend's connection is no steadier than it was, and the Crew card still shows each blink of it.
