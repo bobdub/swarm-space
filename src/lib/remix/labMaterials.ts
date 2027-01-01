@@ -249,7 +249,8 @@ export function dominantMaterial(c: LabComposition): LabMaterial | null {
   return best;
 }
 
-const SHELL_OF: Record<string, number> = {
+/** Resonance shell of each element the materials are made of. */
+export const SHELL_OF: Record<string, number> = {
   H: 0, C: 2, N: 2, O: 2, Si: 2, Al: 2, Ca: 3, Fe: 3,
 };
 
