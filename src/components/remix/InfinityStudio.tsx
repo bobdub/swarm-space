@@ -10,7 +10,7 @@ import { Switch } from '@/components/ui/switch';
 import { LabPictureThumb } from '@/components/world/LabPictureView';
 import { ArtEvolutionChart } from './ArtEvolutionChart';
 import { TeachInfinity } from './TeachInfinity';
-import { MAX_TAUGHT, promptsOf } from '@/lib/brain/art/artLessons';
+import { MAX_TAUGHT, drawingsFor, promptsOf } from '@/lib/brain/art/artLessons';
 import {
   MADE_BY, MAX_TOPIC, SELF_TURN, discardWaiting, earlierPictures, forgetArt, forgetPrompt, getArtState, keepWaiting,
   learnEarlierPictures, paintNext, setArtOn, setLearnAll, subscribeArt, whyQuiet, type Quiet,
@@ -46,7 +46,9 @@ export function InfinityStudio({ onBack }: { onBack?: () => void } = {}) {
   const prompts = useMemo(() => promptsOf(state.taught), [state.taught]);
 
   const paint = () => {
-    if (!paintNext(topic)) toast({ title: 'No picture this time', description: 'Nothing Infinity tried was worth showing. Try another topic.' });
+    if (!paintNext(topic)) toast({ title: 'No picture this time', description: drawingsFor(state.taught, topic).length
+      ? 'Everything Infinity tried came too close to your own drawing. Teach it another one of these, or one with more lines.'
+      : 'Nothing Infinity tried was worth showing. Try another topic.' });
   };
   const keep = async () => {
     if (busy) return;
@@ -148,7 +150,7 @@ export function InfinityStudio({ onBack }: { onBack?: () => void } = {}) {
           <summary className="cursor-pointer">What it learns, and what it doesn't</summary>
           <div className="mt-2 flex flex-col gap-2">
             <p>It learns from pictures you finish with Hang in the Main Brain: where the ink is, which way lines run, how they bend and which materials meet. It keeps these numbers on this device, never the picture, and sends them to nobody.</p>
-            <p>What you teach with Teach now is different: it keeps the lines of that drawing with its words, also on this device only, so it can paint it again. It remembers your last {MAX_TAUGHT} such drawings.</p>
+            <p>Teach now, and a name you give a drawing in the Lab, are different: it keeps the lines of that drawing with its words, also on this device only. Ask for those words and it paints a remix, never a copy: other proportions, paints and marks, and a mix of two drawings once it has more than one. It remembers up to {MAX_TAUGHT} such drawings.</p>
             <p>It never looks at drawings you clear, drawings for a project, or other people's pictures. Every {SELF_TURN}th picture of its own may teach it too, if you keep it.</p>
             <p>A topic you haven't taught sets the mood of a pattern.</p>
             {state.log.length > 0 && (

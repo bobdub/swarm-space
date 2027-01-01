@@ -6,6 +6,7 @@ import { readPeerMint } from '@/lib/remix/creationSync';
 import { onLabRecipe } from '@/lib/remix/lab.bus';
 import { _resetMintedPrefabsForTest, listMintedPrefabs, mintPrefab } from '@/lib/remix/mintedPrefabsStore';
 import { _resetPlayModeForTest } from '@/lib/world/playMode';
+import { TOO_CLOSE, likeness } from '../artRemix';
 import { summarizePicture } from '@/lib/remix/pictureSummary';
 import type { LabPicture } from '@/lib/world/labPicture';
 import {
@@ -128,12 +129,26 @@ describe('teach now', () => {
     expect(teachPrompt('a Cross', PIC)).toBe(true);
     // Even again and again, though the pictures look alike.
     const painted = [paintNext('cross')!, paintNext('the red cross')!, paintNext('cross')!];
-    for (const w of painted) expect(summarizePicture(w.picture).lines).toBe(2);
+    for (const w of painted) expect(likeness(w.picture, PIC)).toBeLessThan(TOO_CLOSE);
+    for (const w of painted) expect(summarizePicture(w.picture).lines).toBeLessThanOrEqual(8);
     expect(painted[0].picture).not.toEqual(painted[2].picture);
-    expect(summarizePicture(paintNext('sea')!.picture).lines).toBeGreaterThan(6);
+    expect(summarizePicture(paintNext('sea')!.picture).lines).toBeGreaterThan(8);
     forgetPrompt('CROSS');
     expect(getArtState().taught).toEqual([]);
-    expect(summarizePicture(paintNext('cross')!.picture).lines).toBeGreaterThan(6);
+    expect(summarizePicture(paintNext('cross')!.picture).lines).toBeGreaterThan(8);
+  });
+
+  it('learns the name a person gave a drawing, not one the Lab filled in', () => {
+    setArtOn(true);
+    learnFinishedPicture('mint:a', 'ann', PIC, ' Dragon ');
+    learnFinishedPicture('mint:b', 'ann', PIC, 'Wood & Gems');
+    learnFinishedPicture('mint:c', 'ann', PIC, '');
+    learnFinishedDrawing('mint:d', 'ann', PIC, 'Sword');
+    expect(getArtState().taught.map((t) => t.prompt)).toEqual(['Dragon']);
+    setLearnAll(true);
+    learnFinishedDrawing('mint:d', 'ann', PIC, 'Sword');
+    expect(getArtState().taught.map((t) => t.prompt)).toEqual(['Dragon', 'Sword']);
+    expect(getArtState().memory.humans).toBe(4);
   });
 
   it('learns nothing while quiet, and forgets with the rest', () => {

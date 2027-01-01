@@ -1,6 +1,6 @@
 /**
  * TeachInfinity — "Teach now": set a prompt, paint it, and Infinity learns to
- * paint it. Nothing is made, so the paint costs nothing, and the drawing stays
+ * paint its own remix of it. Nothing is made, so the paint costs nothing, and the drawing stays
  * on this device (`artLessons.ts`).
  */
 import { useEffect, useState } from 'react';
@@ -30,7 +30,7 @@ export function TeachInfinity({ start, onDone }: { start: string; onDone: (promp
   const teach = () => {
     const drawing = pictureFromStrokes(strokes);
     if (drawing && teachPrompt(prompt, drawing)) {
-      toast({ title: 'Infinity learned it', description: `Ask it to paint "${prompt.trim()}" and it paints what you showed it, in its own hand.` });
+      toast({ title: 'Infinity learned it', description: `Ask for "${prompt.trim()}" and it paints a remix. Teach it more than one and it mixes them.` });
       onDone(prompt.trim());
     } else toast({ title: 'Infinity could not learn it', description: 'This device may be out of storage, or Infinity was turned off.', variant: 'destructive' });
   };

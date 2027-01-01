@@ -1,17 +1,20 @@
 /**
  * artLessons — the words a person taught Infinity to paint.
  *
- * "Teach now" keeps the lines of the drawing with its words, on this device
- * only: numbers about a picture are enough for a style, not for a cat.
- * A few drawings for each prompt, and the oldest go first when there are too many.
+ * "Teach now", and the name a person gives a drawing in the Lab, keep the lines
+ * of that drawing with the words, on this device only: numbers about a picture
+ * are enough for a style, not for a cat. `artRemix.ts` makes new pictures of them.
+ * A few drawings for each prompt. When there are too many, the oldest named in
+ * the Lab go first, then the oldest taught.
  */
+import { LAB_MATERIALS } from '@/lib/remix/labMaterials';
 import { readPicture, type LabPicture } from '@/lib/world/labPicture';
 
-export interface TaughtDrawing { prompt: string; picture: LabPicture; at: number }
+export interface TaughtDrawing { prompt: string; picture: LabPicture; at: number; named?: boolean }
 
 /** Drawings kept for one prompt, and for all of them together. */
-export const PER_PROMPT = 3;
-export const MAX_TAUGHT = 24;
+export const PER_PROMPT = 5;
+export const MAX_TAUGHT = 40;
 
 const SMALL = new Set(['a', 'an', 'the']);
 
@@ -28,8 +31,14 @@ export const samePrompt = (a: string, b: string): boolean => keyOf(a) === keyOf(
 export function addDrawing(taught: TaughtDrawing[], drawing: TaughtDrawing): TaughtDrawing[] {
   const same = taught.filter((t) => samePrompt(t.prompt, drawing.prompt));
   const gone = new Set(same.slice(0, Math.max(0, same.length - PER_PROMPT + 1)));
-  return [...taught.filter((t) => !gone.has(t)), drawing].slice(-MAX_TAUGHT);
+  const all = [...taught.filter((t) => !gone.has(t)), drawing];
+  while (all.length > MAX_TAUGHT) all.splice(Math.max(0, all.slice(0, -1).findIndex((t) => t.named)), 1);
+  return all;
 }
+
+const FILLED_IN = new Set(['creation', ...LAB_MATERIALS.map((m) => m.label.toLowerCase())]);
+/** A name the Lab fills in by itself, such as "Wood & Gold": it says nothing about the drawing. */
+export const isFilledIn = (name: string): boolean => name.split('&').every((part) => FILLED_IN.has(part.trim().toLowerCase()));
 
 /** The drawings for a topic: every taught word is in it, and the closest prompt wins. */
 export function drawingsFor(taught: TaughtDrawing[], topic: string): TaughtDrawing[] {
