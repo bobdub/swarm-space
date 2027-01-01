@@ -6134,7 +6134,7 @@ export class StandaloneSwarmMesh {
 
   // ── File Transfer Preferences ──────────────────────────────────────
 
-  private static readonly PREFS_KEY = 'swarm-mesh-file-prefs';
+  static readonly PREFS_KEY = 'swarm-mesh-file-prefs';
 
   private _filePrefs: Record<string, { paused?: boolean; ignored?: boolean; hostFirst?: boolean }> | null = null;
 

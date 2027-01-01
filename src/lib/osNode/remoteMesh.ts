@@ -1,10 +1,13 @@
 import { StandaloneSwarmMesh, type SwarmPeer } from '@/lib/p2p/swarmMesh.standalone';
-import { ASK, HEAR, READ, TELL, type MeshAnswer, type MeshAsk, type MeshState, type Name } from './meshWords';
+import { MeshTab } from '@/lib/p2p/meshTab';
+import { ASK, AWAY, HEAR, READ, TELL, type MeshAnswer, type MeshAsk, type MeshState, type Name } from './meshWords';
 import { speak, type Line } from './wire';
 
 /**
  * The mesh for SWARM's page where SwarmOS's node is the one on it (os/node/src/meshDoor.ts). The page is nobody of its own: it
  * says and hears everything as the node. What a page reads without waiting is a copy here, and the node keeps it true.
+ *
+ * Of several windows one is on the mesh, as with the tabs of a browser. In the others SWARM looks switched off, and they say so.
  *
  * Calls need nothing more: the page makes their connections itself, and only their set-up goes through `send`.
  */
@@ -50,6 +53,24 @@ export function remoteMesh(line: Line): Promise<StandaloneSwarmMesh> {
   /** Each reader gets its own, as from the mesh, and can sort or change it. */
   const copy = <T,>(value: T): T => (typeof value === 'object' ? structuredClone(value) : value);
   const read = <K extends keyof Reads>(name: K) => copy(state[name]) as ReturnType<Reads[K]>;
+  const tellNow = () => { emit('onPhaseChange'); emit('onPeersChange'); emit('onRelayChange'); };
+  const goAway = () => { state = { ...state, ...structuredClone(AWAY) }; tellNow(); };
+
+  /** This window is the one on the mesh. */
+  let here = false;
+  const comeHere = async () => {
+    here = true;
+    await ask((r) => ({ do: 'here', r, on: true }));
+    if (here) tellNow();
+  };
+  const windowLock = new MeshTab({
+    onLost: () => {
+      here = false;
+      ask((r) => ({ do: 'here', r, on: false })).catch(() => { /* the node is gone */ });
+      goAway();
+    },
+    onFree: () => { comeHere().catch(report); },
+  }, () => 'swarmos-node');
   const isLinked = (peerId: string) => read('getConnectedPeerIds').includes(peerId);
 
   function settle(r: number, { value, error, waiting }: { value?: unknown; error?: string; waiting?: number }) {
@@ -78,8 +99,12 @@ export function remoteMesh(line: Line): Promise<StandaloneSwarmMesh> {
   const call = <T,>(name: Extract<MeshAsk, { do: 'call' }>['name'], args: unknown[]) => ask<T>((r) => ({ do: 'call', r, name, args }));
   const tell = (name: Extract<MeshAsk, { do: 'call' }>['name'], args: unknown[]) => { call(name, args).catch((error) => console.warn(`[mesh] ${name}:`, error)); };
 
-  /** Files' settings and trust are worked out from localStorage and from what is given, which the page has too. */
-  const plain = Object.create(StandaloneSwarmMesh.prototype) as StandaloneSwarmMesh;
+  /** Files' settings and trust are worked out from localStorage and from what is given, which the page has too. Made anew each time, as it keeps what it once read. */
+  const plain = () => Object.create(StandaloneSwarmMesh.prototype) as StandaloneSwarmMesh;
+  /** What this page chose for files, until localStorage has it from the node. */
+  const chosen = new Map<string, Partial<ReturnType<Mesh['getFilePref']>>>();
+  const watchChoices = (event: StorageEvent) => { if (event.key === null || event.key === StandaloneSwarmMesh.PREFS_KEY) chosen.clear(); };
+  window.addEventListener('storage', watchChoices);
   const unused = (name: string) => () => { throw new Error(`${name} is only in SwarmOS's node`); };
 
   const online = () => read('getPhase') === 'online';
@@ -106,9 +131,7 @@ export function remoteMesh(line: Line): Promise<StandaloneSwarmMesh> {
     stop: () => {
       run(beforeStop, []);
       tells.stop();
-      state = { ...state, getPhase: 'off', getConnectedPeerIds: [], getConnectedPeers: [], getRelayedPeerIds: [], getPeerDetails: [], proven: {}, waiting: {} };
-      emit('onPhaseChange');
-      emit('onPeersChange');
+      goAway();
     },
     setToggle: (key, value) => {
       state.getToggles = { ...read('getToggles'), [key]: value };
@@ -129,15 +152,29 @@ export function remoteMesh(line: Line): Promise<StandaloneSwarmMesh> {
       const peer = (state.getPeerDetails as SwarmPeer[] | undefined)?.find((each) => each.peerId === peerId);
       return peer?.lastPongFor != null && peer.lastPongFor >= since ? peer.avgRttMs : null;
     },
-    getFilePref: (fileId) => plain.getFilePref(fileId),
-    isFileBlocked: (fileId) => plain.isFileBlocked(fileId),
-    isHostFirst: (fileId) => plain.isHostFirst(fileId),
-    computeTrustScore: (stats) => plain.computeTrustScore(stats),
+    getFilePref: (fileId) => ({ ...plain().getFilePref(fileId), ...chosen.get(fileId) }),
+    setFilePref: (fileId, key, value) => {
+      // One file at a time is first.
+      if (key === 'hostFirst' && value) for (const each of chosen.values()) delete each.hostFirst;
+      chosen.set(fileId, { ...chosen.get(fileId), [key]: value });
+      tells.setFilePref(fileId, key, value);
+    },
+    isFileBlocked: (fileId) => { const { paused, ignored } = mesh.getFilePref(fileId); return paused || ignored || plain().isFileBlocked(fileId); },
+    isHostFirst: (fileId) => mesh.getFilePref(fileId).hostFirst,
+    computeTrustScore: (stats) => plain().computeTrustScore(stats),
     // The node knows who answers best, and puts its own pulls in order. The page's order stands for the page's.
     rankPeersBySynapticPath: (peerIds) => [...peerIds],
     // The node has no torrents of its own. Those of the page run in the page, over `send`.
     getTorrentSwarm: () => null,
-    isInAnotherTab: () => false,
+    isInAnotherTab: () => windowLock.isElsewhere(),
+    onTabChange: (handler) => windowLock.subscribe(handler),
+    start: async () => { if (await windowLock.claim()) await call('start', []); },
+    autoStart: async () => { if (await windowLock.claim()) await call('autoStart', []); },
+    useThisTab: async () => {
+      if (!(await windowLock.take())) return;
+      await comeHere();
+      await call('start', []);
+    },
     onBeforeStop: (handler) => { beforeStop.add(handler); return () => { beforeStop.delete(handler); }; },
 
     connectToPeer: (peerId, intent) => attempt('connectToPeer', [peerId, intent], other(peerId)),
@@ -173,14 +210,15 @@ export function remoteMesh(line: Line): Promise<StandaloneSwarmMesh> {
   };
 
   return new Promise((resolve, reject) => {
-    begun = () => resolve(mesh as unknown as StandaloneSwarmMesh);
+    begun = () => {
+      begun = () => {};
+      windowLock.claim().then((mine) => (mine ? comeHere() : undefined)).then(() => resolve(mesh as unknown as StandaloneSwarmMesh), reject);
+    };
     line.onEnd(() => {
       over = true;
       reject(new Error('SwarmOS\'s node does not answer'));
       for (const r of [...open.keys()]) settle(r, { error: 'SwarmOS\'s node does not answer' });
-      state = { ...state, getPhase: 'off', getConnectedPeerIds: [], getConnectedPeers: [], getRelayedPeerIds: [], getPeerDetails: [], proven: {}, waiting: {} };
-      emit('onPhaseChange');
-      emit('onPeersChange');
+      goAway();
     });
   });
 }

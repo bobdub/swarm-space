@@ -6,7 +6,7 @@ export const READ = ['getPhase', 'getPeerId', 'getNodeId', 'getSignalingEndpoint
   'getContentBlockCount', 'getChainSyncProgress', 'isAutoConnectEnabled', 'getLocalTrustScore', 'getAllFileSeederCounts'] as const;
 
 /** Done by the node. The page gets a promise. */
-export const ASK = ['start', 'autoStart', 'useThisTab', 'privateProjectState', 'takePrivateProjectState', 'hydrateProjectsIntoContentStore',
+export const ASK = ['start', 'autoStart', 'privateProjectState', 'takePrivateProjectState', 'hydrateProjectsIntoContentStore',
   'broadcastMarketSnapshot', 'getFileTransferList', 'deleteFile', 'flushStuckTransfers', 'reseedFile', 'ensureManifestAndChunks'] as const;
 
 /** Done by the node, with nothing to hear about it. */
@@ -22,7 +22,7 @@ export const TRY = ['connectToPeer', 'dialViaBus', 'registerPeerConnection', 'pu
 
 /** What the page can listen to. */
 export const HEAR = ['onPhaseChange', 'onPeersChange', 'onLibraryChange', 'onRelayChange', 'onToggleChange', 'onMiningChange', 'onPeerDeparted', 'onContent',
-  'onAlert', 'onTabChange'] as const;
+  'onAlert'] as const;
 
 export type Name<List extends readonly string[]> = List[number];
 
@@ -35,6 +35,8 @@ export interface PeerFacts {
   /** Those the person disconnected. */
   apart: string[];
 }
+/** How it looks where SWARM is not on the mesh: with it switched off, and in a window beside the one that is. */
+export const AWAY = { getPhase: 'off', getConnectedPeerIds: [], getConnectedPeers: [], getRelayedPeerIds: [], getPeerDetails: [], proven: {}, waiting: {} };
 export type MeshState = { [K in Name<typeof READ>]?: unknown } & Partial<PeerFacts>;
 
 export type MeshAsk =
@@ -42,7 +44,9 @@ export type MeshAsk =
   | { do: 'send'; r: number; channel: string; peer: string; payload: unknown }
   /** Which accounts may have it was decided by the page. */
   | { do: 'privateContent'; r: number; kind: 'post' | 'comment'; data: Record<string, unknown>; users: string[] }
-  | { do: 'listen'; channel: string; on: boolean };
+  | { do: 'listen'; channel: string; on: boolean }
+  /** This window is the one on the mesh, or not any more. Until it is, it hears nothing and sends nothing. */
+  | { do: 'here'; r: number; on: boolean };
 
 export type MeshAnswer =
   | { say: 'state'; state: MeshState }

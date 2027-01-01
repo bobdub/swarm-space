@@ -46,7 +46,7 @@ async function serve() {
     status: () => engine.status(),
     account: () => { engine.account(); return {} },
     sharing: async (choice) => { await engine.share(choice ?? {}); return engine.status().sharing },
-  }, { mesh: (line) => serveMesh(line, engine.mesh) })
+  }, { mesh: (line) => serveMesh(line, engine.mesh, engine.attended) })
 
   const stop = () => {
     server.close()

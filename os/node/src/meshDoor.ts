@@ -1,6 +1,8 @@
 // Serves the node's mesh to SWARM's page (src/lib/osNode/remoteMesh.ts). The page speaks as the node and is no peer of its own.
+// Of several windows one is on the mesh at a time (`here`), and the services of SWARM that answer others run in that one. While
+// there is none, the node runs them (engine.ts).
 // It can do what a page does with a mesh of its own, and nothing else: every name is on a list (meshWords.ts).
-import { ASK, HEAR, NUMBERED, READ, TELL, TRY, type MeshAnswer, type MeshAsk, type MeshState, type PeerFacts } from '@/lib/osNode/meshWords'
+import { ASK, AWAY, HEAR, NUMBERED, READ, TELL, TRY, type MeshAnswer, type MeshAsk, type MeshState, type PeerFacts } from '@/lib/osNode/meshWords'
 import { speak, type Line } from '@/lib/osNode/wire'
 import type { StandaloneSwarmMesh } from '@/lib/p2p/swarmMesh.standalone'
 
@@ -8,8 +10,10 @@ import type { StandaloneSwarmMesh } from '@/lib/p2p/swarmMesh.standalone'
 const LOOK_MS = 1_000
 const CALLS = new Set<string>([...ASK, ...TELL, ...TRY, ...NUMBERED])
 
-export function serveMesh(line: Line, mesh: StandaloneSwarmMesh): void {
+/** `attended` is called when this window comes to be the one on the mesh, and when it is not any more. */
+export function serveMesh(line: Line, mesh: StandaloneSwarmMesh, attended: (here: boolean) => void = () => {}): void {
   const said = new Map<string, string>()
+  let here = false
   const channels = new Map<string, () => void>()
   const say = speak<MeshAnswer, MeshAsk>(line, (asked) => { void take(asked) }, (error, unsaid) => {
     if (unsaid?.say === 'result') say({ say: 'result', r: unsaid.r, error: (error as Error).message })
@@ -30,6 +34,7 @@ export function serveMesh(line: Line, mesh: StandaloneSwarmMesh): void {
   const tell = (all = true) => {
     const now: MeshState = { ...facts() }
     for (const name of all ? READ : ['getConnectedPeerIds', 'getRelayedPeerIds'] as const) now[name] = mesh[name]()
+    if (!here) Object.assign(now, AWAY)
     const state: MeshState = {}
     for (const [name, value] of Object.entries(now)) {
       const text = JSON.stringify(value instanceof Map ? [...value] : value) ?? ''
@@ -40,12 +45,19 @@ export function serveMesh(line: Line, mesh: StandaloneSwarmMesh): void {
     if (Object.keys(state).length) say({ say: 'state', state })
   }
 
+  const turn = (on: boolean) => {
+    if (on === here) return
+    here = on
+    attended(here)
+  }
+
   async function take(asked: MeshAsk) {
     if (asked.do === 'listen') {
       const { channel, on } = asked
       if (!on) { channels.get(channel)?.(); channels.delete(channel) }
       else if (!channels.has(channel)) {
         channels.set(channel, mesh.onMessage(channel, (peer, payload) => {
+          if (!here) return
           tell(false)
           say({ say: 'message', channel, peer, payload })
         }))
@@ -54,6 +66,12 @@ export function serveMesh(line: Line, mesh: StandaloneSwarmMesh): void {
     }
     const { r } = asked
     try {
+      if (asked.do === 'here') {
+        turn(asked.on)
+        tell()
+        return say({ say: 'result', r })
+      }
+      if (!here && asked.do !== 'call') throw new Error('SWARM is used in another window')
       if (asked.do === 'send') {
         const value = await mesh.send(asked.channel, asked.peer, asked.payload)
         return say({ say: 'result', r, value, waiting: mesh.getBufferedAmount(asked.peer) })
@@ -74,6 +92,7 @@ export function serveMesh(line: Line, mesh: StandaloneSwarmMesh): void {
   const ends = HEAR.map((name) => (mesh[name] as (handler: (...args: unknown[]) => void) => () => void)((...args) => {
     if (!listening) return
     tell()
+    if (!here) return
     say({ say: 'event', name, args: name === 'onPeerDeparted' || name === 'onContent' || name === 'onAlert' ? args : [] })
   }))
   listening = true
@@ -81,6 +100,7 @@ export function serveMesh(line: Line, mesh: StandaloneSwarmMesh): void {
   const looks = setInterval(tell, LOOK_MS)
   line.onEnd(() => {
     clearInterval(looks)
+    turn(false)
     for (const end of [...ends, ...channels.values()]) end()
     channels.clear()
   })
