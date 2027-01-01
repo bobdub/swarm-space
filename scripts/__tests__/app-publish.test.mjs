@@ -68,7 +68,7 @@ test('the new files take the place of the old, and nothing else changes', async 
   for (const then of hub.seen) {
     for (const name of Object.keys(OLD)) {
       // Only its name is on the way for a moment: the old file is there until all of the new ones have theirs.
-      assert.ok(then[name] ?? then[`old-${name}`], `${name} was gone`);
+      assert.ok(then[name] ?? then[`old-list.json-${name}`], `${name} was gone`);
     }
     if (then['list.json'] === NEW['list.json']) assert.ok(then['a.deb'] === NEW['a.deb'] && then['b.exe'] === NEW['b.exe'], 'the list came before its files');
   }
@@ -98,14 +98,14 @@ test('a file that did not arrive whole replaces nothing', async () => {
   const hub = github(OLD);
   const gh = (...words) => {
     const said = hub.gh(...words);
-    return words[1].includes('assets?') ? JSON.stringify(JSON.parse(said).map((each) => (each.name === 'next-b.exe' ? { ...each, size: 1 } : each))) : said;
+    return words[1].includes('assets?') ? JSON.stringify(JSON.parse(said).map((each) => (each.name === 'next-list.json-b.exe' ? { ...each, size: 1 } : each))) : said;
   };
   await assert.rejects(run({ gh }), /b\.exe did not arrive whole/);
   for (const [name, text] of Object.entries(OLD)) assert.equal(hub.now()[name], text);
 });
 
 test('when the names can not change hands, every old file gets its own back', async () => {
-  for (const stuck of ['old-a.deb', 'a.deb', 'old-b.exe', 'b.exe', 'old-list.json', 'list.json']) {
+  for (const stuck of ['old-list.json-a.deb', 'a.deb', 'old-list.json-b.exe', 'b.exe', 'old-list.json-list.json', 'list.json']) {
     let broken = true;
     const hub = github(OLD, (words, tries) => {
       if (!broken || !renames(words) || words.at(-1) !== `name=${stuck}`) return null;
@@ -121,8 +121,26 @@ test('when the names can not change hands, every old file gets its own back', as
   }
 });
 
-test('what a run that was cut off left is put right first', async () => {
-  const hub = github({ 'old-a.deb': 'old a', 'next-a.deb': 'half', 'b.exe': 'new b', 'old-b.exe': 'old b', 'list.json': 'old list', 'phone.apk': 'phone' }, (words) => (words[0] === 'release' ? 'before' : null));
-  await assert.rejects(run(hub));
-  assert.deepEqual(hub.now(), { 'a.deb': 'old a', 'b.exe': 'new b', 'list.json': 'old list', 'phone.apk': 'phone' });
+test('wherever a run is cut off, the next one puts the old files back together before it does anything else', async () => {
+  let steps = 0;
+  const all = github(OLD, () => void steps++);
+  await run(all);
+  for (let last = 1; last < steps; last++) {
+    let done = 0;
+    let cut = true;
+    const hub = github(OLD, (words) => (cut ? (done++ < last ? null : 'before') : (words[0] === 'release' ? 'before' : null)));
+    await assert.rejects(run(hub)).catch(() => {}); // cut off while it tidies up, a run has done its work
+    const list = hub.now()['list.json'];
+    cut = false;
+    await assert.rejects(run(hub), /Could not upload/);
+    // All old, or all new: never a file that is not the one in the list.
+    assert.deepEqual(hub.now(), list === NEW['list.json'] ? NEW : OLD, `cut off after ${last} of ${steps} steps`);
+  }
+});
+
+test('what another set left is not touched', async () => {
+  const others = { 'old-phone.json-phone.apk': 'old phone', 'next-phone.json-phone.json': 'new list' };
+  const hub = github({ ...OLD, ...others });
+  await run(hub);
+  assert.deepEqual(hub.now(), { ...NEW, ...others });
 });

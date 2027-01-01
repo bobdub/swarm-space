@@ -19,10 +19,6 @@ import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 
-/** A file that is up, and waits for the name it is meant for. */
-const NEXT = 'next-';
-/** The file it takes the place of, until all of them are in theirs. */
-const OLD = 'old-';
 const PAUSES_MS = [2_000, 10_000, 30_000];
 
 const realGh = (...words) => execFileSync('gh', words, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 26 });
@@ -30,6 +26,12 @@ const realGh = (...words) => execFileSync('gh', words, { encoding: 'utf8', stdio
 export async function publish(release, files, { gh = realGh, pause = sleep, say = console.log, repo = process.env.GH_REPO } = {}) {
   const names = files.map((file) => path.basename(file));
   if (!files.length || new Set(names).size !== names.length) throw new Error('Give files, each with a name of its own.');
+  // Files belong together by their list: several sets can be on one release, such as those for computers and for Android.
+  const list = names.at(-1);
+  /** A file that is up, and waits for the name it is meant for. */
+  const NEXT = `next-${list}-`;
+  /** The file it takes the place of, until all of them are in theirs. */
+  const OLD = `old-${list}-`;
 
   /** GitHub fails now and then, and may have done what it was asked all the same. So `work` has to bear being done twice. */
   const insist = async (what, work) => {
@@ -64,15 +66,22 @@ export async function publish(release, files, { gh = realGh, pause = sleep, say 
     }
   });
 
-  // What a run that was cut off left behind. An old file whose name is free is the download: it gets its name back.
-  for (const [name, asset] of await look()) {
-    if (name.startsWith(NEXT)) await remove(asset);
-    else if (name.startsWith(OLD)) {
-      const own = name.slice(OLD.length);
-      if ((await look()).has(own)) await remove(asset);
-      else await rename(asset, own);
+  // What a run of this set that was cut off left behind. The list is the last to change hands: while the new one still
+  // waits, the others are not all in place, and every old file gets its name back. It is also the last to be removed, so
+  // that this can be cut off too.
+  const left = await look();
+  const unfinished = left.has(NEXT + list);
+  for (const [name, asset] of left) {
+    if (!name.startsWith(OLD)) continue;
+    const own = name.slice(OLD.length);
+    if (!unfinished) await remove(asset);
+    else {
+      if (left.has(own)) await rename(left.get(own), NEXT + own);
+      await rename(asset, own);
     }
   }
+  const waits = [...await look()].filter(([name]) => name.startsWith(NEXT)).sort(([a], [b]) => (a === NEXT + list) - (b === NEXT + list));
+  for (const [, asset] of waits) await remove(asset);
 
   // gh names a file on the release as it is named here.
   const folder = mkdtempSync(path.join(tmpdir(), 'publish-'));
