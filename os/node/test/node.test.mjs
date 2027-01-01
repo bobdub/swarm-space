@@ -154,12 +154,14 @@ test('a page is a window on the node: it is the same person, and hears, says and
   await dans.say('keep', { id: 'song', n: 2 })
   await dans.say('share')
 
-  assert.equal(online.attended, false)
+  assert.deepEqual([online.attended, online.sharing.out], [false, true])
   const window = page(eve)
   const seen = await window.say('look')
   assert.equal(seen.me, online.peer)
   // While it is open, it has the services that answer others.
-  assert.equal(swarmos.ask('status').attended, true)
+  // And its files are shared as in any browser, whatever was chosen for the time without a window.
+  const open = swarmos.ask('status')
+  assert.deepEqual([open.attended, open.sharing.out, open.sharing.on], [true, false, false])
   assert.deepEqual([seen.phase, seen.stats, seen.server, seen.seeders, seen.linked], ['online', 'online', '127.0.0.1', true, []])
 
   // It links, and both sides know who the other is. To Dan, the page and the node are one.
@@ -193,7 +195,7 @@ test('a page is a window on the node: it is the same person, and hears, says and
   assert.equal((await second.say('look')).me, online.peer)
   assert.equal(await second.say('block', { to: his.peer }), true)
   await second.close()
-  await until(() => swarmos.ask('status').attended === false)
+  await until(() => { const s = swarmos.ask('status'); return !s.attended && s.sharing.out })
   await dans.stop()
   await swarmos.stop()
 })

@@ -43,6 +43,12 @@ const openKeys: OpenKeys = async (keys) => {
   } finally { history.replaceState(null, ''); }
 };
 
+/** What the person chose to share while no window is open: the browser's as long as the account moves, and the node's after that. */
+async function sharing(choice?: object): Promise<{ on: unknown; speed: unknown; data: unknown } | null> {
+  const res = await fetch('/?local=sharing', choice ? { method: 'POST', body: JSON.stringify(choice) } : { cache: 'no-store' });
+  return res.ok ? res.json() : null;
+}
+
 /** The person said yes to having the account in SwarmOS. Then this page brings it there, and comes back as the node's window. */
 async function bring(url: string, root: HTMLElement): Promise<void> {
   const show = (...lines: string[]) => root.replaceChildren(...lines.map((text) => Object.assign(document.createElement('p'), { textContent: text })));
@@ -60,7 +66,9 @@ async function bring(url: string, root: HTMLElement): Promise<void> {
         openKeys,
         tell: (share) => show(`Your account is moving to SwarmOS: ${Math.floor(share * 100)}%`, 'Leave the computer on. What the browser has stays as it is.'),
       });
+      const chosen = await sharing();
       if (!await tellNode({ moved: records })) throw new Error('SwarmOS did not take it');
+      if (chosen) await sharing({ on: chosen.on, speed: chosen.speed, data: chosen.data }).catch(() => null);
     } catch (error) {
       console.error('[swarmos] The account was not moved:', error);
       await tellNode({ moved: null });

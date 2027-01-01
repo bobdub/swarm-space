@@ -24,8 +24,9 @@ class Sharing {
   constructor() {
     try { this.take(fs.readFileSync(this.file, 'utf8')) } catch { /* nothing was chosen yet */ }
   }
-  /** `out`: there is no window here, so the limits always count. */
-  offer() { return { ...this.choice, out: true, node: true } }
+  /** No window is open. While one is, files are shared as in any browser, and the choice and its limits don't count. */
+  out = true
+  offer() { return { ...this.choice, out: this.out, node: true } }
   take(body: string) {
     let said: Partial<SharingChoice> | null
     try { said = JSON.parse(body) } catch { return null }
@@ -50,7 +51,8 @@ class Account extends NodeAccount {
 /** Starts all of it. SWARM is joined once there is an account, and never as a guest. */
 export async function startEngine() {
   answer('account', new Account())
-  answer('sharing', new Sharing())
+  const sharing = new Sharing()
+  answer('sharing', sharing)
   await startBackgroundSharing()
   const mesh = getSwarmMeshStandalone()
 
@@ -84,6 +86,8 @@ export async function startEngine() {
     /** A window came to be on the mesh, or left it. */
     attended(here: boolean) {
       windows += here ? 1 : -1
+      sharing.out = windows === 0
+      window.dispatchEvent(new CustomEvent('swarm:sharing', { detail: sharing.offer() }))
       serve()
     },
     /** Asks again whether the set-up left an account to make. */
