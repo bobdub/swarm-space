@@ -376,6 +376,9 @@ seconds later, once that is settled.
   state in presence (`rv`, beside the boats'), with where each person stands aboard (`rd`); the others work out
   where she is on the shared clock. The latest `e` (epoch) wins. Everyone who knows where she is passes it on,
   so she outlives her pilot. It runs after each physics tick and moves everyone aboard as one rigid piece.
+- News of a crewmate arrives between two physics ticks, when the frame has already moved on. `hear` puts them down at the
+  Earth's pose of the last tick (`placing`), because the next tick reads their place at that pose. With the newer pose they
+  fell out of the ship in space, so nobody saw them and no task paid (fixed 2 January 2027).
 - She is drawn part way between two physics ticks, exactly as bodies are (`renderBlend` in `uqrcPhysics.ts`).
   Draw anything aboard inside her group or it will shake at speed.
 - `src/lib/raven/ship/crew.ts`: who has the seven places, the posts and the bunks, settled the same way on every
