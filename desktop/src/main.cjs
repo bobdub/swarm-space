@@ -9,8 +9,9 @@ const { LocalServices } = require('./localServices.cjs')
 const { SignalingServers, findDoors } = require('./signalingServers.cjs')
 const { NodeAccount } = require('./nodeAccount.cjs')
 const { asks, becomeNode } = require('./nodeMode.cjs')
+const { SharingService } = require('./keepSharing.cjs')
 const swarmos = require('./swarmosLink.cjs')
-const { SwarmWindow, connectLibrary, connectSite, everyWindow, runningPage, showAnyWindow, windowOfPage } = require('./browserWindow.cjs')
+const { SwarmWindow, connectLibrary, connectSite, everyWindow, outOfSight, runningPage, showAnyWindow, windowOfPage } = require('./browserWindow.cjs')
 const { getLibrary } = require('./library.cjs')
 const { appMenu } = require('./menus.cjs')
 const { SiteSandbox } = require('./siteSandbox.cjs')
@@ -131,7 +132,7 @@ async function start({ links, wanted }) {
     bundledDir: app.isPackaged ? path.join(process.resourcesPath, 'web') : path.join(__dirname, '../../dist'),
     savedDir: path.join(app.getPath('userData'), 'offline-copy'),
     version: app.getVersion(),
-    services: new LocalServices({ 'mintme-bridge': new MintMeBridge({ origin: APP_ORIGIN }), signaling: nearby, 'publishing-desk': desk, account: new NodeAccount() }),
+    services: new LocalServices({ 'mintme-bridge': new MintMeBridge({ origin: APP_ORIGIN }), signaling: nearby, 'publishing-desk': desk, account: new NodeAccount(), sharing: new SharingService(outOfSight) }),
     swarmos
   })
   guardPermissions(ses)

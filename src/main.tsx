@@ -7,6 +7,7 @@ import { canonicalRecoverHref } from "./lib/backup/recoveryVault";
 import { hasPendingAccountWipe } from "./lib/account/localWipe";
 import { finishPendingAccountWipe } from "./lib/account/pendingWipe";
 import { ensureSessionRestore } from "./lib/session/sessionStore";
+import { startBackgroundSharing } from "./lib/p2p/backgroundSharing";
 
 // Invite links wrapped by hash routers or share services (`/#/connect#peer-…`,
 // `/connect?peer=peer-…`) are rewritten to the canonical `/connect#peer-…`
@@ -21,6 +22,9 @@ try {
 // A Delete Account retry reloads into this branch: finish the wipe before the
 // app mounts or any service opens a database, and start nothing else.
 const pendingAccountWipe = hasPendingAccountWipe();
+
+// Before the mesh starts: nothing is shared until Swarm Browser said whether a window is open.
+void startBackgroundSharing();
 
 // Render immediately — defer all background services to idle time
 if (pendingAccountWipe) void finishPendingAccountWipe(document.getElementById("root")!);

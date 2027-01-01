@@ -21,6 +21,7 @@ import { MeshRelayLink } from './meshRelayLink';
 import { fitsRelay, isRelayableMessage, RelayPresenceThrottle, summarizeCandidatePairs, type StallDiagnosis } from './meshRelayPolicy';
 import { isPublicWalletAddress } from '@/lib/uqrc/namespaceIdentity';
 import { FUTURE_LIMIT_MS, getChainMark, planCatchup, saveChainMark, type ChainMark } from '@/lib/blockchain/chainCatchup';
+import { minesNow, sharesFiles, waitToShare } from './backgroundSharing';
 import { KeptApart, type DialIntent } from './keptApart';
 import { localSignalingEndpoint, resolveSignalingEndpoints, signalingAnswers, SignalingEndpointRotation, type SignalingEndpoint } from './signalingEndpoints';
 import { networkNow, recordPeerClockSample } from '@/lib/time/networkClock';
@@ -1420,6 +1421,8 @@ export class StandaloneSwarmMesh {
         return;
       }
 
+      if (!minesNow()) return;
+
       // ── CREATOR Proof: Check content activity ──
       let isHollow = true;
       let contentMultiplier = 1.0;
@@ -1607,7 +1610,7 @@ export class StandaloneSwarmMesh {
       const wait = msUntilSpot(spotIndex(signer.userId, chain.getVoters()), networkNow());
       if (wait > 0) {
         await new Promise((resolve) => setTimeout(resolve, wait));
-        if (this.phase !== 'online' || !this.toggles.mining) return;
+        if (this.phase !== 'online' || !this.toggles.mining || !minesNow()) return;
         if (!beatIsFree(chain.getLatestBlock(), networkNow())) return;
       }
       // Never mine a block no peer will hear about: offline or alone, no block.
@@ -7894,7 +7897,7 @@ export class StandaloneSwarmMesh {
    * that we can now seed it — enabling auto-seeding.
    */
   private announceSeeding(manifestId: string): void {
-    if (isManifestUnsupported(manifestId) || isContentBurned(manifestId)) return;
+    if (isManifestUnsupported(manifestId) || isContentBurned(manifestId) || !sharesFiles()) return;
     // Track ourselves as a seeder
     if (!this.fileSeeders.has(manifestId)) {
       this.fileSeeders.set(manifestId, new Set());
@@ -8015,7 +8018,8 @@ export class StandaloneSwarmMesh {
       return;
     }
 
-    const chunk = isChunkUnsupported(chunkRef) ? null : await this.getChunkFromDB(chunkRef);
+    let chunk = isChunkUnsupported(chunkRef) || !sharesFiles() ? null : await this.getChunkFromDB(chunkRef);
+    if (chunk && !(await waitToShare(typeof chunk.cipher === 'string' ? chunk.cipher.length : 0))) chunk = null;
     const conn = this.connections.get(fromPeerId);
     if (!conn) {
       return;

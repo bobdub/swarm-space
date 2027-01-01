@@ -3,6 +3,7 @@ import { useAuthReady } from "@/hooks/useAuthReady";
 import { WALLET_LOCK_EVENT } from "@/lib/auth";
 import { isGuestUser } from "@/lib/preview/guestAccess";
 import { getMintMeMinerEndpoint, getMintMeMinerEnabled, onMintMeMinerEnabledChange } from "@/lib/mining/mintmeMinerPreference";
+import { minesNow, onSharingChange } from "@/lib/p2p/backgroundSharing";
 import { getSharedMintMeBridge, MintMeBridgeSharing, onSharedMintMeBridgeChange, shareableMintMeBridgeUrl } from "@/lib/mining/mintmeSharedBridge";
 
 /** Wait before trying again after the bridge or pool drops the connection. */
@@ -40,6 +41,7 @@ export function MintMeMiningService() {
       };
       const reconcile = () => {
         if (!getMintMeMinerEnabled()) { attemptedContext = ""; miner.stop("off"); return; }
+        if (!minesNow()) { attemptedContext = ""; miner.stop("needs-mesh", "Paused while Swarm Browser is closed."); return; }
         // The user's own server comes first, then a bridge shared by a connected peer.
         const ownBridge = getMintMeMinerEndpoint();
         const shared = ownBridge ? null : getSharedMintMeBridge();
@@ -76,7 +78,7 @@ export function MintMeMiningService() {
           if (status !== "error") { window.clearTimeout(retry); retry = undefined; }
           else retry ??= window.setTimeout(() => { retry = undefined; attemptedContext = ""; reconcile(); }, RETRY_MS);
         }),
-        onSharedMintMeBridgeChange(reconcile),
+        onSharedMintMeBridgeChange(reconcile), onSharingChange(reconcile),
         mesh.onPeersChange(() => { sharing.peersChanged(); reconcile(); }), mesh.onPhaseChange(reconcile), onMintMeMinerEnabledChange(reconcile),
         serverStore.subscribePersonalServers(() => { share(); reconcile(); }),
       ];

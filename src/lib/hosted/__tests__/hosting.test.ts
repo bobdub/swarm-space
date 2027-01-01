@@ -8,6 +8,8 @@ vi.mock('@/lib/p2p/nodeIdentity', () => ({ loadOrCreateNodeId: () => 'host' }));
 vi.mock('@/lib/sites/siteStore', () => ({
   hydrateSites: async () => {}, headOf: () => m.head, getSite: async () => m.head && { head: m.head, content: m.content },
 }));
+const share = vi.hoisted(() => ({ files: vi.fn(() => true), wait: vi.fn(async (_what: number | string) => true) }));
+vi.mock('@/lib/p2p/backgroundSharing', () => ({ sharesFiles: share.files, waitToShare: share.wait }));
 vi.mock('../pageVault', () => ({ award: m.award, settleWins: async () => {}, vaultNotice: async () => null }));
 
 const { attachHostedHost, ownMesh } = await import('../hostedHost');
@@ -94,6 +96,33 @@ it('sends the view and the answers, never the rules or the state', async () => {
   await until(() => expect(v.getState().result).toMatchObject({ show: 'Heard', won: false }));
   expect(m.award).not.toHaveBeenCalled();
   expect(link.wire.filter((w) => w.from === 'peer-host').map((w) => w.text).join()).not.toContain(SECRET);
+});
+
+it('sends the page only while files are shared, and lets moves and the author’s own visit through', async () => {
+  share.files.mockReturnValue(false);
+  share.wait.mockResolvedValue(false);
+  try {
+    const v = visit();
+    await until(() => expect(v.getState()).toMatchObject({ status: 'closed', view: null }));
+    expect(calls).not.toHaveBeenCalled();
+    expect(link.wire.some((w) => w.text.includes('Say the word'))).toBe(false);
+
+    const own = new HostedVisit({ address: PAGE, authorId: AUTHOR, hostPeerId: 'here' }, ownMesh(AUTHOR));
+    stops.push(() => own.stop());
+    own.start();
+    await until(() => expect(own.getState().status).toBe('live'));
+
+    share.wait.mockResolvedValue(true);
+    await vi.waitFor(() => expect(v.getState().status).toBe('live'), { timeout: 5_000 });
+    expect(share.wait).toHaveBeenLastCalledWith(JSON.stringify(VIEW), expect.any(Number));
+    share.wait.mockClear().mockResolvedValue(false);
+    v.input(JSON.stringify('hello'));
+    await until(() => expect(v.getState().result).toMatchObject({ show: 'Heard' }));
+    expect(share.wait).not.toHaveBeenCalled();
+  } finally {
+    share.files.mockReturnValue(true);
+    share.wait.mockResolvedValue(true);
+  }
 });
 
 it('pays the account proven on the link, whatever the message says', async () => {

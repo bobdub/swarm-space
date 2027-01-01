@@ -3,7 +3,6 @@
 const path = require('node:path')
 const { BrowserWindow, Menu, app, clipboard } = require('electron')
 const { keepsSharing, setKeepsSharing } = require('./keepSharing.cjs')
-const { isNode } = require('./nodeMode.cjs')
 const { barAtBottom, setBarAtBottom } = require('./barPlace.cjs')
 const { getAppUpdate } = require('./appUpdate.cjs')
 const { hasOtherCopy, otherCopyLabel, switchCopy } = require('./move/otherCopy.cjs')
@@ -47,8 +46,7 @@ const moreItems = (open, getNewest) => [
   { label: 'Publishing Desk', click: showDesk },
   { label: 'Settings', click: () => open('/settings') },
   choice('bar-at-bottom', 'Address bar at the bottom', barAtBottom(), setBarAtBottom),
-  // SwarmOS's node goes on in any case.
-  ...(isNode() ? [] : [choice('keep-sharing', 'Keep sharing pinned sites when closed', keepsSharing(), setKeepsSharing)]),
+  choice('keep-sharing', 'Keep sharing files and sites when closed', keepsSharing(), setKeepsSharing),
   { label: 'SWARM servers', click: () => showSignalingServers(new SignalingServers(path.join(app.getPath('userData'), 'signaling-servers.json')), BrowserWindow.getFocusedWindow()) },
   { type: 'separator' },
   { label: 'Terms of Service', click: () => open('/terms') },

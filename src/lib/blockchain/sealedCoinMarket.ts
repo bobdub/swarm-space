@@ -10,6 +10,7 @@
  * What travels is what is engraved: text, details and pointers to files, never
  * file keys. The files themselves come from the swarm, as for any post.
  */
+import { waitToShare } from "@/lib/p2p/backgroundSharing";
 import { networkNow } from "@/lib/time/networkClock";
 import { networkIso } from "@/lib/time/networkStamp";
 import { getCachedPrivateKey, getCurrentUser } from "../auth";
@@ -357,6 +358,11 @@ function askPeers(saleId: string, except?: string): void {
   }
 }
 
+/** A coin's data is sent as files are. Who gets nothing asks again. */
+async function hand(peerId: string, parcel: Parcel): Promise<void> {
+  if (await waitToShare(JSON.stringify(parcel))) await transport?.send(SEALED_COIN_CHANNEL, peerId, parcel);
+}
+
 export async function onSealedCoinMessage(peerId: string, payload: unknown): Promise<void> {
   const m = payload as Message | null;
   if (typeof m?.saleId !== "string" || (m.t !== "want" && m.t !== "coin")) return;
@@ -371,7 +377,7 @@ export async function onSealedCoinMessage(peerId: string, payload: unknown): Pro
     const coin = sale.seller === userId ? await get<SwarmCoin>(COINS, sale.coinId) : undefined;
     const parcel: Parcel | undefined = coin?.vaultAddress === escrowOf(sale.id) && coin.payloadEntries
       ? { t: "coin", saleId: sale.id, entries: coin.payloadEntries, sealedAt: coin.creatorProof?.sealedAt } : passing.get(sale.id);
-    if (parcel) { await transport?.send(SEALED_COIN_CHANNEL, peerId, parcel); return; }
+    if (parcel) { await hand(peerId, parcel); return; }
     waiting.set(sale.id, (waiting.get(sale.id) ?? new Set()).add(peerId));
     // Asked once in a while however many ask, so a question never circles.
     if (Date.now() - (askedAt.get(sale.id) ?? 0) < ASK_AGAIN_MS) return;
@@ -391,7 +397,7 @@ export async function onSealedCoinMessage(peerId: string, payload: unknown): Pro
     waiting.delete(sale.id);
     passing.set(sale.id, m);
     if (passing.size > MAX_PASSING) passing.delete(passing.keys().next().value!);
-    for (const asker of askers) if (asker !== peerId) await transport?.send(SEALED_COIN_CHANNEL, asker, m);
+    for (const asker of askers) if (asker !== peerId) await hand(asker, m);
   }
   if (!userId || sale.buyer !== userId) return;
   const coinId = boughtCoinId(sale.id);

@@ -145,6 +145,10 @@ export type MediaCoinOfferReply = "accept" | "already-held" | "refused";
 export interface MeshTransportAdapter {
   send(channel: string, peerId: string, payload: unknown): Promise<boolean>;
   broadcast(channel: string, payload: unknown): void;
+  /** As TorrentSwarm's: nothing leaves while no window is open, unless the person chose it. */
+  sharesFiles?(): boolean;
+  /** Waits for a piece's turn. False when it may not leave. */
+  waitToShare?(bytes: number): Promise<boolean>;
   onMessage(channel: string, handler: (peerId: string, payload: unknown) => void): () => void;
   getConnectedPeerIds(): string[];
   /** Bytes queued on the link to a peer; the sender waits while it is high. */
@@ -727,7 +731,7 @@ export class MediaCoinEngine {
 
   private async sendCoin(coinId: string, route: MediaCoinRoute, peerId: string): Promise<SendOutcome> {
     const manifest = this.coins.get(coinId);
-    if (!manifest) return "failed";
+    if (!manifest || !(this.transport.sharesFiles?.() ?? true)) return "failed";
     const root = manifest.merkleRoot;
     const offerId = genId("offer");
     const offer: OfferPayload = {
@@ -775,6 +779,7 @@ export class MediaCoinEngine {
         if (!(await this.waitForBuffer(peerId))) return "failed";
         const data = await this.store.getChunk(root, i);
         if (data == null) return "failed";
+        if (!(await (this.transport.waitToShare?.(data.length) ?? true))) return "failed";
         inflight.add(i);
         if (!(await this.send(peerId, "coin-chunk", coinId, { offerId, merkleRoot: root, index: i, data }))) return "failed";
         this.emitTransfer(root, peerId, "out", acked.size + inflight.size, manifest.totalChunks);
