@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "description": "SWARM's own engine as a program of SwarmOS, without a browser",
   "type": "module",
-  "engines": { "node": ">=22.13" },
+  "engines": { "node": ">=22.16" },
   "scripts": {
     "build": "node build.mjs",
     "test": "node build.mjs --test && node --test --test-concurrency=1 test/*.test.mjs"
