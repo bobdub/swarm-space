@@ -61,6 +61,7 @@ import { Autopilot, decodeAutoTo, sameTo, type AutoTo, type PilotInput } from '.
 import { CREWLESS_S, STORE_KEY, ShipAnchor, decodeAnchor, lastOnline, type AnchorWire } from './anchor';
 import { BobCat, type CatWire } from './bobCat';
 import { CrewCalendar, type CalendarWire } from './crewCalendar';
+import { CrewTasks, type TasksWire } from './crewTasks';
 import { StewPot, type PotWire } from './stewPot';
 import { isOnlinePlay } from '@/lib/world/playMode';
 import { SUPPLIES, Supplies, type SuppliesWire, type SupplyId } from './supplies';
@@ -506,7 +507,7 @@ export interface DrawnPose { origin: Vec3; up: Vec3; heading: Vec3; starboard: V
 const lerp = (a: Vec3, b: Vec3, k: number): Vec3 => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 
 /** What a player's presence says of her. `rm`: where they walk on the Moon; `rw`: which planet they walk on, and where. */
-interface RavenPresence { rv?: RavenWire; rd?: AboardWire & Partial<CrewWire>; rc?: Course; rk?: PotWire; rb?: CatWire; rn?: CalendarWire; ra?: SuppliesWire; rg?: AnchorWire; rm?: Vec3; rw?: { k: WorldId; p: Vec3 } }
+interface RavenPresence { rv?: RavenWire; rd?: AboardWire & Partial<CrewWire>; rc?: Course; rk?: PotWire; rb?: CatWire; rn?: CalendarWire; rt?: TasksWire; ra?: SuppliesWire; rg?: AnchorWire; rm?: Vec3; rw?: { k: WorldId; p: Vec3 } }
 
 export class RavenFlight {
   readonly berth: Berth;
@@ -576,6 +577,8 @@ export class RavenFlight {
   readonly pot = new StewPot();
   /** The calendar on the galley wall. */
   readonly calendar = new CrewCalendar();
+  /** The day's tasks the crew have done between them. */
+  readonly tasks = new CrewTasks();
   /** Her air, power and heat. */
   readonly supplies = new Supplies();
   private readonly anchor = new ShipAnchor();
@@ -961,7 +964,7 @@ export class RavenFlight {
   // ── The network ───────────────────────────────────────────────────
 
   /** What to put in this player's presence. */
-  presence(): RavenPresence | undefined {
+  presence(now = getEarthPoseTime()): RavenPresence | undefined {
     const w = this.wire;
     if (!w && !this.self && !this.walk) return undefined;
     const out: RavenPresence = {};
@@ -982,8 +985,11 @@ export class RavenFlight {
       if (pot) out.rk = pot;
       const cat = this.cat.wire();
       if (cat) out.rb = cat;
-      const page = this.calendar.wire(getEarthPoseTime());
+      const page = this.calendar.wire(now);
       if (page) out.rn = page;
+      const since = this.voyage();
+      const tasks = since === null ? null : this.tasks.wire(since, now);
+      if (tasks) out.rt = tasks;
     }
     return out;
   }
@@ -998,7 +1004,7 @@ export class RavenFlight {
    * Returns the world position to draw them at when they are. `from` is their peer id.
    */
   hear(raw: unknown, now = getEarthPoseTime(), from?: string): [number, number, number] | null {
-    const { rv, rd, rb, rc, rk, rn, ra, rg, rm, rw } = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+    const { rv, rd, rb, rc, rk, rn, rt, ra, rg, rm, rw } = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
     if (from) {
       this.crew.hear(from, rd, rc, now);
       this.heardAt.set(from, now);
@@ -1010,6 +1016,7 @@ export class RavenFlight {
     if (!raw || typeof raw !== 'object') return null;
     const w = decodeRaven(rv, now);
     if (w && (!this.wire || newer(w, this.wire)) && (!w.o || now - w.t < HOME_NEWS_S)) this.take(w, now);
+    this.tasks.hear(rt, this.voyage(), now);
     const wasDown = this.anchored();
     this.anchor.hear(rg, now);
     if (this.anchored() !== wasDown) this.emit();

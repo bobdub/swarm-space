@@ -3,7 +3,9 @@
  * day, and what there is to eat. It begins for everyone aboard when a pilot
  * takes the controls. Each player's own day is kept on their own device.
  * Three of the tasks keep the ship fit to live in (`supplies.ts`), and with a
- * crewmate aboard they pay Credits (`purse.ts`). The morning check-in
+ * crewmate aboard they pay Credits (`purse.ts`). A task that any of the crew
+ * did is ticked for everyone aboard (`crewTasks.ts`), but only your own work
+ * pays you, and you may still do it yourself. The morning check-in
  * on the bridge is a reward for being there, beside the seven.
  *
  * The hours are the world's own, wherever she flies: the sun over the
@@ -102,6 +104,10 @@ export interface ShipDay {
   since: number;
   day: number;
   done: TaskId[];
+  /** What the crew have done of the seven, you included: it ticks the list and counts for the day's goal. */
+  crew: TaskId[];
+  /** A crewmate finished the list, and your story has not moved on for it yet. Kept past midnight and a reload. */
+  owed: boolean;
   /** Day of the last meal from the ship's stores, and how many you have had. */
   served: number;
   meals: number;
@@ -112,7 +118,7 @@ export interface ShipDay {
 }
 
 export function freshDay(since: number, day: number): ShipDay {
-  return { since, day, done: [], served: 0, meals: 0, slept: 0, dawns: 0 };
+  return { since, day, done: [], crew: [], owed: false, served: 0, meals: 0, slept: 0, dawns: 0 };
 }
 
 /** The day as it stands at `now`: a new voyage or a new day starts clean, but for an hour's sleep begun and not finished. */
@@ -120,7 +126,7 @@ export function rollShipDay(d: ShipDay | null, since: number, now: number): Ship
   const day = dayAboard(since, now);
   if (!d || d.since !== since) return freshDay(since, day);
   if (d.day === day) return d;
-  return { ...d, day, done: [], slept: day === d.day + 1 && !d.done.includes('sleep') ? d.slept : 0 };
+  return { ...d, day, done: [], crew: [], slept: day === d.day + 1 && !d.done.includes('sleep') ? d.slept : 0 };
 }
 
 export type TaskState = 'done' | 'open' | 'later' | 'missed';
@@ -142,19 +148,26 @@ export function taskState(d: ShipDay, id: TaskId, part: DayPart): TaskState {
   }
 }
 
+/** The same for the crew's list: done when any of them did it. */
+export const listState = (d: ShipDay, id: TaskId, part: DayPart): TaskState => (d.crew.includes(id) ? 'done' : taskState(d, id, part));
+/** Is every task of the day done, by one or another of the crew? */
+export const allDone = (d: ShipDay): boolean => TASKS.every((t) => d.done.includes(t.id) || d.crew.includes(t.id));
+
 /** Is there a meal from the ship's stores for you today? */
 export const shipMealToday = (d: ShipDay): boolean => d.meals < SHIP_MEALS && d.served !== d.day;
 /** Ship's meals still to come, today's included. */
 export const shipMealsLeft = (d: ShipDay): number => Math.max(0, SHIP_MEALS - d.meals);
 
-const isTask = (x: unknown): x is TaskId => x === CHECK_IN.id || TASKS.some((t) => t.id === x);
+/** One of the seven, which the crew share. The morning check-in is each player's own. */
+export const isGoalTask = (x: unknown): x is TaskId => TASKS.some((t) => t.id === x);
+const isTask = (x: unknown): x is TaskId => x === CHECK_IN.id || isGoalTask(x);
 const isNum = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
 
 function parse(raw: string | null): ShipDay | null {
   try {
     const d = JSON.parse(raw ?? 'null') as Partial<ShipDay> | null;
     if (!d || !isNum(d.since) || !isNum(d.day) || !isNum(d.served) || !isNum(d.meals) || !isNum(d.slept) || !Array.isArray(d.done)) return null;
-    return { since: d.since, day: d.day, served: d.served, meals: d.meals, slept: d.slept, dawns: isNum(d.dawns) ? d.dawns : 0, done: d.done.filter(isTask) };
+    return { since: d.since, day: d.day, served: d.served, meals: d.meals, slept: d.slept, dawns: isNum(d.dawns) ? d.dawns : 0, done: d.done.filter(isTask), crew: Array.isArray(d.crew) ? d.crew.filter(isGoalTask) : [], owed: d.owed === true };
   } catch {
     return null;
   }
@@ -167,7 +180,8 @@ export class ShipDayLog {
   private state: ShipDay | null;
   private listeners = new Set<() => void>();
   private key: string | null;
-  private doers = new Set<(task: TaskId, now: number) => void>();
+  private doers = new Set<(task: TaskId, now: number, last: boolean) => void>();
+  private finishers = new Set<() => boolean>();
   private seen: number | null = null;
 
   constructor(userId: string | null) {
@@ -181,11 +195,33 @@ export class ShipDayLog {
     return () => { this.listeners.delete(fn); };
   };
 
-  /** Called each time a task is done in its proper time. */
-  onDone = (fn: (task: TaskId, now: number) => void): (() => void) => {
+  /** Called each time you do a task in its proper time. `last`: it was the one that finished the crew's list. */
+  onDone = (fn: (task: TaskId, now: number, last: boolean) => void): (() => void) => {
     this.doers.add(fn);
     return () => { this.doers.delete(fn); };
   };
+
+  /**
+   * Called when a crewmate's work finishes the list. Return false when you cannot
+   * take it in yet (the voyage is still loading): it is asked again at each look.
+   */
+  onCrewFinished = (fn: () => boolean): (() => void) => {
+    this.finishers.add(fn);
+    return () => { this.finishers.delete(fn); };
+  };
+
+  /** What the crew have done today, at each look. */
+  share(tasks: readonly TaskId[]): void {
+    const d = this.state;
+    const fresh = d ? tasks.filter((t) => isGoalTask(t) && !d.crew.includes(t)) : [];
+    if (d && fresh.length) {
+      const next = { ...d, crew: [...d.crew, ...fresh] };
+      this.set({ ...next, owed: d.owed || (!allDone(d) && allDone(next)) });
+    }
+    if (!this.state?.owed) return;
+    const taken = [...this.finishers].map((fn) => fn()).some(Boolean);
+    if (taken) this.set({ ...this.state, owed: false });
+  }
 
   private set(next: ShipDay): void {
     if (next === this.state) return;
@@ -214,8 +250,10 @@ export class ShipDayLog {
   complete(task: TaskId, now: number): boolean {
     const d = this.state;
     if (!d || getLife().ghost || taskState(d, task, shipClock(now).part) !== 'open') return false;
+    const was = allDone(d);
     this.set({ ...d, done: [...d.done, task] });
-    this.doers.forEach((fn) => fn(task, now));
+    const last = !was && allDone(this.state!);
+    this.doers.forEach((fn) => fn(task, now, last));
     return true;
   }
 

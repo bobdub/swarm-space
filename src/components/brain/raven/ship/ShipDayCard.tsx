@@ -10,7 +10,7 @@ import { getEarthPoseTime } from '@/lib/brain/earth';
 import { inCompany, type RavenFlight } from '@/lib/raven/ship/flight';
 import { TASK_PAY } from '@/lib/raven/ship/purse';
 import { SUPPLIES, SUPPLY_LOW } from '@/lib/raven/ship/supplies';
-import { CHECK_IN, SLEEP_S, TASKS, shipClock, shipMealsLeft, taskState, type ShipClock, type ShipDayLog } from '@/lib/raven/ship/shipDay';
+import { CHECK_IN, SLEEP_S, TASKS, shipClock, shipMealsLeft, listState, taskState, type ShipClock, type ShipDayLog } from '@/lib/raven/ship/shipDay';
 import { totalCookedServings } from '@/lib/world/cooking';
 
 const STEP_MIN = 10;
@@ -58,7 +58,7 @@ export function ShipDayCard({ raven, day, guest, open, onToggle }: { raven: Rave
   }, [raven, day]);
 
   if (!shown || !today) return null;
-  const done = TASKS.filter((t) => today.done.includes(t.id)).length;
+  const done = TASKS.filter((t) => listState(today, t.id, clock.part) === 'done').length;
   const food = shipMealsLeft(today) + bowls + bag;
   const low = [
     ...SUPPLIES.filter((_, i) => levels[i] <= SUPPLY_LOW * 100).map((s) => `${s.name} ${levels[SUPPLIES.indexOf(s)]}%`),
@@ -101,7 +101,8 @@ export function ShipDayCard({ raven, day, guest, open, onToggle }: { raven: Rave
           <ul className="space-y-1.5">
             {[CHECK_IN, ...TASKS].map((t) => {
               const state = taskState(today, t.id, clock.part);
-              const did = state === 'done';
+              const did = listState(today, t.id, clock.part) === 'done';
+              const crewDid = did && state !== 'done';
               const asleep = t.id === 'sleep' && today.slept > 0;
               return (
                 <li key={t.id} className="flex items-start gap-2">
@@ -110,14 +111,14 @@ export function ShipDayCard({ raven, day, guest, open, onToggle }: { raven: Rave
                   </span>
                   <span className={state === 'open' ? '' : 'text-[#a99a80]'}>
                     {t.label}
-                    {did ? <span className="sr-only"> (done)</span> : <span className={`block text-xs ${state === 'open' ? 'text-[#d2bf9f]' : ''}`}>{state === 'missed' ? 'Missed today' : asleep ? `Slept ${saySlept(today.slept)}` : `${t.when}, ${t.where}`}</span>}
+                    {did ? <><span className="sr-only"> (done)</span>{crewDid && <span className="block text-xs">Done by a crewmate</span>}</> : <span className={`block text-xs ${state === 'open' ? 'text-[#d2bf9f]' : ''}`}>{state === 'missed' ? 'Missed today' : asleep ? `Slept ${saySlept(today.slept)}` : `${t.when}, ${t.where}`}</span>}
                   </span>
                 </li>
               );
             })}
           </ul>
           <p className="mt-2 border-t border-[#4a3a26] pt-2 text-xs text-[#d2bf9f]">
-            {guest ? 'Sign in to earn Credits for these.' : mates ? `Each pays ${TASK_PAY} Credits, done on time.` : 'Tasks pay Credits only while you are connected, with a crewmate aboard.'}
+            {guest ? 'Sign in to earn Credits for these.' : mates ? `Anyone’s work ticks the list. Each pays ${TASK_PAY} Credits to whoever does it on time, even if it is ticked.` : 'Tasks pay Credits only while you are connected, with a crewmate aboard.'}
           </p>
         </div>
       )}

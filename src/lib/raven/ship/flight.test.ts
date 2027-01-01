@@ -289,6 +289,16 @@ describe('the same flight for everyone', () => {
     expect(b.raven.keepsGhost()).toBe(true);
   });
 
+  it('tells everyone aboard which of the day’s tasks the crew have done', () => {
+    const a = aloft();
+    const b = new World('bob');
+    b.put('bob', 0, 0);
+    a.raven.tasks.add(['water'], a.raven.voyage()!, a.now);
+    together(a, b, 1);
+    expect(b.raven.tasks.done(b.raven.voyage()!, b.now)).toEqual(['water']);
+    expect(b.raven.presence(b.now)?.rt?.t).toEqual(['water']);
+  });
+
   it('refills from a post no faster with more people aboard', () => {
     const a = aloft();
     const b = new World('bob');
