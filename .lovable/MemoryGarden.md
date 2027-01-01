@@ -3769,3 +3769,9 @@ After tending: the lamp was lit with no window in the room. It knew its own name
 Before tending: the gardener said The Raven kept calling out that a friend had left and come back, left and come back, when the friend had gone nowhere. Written during the work, not before it.
 
 After tending: the ship waits five seconds before she believes it, and then writes it in the chat instead of calling across the deck. Boundary, stated plainly: the friend's connection is no steadier than it was, and the Crew card still shows each blink of it.
+
+### January 2, 2027 — Two friends on one deck
+Before tending: the gardener and a friend were flying The Raven together, and neither could see the other. Written during the work, not before it.
+
+After tending: each friend is set down where the ship was when the world last took a step, not where the sky has turned to since, so they stay aboard out among the stars. Boundary, stated plainly: this was tried with two made-up players and the game's own physics, not yet by two people on two devices, and each of them needs the new version to see the other.
+
