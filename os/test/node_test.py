@@ -85,6 +85,27 @@ class Node(unittest.TestCase):
         self.assertEqual(self.node("start"), (True, ["--user start --no-block swarmos-node"]))
         self.assertFalse(self.lives.exists())
 
+    def test_the_browser_is_closed_and_not_its_helpers(self):
+        """Without them it falls over, and the service then starts it again in the middle of what it was closed for."""
+        self.have(browser=["swarmos-node"])
+        main = subprocess.Popen(["sleep", "600"])
+        helper = subprocess.Popen(["bash", "-c", "read", "helper", "--type=renderer"], stdin=subprocess.PIPE)
+        try:
+            # Each of them for as long as it lives. The helper goes with the browser, as it does in Chromium.
+            self.program(self.at / "bin/pgrep", f"""#!/bin/bash
+echo "pgrep $*" >> "$LOG"
+grep -q '^State:.[^Z]' /proc/{main.pid}/status 2> /dev/null && printf '%s\\n' {helper.pid} {main.pid}
+""")
+            done, log = self.node("close")
+            self.assertTrue(done)
+            self.assertEqual(log[0], "--user stop swarmos-node")
+            self.assertEqual(main.wait(10), -15)
+            self.assertIsNone(helper.poll())
+        finally:
+            for each in (main, helper):
+                each.kill()
+                each.communicate()
+
 
 if __name__ == "__main__":
     unittest.main()

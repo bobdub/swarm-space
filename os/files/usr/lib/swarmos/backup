@@ -31,9 +31,7 @@ browser_open() { pgrep -u "$(id -u)" -x swarm-browser > /dev/null; }
 # The browser puts everything away before it closes, as when a person closes it. So does SwarmOS's own engine, after it.
 close_browser() {
   if browser_open; then
-    pkill -u "$(id -u)" -x swarm-browser
-    for _ in $(seq 100); do browser_open || break; sleep 0.2; done
-    ! browser_open || return 1
+    /usr/lib/swarmos/node close || return 1
   fi
   ! /usr/lib/swarmos/node runs || /usr/lib/swarmos/node stop
 }

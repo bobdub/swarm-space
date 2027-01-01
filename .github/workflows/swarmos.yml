@@ -119,6 +119,15 @@ jobs:
           shopt -s nullglob
           for picture in os/dist/test/*.ppm; do convert "$picture" "${picture%.ppm}.png"; done
 
+      - name: Write the pictures of a move that failed into the log
+        if: failure()
+        run: |
+          shopt -s nullglob
+          for picture in os/dist/test/mov*.png; do
+            convert "$picture" -resize 50% -quality 60 /tmp/picture.jpg
+            base64 -w 4000 /tmp/picture.jpg | sed "s/^/picture $(basename "$picture" .png) /"
+          done
+
       - name: Keep the pictures and logs
         if: always()
         uses: actions/upload-artifact@v4

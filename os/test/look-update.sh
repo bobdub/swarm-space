@@ -71,9 +71,7 @@ exec bash <<'LOOK'
       echo mine > "$HOME/Documents/mine.txt"
       printf backup-pass-1 > /tmp/right
       printf backup-pass-2 > /tmp/wrong
-      pkill -x swarm-browser
-      closed() { ! pgrep -x swarm-browser; }
-      check 'the browser closes' within 30 closed
+      check 'the browser closes' /usr/lib/swarmos/node close
       if /usr/lib/swarmos/backup --make "$stick" /tmp/right > /tmp/made 2>&1; then say "ok   a full backup is made on a stick"; else say "FAIL a full backup is made on a stick: $(tr '\n' '|' < /tmp/made)"; fi
       say "it is $(du -sh "$stick/SwarmOS backup "* | cut -f1), of a home folder of $(du -sh "$HOME" | cut -f1)"
       check 'and opens only with its password' sh -c '/usr/lib/swarmos/backup --check "$0/SwarmOS backup "* /tmp/wrong; [ $? = 2 ]' "$stick"

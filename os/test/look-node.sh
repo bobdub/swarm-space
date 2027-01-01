@@ -17,7 +17,6 @@ exec bash <<'LOOK'
   attended() { "$node" ask status | jq -e .attended; }
   # The brackets keep the shell that asks, which has the same words in its command, out of the count.
   one() { [ "$(pgrep -fc -- 'swarm-node/app/[m]ain.mjs')" = 1 ] && ! pgrep -f -- 'swarm-browser [-]-node'; }
-  closed() { ! pgrep -x swarm-browser; }
   offer() { titles | grep -q '= "SWARM account"'; }
 
   if [ ! -e "$HOME/moved" ]; then
@@ -36,9 +35,11 @@ exec bash <<'LOOK'
     mkdir -p /tmp/yes
     printf '#!/bin/bash\ncase " $* " in *" --progress "*) cat > /dev/null ;; esac\n' > /tmp/yes/yad
     chmod +x /tmp/yes/yad
-    PATH=/tmp/yes:$PATH /usr/lib/swarmos/move-account > /tmp/move.said 2>&1 &
+    PATH=/tmp/yes:$PATH /usr/lib/swarmos/move-account > /dev/null 2>&1 &
     check 'the account moves' within 300 /usr/lib/swarmos/node lives
-    say "move: $(tr '\n' '|' < /tmp/move.said | cut -c1-300) $(journalctl --user -u swarm-node -n 5 --no-pager -o cat 2>&1 | tr '\n' '|' | cut -c1-600)"
+    /usr/lib/swarmos/node lives || for each in swarm-node swarmos-node; do
+      say "$each: $(journalctl --user -b -u "$each" -n 12 --no-pager -o short-monotonic 2>&1 | cut -c1-200 | tr '\n' '|')"
+    done
     check 'and is the same one' within 120 me
     check 'the browser shows it' within 240 page
     check 'as the window of the engine' within 120 attended
@@ -46,8 +47,7 @@ exec bash <<'LOOK'
     check 'a copy was made before' test -s "$HOME/.local/share/swarmos-before-move.tar.zst"
     check 'and what the browser had is still there' sh -c 'ls -d "$HOME/.config/Swarm Browser/IndexedDB/"*.leveldb'
     picture moved
-    pkill -x swarm-browser
-    check 'the browser closes' within 30 closed
+    check 'the browser closes' /usr/lib/swarmos/node close
     check 'and SwarmOS stays on SWARM' sh -c 'systemctl --user is-active swarm-node'
     say "SWARM takes $(($("$node" ask status | jq .memory) / 1000000)) MB without the browser"
     check 'the copy before an update has the account' root /usr/lib/swarmos/snapshot take

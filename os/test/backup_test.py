@@ -33,7 +33,6 @@ exit "${line%% *}"
 STUBS = {
     "yad": YAD,
     "pgrep": '#!/bin/bash\n[ -e "$FAKE/browser" ]\n',
-    "pkill": '#!/bin/bash\ncase "$*" in *swarm-browser*) [ -e "$FAKE/stubborn" ] || rm -f "$FAKE/browser"; echo off > "$FAKE/node" ;; *) exec /usr/bin/pkill "$@" ;; esac\n',
     "mountpoint": "#!/bin/bash\nexit 0\n",
     "findmnt": "#!/bin/bash\necho vfat\n",
     "systemctl": '#!/bin/bash\necho "systemctl $*" >> "$FAKE/log"\n',
@@ -42,6 +41,7 @@ STUBS = {
     "node": """#!/bin/bash
 case $1 in
   start) echo on > "$FAKE/node"; if [ -e "$HOME/.config/swarmos-engine" ]; then touch "$FAKE/engine"; else touch "$FAKE/browser"; fi; echo "node start" >> "$FAKE/log" ;;
+  close) [ -e "$FAKE/stubborn" ] && exit 1; rm -f "$FAKE/browser"; echo off > "$FAKE/node" ;;
   runs) [ -e "$FAKE/engine" ] ;;
   stop) rm -f "$FAKE/engine"; echo off > "$FAKE/node"; echo "node stop" >> "$FAKE/log" ;;
 esac

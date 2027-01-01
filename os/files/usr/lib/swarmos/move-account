@@ -33,12 +33,7 @@ need=$(($(du -smc "$profile/IndexedDB" "$profile/Local Storage" 2> /dev/null | t
 free=$(df --output=avail -BM "$HOME" | tail -n 1 | tr -dc 0-9)
 [ "$free" -gt $need ] || { tell dialog-warning "Your account needs $need MB for the move, and $free MB are free. Nothing has changed."; exit 1; }
 
-browser_open() { pgrep -u "$(id -u)" -x swarm-browser > /dev/null; }
-if browser_open; then
-  pkill -u "$(id -u)" -x swarm-browser
-  for _ in $(seq 100); do browser_open || break; sleep 0.2; done
-  ! browser_open || { tell dialog-warning "Swarm Browser is still open, perhaps with a question for you. Close it, then try again."; exit 1; }
-fi
+/usr/lib/swarmos/node close || { tell dialog-warning "Swarm Browser is still open, perhaps with a question for you. Close it, then try again."; exit 1; }
 back() { /usr/lib/swarmos/node start; swarm-browser & }
 
 # As the one before an update (snapshot), and beside it: that one goes with the next update.

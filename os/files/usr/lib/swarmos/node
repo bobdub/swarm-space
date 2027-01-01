@@ -9,6 +9,7 @@
 #   node lives            whether the account lives in SwarmOS
 #   node movable          whether it lives in the browser, and could move
 #   node move             starts the engine to take the account over, and comes back once it waits for the browser to bring it
+#   node close            closes Swarm Browser as a person would, and comes back once it is closed. It fails when the browser stays open
 #   node runs, node stop  for SwarmOS's own engine, which needs no browser
 #   node account <name>   reads one line, the password, and has the node make the SWARM account with that name. The password
 #                         waits in memory, in a file only this person reads, and goes once the account is there. The node
@@ -47,6 +48,18 @@ case ${1:-} in
     done
     rm -f "$XDG_RUNTIME_DIR/swarm-node-move"
     systemctl --user stop swarm-node
+    exit 1
+    ;;
+  close)
+    # As a service that ended on its own it would be back in ten seconds.
+    systemctl --user stop swarmos-node 2> /dev/null
+    for _ in $(seq 100); do
+      open=$(pgrep -u "$(id -u)" -x swarm-browser) || exit 0
+      # Only the browser itself, which ends the rest of it in order. Without its helpers it falls over.
+      [ -n "${told:-}" ] || for id in $open; do tr '\0' '\n' < "/proc/$id/cmdline" 2> /dev/null | grep -q '^--type=' || kill "$id" 2> /dev/null; done
+      told=1
+      sleep 0.2
+    done
     exit 1
     ;;
   runs) systemctl --user is-active --quiet swarm-node ;;
