@@ -429,8 +429,10 @@ function pieceState(bodyId: string, kind: WildKind, fells: Map<string, number>, 
  * this call, nearest first. The streamer calls often with a cap of one, so
  * a walker's trees and rocks arrive a patch at a time instead of dozens of
  * pieces mounting in one frame, which froze the walk for a moment.
+ *
+ * Returns how many new patches it placed.
  */
-export function syncWildLand(viewer: Vec3, now = Date.now(), maxNewPatches = Infinity): void {
+export function syncWildLand(viewer: Vec3, now = Date.now(), maxNewPatches = Infinity): number {
   watchHarvests();
   const engine = getBuilderBlockEngine();
   const fells = wildFells(now);
@@ -502,6 +504,7 @@ export function syncWildLand(viewer: Vec3, now = Date.now(), maxNewPatches = Inf
       ids.add(bodyId);
     }
   }
+  return newPatches;
 }
 
 /** Take every wild piece out of the engine (the scene is closing). */

@@ -21,6 +21,7 @@ const { connectWeb, isWebPage, isPrivatePage } = require('./webTabs.cjs')
 const { getAppUpdate } = require('./appUpdate.cjs')
 const { startNearby } = require('./nearby/index.cjs')
 const { linkPlace, pathIn, withLink, registerLinks } = require('./links.cjs')
+const { onLaterStart } = require('./oneApp.cjs')
 const { PublishingDesk, DESK_ADDRESS } = require('./publishingDesk/index.cjs')
 const { installScreenPicker } = require('./screenPicker/index.cjs')
 
@@ -161,7 +162,7 @@ async function start({ links, wanted }) {
 
   if (SMOKE_TEST) return smokeTest(connection)
 
-  app.on('second-instance', (_event, argv) => {
+  onLaterStart((argv) => {
     const { node, window: asked } = asks(argv)
     if (node) becomeNode(runningPage())
     if (!asked) return

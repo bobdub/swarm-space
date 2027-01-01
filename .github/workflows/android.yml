@@ -166,12 +166,13 @@ jobs:
           adb install -r mobile/android/app/build/outputs/apk/debug/app-debug.apk
           adb install -r mobile/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           adb shell appops set $app REQUEST_INSTALL_PACKAGES allow
-          when() { adb shell dumpsys package $app | grep -m1 lastUpdateTime; }
-          before=$(when)
+          # Every installation gets a folder of its own. While one takes the place of another, there can be none.
+          folder() { adb shell pm path $app | grep base.apk || true; }
+          before=$(folder)
           adb shell am instrument -w -e replace yes -e class $app.AppTest#theAppReplacesItself $app.test/androidx.test.runner.AndroidJUnitRunner || true
-          after=$(when)
+          # The old app is ended first, and the phone is done some time later. The step's own limit ends a wait for nothing.
+          until after=$(folder); [ -n "$after" ] && [ "$before" != "$after" ]; do sleep 1; done
           echo "before: $before, after: $after"
-          [ -n "$after" ] && [ "$before" != "$after" ]
           adb uninstall $app.test
 
       # The very file people download.

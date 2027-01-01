@@ -3758,6 +3758,16 @@ Before tending: a helper wanted to add one missing loaf, and for a quarter of an
 
 After tending: the baker used to clear the shelf before the new bread was carried in. Now all of it is carried in first, and only then it changes places with the old. If somebody stumbles, the old bread is put back. Boundary, stated plainly: this was tried on a pretend shelf, and the first real baking is still to come. It is for Swarm Browser's shelf; the one of SwarmOS is tended by another hand.
 
+### January 2, 2027 — Two hands on one door
+Before tending: a helper saw a computer start with an empty screen, once, and could not say why. Written during the work, not before it.
+
+After tending: two came to the same door in the same breath. One got in, and the other was sent away by the doorman, who told nobody inside that somebody had asked for a window. Now whoever is sent away says it twice, and inside it counts once. Boundary, stated plainly: this was caught by starting a real SwarmOS over and over, and then made to happen every time. It was not seen on the gardener's own computer.
+
+### January 2, 2027 — One at a time, please
+Before tending: another helper sent word of a computer where two had moved into the same room, and neither knew of the other. Written during the work, not before it.
+
+After tending: a lodger who left in a hurry had left the lock hanging. Two newcomers both saw that it was an old one. The first took it down and hung up a new one, and the second took that down as well. Now they queue, and only the one in front may touch the lock. Boundary, stated plainly: this was made to happen here and then no longer could. Whether it is what happened on that other computer, its notes do not say for certain.
+
 ### January 1, 2027 — A porch with more than one bell
 Before tending: the gardener said that new people stood alone again, whichever door they came in by, unless somebody gave them a link. Written during the work, not before it.
 
@@ -3845,6 +3855,11 @@ After tending: what one of the crew does is ticked for all of them, and a day fi
 Before tending: the gardener asked whether the village was painted before anybody had earned the view of it. Written during the work, not before it.
 
 After tending: it was. Every chair in the pub was painted each moment for somebody far over the horizon, and then the ground was painted on top. Now the painter asks first whether the world is in the way. Boundary, stated plainly: whoever stands in the village still sees all of it, so nothing is lighter there.
+
+### January 2, 2027 — Over the horizon
+Before tending: the caretaker asked that a new hive begin past the horizon of the old one, and that far bees stir only when somebody is coming to see them. Written during the work, not before it.
+
+After tending: a swarm now flies until the tree it left has gone under the curve of the world, and builds there. Its bees are made as a visitor draws near, and step out one by one; they have missed nothing, because the clock kept their place. Boundary, stated plainly: the hives that already crowd the village stay, and will thin out only as families fail.
 
 ### January 2, 2027 — The ship keeps her voice down
 Before tending: the gardener said the pop-ups had not stopped. Only one voice had been lowered; the ship had a dozen more. Written during the work, not before it.
