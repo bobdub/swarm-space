@@ -214,3 +214,14 @@ Throttled console summary: `[AppHealth] Q=… trend=… hotspots=…`.
 
 Cross-link: `mem://architecture/neural-network`,
 `mem://architecture/uqrc-field-engine`.
+
+## Opening without freezing the page
+
+three.js builds a material's graphics program when it is first drawn, and waits for it. On entering the Brain that was some
+forty programs in one frame: seconds in which the page answered nothing, and where the graphics driver is slow, long enough
+for Firefox to say "this page is slowing down Firefox". `src/lib/brain/shaderQueue.ts` builds them a few a frame
+(`BUDGET_MS`, always at least one) and leaves out of the picture whatever still waits, so the world appears piece by piece.
+The people, beasts, crops and pictures of Ember's Brew come in one a frame too (`src/components/brain/OneByOne.tsx`).
+
+Measured in Firefox 162 with graphics drawn by the processor, longest freeze on entering: 1.8 s before, 1.1 s after. With 0.3 s
+added to every program, to imitate a slow driver: 9.5 s before, 1.2 s after.

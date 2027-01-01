@@ -287,6 +287,7 @@ import { enqueueMemory } from '@/lib/brain/infinityMemory';
 import { causalNow, networkNow } from '@/lib/time/networkClock';
 import { splitLine } from '@/lib/chat/pictures/pictureLine';
 import { hasWebGLSupport } from '@/lib/brain/webglSupport';
+import { queueShaders } from '@/lib/brain/shaderQueue';
 import { SoftRenderer } from '@/lib/brain/soft/softRenderer';
 import { BrainCanvasBoundary } from '@/components/brain/BrainCanvasBoundary';
 import {
@@ -2865,7 +2866,8 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
     return [EARTH_POSITION[0], EARTH_POSITION[1] + EARTH_RADIUS + HUMAN_HEIGHT, EARTH_POSITION[2]];
   }, [initialBootTransform]);
   const handleCanvasCreated = useCallback(
-    ({ camera }: { camera: THREE.Camera }) => {
+    ({ camera, gl }: { camera: THREE.Camera; gl: THREE.WebGLRenderer }) => {
+      queueShaders(gl);
       if (!initialBootTransform) return;
       const { up, forward, right } = initialBootTransform;
       // Build the same surface-frame basis the rig uses on tick 1 so

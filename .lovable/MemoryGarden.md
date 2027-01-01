@@ -3733,6 +3733,12 @@ Before tending: the gardener went looking for Infinity's easel and could not fin
 After tending: there is a door beside the Lab's own, in the builder's panel. Boundary, stated plainly: a project has no such door, because what Infinity paints belongs to the Main Brain.
 
 
+### January 2, 2027 — A door that opens slowly
+Before tending: the gardener said that the page was slowing their browser down again, and that it happened in the Brain. Written during the work, not before it.
+
+After tending: the world no longer insists on arriving all at once. Trees, houses and the brewer's people step in one after another, and the page can answer in between. Boundary, stated plainly: the freeze at the door was seen and measured here, but on another computer than the gardener's, so whether it was the one they met is not proven.
+
+
 ### January 2, 2027 — The house keeps its light on
 Before tending: the gardener asked where SwarmOS leans on the browser, and then to mend the one place that was broken. Written during the work, not before it.
 
