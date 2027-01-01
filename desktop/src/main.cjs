@@ -1,7 +1,7 @@
 'use strict'
 
 const path = require('node:path')
-const { app, Menu, session, shell } = require('electron')
+const { app, BrowserWindow, Menu, session, shell } = require('electron')
 const { APP_ORIGIN, isAppUrl, toAppUrl, isSystemLink, isAllowed, opensHere } = require('./address.cjs')
 const { Connection } = require('./connection.cjs')
 const { MintMeBridge } = require('./mintmeBridge.cjs')
@@ -175,7 +175,9 @@ async function start({ links, wanted }) {
   window.once('closed', () => setImmediate(() => { if (!runningPage()) desk.close() }))
   stayUpToDate(connection, { showMenu })
   whenReplaced({
-    isFree: () => isNode() && outOfSight(),
+    // The Desk and the small windows can stay open after the browser's own have gone.
+    isFree: () => isNode() && outOfSight() && !desk.inUse
+      && !BrowserWindow.getAllWindows().some((each) => each.isVisible() || each.isMinimized()),
     startAnew: () => {
       app.relaunch({ args: again({ show: false }) })
       app.quit()
