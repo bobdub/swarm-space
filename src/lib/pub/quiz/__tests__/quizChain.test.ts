@@ -149,6 +149,23 @@ describe('a quiz from the first coin to the payout', () => {
     expect(chain.getPendingTransactions()).toEqual([]);
   });
 
+  it('pays out and lets people in even when somebody took the ids for something else', async () => {
+    const squat = (id: string) => signed(ben, { id, to: miner.userId, amount: 1 });
+    expect(await accepts(await squat(L.entryId(1, ann.userId)), await squat(L.giftId(1)), await squat(L.prizeId(1, ann.userId)))).toBe(true);
+    await P.enterQuiz();
+    await P.enterQuiz();
+    await mine();
+    expect(entrants(1).map((e) => e.key)).toEqual([ann.userId]);
+    f.now = quizCloses(1) + 60_000;
+    await mine();
+    await tendQuiz();
+    await tendQuiz();
+    await mine();
+    expect(chain.getPendingTransactions()).toEqual([]);
+    expect(nights().get(1)!.given).toBe(0.4);
+    expect(entrants(1)[0].won).toBe(1.6);
+  });
+
   it('lets one member choose the next topic; whoever comes second pays nothing', async () => {
     await P.chooseTopic('space');
     as(ben);
@@ -186,6 +203,7 @@ describe('what peers refuse', () => {
 
   it('a wrong fee, a second entry, answers without an entry or twice, and anything late', async () => {
     expect(await accepts(await into(ann, { quiz: 'entry' }, 1))).toBe(false);
+    expect(await accepts(await into(ann, { quiz: 'entry' }, 1.9999996))).toBe(false);
     expect(await accepts(await into(ann, {}, 5))).toBe(false);
     expect(await accepts(await sheet(ann, 20))).toBe(false);
     expect(await accepts(await into(ann, { quiz: 'entry' }, 2, 2))).toBe(false);

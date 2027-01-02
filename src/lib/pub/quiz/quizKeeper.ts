@@ -15,7 +15,7 @@ import { networkIso } from '@/lib/time/networkStamp';
 import { coalesced } from '@/lib/utils/coalesced';
 import { isOnlinePlay } from '@/lib/world/playMode';
 import { CHEST_SPEND_SHARE, VILLAGE_CHEST_ADDRESS } from '@/lib/world/tradingStand/villageChest';
-import { entryId, giftId, giftMeta, KITTY, kittyAddress, prizeGoesTo, prizeId, prizesOf, QUIZ_FEE, quizNights, scoreOf, villagersIn, type QuizNight } from './quizLedger';
+import { entryId, freeId, giftId, giftMeta, KITTY, kittyAddress, prizeGoesTo, prizeId, prizesOf, QUIZ_FEE, quizNights, scoreOf, villagersIn, type QuizNight } from './quizLedger';
 import { entrantName } from './quizNames';
 import { handIn, shouldHandIn } from './quizPlay';
 import { LAST_ENTRY_MS, quizCloses, quizOpens, quizWeekAt } from './quizTime';
@@ -34,7 +34,6 @@ export interface KeeperChain {
   getPendingTransactions(): SwarmTransaction[];
   getBalance(address: string): number;
   getConfirmedBalance(address: string): number;
-  hasTransaction(id: string): boolean;
   addTransaction(tx: SwarmTransaction): void;
 }
 
@@ -45,10 +44,11 @@ export function villagerComesAt(name: string, week: number): number {
 }
 
 async function write(chain: KeeperChain, id: string, from: string, to: string, amount: number, meta: Record<string, unknown>): Promise<boolean> {
-  if (chain.hasTransaction(id)) return false;
+  const free = freeId(() => [...chain.getChain().flatMap((b) => b.transactions ?? []), ...chain.getPendingTransactions()], { id, from, to, amount });
+  if (!free) return false;
   const { recordEntry } = await import('@/lib/blockchain/memberSignature');
   await recordEntry(chain, {
-    id, type: 'token_transfer', from, to, amount, timestamp: networkIso(), signature: '', publicKey: from, nonce: Date.now(), fee: 0, meta,
+    id: free, type: 'token_transfer', from, to, amount, timestamp: networkIso(), signature: '', publicKey: from, nonce: Date.now(), fee: 0, meta,
   });
   return true;
 }

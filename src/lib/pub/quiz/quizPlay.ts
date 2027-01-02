@@ -10,7 +10,7 @@ import { isGuestUser } from '@/lib/preview/guestAccess';
 import { networkNow } from '@/lib/time/networkClock';
 import { offlineSpendProblem } from '@/lib/world/playMode';
 import { isQuestionId } from './quizDraw';
-import { entryId, kittyAddress, KITTY, QUIZ_FEE, QUIZ_LENGTH, quizNights, SHEET_AMOUNT, sheetId, TOPIC_FEE, topicId, type QuizSubject } from './quizLedger';
+import { entryId, freeId, kittyAddress, KITTY, QUIZ_FEE, QUIZ_LENGTH, quizNights, SHEET_AMOUNT, sheetId, TOPIC_FEE, topicId, type QuizSubject } from './quizLedger';
 import { HAND_IN_MS, LAST_ENTRY_MS, quizCloses, quizOpens, quizWeekAt } from './quizTime';
 
 export const ANSWER_MS = 20_000;
@@ -83,10 +83,11 @@ async function pay(userId: string, week: number, amount: number, onceId: string,
   const { getSwarmChain } = await import('@/lib/blockchain/chain');
   const chain = getSwarmChain();
   await chain.whenReady();
-  if (chain.hasTransaction(onceId)) return;
+  const id = freeId(() => [...chain.getChain().flatMap((b) => b.transactions ?? []), ...chain.getPendingTransactions()], { id: onceId, from: userId, to: kittyAddress(week), amount });
+  if (!id) return;
   const short = await swarmSpendProblem(userId, amount + toCome, 'charged');
   if (short) throw new Error(toCome ? `Entering takes ${amount} SWARM, and ${toCome.toFixed(6)} more to hand in your answers. ${short}` : short);
-  await transferSwarm({ from: userId, to: kittyAddress(week), amount, meta, onceId });
+  await transferSwarm({ from: userId, to: kittyAddress(week), amount, meta, onceId: id });
   if (typeof window !== 'undefined') window.dispatchEvent(new Event('blockchain-transaction'));
 }
 

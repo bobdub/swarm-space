@@ -120,17 +120,17 @@ const payerOf = (tx: SwarmTransaction): { key: string; villager?: string } | nul
   return tx.from === VILLAGE_CHEST_ADDRESS && typeof villager === 'string' ? { key: `npc:${villager}`, villager } : null;
 };
 
-/** Whether an entry or a sheet fits the quiz as it stands, leaving out when it came. */
+/** Whether an entry or a sheet fits the quiz as it stands, leaving out when it came. Amounts are exact: a hair less would leave the last prize short. */
 function fits(night: QuizNight, tx: SwarmTransaction): boolean {
   const payer = payerOf(tx);
   if (tx.type !== 'token_transfer' || tx.fee || !payer) return false;
   const entrant = night.entrants.get(payer.key);
-  if (tx.meta?.quiz === 'topic') return !payer.villager && !night.topic && isSubject(tx.meta.topic) && micro(tx.amount) === micro(TOPIC_FEE);
+  if (tx.meta?.quiz === 'topic') return !payer.villager && !night.topic && isSubject(tx.meta.topic) && tx.amount === TOPIC_FEE;
   if (tx.meta?.quiz === 'entry') {
-    return !entrant && micro(tx.amount) === micro(QUIZ_FEE) && (!payer.villager || villagersIn(night.week).includes(payer.villager));
+    return !entrant && tx.amount === QUIZ_FEE && (!payer.villager || villagersIn(night.week).includes(payer.villager));
   }
   return tx.meta?.quiz === 'sheet' && !payer.villager && !!entrant && entrant.marks === null
-    && micro(tx.amount) === micro(SHEET_AMOUNT) && typeof tx.meta.marks === 'string' && MARKS.test(tx.meta.marks);
+    && tx.amount === SHEET_AMOUNT && typeof tx.meta.marks === 'string' && MARKS.test(tx.meta.marks);
 }
 
 /** Every quiz on the ledger, by number. */
@@ -178,6 +178,20 @@ export const giftId = (week: number): string => `quiz-${week}-gift`;
 /** The marks a gift carries. The Market Vault counts what comes in by the first two. */
 export const giftMeta = (week: number) => ({ marketVault: true, direction: 'vault-sell', quiz: 'gift', week });
 export const prizeId = (week: number, key: string): string => `quiz-${week}-prize-${key}`;
+/**
+ * The id to write `want` under, or null when it is there already. Ids are easy
+ * to guess, so one that somebody gave to something else is passed over.
+ */
+export function freeId(txs: () => Iterable<SwarmTransaction>, want: Pick<SwarmTransaction, 'id' | 'from' | 'to' | 'amount'>): string | null {
+  const taken = new Map<string, SwarmTransaction>();
+  for (const tx of txs()) if (tx.id.startsWith(want.id)) taken.set(tx.id, tx);
+  for (let n = 1; ; n++) {
+    const id = n === 1 ? want.id : `${want.id}~${n}`;
+    const there = taken.get(id);
+    if (!there) return id;
+    if (there.from === want.from && there.to === want.to && there.amount === want.amount) return null;
+  }
+}
 /** Where a winner's share goes: a villager's into the chest the village shares. */
 export const prizeGoesTo = (winner: Entrant): string => (winner.villager ? VILLAGE_CHEST_ADDRESS : winner.key);
 
@@ -201,10 +215,10 @@ export function kittyPays(tx: SwarmTransaction, { ledger, at }: Terms): boolean 
   if (!night) return false;
   const { winners, share, gift } = prizesOf(night);
   if (tx.meta?.quiz === 'gift') {
-    return night.given === 0 && tx.to === COMMUNITY_POOL && tx.meta.marketVault === true && tx.meta.direction === 'vault-sell' && micro(tx.amount) === micro(gift);
+    return night.given === 0 && tx.to === COMMUNITY_POOL && tx.meta.marketVault === true && tx.meta.direction === 'vault-sell' && tx.amount === gift;
   }
   const winner = tx.meta?.quiz === 'prize' && winners.find((w) => w.key === tx.meta?.winner);
-  return !!winner && winner.won === 0 && tx.to === prizeGoesTo(winner) && micro(tx.amount) === micro(share);
+  return !!winner && winner.won === 0 && tx.to === prizeGoesTo(winner) && tx.amount === share;
 }
 
 /** What the village chest may pay a villager's entry with: no more than half of what it holds, as for its other spends. */
