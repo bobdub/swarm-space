@@ -3911,3 +3911,8 @@ After tending: the fence posts in the picture told where the square lies, and th
 Before tending: the gardener lost the ship again. Every world she might land on had a map that showed her, except the one most people stand on. Written during the work, not before it.
 
 After tending: the Earth's map carries her mark, and an arrow when she is past its edge. When she is on another world or between them, a line says where. Boundary, stated plainly: a map knows only what the neighbours have told it, so someone who arrives alone is shown the last place their own device knew, or her home.
+
+### January 2, 2027 — The bottom of a hole on the Moon
+Before tending: the gardener dug a hole on the Moon and could not get into it. So weak is the pull there that they ran across, and where they slowed, the sides lifted them out again. Written during the work, not before it.
+
+After tending: a hole on the Moon and on the three planets takes in whoever walks into it, its walls keep them, and a button lets them out, as at home. A wide pit is open inside, and a stair of blocks can still be walked. Boundary, stated plainly: from the floor of a hole a swing still works the block ahead, not the one underfoot, and a fall into a deep one on Verdane still hurts.

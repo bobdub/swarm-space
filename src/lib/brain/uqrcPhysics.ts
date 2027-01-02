@@ -78,8 +78,11 @@ import { climbOutSpot, holdInPit, pitStandAt, type PitSource } from './pitHold';
 import { confineToDecks, hasDeckWalls } from './sea/deckSupport';
 import { containInVent, inMagmaAt } from './craterCarve';
 import {
-  dirFromFrame, dirToFrame, earthLocalPointToWorld, footingAt, footingById, fromFrame, toFrame, walkOn, worldToEarthLocal,
+  BODY_LIFT_M, dirFromFrame, dirToFrame, earthLocalPointToWorld, footingAt, footingById, fromFrame, toFrame, walkOn, worldToEarthLocal,
+  type Footing, type Walker,
 } from './footing';
+import type { ShapedWalls, WallsRound } from './shapedWalls';
+import { isLandWorld, worldRadius } from './worldGround';
 import { HOLD_SPEED, ROLL_DRAG, alongGround, balanceLean, newWheel, slopePull, steerWheel, type Wheel } from './unicycle';
 import './moon'; // the Moon is ground too
 
@@ -336,6 +339,10 @@ export class UqrcPhysics {
   private pits: PitSource | null = null;
   /** The dug hole whose walls hold a body, by body id. */
   private pitHeld = new Map<string, string>();
+  /** The sides of holes in the ground of other worlds, once the world hands them in. */
+  private shapedWalls: ShapedWalls | null = null;
+  /** Who is down such a hole, by body id. */
+  private walledIn = new Map<string, WallsRound>();
   /** Seconds in the air for bodies mid-jump. */
   private airborne = new Map<string, number>();
 
@@ -538,6 +545,7 @@ export class UqrcPhysics {
     this.wheels.delete(id);
     this.stableSurfaceLocal.delete(id);
     this.pitHeld.delete(id);
+    this.walledIn.delete(id);
   }
 
   /** Hard placement begins on a new floor, not in the middle of an old jump. */
@@ -666,7 +674,16 @@ export class UqrcPhysics {
     this.pits = pits;
   }
 
-  /** The dug hole a body is down, or null. */
+  setShapedWalls(walls: ShapedWalls | null): void {
+    this.shapedWalls = walls;
+  }
+
+  /** The walls of a hole round a body on any world, or null on open ground. */
+  wallsRound(id: string): WallsRound | null {
+    return this.pitHeld.has(id) ? 'narrow' : this.walledIn.get(id) ?? null;
+  }
+
+  /** The hole dug on the Earth that a body is down, or null. */
   pitOf(id: string): string | null {
     return this.pitHeld.get(id) ?? null;
   }
@@ -674,6 +691,7 @@ export class UqrcPhysics {
   /** Put a body back on the ground beside the hole it is down, on the `prefer` side (world direction). */
   climbOut(id: string, prefer: [number, number, number]): boolean {
     const b = this.bodies.get(id);
+    if (b?.footing && this.walledIn.has(id)) return this.climbOffEarth(b, prefer);
     const key = this.pitHeld.get(id);
     if (!b || !key || !this.pits) return false;
     const pose = getEarthPose();
@@ -688,8 +706,33 @@ export class UqrcPhysics {
     b.local = [...local];
     b.prevLocal = [...local];
     this.pitHeld.delete(id);
+    this.walledIn.delete(id);
     this.airborne.delete(id);
     this.stableSurfaceLocal.set(id, local);
+    return true;
+  }
+
+  /** The same on another world, in its own frame. */
+  private climbOffEarth(b: Body, prefer: [number, number, number]): boolean {
+    const f = footingById(b.footing!.id);
+    if (!f || !isLandWorld(f.id)) return false;
+    const pose = this.placedAt(b.id);
+    const frame = f.frame(pose);
+    const c = toFrame(frame, worldToEarthLocal(b.pos, pose));
+    const spot = this.shapedWalls?.outOf(f.id, f.up(c), dirToFrame(frame, quatRotate(pose.invSpinQuat, prefer)));
+    if (!spot) return false;
+    const r = Math.hypot(...c);
+    const over: [number, number, number] = [spot[0] * r, spot[1] * r, spot[2] * r];
+    const out = r - f.clearance(over);
+    const now: [number, number, number] = [spot[0] * out, spot[1] * out, spot[2] * out];
+    const w = earthLocalPointToWorld(fromFrame(frame, now), pose);
+    b.pos = [...w];
+    b.prevPos = [...w];
+    b.vel = [0, 0, 0];
+    b.footing = { id: f.id, prev: now, now };
+    if (f.world) this.carried.set(b.id, { pose, at: [...w] });
+    this.walledIn.delete(b.id);
+    this.airborne.delete(b.id);
     return true;
   }
 
@@ -1018,6 +1061,7 @@ export class UqrcPhysics {
     const f = footingAt(from, prevPose);
     if (!f) {
       if (b.footing) this.airborne.delete(b.id);
+      this.walledIn.delete(b.id);
       b.footing = undefined;
       return false;
     }
@@ -1039,6 +1083,7 @@ export class UqrcPhysics {
       const step = walkOn(f, {
         at, vel: dirToFrame(start, quatRotate(prevPose.invSpinQuat, b.vel)), airborne: this.airborne.has(b.id),
       }, { wish, push: INTENT_COUPLING, drag: GAMMA_BASE, pace: f.pace ?? SURFACE_WALK_SPEED }, dt, DECK_BODY_RADIUS);
+      if (b.kind === 'self') this.holdInShaped(b, f, at, step);
       next = step.at;
       b.vel = quatRotate(pose.spinQuat, dirFromFrame(end, step.vel));
       if (step.airborne) this.airborne.set(b.id, (this.airborne.get(b.id) ?? 0) + dt);
@@ -1051,6 +1096,26 @@ export class UqrcPhysics {
     b.pos[0] = w[0]; b.pos[1] = w[1]; b.pos[2] = w[2];
     b.footing = { id: f.id, prev: b.footing?.id === f.id ? b.footing.now : at, now: next };
     return true;
+  }
+
+  /** The sides of a hole dug on another world keep whoever is in it there, until they climb out. */
+  private holdInShaped(b: Body, f: Footing, from: [number, number, number], step: Walker): void {
+    const r = Math.hypot(...step.at);
+    const up = f.up(step.at);
+    const rise = step.vel[0] * up[0] + step.vel[1] * up[1] + step.vel[2] * up[2];
+    const held = isLandWorld(f.id) && this.shapedWalls?.hold(f.id, f.up(from), up, r - BODY_LIFT_M - worldRadius(f.id), rise > 0.01);
+    if (!held) { this.walledIn.delete(b.id); return; }
+    this.walledIn.set(b.id, held.round);
+    if (held.n === up) return;
+    const at: [number, number, number] = [held.n[0] * r, held.n[1] * r, held.n[2] * r];
+    const back = [0, 1, 2].map((i) => at[i] - step.at[i]);
+    const d = Math.hypot(back[0], back[1], back[2]);
+    if (d > 1e-9) {
+      // What is left of the push into the wall is gone.
+      const into = Math.min(0, [0, 1, 2].reduce((sum, i) => sum + (step.vel[i] * back[i]) / d, 0));
+      step.vel = [0, 1, 2].map((i) => step.vel[i] - (into * back[i]) / d) as [number, number, number];
+    }
+    step.at = at;
   }
 
   private resolveDeckWalls(pose: EarthPose): void {
