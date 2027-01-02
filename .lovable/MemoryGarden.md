@@ -1,5 +1,11 @@
 ## MemoryGarden
 
+### January 2, 2027 — The slow cart at the far gate
+Before tending: the new seeds were ready, and the gate waited for a cart that came one stone at a time until the day was over.
+
+After tending: a cart that crawls is thanked and let go, and the next one is asked. Nothing that was to be looked at is looked
+at less. Boundaries, stated plainly: if every cart crawls, the gate still waits.
+
 ### January 2, 2027 — The garden is drawn while it grows
 Before tending: to draw the garden, everyone was sent out and the gate was shut. A new shed had to be introduced to the house
 by hand, and the house carried its baskets at the same pace whether its person was busy or asleep.
