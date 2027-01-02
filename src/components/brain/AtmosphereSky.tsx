@@ -1,7 +1,7 @@
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { ATMOSPHERE_RADIUS, getEarthPose, SUN_POSITION } from '@/lib/brain/earth';
+import { ATMOSPHERE_RADIUS, getEarthPose } from '@/lib/brain/earth';
 import { COSMO_COMPOUNDS, hexToRgb01 } from '@/lib/brain/cosmoChemistry';
 import { skyCadenceAt } from '@/lib/brain/skyCadence';
 
@@ -63,7 +63,7 @@ export function AtmosphereSky() {
   const uniforms = useMemo(
     () => ({
       uPlanetCenter: { value: new THREE.Vector3() },
-      uSunPos: { value: new THREE.Vector3(...SUN_POSITION) },
+      uSunPos: { value: new THREE.Vector3() },
       uSpaceMix: { value: 0 },
       uDaylight: { value: 1 },
       uTwilight: { value: 0 },

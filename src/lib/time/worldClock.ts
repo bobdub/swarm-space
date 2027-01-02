@@ -11,16 +11,15 @@
  *
  * The year is 13 months of 28 days and then Year Day, which belongs to no
  * month: 365 days. The day the epoch falls in is Year 1, Month 1, Day 1.
- * A month is as long as a lunar cycle, so within a year each phase keeps its
- * day of the month; Year Day moves the phases one day earlier every year.
- * The phase is therefore read from the Moon, never from the date.
+ * The Moon keeps no month: it goes round in about three days and a quarter,
+ * as gravity has it. Its phase is read from the Moon, never from the date.
  */
 import {
-  GAME_DAY_SECONDS, GAME_HOUR_SECONDS, GAME_YEAR_DAYS, LUNAR_CYCLE_DAYS, getEarthPoseAt, getEarthPoseTime,
+  GAME_DAY_SECONDS, GAME_HOUR_SECONDS, GAME_YEAR_DAYS, getEarthPoseAt, getEarthPoseTime,
 } from '@/lib/brain/earth';
 import { villageNoonSeconds } from '@/lib/brain/npc/villageSchedule';
 
-export const MONTH_DAYS = LUNAR_CYCLE_DAYS;
+export const MONTH_DAYS = 28;
 export const MONTHS_PER_YEAR = Math.floor(GAME_YEAR_DAYS / MONTH_DAYS);
 /** One game minute in real seconds (≈ 8.57 s). */
 export const GAME_MINUTE_SECONDS = GAME_HOUR_SECONDS / 60;
@@ -52,7 +51,7 @@ export interface WorldClock {
   minute: number;
   /** 24-hour "HH:MM". */
   time: string;
-  /** Through the lunar cycle, 0 to 1: 0 new, 0.25 first quarter, 0.5 full. */
+  /** Through the Moon's round, 0 to 1: 0 new, 0.25 first quarter, 0.5 full. */
   moonAge: number;
   moonPhase: MoonPhaseName;
 }

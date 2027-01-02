@@ -35,7 +35,7 @@ import {
 const WORLD_SIZE = 60 * WORLD_SCALE;
 
 function worldToLattice(p: number, N: number): number {
-  return ((p / WORLD_SIZE + 0.5) * N + N) % N;
+  return ((((p / WORLD_SIZE + 0.5) * N) % N) + N) % N;
 }
 
 /** Inner core radius (sim units). ~35% of Earth's radius — geologically faithful. */

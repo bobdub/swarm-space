@@ -6,6 +6,9 @@ const { keepsSharing, setKeepsSharing } = require('./keepSharing.cjs')
 const { barAtBottom, setBarAtBottom } = require('./barPlace.cjs')
 const { getAppUpdate } = require('./appUpdate.cjs')
 const { hasOtherCopy, otherCopyLabel, switchCopy } = require('./move/otherCopy.cjs')
+const { SignalingServers } = require('./signalingServers.cjs')
+const { showSignalingServers } = require('./signalingWindow/index.cjs')
+const { showDesk } = require('./publishingDesk/index.cjs')
 const { APP_ORIGIN, isWeb, toAppUrl } = require('./address.cjs')
 
 /** A choice that is on or off. */
@@ -38,11 +41,13 @@ function newestItem(getNewest) {
   return version ? { ...item, label: `${item.label}: ${version}`, icon: path.join(__dirname, 'newVersion.png') } : item
 }
 
-/** Settings, the bar's place, sharing, the legal documents and the version. `open` takes a page of the app, `getNewest` moves to the newest version. */
+/** The Publishing Desk, settings, the bar's place, sharing, the legal documents and the version. `open` takes a page of the app, `getNewest` moves to the newest version. */
 const moreItems = (open, getNewest) => [
+  { label: 'Publishing Desk', click: showDesk },
   { label: 'Settings', click: () => open('/settings') },
   choice('bar-at-bottom', 'Address bar at the bottom', barAtBottom(), setBarAtBottom),
-  choice('keep-sharing', 'Keep sharing pinned sites when closed', keepsSharing(), setKeepsSharing),
+  choice('keep-sharing', 'Keep sharing files and sites when closed', keepsSharing(), setKeepsSharing),
+  { label: 'SWARM servers', click: () => showSignalingServers(new SignalingServers(path.join(app.getPath('userData'), 'signaling-servers.json')), BrowserWindow.getFocusedWindow()) },
   { type: 'separator' },
   { label: 'Terms of Service', click: () => open('/terms') },
   { label: 'Security and privacy', click: () => open('/privacy') },

@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 vi.mock('@/lib/time/networkClock', () => ({ networkNow: () => Date.now() }));
 
 import { GAME_DAY_SECONDS } from '@/lib/brain/earth';
-import { listResourceSites } from '@/lib/world/baseResources';
+import { listWorkSites } from '@/lib/world/baseResources';
 import { gardenWork } from '@/lib/world/wetWork';
 import { INITIAL_NPCS } from '../seedCommunity';
 import { seedFromString } from '../personalitySeed';
@@ -113,7 +113,7 @@ describe('village gardens', () => {
       expect(onVillagePlot(h.x, h.z, -VEG_BED.outer)).toBe(true);
       expect(Math.hypot(h.x - w.tx, h.z - w.tz)).toBeGreaterThan(VEG_BED.outer + WORKSHOP_CLEAR_M);
       for (const o of huts) if (o !== h) expect(Math.hypot(h.x - o.x, h.z - o.z)).toBeGreaterThan(VEG_BED.outer * 2 + 0.5);
-      for (const s of listResourceSites()) expect(Math.hypot(h.x - s.tx, h.z - s.tz)).toBeGreaterThan(VEG_BED.outer);
+      for (const s of listWorkSites()) expect(Math.hypot(h.x - s.tx, h.z - s.tz)).toBeGreaterThan(VEG_BED.outer);
     }
     for (const { name } of starters) {
       const hut = hutPlacement(name);

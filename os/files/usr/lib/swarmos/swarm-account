@@ -15,6 +15,26 @@ not_linked() {
   exec yad --title="SWARM account" --image=dialog-error --center --borders=16 --fixed --button="Close:0" --text="The account could not be linked. $left"
 }
 
+# The password of the account that SwarmOS made was changed in SWARM. One password for both stays one, if the person says so.
+follow() {
+  local name=$1 old=$2 new=$3 now=$2 keyboard answer
+  keyboard=$(cat "$HOME/.config/swarmos-keyboard" 2> /dev/null || echo us)
+  show --on-top --button="Keep the older one:1" --button="Use the new one:0" --text="$(words "You changed the password of $name in SWARM. This SwarmOS still has the older one, at the start and for sudo.
+
+Use the new one here too?")" || return 0
+  while :; do
+    printf '%s\n%s\n' "$now" "$new" | pkexec /usr/lib/swarmos/start-password change "$keyboard"
+    case $? in
+      0) show --on-top --button="Close:0" --text="$(words "SwarmOS has the new password now, at the start and for sudo.")"; return 0 ;;
+      2) ;;
+      *) show --on-top --button="Close:0" --text="$(words "The password of SwarmOS could not be changed. The older one still opens it.")"; return 0 ;;
+    esac
+    answer=$(show --on-top --form --separator='\n' --button="Keep the older one:1" --button="Use the new one:0" --field="SwarmOS password:H" "" \
+      --text="$(words "SwarmOS has another password than your SWARM account had. Type the one of SwarmOS to use the new one here too.")") || return 0
+    now=$(head -n 1 <<< "$answer")
+  done
+}
+
 from_browser() {
   local name=$1 new= old= now= hint= words asked=$HOME/.config/swarmos-link-asked same=
   IFS= read -r new
@@ -26,6 +46,11 @@ from_browser() {
   exec 9> "${XDG_RUNTIME_DIR:-/tmp}/swarmos-link.lock"
   # What is said while a window is open waits for its turn: it may be the newer password.
   flock -w 3600 9 || return 0
+  # The account that SwarmOS made has its password already, so there is nothing to link. A new one is for both.
+  if [ "$(/usr/lib/swarmos/node name)" = "$name" ]; then
+    [ -z "$new" ] || [ -z "$old" ] || [ "$new" = "$old" ] || follow "$name" "$old" "$new"
+    return 0
+  fi
   if [ -e "$linked" ]; then
     # Only the account that is linked. Another one is linked in Settings.
     [ "$(cat "$linked")" = "$name" ] && [ -n "$new" ] || return 0

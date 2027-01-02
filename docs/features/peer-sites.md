@@ -97,7 +97,7 @@ the author's new versions and is never cleared to save room. SWARM asks the brow
 clear its storage either. Anything still missing is asked for again every ten minutes.
 
 - A device shares only while SWARM is open. In Swarm Browser on a computer, **Keep sharing
-  pinned sites when closed** in the menu keeps it running after the last window is closed
+  files and sites when closed** in the menu keeps it running after the last window is closed
   ([swarm-browser.md](swarm-browser.md#sharing-with-the-window-closed)).
 - An author can still take a pinned site down. The pin waits, and counts again if they put it back.
 - The author isn't told. Pins belong to the account: the member's other devices pin the same sites and

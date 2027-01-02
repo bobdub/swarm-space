@@ -34,7 +34,7 @@ export const BIRTH_EVERY_H = 24;
 export const LIFE_MIN_H = 14 * 24;
 export const LIFE_MAX_H = 17 * 24;
 /** Share of its life after which a villager is grown (6 of 30 brain-years) and may have children. */
-const GROWN_SHARE = 0.2;
+export const GROWN_SHARE = 0.2;
 /** The founders came as adults and don't age (brain-years). */
 export const FOUNDER_AGE_YEARS = 12;
 /** Epoch hour the first child is born in. */

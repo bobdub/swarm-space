@@ -3,6 +3,7 @@ import { useThree } from '@react-three/fiber';
 import { Billboard } from '@react-three/drei';
 import type * as THREE from 'three';
 import { AVATAR_REGISTRY } from '@/lib/virtualHub/avatars';
+import { prepareShaders } from '@/lib/brain/shaderQueue';
 import { Text } from './SafeText';
 
 /** Wait this long after the scene mounts, so warming never competes with entry. */
@@ -17,15 +18,15 @@ const NAMEPLATE_GLYPHS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 
  * programs on the frame they appeared, and every new nameplate built its
  * glyphs right then: a visible hitch for everyone already in the Brain.
  *
- * The copies are never drawn (the group is hidden); `compileAsync` prepares
- * their materials against the scene's real lights, without blocking where
- * the browser supports parallel shader compilation. The copies stay mounted
+ * The copies are never drawn (the group is hidden); the shader queue builds
+ * their programs against the scene's real lights, a few a frame, once
+ * nothing in view waits for its own. The copies stay mounted
  * for the life of the scene: three.js frees a shader program once no
  * material uses it, so unmounting them would throw the warm programs away
  * before the first cat or raven arrived.
  */
 export function AvatarShaderWarmup(): JSX.Element {
-  const { gl, scene, camera } = useThree();
+  const gl = useThree((s) => s.gl);
   const groupRef = useRef<THREE.Group>(null);
 
   // Hundreds of parts that are never drawn: don't place them anew every frame.
@@ -36,13 +37,10 @@ export function AvatarShaderWarmup(): JSX.Element {
     const timer = window.setTimeout(() => {
       const group = groupRef.current;
       if (!group || cancelled) return;
-      try {
-        if (typeof gl.compileAsync === 'function') void gl.compileAsync(group, camera, scene).catch(() => undefined);
-        else gl.compile(group, camera, scene);
-      } catch { /* warming is best-effort */ }
+      prepareShaders(gl, group);
     }, WARMUP_DELAY_MS);
     return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [gl, scene, camera]);
+  }, [gl]);
 
   return (
     <group ref={groupRef} visible={false} matrixAutoUpdate={false}>

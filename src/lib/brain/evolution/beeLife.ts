@@ -17,6 +17,8 @@
  *
  * The colonies of a day are a pure function of the day before and the ground
  * (`BeeGround`), so every device has the same queens and nothing is sent.
+ * Besides the village's hive there may be one other that people keep
+ * (`BeeGround.kept`), settled with a daughter of the village's queen.
  * What players do to a hive or its tree moves that hive for a while
  * (`nature/wildHives.ts`) but never enters this history.
  *
@@ -76,9 +78,13 @@ export interface BeePlace {
 
 /** Where bees can live. Answers must depend on shared terrain alone. */
 export interface BeeGround {
-  place(site: number): BeePlace;
-  /** Places a swarm from `site` can reach, always in the same order; `far` when the wind carries it. */
-  near(site: number, far: boolean): readonly number[];
+  place(site: number, day?: number): BeePlace;
+  /** Places round `site`, always in the same order, whose bees share its flowers and its drones; `far` for those within the wind's reach. */
+  near(site: number, far: boolean, day?: number): readonly number[];
+  /** Places a swarm from `site` may settle in, `far` when the wind carries it; `near` when left out. */
+  reach?(site: number, far: boolean, day?: number): readonly number[];
+  /** A hive people keep like the village's: never lost, and settled by them from the village on `day`. No place has it `near`. */
+  kept?: { site: number; day: number };
 }
 
 export interface Queen {
@@ -203,16 +209,16 @@ export function stepBees(p: BeePopulation, ground: BeeGround): BeePopulation {
   for (const c of p.colonies) held.set(c.site, c);
 
   const taken = (site: number): number => {
-    const near = ground.near(site, false);
+    const near = ground.near(site, false, day);
     let n = 0;
     for (const s of near) if (held.has(s)) n++;
     return near.length ? n / near.length : 0;
   };
   const kept: Colony[] = [];
   for (const c of p.colonies) {
-    const vigour = vigourOf(c.queen.derived, ground.place(c.site), taken(c.site));
+    const vigour = vigourOf(c.queen.derived, ground.place(c.site, day), taken(c.site));
     const starving = vigour < 1 ? 1 - vigour : 0;
-    const lost = c.site !== VILLAGE_SITE
+    const lost = c.site !== VILLAGE_SITE && c.site !== ground.kept?.site
       && u01(hash32(c.id, day, 0xdead)) < LOSS_BASE + LOSS_RISK * c.queen.derived[D_RISK] + LOSS_STARVING * starving;
     if (!lost) kept.push({ ...c, vigour });
   }
@@ -222,7 +228,7 @@ export function stepBees(p: BeePopulation, ground: BeeGround): BeePopulation {
   /** A queen in reach of the same species, whose drones a young queen of `c` may meet; her own colony's if there is none. */
   const droneFor = (c: Colony, id: number): Queen => {
     const kin: Queen[] = [];
-    for (const s of ground.near(c.site, false)) {
+    for (const s of ground.near(c.site, false, day)) {
       const o = held.get(s);
       if (o && o !== c && o.queen.speciesId === c.queen.speciesId) kin.push(o.queen);
     }
@@ -238,9 +244,10 @@ export function stepBees(p: BeePopulation, ground: BeeGround): BeePopulation {
 
   for (const c of kept) {
     if (day - c.queen.crowned < reignOf(c.queen)) continue;
-    c.queen = crown(c, hash32(c.id, day, 0x0e1) || 1, ground.place(c.site).env);
+    c.queen = crown(c, hash32(c.id, day, 0x0e1) || 1, ground.place(c.site, day).env);
   }
 
+  const reach = ground.reach ?? ground.near;
   const young: Colony[] = [];
   for (const c of kept) {
     if (kept.length + young.length >= MAX_COLONIES) break;
@@ -250,20 +257,26 @@ export function stepBees(p: BeePopulation, ground: BeeGround): BeePopulation {
     const windy = hash32(id, 0x31d) % WIND_ONE_IN === 0;
     let best = VILLAGE_SITE;
     let bestScore = 0;
-    for (const s of ground.near(c.site, windy)) {
+    for (const s of reach(c.site, windy, day)) {
       if (held.has(s)) continue;
-      const score = ground.place(s).forage * (0.5 + u01(hash32(id, s, 0x51)));
+      const score = ground.place(s, day).forage * (0.5 + u01(hash32(id, s, 0x51)));
       if (score > bestScore) { bestScore = score; best = s; }
     }
     // Nowhere free in reach: she stays, and nothing comes of it.
     if (best === VILLAGE_SITE) continue;
-    const place = ground.place(best);
+    const place = ground.place(best, day);
     const queen = crown(c, hash32(id, 0x0e2) || 1, place.env);
     const colony: Colony = {
       id, site: best, parentId: c.id, parentSite: c.site, founded: day, queen, vigour: vigourOf(queen.derived, place, 0),
     };
     held.set(best, colony);
     young.push(colony);
+  }
+  if (ground.kept?.day === day) {
+    const { site } = ground.kept, mother = kept.find((c) => c.site === VILLAGE_SITE)!;
+    const place = ground.place(site, day), id = hash32(SEED, 3) || 1;
+    const queen = raiseQueen(mother.queen, mother.queen, hash32(id, 0x0e2) || 1, day, place.env);
+    young.push({ id, site, parentId: mother.id, parentSite: VILLAGE_SITE, founded: day, queen, vigour: vigourOf(queen.derived, place, 0) });
   }
   return {
     day, colonies: [...kept, ...young],

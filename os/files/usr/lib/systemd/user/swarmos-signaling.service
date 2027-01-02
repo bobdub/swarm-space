@@ -1,0 +1,15 @@
+# Introduces peers to each other, for Swarm Browser on this computer, and for everybody once the person agreed to that
+# (/usr/lib/swarmos/signaling). It starts with SwarmOS, and holds no file, password or account.
+[Unit]
+Description=SWARM signaling
+
+[Service]
+ExecStart=/usr/lib/swarmos/personal-server-run --signal-only 7776
+Restart=on-failure
+RestartSec=5
+Nice=5
+MemoryMax=128M
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

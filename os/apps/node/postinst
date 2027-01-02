@@ -1,0 +1,10 @@
+#!/bin/sh
+set -e
+[ "$1" = configure ] || exit 0
+mkdir -p /etc/systemd/user/default.target.wants
+ln -sfn /usr/lib/systemd/user/swarm-node.service /etc/systemd/user/default.target.wants/swarm-node.service
+# One that runs makes way for the new one at once: the page and the engine have to be of one release. SWARM's page waits and comes back.
+uid=$(id -u swarm 2> /dev/null) && [ -S "/run/user/$uid/systemd/private" ] || exit 0
+person() { setpriv --reuid=swarm --regid=swarm --init-groups env -i PATH="$PATH" XDG_RUNTIME_DIR="/run/user/$uid" systemctl --user "$@"; }
+person daemon-reload || :
+person try-restart --no-block swarm-node || :

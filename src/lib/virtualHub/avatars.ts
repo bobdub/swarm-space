@@ -9,6 +9,8 @@ import { rabbitAvatar } from "./avatars/rabbit";
 import { dragonAvatar } from "./avatars/dragon";
 import { catAvatar } from "./avatars/cat";
 import { ravenAvatar } from "./avatars/raven";
+import { lordAvatar } from "./avatars/lord";
+import { pirateAvatar } from "./avatars/pirate";
 
 export interface AvatarRenderProps {
   scale?: number;
@@ -31,6 +33,8 @@ export const AVATAR_REGISTRY: AvatarDefinition[] = [
   catAvatar,
   dragonAvatar,
   ravenAvatar,
+  lordAvatar,
+  pirateAvatar,
   // Future avatars: { id: 'fox', ... }, { id: 'owl', ... }
 ];
 

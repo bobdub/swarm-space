@@ -25,7 +25,11 @@
  *     harvest: they stay gone on this device and grow back after a while
  *     (`WILD_REGROW_MS`).
  *
- * Nothing grows on the beach (beach.ts), in the water, on steep slopes,
+ * The trees and flowers of the story of Ember's Brew are patches of their own
+ * besides (`emberIsle/emberPlants.ts`), numbered after the lattice's, so
+ * nothing that is worked out from the lattice (the bees) counts them.
+ *
+ * Nothing else grows on the beach (beach.ts), in the water, on steep slopes,
  * on the volcano, on polar ice, where The Raven stands or in the village,
  * which has its own meadow.
  */
@@ -35,6 +39,8 @@ import { WILD_REGROW_MS, wildTaken } from './wildTaken';
 import { groundElevationAt } from '../groundHeight';
 import { BEACH_TOP_M } from '../beach';
 import { isPolarIce } from '../emberIsle/emberIsleSite';
+import { EMBER_PROPS, onEmberTrace } from '../emberIsle/emberIslePlan';
+import { EMBER_PLANT_KINDS, emberPlantPatches } from '../emberIsle/emberPlants';
 import { getVolcanoOrgan, SHARED_VOLCANO_ANCHOR_ID } from '../volcanoOrgan';
 import { isUnderRaven } from '@/lib/raven/ship/berth';
 import { getBuilderBlockEngine } from '../builderBlockEngine';
@@ -78,6 +84,8 @@ export interface WildPiece {
   x: number;
   z: number;
   meta: Record<string, unknown>;
+  /** It has its place in the village, whose ground (`onEmberTrace`) is kept clear of all other growth. */
+  planted?: true;
 }
 
 export interface WildPatch {
@@ -153,8 +161,12 @@ function getLattice(): Float64Array {
   return out;
 }
 
+/** The skeps of Ember's Brew: the last of the story's patches. */
+export const EMBER_HIVE_PATCH = WILD_PATCH_COUNT + EMBER_PROPS.filter((p) => EMBER_PLANT_KINDS[p.kind]).length;
+
 /** Centre (Earth-local unit normal) of patch `i`. */
 export function wildPatchCentre(i: number): Vec3 {
+  if (i >= WILD_PATCH_COUNT) return emberPlantPatches(WILD_PATCH_COUNT)[i - WILD_PATCH_COUNT].normal;
   const l = getLattice();
   return [l[i * 3], l[i * 3 + 1], l[i * 3 + 2]];
 }
@@ -253,6 +265,7 @@ const patchCache = new Map<number, WildPatch | null>();
  * village). Deterministic and cached: every peer gets the same answer.
  */
 export function wildPatch(i: number): WildPatch | null {
+  if (i >= WILD_PATCH_COUNT) return emberPlantPatches(WILD_PATCH_COUNT)[i - WILD_PATCH_COUNT];
   if (patchCache.has(i)) return patchCache.get(i)!;
   const patch = buildPatch(i);
   patchCache.set(i, patch);
@@ -416,8 +429,10 @@ function pieceState(bodyId: string, kind: WildKind, fells: Map<string, number>, 
  * this call, nearest first. The streamer calls often with a cap of one, so
  * a walker's trees and rocks arrive a patch at a time instead of dozens of
  * pieces mounting in one frame, which froze the walk for a moment.
+ *
+ * Returns how many new patches it placed.
  */
-export function syncWildLand(viewer: Vec3, now = Date.now(), maxNewPatches = Infinity): void {
+export function syncWildLand(viewer: Vec3, now = Date.now(), maxNewPatches = Infinity): number {
   watchHarvests();
   const engine = getBuilderBlockEngine();
   const fells = wildFells(now);
@@ -434,9 +449,10 @@ export function syncWildLand(viewer: Vec3, now = Date.now(), maxNewPatches = Inf
   }
 
   const near = wildPatchesNear(viewer, WILD_LOAD_M);
+  const loadDot = Math.cos(WILD_LOAD_M / EARTH_RADIUS);
+  for (const p of emberPlantPatches(WILD_PATCH_COUNT)) if (dot(p.normal, viewer) >= loadDot) near.push(p.index);
   if (Number.isFinite(maxNewPatches)) {
-    const l = getLattice();
-    const closeness = (i: number) => l[i * 3] * viewer[0] + l[i * 3 + 1] * viewer[1] + l[i * 3 + 2] * viewer[2];
+    const closeness = (i: number) => dot(wildPatchCentre(i), viewer);
     near.sort((a, b) => closeness(b) - closeness(a));
   }
   let newPatches = 0;
@@ -453,7 +469,7 @@ export function syncWildLand(viewer: Vec3, now = Date.now(), maxNewPatches = Inf
     if (!ids) { ids = new Set(); loaded.set(i, ids); }
     for (const piece of [...patch.pieces, ...patch.blooms]) {
       const bodyId = `${piece.kind}:${piece.id}`;
-      const built = hasClearedGround() && isGroundCleared(wildPieceNormal(patch, piece), piece.kind);
+      const built = hasClearedGround() && isGroundCleared(wildPieceNormal(patch, piece), piece.kind, piece.planted && onEmberTrace);
       const state = built ? 'gone' : pieceState(bodyId, piece.kind, fells, now);
       const present = engine.getBlock(bodyId) !== undefined;
       if (state === 'gone') {
@@ -488,6 +504,7 @@ export function syncWildLand(viewer: Vec3, now = Date.now(), maxNewPatches = Inf
       ids.add(bodyId);
     }
   }
+  return newPatches;
 }
 
 /** Take every wild piece out of the engine (the scene is closing). */

@@ -36,6 +36,14 @@ life counted as chickens or eggs, so a Bucket refused it.
 Fish-kin and shark-kin that went ashore are caught by casting right at them.
 Eggs in the chickens' nests now need a Bucket too.
 
+## On other worlds
+
+What lives on Verdane, Cindra and Nivara is gathered, felled and hunted in the same way (since 1 January 2027; until
+then tools only found the Earth's life), and is dead for everyone in the same way. Deaths are kept by the Earth's count
+of epochs wherever the place is (`earthEpoch`): each world's life counts from its own beginning, a whole number of
+epochs after the Earth's. Two things are still the Earth's alone: a fishing line can't be cast into a planet's pool,
+so fish-kin and shark-kin there are too quick to gather, and no dragon-kin hunts there.
+
 ## How much may be taken
 
 As much as is there. There is no quota on a kind, a place or a player: whoever

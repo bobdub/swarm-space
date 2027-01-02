@@ -24,9 +24,12 @@ import { blockWorldBasis } from '@/lib/brain/blockFrame';
  */
 export function BuilderBlockView({
   bodyId,
+  steady = false,
   children,
 }: {
   bodyId: string;
+  /** What `children` draws never depends on the block, so its moves re-render nothing. */
+  steady?: boolean;
   children: (block: BuilderBlock) => ReactNode;
 }) {
   const groupRef = useRef<THREE.Group>(null);
@@ -43,10 +46,10 @@ export function BuilderBlockView({
       if (evt.block.bodyId !== bodyId) return;
       if (evt.type === 'remove') { setBlock(null); return; }
       setBlock(evt.block);
-      setVersion((v) => (v + 1) & 0xfff);
+      if (!steady) setVersion((v) => (v + 1) & 0xfff);
     });
     return unsub;
-  }, [engine, bodyId]);
+  }, [engine, bodyId, steady]);
 
   useFrame(() => {
     if (!groupRef.current || !block) return;

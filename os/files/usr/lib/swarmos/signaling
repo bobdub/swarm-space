@@ -1,0 +1,50 @@
+#!/bin/bash
+# Signaling: how SWARM's peers find out where to reach each other. This computer always does it for its own Swarm Browser
+# (swarmos-signaling.service, which starts with SwarmOS). Doing it for everybody waits for the person's yes.
+#
+#   signaling          the window: who may use it. Settings opens it
+#   signaling choose local|public|off
+#   signaling choice   which of them it is
+title="Signaling"
+kept=$HOME/.config/swarmos-signaling
+unit=swarmos-signaling.service
+port=7776
+
+choice() { case "$(cat "$kept" 2> /dev/null || echo local)" in local) echo local ;; public) echo public ;; *) echo off ;; esac; }
+window() { yad --title="$title" --window-icon=network-server --center --borders=16 "$@"; }
+words() { fold -s -w 78 <<< "$1"; }
+
+choose() {
+  case $1 in local | public | off) ;; *) return 1 ;; esac
+  mkdir -p "$HOME/.config" && echo "$1" > "$kept" || return 1
+  if [ "$1" = off ]; then systemctl --user stop "$unit"; else systemctl --user restart "$unit"; fi 2> /dev/null
+}
+
+case "${1:-}" in
+  choice) choice; exit ;;
+  choose) choose "${2:-}"; exit ;;
+  '') ;;
+  *) exit 1 ;;
+esac
+
+now=$(choice)
+is() { [ "$now" = "$1" ] && echo TRUE || echo FALSE; }
+answer=$(window --width=600 --height=330 --list --radiolist --no-headers --print-column=2 --hide-column=2 --separator= \
+  --text="$(words "Peers on SWARM connect to each other directly, but first somebody has to tell each where the other is. That is signaling. It passes on peer ids and the setting up of a connection: no posts, files, messages, calls or passwords.")" \
+  --column= --column=id --column=who \
+  "$(is local)" local "Only this computer" \
+  "$(is public)" public "Everybody: introduce others too" \
+  "$(is off)" off "Off: nothing of it runs, also not after the next start" \
+  --button="Cancel:1" --button="Use:0") || exit 0
+[ -n "$answer" ] && [ "$answer" != "$now" ] || exit 0
+choose "$answer" || exec yad --title="$title" --image=dialog-error --center --borders=16 --fixed --button="Close:0" --text="That could not be kept."
+[ "$answer" = public ] || exit 0
+here=$(hostname -I | tr ' ' '\n' | grep -Em1 '^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)')
+exec yad --title="$title" --window-icon=network-server --image=network-server --center --borders=16 --fixed --selectable-labels --button="Close:0" \
+  --text="$(words "This computer introduces everybody who can reach it.
+
+In your own home, others add this address in Swarm Browser, under More, SWARM servers:
+
+swarm://${here:-the address of this computer}:$port
+
+From outside it can only be reached through a name with https, such as a Cloudflare Tunnel to port $port. Others then add swarm:// and that name. SwarmOS opens nothing in your router.")"

@@ -78,8 +78,12 @@ import { climbOutSpot, holdInPit, pitStandAt, type PitSource } from './pitHold';
 import { confineToDecks, hasDeckWalls } from './sea/deckSupport';
 import { containInVent, inMagmaAt } from './craterCarve';
 import {
-  dirFromFrame, dirToFrame, earthLocalPointToWorld, footingAt, footingById, fromFrame, toFrame, walkOn, worldToEarthLocal,
+  BODY_LIFT_M, dirFromFrame, dirToFrame, earthLocalPointToWorld, footingAt, footingById, fromFrame, toFrame, walkOn, worldToEarthLocal,
+  type Footing, type Walker,
 } from './footing';
+import type { ShapedWalls, WallsRound } from './shapedWalls';
+import { isLandWorld, worldRadius } from './worldGround';
+import { HOLD_SPEED, ROLL_DRAG, alongGround, balanceLean, newWheel, slopePull, steerWheel, type Wheel } from './unicycle';
 import './moon'; // the Moon is ground too
 
 /** Why a body was rescued back to the village. */
@@ -228,7 +232,7 @@ type SupportContribution = {
 
 function worldToLattice(p: number, N: number): number {
   // Centre world (0..WORLD_SIZE) in the torus middle; allow negative wrap.
-  return ((p / WORLD_SIZE + 0.5) * N + N) % N;
+  return ((((p / WORLD_SIZE + 0.5) * N) % N) + N) % N;
 }
 
 function latticeToWorld(p: number, N: number): number {
@@ -280,6 +284,8 @@ export class UqrcPhysics {
   private field: Field3D;
   private bodies = new Map<string, Body>();
   private intent = new Map<string, Intent>();
+  /** Who has a wheel under them (`unicycle.ts`). */
+  private wheels = new Map<string, Wheel>();
   private timer: ReturnType<typeof setInterval> | null = null;
   /** rAF handle for the display-locked step pump. */
   private raf: number | null = null;
@@ -302,6 +308,8 @@ export class UqrcPhysics {
   private causalProbeRuns = 0;
   private causalRelaxations = 0;
   private lastPose: EarthPose | null = null;
+  /** Walkers on other worlds: the pose their `pos` is true at, and that `pos`, to tell when somebody put them elsewhere. */
+  private carried = new Map<string, { pose: EarthPose; at: [number, number, number] }>();
   /** Seconds of body-time owed to the field operator (FIELD_HZ clock). */
   private fieldAccum = 0;
 
@@ -331,6 +339,10 @@ export class UqrcPhysics {
   private pits: PitSource | null = null;
   /** The dug hole whose walls hold a body, by body id. */
   private pitHeld = new Map<string, string>();
+  /** The sides of holes in the ground of other worlds, once the world hands them in. */
+  private shapedWalls: ShapedWalls | null = null;
+  /** Who is down such a hole, by body id. */
+  private walledIn = new Map<string, WallsRound>();
   /** Seconds in the air for bodies mid-jump. */
   private airborne = new Map<string, number>();
 
@@ -407,6 +419,40 @@ export class UqrcPhysics {
    */
   beginFrame(nowMs: number): void {
     this.frameMs = nowMs;
+    this.carryAlong(getEarthPose());
+  }
+
+  /**
+   * The pose a body's `pos` is true at: the last step's, or this frame's for a
+   * walker on another world. Read where somebody is on a moving world with this
+   * one, never with whatever pose it is by now.
+   */
+  placedAt(id: string): EarthPose {
+    const b = this.bodies.get(id);
+    return (b && this.carriedPose(b)) ?? this.lastPose ?? getEarthPose();
+  }
+
+  private carriedPose(b: Body): EarthPose | null {
+    const c = this.carried.get(b.id);
+    return c && c.at.every((v, i) => v === b.pos[i]) ? c.pose : null;
+  }
+
+  /**
+   * Take whoever walks on the Moon or a planet along to this frame. Those worlds
+   * cross the scene by many metres between a step and the frame after it, so
+   * a place read from the step would be one somewhere else on the ground, or off it.
+   */
+  private carryAlong(pose: EarthPose): void {
+    for (const b of this.bodies.values()) {
+      const f = b.footing && footingById(b.footing.id);
+      const from = this.carriedPose(b);
+      if (!f?.world || !from || from === pose) continue;
+      const end = f.frame(pose);
+      b.vel = quatRotate(pose.spinQuat, dirFromFrame(end, dirToFrame(f.frame(from), quatRotate(from.invSpinQuat, b.vel))));
+      const w = earthLocalPointToWorld(fromFrame(end, b.footing!.now), pose);
+      b.pos[0] = w[0]; b.pos[1] = w[1]; b.pos[2] = w[2];
+      this.carried.set(b.id, { pose, at: w });
+    }
   }
 
   /** How far (0..1) the frame at `nowMs` lies between the last two steps. */
@@ -492,11 +538,14 @@ export class UqrcPhysics {
 
   removeBody(id: string): void {
     this.bodies.delete(id);
+    this.carried.delete(id);
     this.airborne.delete(id);
     this.landings.delete(id);
     this.intent.delete(id);
+    this.wheels.delete(id);
     this.stableSurfaceLocal.delete(id);
     this.pitHeld.delete(id);
+    this.walledIn.delete(id);
   }
 
   /** Hard placement begins on a new floor, not in the middle of an old jump. */
@@ -511,6 +560,63 @@ export class UqrcPhysics {
 
   setIntent(id: string, i: Intent): void {
     this.intent.set(id, i);
+  }
+
+  /** Put a wheel under a body, or take it away. Safe to call every frame. */
+  setWheel(id: string, on: boolean): void {
+    if (!on) this.wheels.delete(id);
+    else if (!this.wheels.has(id)) this.wheels.set(id, newWheel());
+  }
+
+  getWheel(id: string): Wheel | undefined {
+    return this.wheels.get(id);
+  }
+
+  /**
+   * The wheel a body rolls on this tick, steered, with its push, the slope
+   * under it and whether it touches the ground. Null for someone on foot, and
+   * wherever a wheel is no use: afloat or down a dug hole.
+   */
+  private rollFor(b: Body, pose: EarthPose, intent: Intent | undefined): {
+    wheel: Wheel; ahead: [number, number, number]; pedal: number; turn: number; slope: number; grounded: boolean;
+  } | null {
+    const wheel = this.wheels.get(b.id);
+    if (!wheel) return null;
+    const rel: [number, number, number] = [b.pos[0] - pose.center[0], b.pos[1] - pose.center[1], b.pos[2] - pose.center[2]];
+    const r = Math.hypot(...rel) || 1;
+    const up: [number, number, number] = [rel[0] / r, rel[1] / r, rel[2] / r];
+    const n = worldPosToLocalNormal(b.pos, pose);
+    const feet = r - BODY_SHELL_RADIUS - FOOT_CUSHION;
+    if (!intent?.basis || this.pitHeld.has(b.id) || isSwimmingAt(n, feet)) {
+      Object.assign(wheel, newWheel());
+      return null;
+    }
+    const cy = Math.cos(intent.yaw), sy = Math.sin(intent.yaw);
+    const { forward: f, right: s } = intent.basis;
+    const looking = [0, 1, 2].map((i) => cy * f[i] - sy * s[i]) as [number, number, number];
+    const wish = [0, 1, 2].map((i) =>
+      looking[i] * intent.fwd + (cy * s[i] + sy * f[i]) * intent.right) as [number, number, number];
+    const ahead = (wheel.heading && alongGround(quatRotate(pose.spinQuat, wheel.heading), up)) ?? alongGround(looking, up);
+    if (!ahead) return null;
+    const grounded = !this.airborne.has(b.id) && feet - this.supportFor(b, n, feet) <= AIR_GAP_M;
+    const back = intent.fwd < 0 && Math.abs(intent.right) <= -intent.fwd;
+    // In the air the wheel turns freely: it neither steers nor drives.
+    const steer = grounded ? steerWheel(ahead, up, wish, back, wheel.speed, dt) : { heading: ahead, pedal: 0, turn: 0 };
+    const local = quatRotate(pose.invSpinQuat, steer.heading);
+    wheel.heading = local;
+    wheel.rolling = true;
+    let slope = 0;
+    // On the bare ground, not a floor, a deck or a road over it.
+    if (grounded && Math.abs(feet - groundElevationAt(n)) < AIR_GAP_M) {
+      const half = 0.5 / EARTH_RADIUS;
+      const at = (k: number) => {
+        const p: [number, number, number] = [n[0] + local[0] * k, n[1] + local[1] * k, n[2] + local[2] * k];
+        const l = Math.hypot(...p);
+        return groundElevationAt([p[0] / l, p[1] / l, p[2] / l]);
+      };
+      slope = slopePull(at(half) - at(-half));
+    }
+    return { wheel, ahead: steer.heading, pedal: steer.pedal, turn: steer.turn, slope, grounded };
   }
 
   /**
@@ -568,7 +674,16 @@ export class UqrcPhysics {
     this.pits = pits;
   }
 
-  /** The dug hole a body is down, or null. */
+  setShapedWalls(walls: ShapedWalls | null): void {
+    this.shapedWalls = walls;
+  }
+
+  /** The walls of a hole round a body on any world, or null on open ground. */
+  wallsRound(id: string): WallsRound | null {
+    return this.pitHeld.has(id) ? 'narrow' : this.walledIn.get(id) ?? null;
+  }
+
+  /** The hole dug on the Earth that a body is down, or null. */
   pitOf(id: string): string | null {
     return this.pitHeld.get(id) ?? null;
   }
@@ -576,6 +691,7 @@ export class UqrcPhysics {
   /** Put a body back on the ground beside the hole it is down, on the `prefer` side (world direction). */
   climbOut(id: string, prefer: [number, number, number]): boolean {
     const b = this.bodies.get(id);
+    if (b?.footing && this.walledIn.has(id)) return this.climbOffEarth(b, prefer);
     const key = this.pitHeld.get(id);
     if (!b || !key || !this.pits) return false;
     const pose = getEarthPose();
@@ -590,8 +706,33 @@ export class UqrcPhysics {
     b.local = [...local];
     b.prevLocal = [...local];
     this.pitHeld.delete(id);
+    this.walledIn.delete(id);
     this.airborne.delete(id);
     this.stableSurfaceLocal.set(id, local);
+    return true;
+  }
+
+  /** The same on another world, in its own frame. */
+  private climbOffEarth(b: Body, prefer: [number, number, number]): boolean {
+    const f = footingById(b.footing!.id);
+    if (!f || !isLandWorld(f.id)) return false;
+    const pose = this.placedAt(b.id);
+    const frame = f.frame(pose);
+    const c = toFrame(frame, worldToEarthLocal(b.pos, pose));
+    const spot = this.shapedWalls?.outOf(f.id, f.up(c), dirToFrame(frame, quatRotate(pose.invSpinQuat, prefer)));
+    if (!spot) return false;
+    const r = Math.hypot(...c);
+    const over: [number, number, number] = [spot[0] * r, spot[1] * r, spot[2] * r];
+    const out = r - f.clearance(over);
+    const now: [number, number, number] = [spot[0] * out, spot[1] * out, spot[2] * out];
+    const w = earthLocalPointToWorld(fromFrame(frame, now), pose);
+    b.pos = [...w];
+    b.prevPos = [...w];
+    b.vel = [0, 0, 0];
+    b.footing = { id: f.id, prev: now, now };
+    if (f.world) this.carried.set(b.id, { pose, at: [...w] });
+    this.walledIn.delete(b.id);
+    this.airborne.delete(b.id);
     return true;
   }
 
@@ -913,12 +1054,14 @@ export class UqrcPhysics {
    * stepped inside that frame and the frame carries them (`footing.ts`). The
    * field is the Earth's and has no say there. Returns false on the Earth.
    */
-  private stepOnFooting(b: Body, prevPose: EarthPose, pose: EarthPose): boolean {
+  private stepOnFooting(b: Body, lastPose: EarthPose, pose: EarthPose): boolean {
+    const prevPose = this.carriedPose(b) ?? lastPose;
     if (!b.pos.every(Number.isFinite) || !b.vel.every(Number.isFinite)) return false;
     const from = worldToEarthLocal(b.pos, prevPose);
     const f = footingAt(from, prevPose);
     if (!f) {
       if (b.footing) this.airborne.delete(b.id);
+      this.walledIn.delete(b.id);
       b.footing = undefined;
       return false;
     }
@@ -940,6 +1083,7 @@ export class UqrcPhysics {
       const step = walkOn(f, {
         at, vel: dirToFrame(start, quatRotate(prevPose.invSpinQuat, b.vel)), airborne: this.airborne.has(b.id),
       }, { wish, push: INTENT_COUPLING, drag: GAMMA_BASE, pace: f.pace ?? SURFACE_WALK_SPEED }, dt, DECK_BODY_RADIUS);
+      if (b.kind === 'self') this.holdInShaped(b, f, at, step);
       next = step.at;
       b.vel = quatRotate(pose.spinQuat, dirFromFrame(end, step.vel));
       if (step.airborne) this.airborne.set(b.id, (this.airborne.get(b.id) ?? 0) + dt);
@@ -952,6 +1096,26 @@ export class UqrcPhysics {
     b.pos[0] = w[0]; b.pos[1] = w[1]; b.pos[2] = w[2];
     b.footing = { id: f.id, prev: b.footing?.id === f.id ? b.footing.now : at, now: next };
     return true;
+  }
+
+  /** The sides of a hole dug on another world keep whoever is in it there, until they climb out. */
+  private holdInShaped(b: Body, f: Footing, from: [number, number, number], step: Walker): void {
+    const r = Math.hypot(...step.at);
+    const up = f.up(step.at);
+    const rise = step.vel[0] * up[0] + step.vel[1] * up[1] + step.vel[2] * up[2];
+    const held = isLandWorld(f.id) && this.shapedWalls?.hold(f.id, f.up(from), up, r - BODY_LIFT_M - worldRadius(f.id), rise > 0.01);
+    if (!held) { this.walledIn.delete(b.id); return; }
+    this.walledIn.set(b.id, held.round);
+    if (held.n === up) return;
+    const at: [number, number, number] = [held.n[0] * r, held.n[1] * r, held.n[2] * r];
+    const back = [0, 1, 2].map((i) => at[i] - step.at[i]);
+    const d = Math.hypot(back[0], back[1], back[2]);
+    if (d > 1e-9) {
+      // What is left of the push into the wall is gone.
+      const into = Math.min(0, [0, 1, 2].reduce((sum, i) => sum + (step.vel[i] * back[i]) / d, 0));
+      step.vel = [0, 1, 2].map((i) => step.vel[i] - (into * back[i]) / d) as [number, number, number];
+    }
+    step.at = at;
   }
 
   private resolveDeckWalls(pose: EarthPose): void {
@@ -1198,7 +1362,12 @@ export class UqrcPhysics {
         const isSurfaceHumanoid =
           (b.kind === 'self' || b.kind === 'avatar') &&
           b.meta?.attachedTo === 'earth-surface';
-        if (isSurfaceHumanoid && this.stepOnFooting(b, prevPose, pose)) continue;
+        if (isSurfaceHumanoid && this.stepOnFooting(b, prevPose, pose)) {
+          // Off the Earth it is carried.
+          const carried = this.wheels.get(b.id);
+          if (carried) Object.assign(carried, newWheel());
+          continue;
+        }
         if (b.kinematic) {
           // Remote avatars are authoritative on their own device. Hold the
           // last received transform on the same patch of ground while
@@ -1241,6 +1410,7 @@ export class UqrcPhysics {
         const intentMag = intent
           ? Math.abs(intent.fwd) + Math.abs(intent.right)
           : 0;
+        const roll = isSurfaceHumanoid ? this.rollFor(b, pose, intent) : null;
         // Phase 4 fix: never suppress field drift. The lava-mantle pin
         // now places the global basin minimum exactly at r=EARTH_RADIUS,
         // so the gradient at a resting surface body is zero by
@@ -1330,7 +1500,13 @@ export class UqrcPhysics {
         // Player intent. If a surface basis is supplied (interior shell),
         // push along that local tangent plane using yaw to rotate fwd/right
         // within it. Otherwise fall back to world-XZ legacy behaviour.
-        if (intent) {
+        if (roll) {
+          // The same legs, but the push goes where the wheel points.
+          for (const [i, a] of roll.ahead.entries()) {
+            const f = INTENT_COUPLING * roll.pedal * a;
+            if (i === 0) fx += f; else if (i === 1) fy += f; else fz += f;
+          }
+        } else if (intent) {
           if (intent.basis) {
             const { forward: fwdAxis, right: rightAxis } = intent.basis;
             const cy = Math.cos(intent.yaw), sy = Math.sin(intent.yaw);
@@ -1369,7 +1545,7 @@ export class UqrcPhysics {
         // so residual tangential drift bleeds off without fighting active
         // joystick / WASD pushes. With intent present, use base damping so
         // the INTENT_COUPLING force actually accelerates the body.
-        const gamma = GAMMA_BASE * sqrtM * (isSurfaceHumanoid && intentMag < 0.05 ? 2.2 : 1);
+        const gamma = roll ? ROLL_DRAG * sqrtM : GAMMA_BASE * sqrtM * (isSurfaceHumanoid && intentMag < 0.05 ? 2.2 : 1);
 
         // ── Co-rotating frame inside Earth's atmosphere shell ──────────
         // The Earth pin is rewritten each tick at pose.center, but the
@@ -1432,7 +1608,7 @@ export class UqrcPhysics {
         // players pace back and forth and eventually leave pub interactions.
         // Keep the radial component so terrain support still works, but do
         // not let the field invent horizontal movement for a player.
-        if (isSurfaceHumanoid && insideShell && intentMag < 0.05 && rEarth > 1e-6) {
+        if (isSurfaceHumanoid && insideShell && intentMag < 0.05 && !roll && rEarth > 1e-6) {
           const ux = dxC / rEarth;
           const uy = dyC / rEarth;
           const uz = dzC / rEarth;
@@ -1461,6 +1637,27 @@ export class UqrcPhysics {
           fx += (aRad * mass - fRad) * ux;
           fy += (aRad * mass - fRad) * uy;
           fz += (aRad * mass - fRad) * uz;
+        }
+
+        // A wheel holds its line: across it the ground answers every push, so
+        // only the part along it is left, with gravity's pull down the slope.
+        // With the pedals still the field moves a rider no more than a walker.
+        if (roll?.grounded && rEarth > 1e-6) {
+          const u: [number, number, number] = [dxC / rEarth, dyC / rEarth, dzC / rEarth];
+          const a = roll.ahead;
+          const vRad = b.vel[0] * u[0] + b.vel[1] * u[1] + b.vel[2] * u[2];
+          let speed = b.vel[0] * a[0] + b.vel[1] * a[1] + b.vel[2] * a[2];
+          const fRad = fx * u[0] + fy * u[1] + fz * u[2];
+          const pedalling = Math.abs(roll.pedal) > 0.05;
+          let push = (pedalling ? fx * a[0] + fy * a[1] + fz * a[2] : 0) + roll.slope * mass;
+          // Standing still on one wheel is a skill the rider has.
+          if (!pedalling && Math.abs(speed) < HOLD_SPEED) { speed = 0; push = 0; }
+          fx = fRad * u[0] + push * a[0]; fy = fRad * u[1] + push * a[1]; fz = fRad * u[2] + push * a[2];
+          for (let i = 0; i < 3; i++) b.vel[i] = vRad * u[i] + speed * a[i];
+          const ease = 1 - Math.exp(-6 * dt);
+          roll.wheel.speed = speed;
+          roll.wheel.pitch += (balanceLean(push / mass - gamma * speed) - roll.wheel.pitch) * ease;
+          roll.wheel.roll += (balanceLean(speed * roll.turn) - roll.wheel.roll) * ease;
         }
 
         const ax = fx / mass;
@@ -1597,6 +1794,13 @@ export class UqrcPhysics {
                     b.prevLocal[0] *= s; b.prevLocal[1] *= s; b.prevLocal[2] *= s;
                   }
                 }
+              } else if (roll?.grounded && dr < AIR_GAP_M && !inAir) {
+                // A tyre stays on ground that falls away gently: left to float
+                // down as feet do, it would have nothing to roll on.
+                b.pos[0] = pose.center[0] + ux * targetShell;
+                b.pos[1] = pose.center[1] + uy * targetShell;
+                b.pos[2] = pose.center[2] + uz * targetShell;
+                b.vel[0] = tx; b.vel[1] = ty; b.vel[2] = tz;
               } else if (dr < AIR_GAP_M && !inAir) {
                 // Settle band: the last few cm above the ground. Higher up
                 // the body is airborne and falls under real gravity.
@@ -1654,6 +1858,8 @@ export class UqrcPhysics {
       //     `prevLocal → local` and remap through the CURRENT frame pose,
       //     so bodies stay welded to the ground between fixed steps.
       for (const b of this.bodies.values()) {
+        if (b.footing && (b.kind === 'self' || b.kind === 'avatar')) this.carried.set(b.id, { pose, at: [...b.pos] });
+        else this.carried.delete(b.id);
         const rel: [number, number, number] = [
           b.pos[0] - pose.center[0],
           b.pos[1] - pose.center[1],

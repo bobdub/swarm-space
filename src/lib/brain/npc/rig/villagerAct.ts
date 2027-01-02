@@ -2,16 +2,16 @@
  * villagerAct — what a villager's body shows, from what its routine and its
  * tools say: the act, the seat under it and what it turns to. Read-only.
  */
-import { getEarthPoseTime } from '@/lib/brain/earth';
-import { getBuilderRenderMode } from '@/lib/brain/builderRenderModeStore';
-import { getToolAny } from '@/lib/brain/toolCatalog';
+import { EARTH_EPOCH_MS, getEarthPoseTime } from '@/lib/brain/earth';
 import { driveToResourceKind } from '@/lib/world/resourceTargeting';
 import { listWorkSites, type ResourceSite } from '@/lib/world/baseResources';
+import { isWildTreeDown } from '@/lib/brain/nature/wildLand';
 import type { Npc, NpcDrive } from '../npcTypes';
-import { toolKindOf, type NpcToolKind } from '../npcTools';
+import { toolFor, toolKindOf, type NpcToolKind } from '../npcTools';
 import { CRATE_LIFT, pubFacing, pubSeat, pubSpot } from '../villagePub';
 import { pubNow } from '../villageSchedule';
 import { hutPlacement } from '../villageHomes';
+import { birdNear } from '../huntingGrounds';
 import { craftStations, workshopSite } from '../villageCraftYard';
 import { VILLAGE_CENTRE } from '../villageSite';
 import { LOUNGE_FLOOR } from '@/lib/pub/pubLounge';
@@ -25,28 +25,32 @@ export interface VillagerAct {
   face: { tx: number; tz: number } | null;
 }
 
-/** The tool kind a drive works with, so the villager holds the right one. */
-export const DRIVE_TOOL: Partial<Record<NpcDrive, NpcToolKind>> = {
-  gather: 'chop',
-  craft: 'chop',
-  hunt: 'whittle',
-  drink: 'carry',
-  fish: 'fish',
+/** The tool kinds a drive works with, best first. Crafting has its own, by what it works at (`toolInHand`). */
+const DRIVE_TOOLS: Partial<Record<NpcDrive, readonly NpcToolKind[]>> = {
+  gather: ['chop'],
+  hunt: ['whittle'],
+  drink: ['carry'],
+  fish: ['fish'],
+  grow: ['reap', 'dig'],
+  explore: ['mark'],
 };
 
 /** Things that hang or stand upright from the hand, rather than turning with it. */
 export const hangsUpright = (prefabId: string): boolean => {
   const kind = toolKindOf(prefabId);
-  // A forged sickle counts as carrying, but it is held by its handle.
-  return kind === 'fish' || (kind === 'carry' && !getToolAny(prefabId));
+  return kind === 'fish' || kind === 'carry';
 };
 
 /** A site or bench this near is what it works at (m). */
 const AT_WORK_M = 2;
+/** A hunter crouches for a hen this near (m). */
+const HUNT_SIGHT_M = 8;
 
 const near = (a: { tx: number; tz: number }, b: { tx: number; tz: number }) => Math.hypot(a.tx - b.tx, a.tz - b.tz);
 
 function closest<T extends { tx: number; tz: number }>(npc: Npc, list: readonly T[]): T | null {
+  // Far off after a tool: its numbers are on another plane, and no work site is there.
+  if (npc.face) return null;
   let best: T | null = null;
   let bestD = AT_WORK_M;
   for (const s of list) {
@@ -57,6 +61,24 @@ function closest<T extends { tx: number; tz: number }>(npc: Npc, list: readonly 
 }
 
 const MATERIALS: ReadonlySet<ResourceSite['kind']> = new Set(['stone', 'fiber']);
+
+/** The boulder or grass tuft a crafter stands at, if it does. */
+const rawSite = (npc: Npc) => closest(npc, listWorkSites().filter((s) => MATERIALS.has(s.kind)));
+
+/** Which of its tools (prefab ids) `npc` has in hand: the one its work needs, else the first it can carry. */
+export function toolInHand(npc: Npc, owned: readonly string[]): string | null {
+  const carried = owned.filter((id) => toolKindOf(id) !== 'ride');
+  if (carried.length === 0) return null;
+  let kinds = npc.currentDrive ? DRIVE_TOOLS[npc.currentDrive] : undefined;
+  if (npc.currentDrive === 'craft') {
+    const bench = closest(npc, craftStations());
+    const site = bench ? null : rawSite(npc);
+    if (bench) kinds = ['chop'];
+    else if (site) kinds = site.kind === 'stone' ? ['mine', 'chop'] : ['reap', 'whittle'];
+    else kinds = ['dig', 'chop'];
+  }
+  return toolFor(carried, kinds ?? []) ?? carried[0];
+}
 
 /** What `npc` shows while standing still, with `held` (a tool kind) in its hand. */
 export function villagerAct(npc: Npc, held: NpcToolKind | null, seconds = getEarthPoseTime()): VillagerAct {
@@ -94,20 +116,23 @@ export function villagerAct(npc: Npc, held: NpcToolKind | null, seconds = getEar
     case 'craft': {
       const bench = closest(npc, craftStations());
       if (bench) return { act: 'work', seat: 0, face: { tx: npc.tx + workshopSite().ux, tz: npc.tz + workshopSite().uz } };
-      const site = closest(npc, listWorkSites().filter((s) => MATERIALS.has(s.kind)));
-      return { act: site?.kind === 'stone' && held === 'chop' ? 'chop' : 'pick', seat: 0, face: site };
+      const site = rawSite(npc);
+      if (site?.kind === 'stone' && (held === 'chop' || held === 'mine')) return { act: 'chop', seat: 0, face: site };
+      return { act: !site && held === 'dig' ? 'work' : 'pick', seat: 0, face: site };
+    }
+    case 'hunt': {
+      const bird = npc.face ? null : birdNear(npc, HUNT_SIGHT_M, seconds, EARTH_EPOCH_MS + seconds * 1000);
+      return { act: bird ? 'hunt' : 'stand', seat: 0, face: bird };
     }
     case 'gather':
-    case 'hunt':
     case 'fish':
     case 'drink': {
-      const face = closest(npc, listWorkSites().filter((s) => s.kind === kind));
-      // Where the places are real, nobody works at one it hasn't reached.
-      if (!face && getBuilderRenderMode() !== 'light') return { act: 'stand', seat: 0, face: null };
+      const face = closest(npc, listWorkSites().filter((s) => s.kind === kind && !(kind === 'wood' && isWildTreeDown(s.id))));
+      // Nobody works at a place it hasn't reached, or at a tree somebody has felled.
+      if (!face) return { act: 'stand', seat: 0, face: null };
       const act: Act = drive === 'drink' ? 'scoop'
-        : drive === 'hunt' ? 'hunt'
-          : drive === 'fish' ? (held === 'fish' ? 'fish' : 'scoop')
-            : held === 'chop' ? 'chop' : 'pick';
+        : drive === 'fish' ? (held === 'fish' ? 'fish' : 'scoop')
+          : held === 'chop' ? 'chop' : 'pick';
       return { act, seat: 0, face };
     }
     default:

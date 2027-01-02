@@ -13,6 +13,7 @@
  */
 
 import type { RodMix } from './sea/rodCraft';
+import { UNICYCLE_ID } from './unicycle';
 import { SHELL_DEFS, INNER_SYMBOLS } from './elements';
 import { ELEMENT_COLORS, blendColor } from '@/lib/virtualHub/compoundCatalog';
 
@@ -265,6 +266,8 @@ export const STONE_HAND_TOOL_IDS: ReadonlySet<string> = new Set([
   'tool_pick_prospector',
   'tool_fishing_rod',
   'tool_bucket_wood',
+  // Got on rather than held (`unicycle.ts`), so nothing is left to place either.
+  UNICYCLE_ID,
 ]);
 
 export function isStoneHandTool(id: string | null | undefined): boolean {

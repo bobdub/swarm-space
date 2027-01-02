@@ -17,6 +17,56 @@ beside it, said to be only the desktop, since the app does not start the image o
 (`src/components/BootableDownload.tsx`), with the release page when GitHub can't be asked. It never links a plain
 `SwarmOS.iso`: no publishing step replaces one.
 
+## Small updates
+
+A changed menu, set-up page, setting, tool or service reaches a SwarmOS in use as a small update, and not as a new image.
+bobdub asked for that on 1 January 2027: an image is 1.8 GB and takes an hour to build and try, for what is often one file.
+
+- **What it is**: everything in `os/files` as the package `swarm-system` (`os/apps/system/build.sh`), about 0.3 MB. It is on the
+  signed list of our apps (release `swarm-apps`), so the SwarmOS published on 30 December 2026 takes it already, with
+  `sudo swarm-get update` and `sudo swarm-get upgrade`. From then on the Update Manager installs it with its *Update* button.
+  The same package is in the image. Its version is the time its files last changed on main.
+- **What it can't carry**: other Ubuntu packages, the kernel and drivers, and what runs before the system is there (`data.sh`,
+  `casper.conf`, the initramfs hook, the start menu). Nor does it touch the key and the place that updates are trusted by.
+- **When an image is built**: bobdub says when. On main one is built only when the number in `os/image` was raised (`os/needs-image.sh`), which nobody does before that. A pull request that changes
+  what only an image can carry builds one to try it, and publishes nothing. `os/apps/system/needs` names the oldest image the
+  update works on. An older SwarmOS is told to fetch the newer system first.
+- **What a change needs besides its files** goes into `settle`, which runs after every update and when the image is built: that is where
+  a service is turned on. Files for `/etc` lie in `/usr/share/swarmos/etc`, and `settle` puts them in place, because some belong to Ubuntu's packages.
+- **It is in use after a restart.** What is open goes on with the older files until then.
+- **Before it** a slim copy is kept (`snapshot`, in `/var/lib/swarmos/snapshot`): the settings (`~/.config` without the browser and caches,
+  Wi-Fi, time zone, the computer's name), the SWARM account (the browser's database and small files, and what lies beside the
+  database while that is under 100 MB). It is a few megabytes, and the one before it is kept too. SwarmOS's own files that the update
+  replaces are kept beside it (`/var/lib/swarmos/parts/before`), and stay those of the last desktop that came up until the update has started. The package makes it itself, so it is made whoever installs the update. If there is no room for it, or the browser writes
+  all the while, the copy is made without the account, and the update goes on. A newer image has one made as well, before it is fetched.
+- **If the desktop does not come up** in two starts after an update, the third start puts the older files back and says so
+  (`parts-guard`). That update is not offered again, the next one is. This covers only SwarmOS's own files. It does not cover a
+  start that stops before the system runs, which the small update has no part in, or a damaged drive. For those, write
+  the image to the stick again: the account stays.
+- `os/test/update.sh` tries it on the published image: the update with its own `swarm-get`, everything `look.sh` looks at afterwards,
+  a full backup on a stick, and an update that does not start.
+
+## Backup
+
+*Settings, Backup* (`backup`):
+
+- **Go back** to the settings, or the settings and the SWARM account, of the slim copy from before the last update. What the account was
+  until then is set aside in the browser's folder (`replaced`) until the next time.
+  A choice that nobody had made by then (background, bar, keyboard, when the screen goes dark) is open again. Networks that were added since
+  stay, and so does the choice about signaling: only the person's own yes lets others in.
+- **Make a full backup** on a stick or disk that is open in Files: the whole home folder with the account, files, added programs and Personal
+  Servers, closed with a password of its own (gpg, AES-256). It is read back before it counts as made. It comes in parts under 4 GB, because most sticks
+  take no larger file. Not in it: the system, the start password, the administrator's name and the Wi-Fi passwords.
+- **A full backup leaves everything running** once the account lives in SwarmOS. Its engine leaves the account's file as it is for that long and writes
+  beside it (`swarm-node hold`), and the browser's folder is copied as it was at one moment. What happens after the start is for the next backup. If
+  the engine stops meanwhile, the backup counts as failed.
+- **The browser is closed for the others**, and for a backup of an account that still lives in it, because the account has to be copied or replaced whole. Once it is done, or could
+  not be, SwarmOS goes back on SWARM by itself, with no window. Who had left SWARM before stays away (`os/test/backup_test.py`).
+- **Put a full backup back**: it is read through first, and nothing changes when the password is wrong or a part is missing. The browser's folder is
+  replaced as a whole, other files with the same names are replaced, and the rest stays. All of this has the rights of the person and
+  not of root, so a backup from elsewhere can't change the system. After putting it on a second computer, use one of the two at a time:
+  SWARM takes them for the same device.
+
 ## What is in it
 
 - **Ubuntu 24.04** with Ubuntu's own kernel, drivers and firmware, because that is what the `.deb` is tried on
@@ -45,10 +95,11 @@ beside it, said to be only the desktop, since the app does not start the image o
      not handed over**: the person types it in the sign-up. A link that could fill in a password would let whoever sent a link
      choose someone's password, and the page can't tell SwarmOS's link from another. Without internet the page says how to get
      it, and can be passed.
-  5. **Time and date**: first *Where are you?* (`place`), one window where a country or city is typed or picked from a list that
+  5. **Help others connect**: whether this computer introduces other people's peers too (see *Signaling*). Only *Accept* starts that.
+  6. **Time and date**: first *Where are you?* (`place`), one window where a country or city is typed or picked from a list that
      scrolls. bobdub asked for it on 31 December 2026, in place of a list of every time zone. *Settings*, *Time zone* opens the
      same window. Then whether the network sets the clock. Without that, the date and time by hand.
-  6. **About SWARM**, with *Learn more* for the pages below.
+  7. **About SWARM**, with *Learn more* for the pages below.
   Where a step takes a moment (keeping the password, looking for Wi-Fi or for SWARM), a small window says so (`busy` in `setup`).
 - **A lock** (`lock`): the screen asks for the password again after *Sleep*, once it went dark by itself, from *Lock* in the menu and with the Windows key and L. It is the one password of the set-up, checked by
   `xsecurelock` against the system's own list, which `start-password` fills. `xss-lock` (openbox `autostart`) starts it. Without a
@@ -70,7 +121,7 @@ beside it, said to be only the desktop, since the app does not start the image o
   was GIMP for a PDF and Audacity for a song. A web link clicked in another program, such as one in a document or a program's Help, opens in Swarm Browser in a tab of
   its own: the list names `swarmos-web.desktop` for `http`, `https` and `swarm` links, which starts the browser by its plain name (the browser's own entry starts it by a path with a space in it, which `xdg-open` can't read, so Qt programs such as Krita opened nothing with it), and the browser takes such a link from outside (`linkPlace` in
   `desktop/src/links.cjs`) from the version after 0.453 on. An older browser only comes to the front.
-- **A welcome** (`welcome`): five short pages on what SwarmOS is, how it differs from a regular system and how to arrange
+- **A welcome** (`welcome`): seven short pages on what SwarmOS is, how it differs from a regular system and how to arrange
   it. The set-up's last page leads to them, and the menu has them for later.
 
 ## Trying it
@@ -132,9 +183,58 @@ A newer version is written to the stick the same way. The account stays (below),
   - **A newer SwarmOS brings its own system**, so the snaps a person added go with the old one. Their names stay
     (`swarmos_snaps` in `data.sh`) and they are fetched again at the next start with a network (`snaps`). What they kept in the
     home folder (`~/snap`) was never gone. A name the Snap Store no longer has ends up in `/var/lib/swarmos/snaps.gone`.
+- **The node** (`swarmos-node.service`, `node`): SwarmOS itself is on SWARM, which bobdub asked for on 31 December 2026. It is
+  Swarm Browser's own engine without a window (`swarm-browser --node`, [swarm-browser.md](swarm-browser.md)), so there is one identity
+  and one line to the mesh. The desktop starts it before the browser. Opening the browser puts a window on it, with the tabs of the last
+  time, and closing that window leaves it running. *Leave SWARM and quit*, at its icon on the bar, ends it until the next start.
+  - **Files are shared without the browser only when the person chose it**, which bobdub asked for on 1 January 2027: *Settings, Storage,
+    Share files when Swarm Browser is closed* in SWARM, with limits for speed and data ([swarm-browser.md](swarm-browser.md), *Sharing with
+    the window closed*). It is off at first. With no window open the node never mines.
+  - **One set-up, one account.** The set-up offers to make the SWARM account with the user name and the password it just asked for.
+    The person accepts SWARM's terms there (`TOS.md`). It needs no internet. *Another account* and *Skip* leave it as it was before.
+  - **No page is told the password.** `node account` leaves it in memory, in a file only the person reads. The browser's own program reads
+    it, makes the keys that close the account from it, and gives SWARM's page only those (`swarm://local/account`). The page makes the
+    identity's key, as at any sign-up. Then the file goes. An account that is there already is never replaced.
+  - **One password stays one.** When the account's password is changed in SWARM, SwarmOS asks whether to use the new one at the start and
+    for `sudo` too (`swarm-account`, `follow`). Changed under *Settings, Password*, only SwarmOS has the new one, and that window says so.
+  - **It never holds the computer up.** A page that hangs is ended when its window is closed, and also when nobody sees it
+    (`PATIENCE` in `desktop/src/browserWindow.cjs`). A browser that can't start is tried four times in ten minutes, not for ever.
+  - **A new version** takes the place of the one that runs, which starts anew by itself once no window is open
+    (`desktop/src/replaced.cjs`). The browser's own package brings its AppArmor profile and loads it.
+  - **SwarmOS in use before this** keeps its accounts as they are, with the offer to link them (below). Its node runs too.
+  - The browser and SwarmOS are updated apart from each other. With a browser from before this, the set-up offers the sign-up in the browser.
+  - **Without the browser at all**, which bobdub asked for on 1 January 2027. The package `swarm-node` (`os/apps/node`, from `os/node`) runs
+    the same engine as a program of SwarmOS, with its own storage in `~/.local/share/swarmos-node`, and Swarm Browser is its window.
+    There is still one node: this one once the account lives in SwarmOS (`~/.config/swarmos-engine` says so), and the browser until then.
+    `/usr/lib/swarmos/node` decides. An account in the browser moves only after the person's yes (`move-account`, offered once and in
+    *Settings*), with a copy made before, and the browser keeps what it had. The steps are in
+    [swarmos-runs-swarm.md](../project-plans/swarmos-runs-swarm.md).
+  - **SWARM** in the menu (`swarm-window`) is a window of SwarmOS's own on that engine: how SWARM is, private messages to read and write, how much is
+    shared, and the way to the Personal Server, files, torrents and sites. A click on the notice of a message opens it. While Swarm Browser shows
+    SWARM the messages are there. Pictures, reactions, group chats and calls need the browser.
+  - **While the computer is busy** the engine gives files more slowly: it asks the manifold's gate every ten seconds, and goes on with 0.2 MB a second
+    at *throttle* and 0.05 at *defer* or during a call with a linked computer, until three looks in a row were calm (`os/node/src/pace.ts`). A limit
+    the person chose stays the lower one. Without a manifold nothing is slowed, and what a page of the browser sends by itself isn't either.
+- **Signaling** (`swarmos-signaling.service`, `signaling`), which bobdub asked for on 31 December 2026, starts with SwarmOS and
+  passes on the first messages between peers, so that they can connect: `OFFER`, `ANSWER`, `CANDIDATE`, `LEAVE` and `EXPIRE` with the
+  fields PeerJS gives them, and nothing else. It is `personal-server-run --signal-only 7776`: a server without a folder
+  or a pool, so there is nothing else in it to reach. *Settings, Signaling* and the welcome's page *Help others connect* choose who may use it
+  (`~/.config/swarmos-signaling`):
+  - **Only this computer**, until something else is chosen: it listens on `127.0.0.1`, refuses whatever comes from a web page, and lets in only who knows
+    its password. That is a word made at each start, in a file only this person reads (`$XDG_RUNTIME_DIR/swarmos-signaling`), and Swarm Browser's
+    own program says it, never the page. So a tunnel that still runs from before leads nobody in.
+  - **Everybody**, only after *Accept*: anyone who can reach the computer, without a password. SwarmOS opens nothing in the router, so from
+    outside that takes an `https` address of the person's own, such as a tunnel to port 7776. One address may have 16 lines, all together 200, and
+    one line 150 messages at once and then 20 a second. Whoever comes through a tunnel counts as this computer, so there only the 200 hold.
+  - **Off**: nothing runs, also not after the next start.
+  - The mounted Personal Server has the same at `/signaling/` and goes by the same choice (its own password is the one asked for), but only ever answers its own network. A yes
+    that is taken back also ends the lines that are open, there within two seconds.
 - **The Personal Server** (`personal-server`), in *Applications*, is a server of the person's own for SWARM's encrypted storage
   ([contract](../runbooks/personal-server-reference.md)). It asks for a name and a password, then shows how to use it: what to paste under
   *Settings, Storage, Personal Servers* in SWARM, with a button to copy each. The password is the bearer token.
+  Once the account lives in SwarmOS, a new one is linked to SWARM by itself, and one that was there before with the button *Use it in SWARM*
+  (`os/node/src/servers.ts`). As with any linked server, large files then move onto it while SWARM is open, so it has to stay mounted. Removing it
+  on SWARM's settings page stays so, until the button is pressed again.
   - It is also the MintMe miner's way to its pool, for Swarm Browser on the same computer only: `/mintme-bridge` is a WebSocket
     that answers nobody else, needs the same password and leads to `pool.webchain.network:2222` alone
     (`docs/runbooks/personal-server-reference.md`, "Mining through a Personal Server on the same computer").
@@ -158,9 +258,10 @@ A newer version is written to the stick the same way. The account stays (below),
     unencrypted, so whoever runs that network could read it. The pieces are encrypted by SWARM before they are sent.
   - It keeps 512 MB of the drive free, because the account lies there too.
   - `SwarmOS.deb` and `SwarmOS-Overlay.exe` don't have it. `SwarmOS.exe` has it, being the image.
-- **The Update Manager** (`updates`) asks for the newest Swarm Browser, believes only the list we signed, and installs it through
-  `install-browser` like the browser's own button. It also updates what the Software Manager added.
-- **SwarmOS updates itself there too**, without a second stick. The Update Manager asks the release `swarmos` on GitHub for the
+- **The Update Manager** (`updates`) asks for the newest SwarmOS desktop ([small updates](#small-updates)), our apps and Swarm Browser, believes only
+  the lists we signed, and installs them in one go through `install-updates`, which is `swarm-get`'s own `update` and `upgrade`. It also updates what the
+  Software Manager added.
+- **The system underneath is updated there too**, now and then, without a second stick. The Update Manager asks the release `swarmos` on GitHub for the
   newest image. `install-system` fetches it into the account, as root and taking nothing from whoever started it: only a newer
   SwarmOS from a list we signed, of which every part is as the list says (`verify-system`). What comes over the network is read by
   a program without rights. A fetch that was cut off goes on where it stopped. The newer image is put in place at the **next start**
@@ -304,7 +405,8 @@ now, as bobdub asked on 29 December 2026: nothing here installs an older version
   `autoremove`, no `clean`, no mending of the system's packages. Swarm Browser also updates itself; `upgrade` is the same
   from the terminal, for it and for every app we build later.
 - `autoclean` clears thumbnails and Swarm Browser's cache folders (`Cache`, `Code Cache`, `GPUCache`) once the browser is
-  closed. The account beside them is never touched. Swarm Browser is opened again from the bar.
+  closed. The account beside them is never touched. Swarm Browser is opened again from the bar. The node ends with it, and
+  starts again with the next start. A browser that does not answer within 15 seconds is ended, unless it has a question open.
 - The packages' list is `swarmos-app.json` on the release `swarmos`
   (`{"app":"swarmos-app","version":"YYYY.MM.DD.HHMM","files":{name: sha256}}`, made like the browser's list). Until it is
   published, `update` says so.
@@ -315,7 +417,8 @@ now, as bobdub asked on 29 December 2026: nothing here installs an older version
 ### Apps that arrive through upgrade
 
 A new app must not need a new image, as bobdub asked on 29 December 2026: `upgrade` installs the apps we build, the ones
-this computer never had too. A change to the shell or the system is separate and is `dist-upgrade`.
+this computer never had too, and in the image SwarmOS's own desktop (`swarm-system`, [small updates](#small-updates)). The system
+underneath is separate and is `dist-upgrade`, and so is the shell on top of another Linux.
 
 - The apps are named by one signed list, `swarm-apps.json`, on a release of its own, `swarm-apps`, beside `swarmos` and
   `swarm-browser`:
@@ -327,9 +430,12 @@ this computer never had too. A change to the shell or the system is separate and
   (`os/apps/personal-server/build.sh`), made of the same files as in the image (`os/files`). The image is built with this
   package in it, so it is there from the first start and the system knows its version. A change to it needs a higher
   number in `os/apps/personal-server/version`; a SwarmOS in use then gets it through `upgrade`, with no new image.
+- An entry with `"needs": "<version>"` is for an image of that version or a newer one, and waits on an older one.
 - An entry with `"for": "image"` is for the bootable SwarmOS only. The Personal Server has it for now: on top of another
   Linux its drive (`/run/media/<person>`), its windows and its place in the menu are not there yet, and `update` says so
   plainly there.
+- **The engine for SWARM is another** (`swarm-node`, `os/apps/node`), with one package for each processor. `os/test/update.sh` installs it
+  with the newest Swarm Browser on the published image, moves the account and starts again (`look-node.sh`).
 - The workflow `swarmos.yml` builds the apps, and on main lists them (`os/apps/release.sh`), signs the list
   (`scripts/app-sign.sh`, in the job that installs no packages) and publishes both on the release `swarm-apps`, the list last.
 - In the image the checked file is kept in `/var/lib/swarmos/apps/<package>`, each with its own copy of the list that named it. A newer image has only the apps it was
@@ -700,6 +806,8 @@ the other (`swarm-link join <code>`).
   it is newer. If the call in `desktop/src/appUpdate.cjs` changes, change it here too. The build takes the public key from
   `desktop/src/updates.cjs` and checks the browser it downloads the same way.
 - Ubuntu's security fixes reach a SwarmOS with its next version, which the Update Manager fetches. Nothing fetches it unasked.
+- `install-updates` and `snapshot` need no password for the same reason: they take no file, place or version from whoever starts them. The first installs
+  only what is newer and signed by us. The second keeps and puts back the person's own settings and account, and nothing else.
 - `install-system` needs no password, like `install-browser`, because all it can be made to do is fetch a newer SwarmOS that we
   signed. The place it asks (`/usr/share/swarmos/system-from`) is not what it trusts: the signature is, with the same key as the
   browser's (`/usr/share/swarmos/signing-key.pem`). It never takes an older version, and neither does the start

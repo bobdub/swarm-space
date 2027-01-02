@@ -9,8 +9,8 @@ On the Moon, Cindra, Verdane and Nivara you can reshape the ground of land you o
 - **Mine**: dig on below 6 m. See below.
 
 A line shows which block you are about to work: green where you may, red where you can't. Press anyway and it says why. A block goes
-at most 6 m above its natural ground, and Level takes it no more than 6 m below. The walls of a pit can be walked up, so nobody gets stuck.
-On Verdane a fall into a deep one hurts, as every fall there does.
+at most 6 m above its natural ground, and Level takes it no more than 6 m below. Walk into a pit and you go down to its floor.
+Its walls hold you there, as in a hole on the Earth, until you press **Climb out**. On Verdane a fall into a deep one hurts, as every fall there does.
 
 ## Mining
 
@@ -46,6 +46,9 @@ the end of the layer.
   it only when the block's claim is the signer's. The newest wins, and `height: null` is natural ground.
 - `Globe.reshape` (`src/lib/brain/globe.ts`) lays it over the world's mesh. A cell with reshaped ground in it is cut into triangles
   of about a third of a metre, and those are both drawn (`ShapedGround.tsx`) and stood on. `groundAt` is the ground as it is now, `naturalAt` as it was made.
+- `src/lib/world/groundWalls.ts` keeps a walker in a pit. A side of a dug block is a wall when the ground beyond it is more than 0.6 m
+  higher, so blocks dug to about one depth are open to each other and a stair of blocks can be walked. In a wide pit the
+  button shows beside a wall. The physics is handed it (`setShapedWalls`), for this device's player only.
 - `terraformActions.ts` holds the tools and the rules above. Dirt put into the ground comes back out to the bag it was spent from (`groundFill.ts`), so offline Dirt stays offline. Dirt is counted from the block's natural height, so no order of
   digging and filling makes any out of nothing.
 

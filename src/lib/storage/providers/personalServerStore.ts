@@ -68,10 +68,13 @@ function read(): PersonalServer[] {
 
 function write(list: PersonalServer[]): void {
   try { localStorage.setItem(LS_KEY, JSON.stringify(list)); } catch { /* ignore */ }
-  for (const fn of listeners) { try { fn(list); } catch { /* ignore */ } }
+  tellAll();
 }
 
 const listeners = new Set<(list: PersonalServer[]) => void>();
+const tellAll = () => { const list = read(); for (const fn of listeners) { try { fn(list); } catch { /* ignore */ } } };
+// Another window, or SwarmOS itself (os/node/src/servers.ts), linked one or changed it.
+if (typeof window !== 'undefined') window.addEventListener('storage', ({ key }) => { if (key === LS_KEY || key === null) tellAll(); });
 
 export function subscribePersonalServers(fn: (list: PersonalServer[]) => void): () => void {
   listeners.add(fn);

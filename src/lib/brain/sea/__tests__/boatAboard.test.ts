@@ -14,6 +14,7 @@ import {
 } from '../../earth';
 import { UqrcPhysics, PHYSICS_HZ } from '../../uqrcPhysics';
 import { isSwimmingAt, SWIM_FEET_DEPTH } from '../../groundHeight';
+import { seaLevelAt } from '../seaSurface';
 import { _resetDecksForTest, registerDeckSurface, straightDeck } from '../deckSupport';
 import { BERTH_OFFSET, JETTY_TOP, JETTY_WIDTH, getVillageDockSite, starboardOf, travel } from '../dockSite';
 import { fromBoatFrame, toBoatFrame, confineInBoatFrame } from '../boatDeck';
@@ -272,7 +273,7 @@ describe('aboard the village boat', () => {
     const p = place('self');
     expect(Math.abs(p.x)).toBeGreaterThan(railHalfWidthAt(0));
     expect(isSwimmingAt(p.n, p.feet)).toBe(true);
-    expect(p.feet).toBeLessThan(-SWIM_FEET_DEPTH + 0.15);
+    expect(p.feet - seaLevelAt(p.n, t)).toBeLessThan(-SWIM_FEET_DEPTH + 0.15);
   });
 
   it('a party of twelve fits on deck with room to walk the length of the boat', () => {

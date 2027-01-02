@@ -15,6 +15,7 @@
  *   parcel  one of them
  */
 import { networkScoped } from '@/lib/blockchain/network';
+import { waitToShare } from '@/lib/p2p/backgroundSharing';
 import { PartInbox, sendInParts } from '@/lib/p2p/messageParts';
 import { networkNow } from '@/lib/time/networkClock';
 import { canonicalJson } from '@/lib/utils/canonicalJson';
@@ -195,6 +196,8 @@ export class AccountParcels {
         this.queued.delete(key);
         if (!this.mesh.getConnectedPeerIds().includes(peerId) || !await this.hasDrained(peerId)) return;
         const parcel = await this.store.get(owner, device);
+        // Somebody else's is carried for them, as files are. Who gets nothing asks again.
+        if (parcel && owner !== this.deps.member() && !(await waitToShare(parcel.data))) return;
         // A newer one may follow at once.
         if (parcel && this.once(`${key}|${parcel.at}`)) await sendInParts(this.mesh, PARCEL_CHANNEL, peerId, { kind: 'parcel', parcel });
       }).catch((err) => { console.warn('[AccountParcels]', err); });

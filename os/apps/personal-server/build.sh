@@ -21,6 +21,7 @@ root=$work/root
 install -D "$shared/usr/lib/swarmos/personal-server" "$root/usr/lib/swarmos/personal-server"
 install "$shared/usr/lib/swarmos/personal-server-run" "$root/usr/lib/swarmos/personal-server-run"
 install -D -m 644 "$shared/usr/lib/systemd/user/swarmos-personal-server.service" "$root/usr/lib/systemd/user/swarmos-personal-server.service"
+install -m 644 "$shared/usr/lib/systemd/user/swarmos-signaling.service" "$root/usr/lib/systemd/user/swarmos-signaling.service"
 mkdir "$root/DEBIAN"
 cat > "$root/DEBIAN/control" <<CONTROL
 Package: swarm-personal-server

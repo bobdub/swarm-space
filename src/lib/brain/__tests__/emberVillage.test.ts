@@ -6,7 +6,7 @@ import { bridgeAxis, bridgeRiseAt, EMBER_BRIDGES, EMBER_FENCES, EMBER_PLACES, EM
 import { EMBER_SIGNS, emberWalk, signArms } from '../emberIsle/emberSigns';
 import { emberSolidDeck, emberSolids } from '../emberIsle/emberSolids';
 import { EMBER_HOUSES } from '../emberIsle/emberHouses';
-import { EMBER_FOLK, folkSpot } from '../emberIsle/emberFolk';
+import { EMBER_FOLK, placeSpot } from '../emberIsle/emberFolk';
 import { DRAGON_GENESIS_S } from '../dragons';
 import { groundElevationAt } from '../groundHeight';
 import { isGroundCleared, registerClearedGround } from '../nature/clearedGround';
@@ -45,12 +45,14 @@ describe("the finished village of Ember's Brew", () => {
   });
 
   it('has no more blueberry bushes than it was given: twelve in the patch and the last two by the tobacco', () => {
-    expect(EMBER_PROPS.filter((p) => p.kind === 'blueberry').length).toBe(14);
+    expect(EMBER_PROPS.filter((p) => p.kind === 'blueberry').length).toBe(2);
+    // The owner found the patch sparse with twelve bushes (1 January 2027).
+    expect(emberCrops().blueberry.length).toBeGreaterThan(80);
   });
 
   it('names who lies in every grave', () => {
     for (const p of EMBER_PROPS) expect(!!p.name, p.id).toBe(p.kind === 'grave' || p.kind === 'mailbox');
-    // A mailbox by every front door but the shed's and the barn's.
+    // A mailbox for every house but the shed and the barn.
     expect(EMBER_PROPS.filter((p) => p.kind === 'mailbox').map((p) => p.name)).toHaveLength(EMBER_HOUSES.length - 2);
   });
 
@@ -94,10 +96,11 @@ describe("the finished village of Ember's Brew", () => {
 
   it('grows its crops inside their fields and off the way to the cabin', () => {
     const crops = emberCrops();
-    for (const [kind, ...ids] of [['corn', 'corn-field'], ['wheat', 'corn-field'], ['pumpkin', 'pumpkin-field', 'road-pumpkins'], ['tobacco', 'tobacco-field']] as const) {
+    for (const [kind, ...ids] of [['corn', 'corn-field'], ['wheat', 'corn-field'], ['pumpkin', 'pumpkin-field', 'road-pumpkins'], ['tobacco', 'tobacco-field'], ['blueberry', 'blueberry-field']] as const) {
       const fields = ids.map((id) => trace(id).points.map(planMetres));
       expect(crops[kind].length, kind).toBeGreaterThan(60);
-      for (const c of crops[kind]) {
+      // The last two bushes stand by the tobacco, not in the patch.
+      for (const c of crops[kind].slice(kind === 'blueberry' ? 2 : 0)) {
         expect(fields.some((p) => c.x > p[0][0] && c.x < p[2][0] && c.z < p[0][1] && c.z > p[2][1]), kind).toBe(true);
         expect(groundElevationAt(emberIsleNormal(c.x, c.z))).toBeGreaterThan(1);
       }
@@ -140,7 +143,7 @@ describe("the finished village of Ember's Brew", () => {
 
   it('keeps everyone clear of the fences and stalls', () => {
     for (const f of EMBER_FOLK) {
-      const n = folkSpot(f, DRAGON_GENESIS_S + 5000).normal;
+      const n = placeSpot(f, DRAGON_GENESIS_S + 5000).normal;
       if (f.drawn) expect(emberSolidDeck().confine!(n, groundElevationAt(n), 0.1), f.npc.name).toBeNull();
     }
   });

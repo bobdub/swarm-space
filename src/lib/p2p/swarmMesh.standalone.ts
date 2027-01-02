@@ -21,8 +21,9 @@ import { MeshRelayLink } from './meshRelayLink';
 import { fitsRelay, isRelayableMessage, RelayPresenceThrottle, summarizeCandidatePairs, type StallDiagnosis } from './meshRelayPolicy';
 import { isPublicWalletAddress } from '@/lib/uqrc/namespaceIdentity';
 import { FUTURE_LIMIT_MS, getChainMark, planCatchup, saveChainMark, type ChainMark } from '@/lib/blockchain/chainCatchup';
+import { minesNow, sharesFiles, waitToShare } from './backgroundSharing';
 import { KeptApart, type DialIntent } from './keptApart';
-import { resolveSignalingEndpoints, signalingAnswers, SignalingEndpointRotation, type SignalingEndpoint } from './signalingEndpoints';
+import { localSignalingEndpoint, resolveSignalingEndpoints, signalingAnswers, SignalingEndpointRotation, type SignalingEndpoint } from './signalingEndpoints';
 import { networkNow, recordPeerClockSample } from '@/lib/time/networkClock';
 import { appReleasePacket, getAppVersionWatch } from './appVersion';
 import { sendReleaseWhenClear } from './releaseHandshake';
@@ -1420,6 +1421,8 @@ export class StandaloneSwarmMesh {
         return;
       }
 
+      if (!minesNow()) return;
+
       // ── CREATOR Proof: Check content activity ──
       let isHollow = true;
       let contentMultiplier = 1.0;
@@ -1607,7 +1610,7 @@ export class StandaloneSwarmMesh {
       const wait = msUntilSpot(spotIndex(signer.userId, chain.getVoters()), networkNow());
       if (wait > 0) {
         await new Promise((resolve) => setTimeout(resolve, wait));
-        if (this.phase !== 'online' || !this.toggles.mining) return;
+        if (this.phase !== 'online' || !this.toggles.mining || !minesNow()) return;
         if (!beatIsFree(chain.getLatestBlock(), networkNow())) return;
       }
       // Never mine a block no peer will hear about: offline or alone, no block.
@@ -2813,6 +2816,7 @@ export class StandaloneSwarmMesh {
 
     try {
       const Peer = (await import('peerjs')).default;
+      this.signalingRotation.useLocal(this.signalingRotation.takesLocal() ? await localSignalingEndpoint() : null);
       if (stopped()) return;
       const endpoint = this.signalingRotation.current();
 
@@ -2837,10 +2841,11 @@ export class StandaloneSwarmMesh {
       if (!initResult.success) {
         console.warn(`[SwarmMesh] ❌ PeerJS init failed on ${endpoint.label}: ${initResult.error}`);
         // An ID still held by the same server is not the server's fault.
+        const wasLocal = this.signalingRotation.isLocal();
         if (!initResult.idTaken && this.signalingRotation.reportFailure()) {
           console.warn(`[SwarmMesh] 🔀 Signaling failover → ${this.signalingRotation.current().label}`);
           // The server on this device answers at once, so there is nothing to wait for.
-          if (this.signalingRotation.isNearby()) {
+          if (wasLocal || this.signalingRotation.isNearby()) {
             this.destroyPeerInstance(peer);
             this.initInProgress = false;
             this.reconnectAttempt = 0;
@@ -6129,7 +6134,7 @@ export class StandaloneSwarmMesh {
 
   // ── File Transfer Preferences ──────────────────────────────────────
 
-  private static readonly PREFS_KEY = 'swarm-mesh-file-prefs';
+  static readonly PREFS_KEY = 'swarm-mesh-file-prefs';
 
   private _filePrefs: Record<string, { paused?: boolean; ignored?: boolean; hostFirst?: boolean }> | null = null;
 
@@ -6890,8 +6895,7 @@ export class StandaloneSwarmMesh {
 
 
 
-  addTransaction(actionType: string, _target: string, meta: Record<string, unknown>): string {
-    const txId = `tx-${now()}-${Math.random().toString(36).slice(2, 6)}`;
+  addTransaction(actionType: string, _target: string, meta: Record<string, unknown>, txId = `tx-${now()}-${Math.random().toString(36).slice(2, 6)}`): string {
     console.log(`[SwarmMesh] ⛓️ TX: ${actionType} (${txId})`);
     this.broadcastInternal({ type: networkScoped('blockchain-tx'), txId, actionType, meta });
     return txId;
@@ -7892,7 +7896,7 @@ export class StandaloneSwarmMesh {
    * that we can now seed it — enabling auto-seeding.
    */
   private announceSeeding(manifestId: string): void {
-    if (isManifestUnsupported(manifestId) || isContentBurned(manifestId)) return;
+    if (isManifestUnsupported(manifestId) || isContentBurned(manifestId) || !sharesFiles()) return;
     // Track ourselves as a seeder
     if (!this.fileSeeders.has(manifestId)) {
       this.fileSeeders.set(manifestId, new Set());
@@ -8013,7 +8017,8 @@ export class StandaloneSwarmMesh {
       return;
     }
 
-    const chunk = isChunkUnsupported(chunkRef) ? null : await this.getChunkFromDB(chunkRef);
+    let chunk = isChunkUnsupported(chunkRef) || !sharesFiles() ? null : await this.getChunkFromDB(chunkRef);
+    if (chunk && !(await waitToShare(typeof chunk.cipher === 'string' ? chunk.cipher.length : 0))) chunk = null;
     const conn = this.connections.get(fromPeerId);
     if (!conn) {
       return;
@@ -8165,6 +8170,12 @@ let _instance: StandaloneSwarmMesh | null = null;
 export function getSwarmMeshStandalone(): StandaloneSwarmMesh {
   if (!_instance) _instance = new StandaloneSwarmMesh();
   return _instance;
+}
+
+/** SwarmOS has the engine, and this page speaks as it (src/swarmos.ts). Set before anything asks for the mesh. */
+export function setSwarmMesh(mesh: StandaloneSwarmMesh): void {
+  if (_instance) throw new Error('This page is on SWARM already');
+  _instance = mesh;
 }
 
 export function destroySwarmMeshStandalone(): void {

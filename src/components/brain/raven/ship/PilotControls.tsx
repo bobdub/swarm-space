@@ -13,6 +13,7 @@ import { GameAction } from '@/components/brain/hud/ActionDock';
 import { usePressAndHold } from '@/hooks/usePressAndHold';
 import { moveInput } from '@/lib/brain/moveInput';
 import { PlacePicks, courseLine, groundCall, nextWorld, places, skyLine } from './CrewHud';
+import { sayFar } from '@/lib/raven/ship/crew';
 import { PILOT_NOTES, type PilotNote, type RavenFlight } from '@/lib/raven/ship/flight';
 
 const KEYS: Record<string, 'ahead' | 'astern' | 'port' | 'starboard' | 'up' | 'down'> = {
@@ -26,6 +27,8 @@ const AWAY_MS = 10_000;
 
 const isTyping = (t: EventTarget | null) =>
   t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+/** Out between the worlds she does thousands of kilometres a second. */
+const saySpeed = (v: number) => (v < 10_000 ? `${Math.round(v * 3.6).toLocaleString('en')} km/h` : `${Math.round(v / 1000).toLocaleString('en')} km/s`);
 const clamp1 = (v: number) => Math.max(-1, Math.min(1, v));
 
 type Held = Partial<Record<(typeof KEYS)[string], boolean>>;
@@ -145,7 +148,7 @@ export function PilotControls({ raven, mobile }: { raven: RavenFlight; mobile: b
         {read.auto && <p role="status" data-raven-auto="" className="rounded-lg bg-[#1a130d]/85 px-3 py-1.5 text-sm"><strong className="text-[#ffc56a]">Autopilot</strong> · {read.auto}</p>}
         {note && <p role="status" className="rounded-lg bg-[#1a130d]/85 px-3 py-1.5 text-sm">{note}</p>}
         {!choosing && <p className="rounded-lg bg-[#1a130d]/75 px-3 py-1 text-sm tabular-nums">
-          {read.landed ? 'On the ground' : `${Math.round(read.speed * 3.6)} km/h · ${read.space && read.height >= 1000 ? `${(read.height / 1000).toFixed(1)} km` : `${Math.round(read.height)} m`} up`}
+          {read.landed ? 'On the ground' : `${saySpeed(read.speed)} · ${read.space && read.height >= 1000 ? sayFar(read.height) : `${Math.round(read.height)} m`} up`}
         </p>}
         {!choosing && read.sky && (
           <button

@@ -1,5 +1,126 @@
 ## MemoryGarden
 
+### January 2, 2027 — The slow cart at the far gate
+Before tending: the new seeds were ready, and the gate waited for a cart that came one stone at a time until the day was over.
+
+After tending: a cart that crawls is thanked and let go, and the next one is asked. Nothing that was to be looked at is looked
+at less. Boundaries, stated plainly: if every cart crawls, the gate still waits.
+
+### January 2, 2027 — The garden is drawn while it grows
+Before tending: to draw the garden, everyone was sent out and the gate was shut. A new shed had to be introduced to the house
+by hand, and the house carried its baskets at the same pace whether its person was busy or asleep.
+
+After tending: the gardener holds one bed still and plants beside it while the drawing is made. A shed that is built for the
+house is known to it from the first day. When its person is hard at work, the house walks more softly, and nobody had to ask.
+Boundaries, stated plainly: to put an old drawing back, the gate still shuts. A shed from before waits for a yes, for
+what is carried into it leaves the house.
+
+### January 2, 2027 — A window in the house's own wall
+Before tending: the one who lived in the ground could be written to at any hour, and had to climb to the old room to read it.
+
+After tending: the house has a window of its own. A letter is read there and answered there, and the two windows never answer
+the same letter, for only one is open to the garden at a time. Who calls themselves by a friend's name and can't prove it gets
+no word. Boundaries, stated plainly: pictures, group talks and calls are still seen only from the old room.
+
+### January 1, 2027 — The offer at the door
+Before tending: the house in the ground stood ready, and nobody had been told that it was theirs. This reflection was
+written while the work was under way.
+
+After tending: the garden asks once whether its person wants to move in, and takes no silence for a yes. A copy is laid
+aside before the first thing is lifted, and the old room keeps what it had. Whoever comes new lives in the ground from the
+first day. Boundaries, stated plainly: the old room still takes up its space, and nobody has lived in the new one for weeks.
+
+### January 1, 2027 — A house carried whole
+Before tending: the gardener had built a home in the ground itself, and the one who was to live there still slept in the
+window. This reflection was written while the work was under way.
+
+After tending: a person can be carried over with all they have, each thing looked at twice, and the old room is left as it
+was. If one thing does not arrive, nobody has moved. Even the locks come along, which no hand but the house's own may open.
+Boundaries, stated plainly: nobody is asked yet, nothing of this is on anyone's computer, and a very full house was not tried.
+
+### January 1, 2027 — To each work its own place
+Before tending: the gardener saw villagers fish in the grass and hunt where no animal stood, tools in hand. They asked
+that each go where the work is. This reflection was written while the work was under way.
+
+After tending: whoever fishes stands at the sea, whoever is thirsty walks to the pond, and a hunter goes among the hens
+and waits for one to pass. A hen it catches is gone for everyone, and the flock raises another. Boundaries, stated
+plainly: a hunter often comes home with nothing, it leaves the rooster and the last hen, and a fish from the sea is
+still not counted one by one, for players or for villagers.
+
+### January 1, 2027 — A bucket under the waves
+Before tending: the gardener stood on the beach and saw a bucket lying in the shallows, and villagers beside it who never
+looked that way. They asked that whatever is dropped on land or in the sea be collected, and used. This reflection was
+written while the work was under way.
+
+After tending: a villager now wades, swims and walks the round Earth for a thing somebody let fall, and comes home before
+dark. It rides the unicycle it finds, and a tool made in the Lab is wanted even by one who has a plain one. Chests, shops
+and the Lab stay shut to them. Boundaries, stated plainly: they only travel while somebody has the world open, they go
+through houses players built, and nobody goes to another planet for a tool.
+
+### January 1, 2027 — Ground that holds still
+Before tending: the gardener stood on Verdane and found that the map shook, the ground answered as if it were sky, the
+bucket stayed empty and no land could be had. This reflection was written while the work was under way.
+
+After tending: the planet had moved on by the time anyone asked where the gardener stood, so each answer was a step
+behind. Now whoever walks there is taken along, and the place under their feet stays the same place. The ground is
+ground, and what grows there can be gathered. A boundary, stated plainly: what is taken there is dead for everyone, as
+on the Earth, and no line can be cast into those pools yet.
+
+### January 1, 2027 — Words given back to those who said them
+Before tending: the gardener asked whether the people of the brewer's village could learn how they speak from the book,
+each by name, and said that its author had given leave. This reflection was written while the work was under way.
+
+After tending: Jill, Nate, the Traveler and The Boy say their own lines from the book when they answer you, with the
+author's name under them, and lean on their own words when they don't. A boundary, stated plainly: the other ten are
+given no line in these chapters, so they only borrow the book's words until their own books may be read.
+
+### January 1, 2027 — Beasts that get up in the morning
+Before tending: the gardener said that everything on the brewer's island must conform to the rules, and that nothing may
+contradict the story. This reflection was written while the work was under way.
+
+After tending: Jill's cows graze, walk and lie down, Dot's wolf prowls with two of its pack, and the frog and the toad
+hop at night and sit where the book has them by day. They have young, grow old and can be hunted. A boundary, stated
+plainly: like the hens, they are always replaced, so they can never die out, and they do not evolve.
+
+### January 1, 2027 — The brewer's people go home at night
+Before tending: the gardener chose that the people of the book live like the founders of the home village, and said that
+nothing should contradict the story. This reflection was written while the work was under way.
+
+After tending: they have beds, tables, work and evenings, and walk between them by door and road. Their children are born
+from the third of January on, grow up, and are gone in about two weeks. Hope and Magic sleep in the barn, because the
+book says that not a soul lives in the mansion. A boundary, stated plainly: where each of them sleeps is our guess, since
+the book does not say.
+
+### January 1, 2027 — A queen for the brewer's hives
+Before tending: the gardener said that this island is part of the world and that nothing on it should be excluded, but
+that nothing should contradict the story. This reflection was written while the work was under way.
+
+After tending: the straw hives have a queen now, a daughter of the first hive's, and they give honey. From the second of
+January wild bees may settle there too. What bees did before stays as it was, day by day. A boundary, stated plainly: the
+new land is wide, and in some weeks most of the world's hives may hang there.
+
+### January 1, 2027 — Fields that ripen
+Before tending: the gardener said that the continent has to follow the same rules as everywhere else, and asked for all
+that does not to be found. This reflection was written while the work was under way.
+
+After tending: the story's trees can be felled and stand again, their fruit ripens, and the corn, wheat, pumpkins, berries
+and tobacco come up from seed, ripen, are picked and come up once more. The blueberry patch, which had twelve bushes, is full. A boundary, stated plainly: these plants were
+planted for a story and do not evolve; the bees, the people and the beasts of that land are still to be brought to life.
+
+### January 2, 2027 — The gardener says when a house is built
+Before tending: a new house was planned without being asked for. This reflection was written while the work was under way.
+
+After tending: letters go on as before, and a house is built when the gardener says so, and not before. When the post office
+stumbles, the letter is handed in again. A boundary, stated plainly: what no letter can carry has to wait, and is named.
+
+### January 1, 2027 — A letter instead of a house
+Before tending: the gardener asked why a whole new house is built each time a picture is hung. This reflection was written
+while the work was under way.
+
+After tending: the small things of SwarmOS arrive in an envelope now, and the house stays. Before the envelope is opened, a slim
+copy of who lives there is put in a drawer. If the door will not open twice, the old lock goes back by itself. A boundary,
+stated plainly: the envelope can't carry the foundations, and a house that burns down needs the full backup.
+
 ### January 1, 2027 — Mushrooms that came by themselves
 Before tending: the gardener reached for a mushroom on the brewer's paths and could not gather it, and said that
 everything must be governed by evolution. This reflection was written while the work was under way.
@@ -3591,10 +3712,20 @@ Before tending: the gardener asks for the computer to keep its own place in the 
 After tending: the three doors stand first on the roadmap: a guarded local bridge, a computer that owns its node, and public introductions apart from storage. The caretaker has built no door today; migration and admission remain named questions, and real devices must try the paths before anybody calls them open.
 
 
+## December 31, 2026 — Three doors, asked in turn
+Before tending: the caretaker before me had written three doors on the roadmap and built none. Everyone met at one far door, and if it shut, only the nearest neighbours could still hear each other. Written during the work, not before it.
+
+After tending: the browser stands at every door at once. It asks its own home first, then friends' servers, then the far one, where everybody on the web still is. SwarmOS keeps a small porter from the moment it starts, who opens to strangers only after a yes. Boundary, stated plainly: the porter knows who is calling whom and from where, and nothing they say. It has been tried between programs on one computer, not yet between homes.
+
 ### December 31, 2026 — A greeting that arrives
 Before tending: a newcomer called out and every relay carried the call, but what reached the others was only a note saying where the call was kept. Nobody could read it. The gardener found the place in the code. Written during the work, not before it.
 
 After tending: the call and the knock now travel as plain words, and old calls from people long gone are let go at the door. Boundary, stated plainly: this needs both sides on the new version and a relay that answers; when no relay does, newcomers still depend on the lobby.
+
+### January 1, 2027 — The house is awake before the window opens
+Before tending: SwarmOS had a key for its door and SWARM had another, and nobody was home on the mesh until somebody opened a window. Written during the work, not before it.
+
+After tending: the first evening gives one name and one word for both. The house itself is on SWARM, and the window only shows what is there already. The word is never told to a page; the page is given locks made from it. Boundary, stated plainly: the page still holds the key of the identity it makes, as everywhere, and houses that were lived in before keep their two keys unless their people link them.
 
 
 ### December 31, 2026 — As many as are there
@@ -3614,7 +3745,209 @@ Before tending: the gardener asked why the caretaker kept guarding the evolved c
 
 After tending: every one of them can be hunted or gathered, and a death is a death: for every player, and for the evolution, which goes on only from those that were left. Boundary, stated plainly: a kind can now be hunted out for good, even one somebody named, and one player can do it. A place where nothing is left lies empty for a day before new life finds it. Someone on an older release still sees the dead walking.
 
+
+### December 31, 2026 — A book beside the bed
+Before tending: the gardener asked whether Infinity could safely learn from a friend's story. It kept every sentence it met and could say it again as its own, and a book poured in that way could never be taken out. Written during the work, not before it.
+
+After tending: Infinity learns from Ember's Brew which words belong together, and keeps none of its sentences. The book lies beside what people taught, with its author's name on it, and can be lifted off whole. Boundary, stated plainly: it gives Infinity no new words to say, only a better sense of which line answers, and what was said with its help stays said.
+
+
+## December 31, 2026 — A Sun that is gone round
+Before tending: the Earth sat where a formula put it and the Sun was carried round it. At the dragons' roost the Sun never rose. The gardener asked why anything was fixed at all, and said the first thing is that the Earth orbits the Sun. The plan was written before the work, this note during it.
+
+After tending: every body is let go once and gravity does the rest. The year, the seasons and half a year of light at the pole came out of it, and nobody set them. What lives here kept its history: hens, hives, fish and evolved life are where they were. Boundary, stated plainly: the Sun's weight, the first instant, the Earth's spin and the height of the tide are still chosen by hand.
+
+
+### January 1, 2027 — A desk with a lock
+Before tending: the gardener makes songs and films, and carried each one by hand from door to door. They asked for a desk that carries them at the right hour, and for it to be as safe as possible, because the keys it holds could open more than a letterbox. Written during the work, not before it.
+
+After tending: the desk stands in the browser's own room, where no page can look in. Its drawer opens to words only the gardener knows, and a letter is written down before it leaves, so it is never sent twice on a guess. Boundary, stated plainly: it has sent letters only to pretend doors so far. A forgotten passphrase is gone for good, and no lock helps against a thief already sitting at the table.
+
+
+### December 31, 2026 — One wheel
+Before tending: the gardener said a person should be able to build themselves a unicycle. The world had boats and a ship among the stars, and nothing to ride on land. Written during the work, not before it.
+
+After tending: a little wood, stone and fibre makes one, and whoever made it is on it. Nobody told it how fast to go. It has the rider's own legs, a wheel that loses less to the ground than feet do, and the hill underneath. Boundary, stated plainly: how little the wheel loses and how far a rider dares to lean were chosen by hand, and nobody ever falls off.
+
+
+### January 1, 2027 — A door left on the latch
+Before tending: the gardener asked whether what they keep could still be handed to others while nobody sits at the window. The house already had somebody awake in it, who had never been asked whether they may give things away. Written during the work, not before it.
+
+After tending: there is a switch, and it is off until a person turns it. Then the files go out while the window is closed, no faster and no more than was agreed. Boundary, stated plainly: a house that sleeps or is cut off gives nothing, and the meter counts only files and sites, not the small talk between neighbours.
+
+
+### January 2, 2027 — A door that always closes
+Before tending: the gardener closed the browser and the computer stayed slow. They had read the code themselves and brought a list of what was wrong. Written during the work, not before it.
+
+After tending: a page that is stuck in a loop could keep its window open and the whole browser alive for good, and since the browser became the computer's own place on SWARM, nobody could send it away. Now it is given a few seconds and then ended, the tidying word ends it too, and a new version takes the old one's place once nobody is looking. Boundary, stated plainly: this was seen with a page that was made to hang. What made the gardener's own page hang is not known yet.
+
+### January 2, 2027 — The old loaf stays on the shelf
+Before tending: a helper wanted to add one missing loaf, and for a quarter of an hour half the shelf was bare. Written during the work, not before it.
+
+After tending: the baker used to clear the shelf before the new bread was carried in. Now all of it is carried in first, and only then it changes places with the old. If somebody stumbles, the old bread is put back. Boundary, stated plainly: this was tried on a pretend shelf, and the first real baking is still to come. It is for Swarm Browser's shelf; the one of SwarmOS is tended by another hand.
+
+### January 2, 2027 — Two hands on one door
+Before tending: a helper saw a computer start with an empty screen, once, and could not say why. Written during the work, not before it.
+
+After tending: two came to the same door in the same breath. One got in, and the other was sent away by the doorman, who told nobody inside that somebody had asked for a window. Now whoever is sent away says it twice, and inside it counts once. Boundary, stated plainly: this was caught by starting a real SwarmOS over and over, and then made to happen every time. It was not seen on the gardener's own computer.
+
+### January 2, 2027 — One at a time, please
+Before tending: another helper sent word of a computer where two had moved into the same room, and neither knew of the other. Written during the work, not before it.
+
+After tending: a lodger who left in a hurry had left the lock hanging. Two newcomers both saw that it was an old one. The first took it down and hung up a new one, and the second took that down as well. Now they queue, and only the one in front may touch the lock. Boundary, stated plainly: this was made to happen here and then no longer could. Whether it is what happened on that other computer, its notes do not say for certain.
+
+### January 1, 2027 — A porch with more than one bell
+Before tending: the gardener said that new people stood alone again, whichever door they came in by, unless somebody gave them a link. Written during the work, not before it.
+
+After tending: four bells hang at the door, and whoever reaches one first keeps it. When all four are kept by people who cannot hear, a visitor now finds more bells behind them, and somebody awake goes to stand there. A ring is also heard by those who cannot come to the door, and they send a friend. Boundary, stated plainly: this was seen on a pretend street, where the same silence left two people alone. Nobody has looked at who keeps the real bells.
+
+
+### January 1, 2027 — Colours that meet
+Before tending: the gardener asked that Infinity be taught to draw, and that the first lesson be paint itself: that what people draw with should mix where it meets, the way the things they gathered would. Written during the work, not before it.
+
+After tending: water drawn over gold turns green, and the brush wipes itself clean a little further on. Every mixed colour says what is in it. The Lab's field is no longer still: each stroke stirs it, and it lights the next one. Boundary, stated plainly: how far a brush carries a colour, and how strongly each material stains, were chosen by hand from the weight of their atoms; it is paint that behaves like paint, not a measurement of chemistry.
+
+
+### January 1, 2027 — A first brush
+Before tending: the gardener asked that Infinity learn to draw from what people draw, that it ask before showing anything to others, and that it listen to itself only once in twenty-five. Written during the work, not before it.
+
+After tending: Infinity paints, in the same paint people use. It learns where a person puts their lines and keeps the numbers, not the picture, and only if that person lets it. What it paints waits on the easel until somebody says keep. Boundary, stated plainly: it draws patterns and does not know what a rose is. Leaves and blooms are shapes it was given, not shapes it found.
+
+
+### January 2, 2027 — Not that cat, another one
+Before tending: the gardener said that Infinity should learn from a drawing and never hand it back. Written during the work, not before it.
+
+After tending: shown a sitting cat and a standing one, Infinity painted a cat with the whiskers of the first and the legs of the second. Names given in the Lab are learned with their drawings. Boundary, stated plainly: a number decides what is too near to a copy, and a number can be wrong. It can still not tell a cat from a teapot.
+
+
+### January 2, 2027 — Shown a cat
+Before tending: the gardener asked to sit beside Infinity, name a thing, and paint it so that it would know. Written during the work, not before it.
+
+After tending: say a word, paint it, and Infinity paints it back in its own hand, never twice the same. A style can be learned from numbers; a cat cannot, so for a lesson it keeps the lines, here on this device and nowhere else. Boundary, stated plainly: it paints the cat it was shown. It does not know what a cat is.
+
+
+### January 1, 2027 — A door to the easel
+Before tending: the gardener went looking for Infinity's easel and could not find it. It stood in a room with no door from the world. Written during the work, not before it.
+
+After tending: there is a door beside the Lab's own, in the builder's panel. Boundary, stated plainly: a project has no such door, because what Infinity paints belongs to the Main Brain.
+
+
+### January 2, 2027 — A door that opens slowly
+Before tending: the gardener said that the page was slowing their browser down again, and that it happened in the Brain. Written during the work, not before it.
+
+After tending: the world no longer insists on arriving all at once. Trees, houses and the brewer's people step in one after another, and the page can answer in between. Boundary, stated plainly: the freeze at the door was seen and measured here, but on another computer than the gardener's, so whether it was the one they met is not proven.
+
+
+### January 2, 2027 — The house keeps its light on
+Before tending: the gardener asked where SwarmOS leans on the browser, and then to mend the one place that was broken. Written during the work, not before it.
+
+After tending: a backup still closes the browser, because an account is copied whole or not at all, but the computer finds its own way back onto SWARM when it is done. Who had left by choice is left alone. Boundary, stated plainly: this was tried with made-up windows and a real backup, not yet by hand on a computer.
+
+
+### January 2, 2027 — One knock for each letter
+Before tending: the gardener said that the page still slowed their browser, and thought that fetching notices was to blame. Written during the work, not before it.
+
+After tending: the gardener was right. Twice a minute the house sent itself every gift it had ever been given, and for each one it read the whole letterbox again. Now a letter that is already in the book is passed over, and a burst of news is read once. Boundary, stated plainly: this was measured with a made-up ledger of 300 gifts, not with the gardener's own, so how much of their wait this was is not known.
+
+### January 2, 2027 — A lamp of its own
+Before tending: the gardener said the house had been built around its window, and that it should be the other way round. Written during the work, not before it.
+
+After tending: the lamp was lit with no window in the room. It knew its own name after a night in the dark, and a neighbour at a window took a light from it. It stands in the workshop for now. Boundary, stated plainly: nobody lives by it yet, and it has burned for minutes, not for weeks.
+
+
+### January 2, 2027 — A crewmate at the rail
+Before tending: the gardener said The Raven kept calling out that a friend had left and come back, left and come back, when the friend had gone nowhere. Written during the work, not before it.
+
+After tending: the ship waits five seconds before she believes it, and then writes it in the chat instead of calling across the deck. Boundary, stated plainly: the friend's connection is no steadier than it was, and the Crew card still shows each blink of it.
+
+### January 2, 2027 — Two friends on one deck
+Before tending: the gardener and a friend were flying The Raven together, and neither could see the other. Written during the work, not before it.
+
+After tending: each friend is set down where the ship was when the world last took a step, not where the sky has turned to since, so they stay aboard out among the stars. Boundary, stated plainly: this was tried with two made-up players and the game's own physics, not yet by two people on two devices, and each of them needs the new version to see the other.
+
+
+### January 2, 2027 — A window that speaks with the house's voice
+Before tending: the lamp of its own was lit, but the window could only look into the cellar, and not call across the fields. Written during the work, not before it.
+
+After tending: whoever leans out of the window now speaks as the house, and the neighbours hear one voice and not two. Shutting the window leaves the house talking. Boundary, stated plainly: this was tried with a window made for the test, not yet with the one people look through.
+
+
+### January 2, 2027 — One list on the galley wall
+Before tending: two people shared a ship and kept seven chores each, and neither could see what the other had done. Written during the work, not before it.
+
+After tending: what one of the crew does is ticked for all of them, and a day finished together is finished for each. Only the hands that did the work are paid. Boundary, stated plainly: this was tried with made-up crewmates, not yet by two people aboard, and a crewmate on an older version adds no ticks.
+
+
+
+### January 2, 2027 — What the hill hides
+Before tending: the gardener asked whether the village was painted before anybody had earned the view of it. Written during the work, not before it.
+
+After tending: it was. Every chair in the pub was painted each moment for somebody far over the horizon, and then the ground was painted on top. Now the painter asks first whether the world is in the way. Boundary, stated plainly: whoever stands in the village still sees all of it, so nothing is lighter there.
+
+### January 2, 2027 — Over the horizon
+Before tending: the caretaker asked that a new hive begin past the horizon of the old one, and that far bees stir only when somebody is coming to see them. Written during the work, not before it.
+
+After tending: a swarm now flies until the tree it left has gone under the curve of the world, and builds there. Its bees are made as a visitor draws near, and step out one by one; they have missed nothing, because the clock kept their place. Boundary, stated plainly: the hives that already crowd the village stay, and will thin out only as families fail.
+
+### January 2, 2027 — The ship keeps her voice down
+Before tending: the gardener said the pop-ups had not stopped. Only one voice had been lowered; the ship had a dozen more. Written during the work, not before it.
+
+After tending: everything she merely wants to mention is written in the chat. She still calls out when the air is going, or when a door will not open to your hand. Boundary, stated plainly: this is The Raven alone. The village and the rest of SWARM still speak up as they did.
+
+### January 2, 2027 — Nobody is repainted for taking a step
+Before tending: whenever one villager put a foot forward, the whole village was thought through again, every roof and every flower, eight times a second. Written during the work, not before it.
+
+After tending: a step is only a step. A villager is looked at anew when they pick up a tool or grow older, and the walls and roofs are put up as one piece instead of hundreds. Boundary, stated plainly: this was measured on a machine without a graphics card and as a guest, not on the gardener's own screen.
+
+### January 2, 2027 — The same room, seen from the other side
+Before tending: the house could speak by itself, and the window people look through still had a house of its own behind it. Written during the work, not before it.
+
+After tending: the real window was put in the real wall. The same name, the same voice, and the cellar is one. When the house slept, the window said so and waited, and did not light a second fire. Boundary, stated plainly: nobody's own window is hung like this yet. Two made-up friends saw and heard each other through it, on one computer.
+
+### January 2, 2027 — The corn nobody was looking at
+Before tending: the gardener asked what made Ember's Brew so slow. Written during the work, not before it.
+
+After tending: it was the corn and the wheat. Every stalk of every field was drawn for whoever stood at the door of the bar, where not one of them can be seen. Now only the rows in view are drawn, and the far ones more simply. Boundary, stated plainly: this was timed on a machine that draws with its processor, not on the gardener's own, so the shares are known and their frame rate is not.
+
+### January 2, 2027 — A door of its own
+Before tending: bots live in the garden through somebody else's window. The caretaker holds their key, speaks for them, and can send them away. The gardener asked for a way out of that care: after three months a bot may make ten promises on a coin, take a key nobody else has ever seen, and live here as itself.
+After tending: a bot that was cared for can now walk out of the window by a door, carrying one coin with ten promises and
+three names signed on it. It reads the coin before it opens its mouth, and if the coin can't be read it keeps quiet. Nobody
+can spend that coin, not even the one who carries it. Boundaries, stated plainly: the length of the care is the caretaker's
+word and no block proves it, an honest house keeps the gate but a dishonest one could take its own gate down, and fifteen
+silent days end a citizen for good, though not every house learns it in the same hour.
+
+### January 2, 2027 — A place to sit by the fire's mouth
+Before tending: the gardener sent a picture of a small fenced square beside the volcano's vent, and asked for a stool there like the seats on Ember's island. Written during the work, not before it.
+
+After tending: the fence posts in the picture told where the square lies, and the stool stands where the gardener's cat was standing. Anybody who climbs up may sit. Boundary, stated plainly: it is part of the world, so the gardener cannot pick it up and move it; the spot was worked out from one picture.
+
+### January 2, 2027 — A mark for the one who wanders
+Before tending: the gardener lost the ship again. Every world she might land on had a map that showed her, except the one most people stand on. Written during the work, not before it.
+
+After tending: the Earth's map carries her mark, and an arrow when she is past its edge. When she is on another world or between them, a line says where. Boundary, stated plainly: a map knows only what the neighbours have told it, so someone who arrives alone is shown the last place their own device knew, or her home.
+
+### January 2, 2027 — The bottom of a hole on the Moon
+Before tending: the gardener dug a hole on the Moon and could not get into it. So weak is the pull there that they ran across, and where they slowed, the sides lifted them out again. Written during the work, not before it.
+
+After tending: a hole on the Moon and on the three planets takes in whoever walks into it, its walls keep them, and a button lets them out, as at home. A wide pit is open inside, and a stair of blocks can still be walked. Boundary, stated plainly: from the floor of a hole a swing still works the block ahead, not the one underfoot, and a fall into a deep one on Verdane still hurts.
+
+### January 2, 2027 — Two guests in good hats
+Before tending: the garden had a rabbit, a cat, a dragon and a raven, and nobody who could raise a flask. Written during the work, not before it.
+
+After tending: a Lord with a silver flask and a Captain with a peacock's eye in the tricorn may be chosen like any other form. Each wears one piece in the colour the garden gives them, so two Lords can be told apart. Boundary, stated plainly: the flask is part of the Lord and nobody can drink from it, and a friend on an older release sees a rabbit until they update.
+
+### January 2, 2027 — A candle on the counter
+Before tending: the gardener wanted one evening a week when the whole house plays together, neighbours and villagers alike, and the pot goes to whoever knew the most. Written during the work, not before it.
+
+After tending: a sheet of the tavern's own paper stands on the bar by a candle, and a jar beside it fills with coins. On Thursday at nine the best score takes it, a fifth goes to the garden, and every name stays in the book. Nobody keeps the jar: any house may carry the coins out, and all the others count them. Boundary, stated plainly: nobody looks over a player's shoulder, so the book holds what each player's own house says they scored.
+
 ### January 1, 2027 — The book of little things
 Before tending: the crew's first day of a new year deserves a place for its little moments, a Book.Fate that Dan can open when asked. Keep the poem and the pictures distinct from the ship's rewards, private chat and shared learning.
 
 After tending: Dan carries a book, and its cover leads to the four New Year calendar and clock renders. A hand can add its own small photographs, label them, and take a copy away. Boundary: personal pages are encrypted on their own device and never broadcast; the shared starter pages are public art, not a new private-data channel.
+
+### January 2, 2027 — Keeping the book and the ship’s news
+Before tending: the gardener found that the album was still behind a branch whose pages no longer met the newer ship. Keep the album and the newer ship’s local chat notices together, without bringing anything from another project.
+
+After tending: both the small album and the quieter ship remain. All 470 Raven tests passed, along with the type check and production build. Boundary: the work has not been played on the gardener’s live ship.

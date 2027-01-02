@@ -20,6 +20,7 @@
  * `direct_messages` store so history loads instantly when switching peers.
  * Session keys and the key that seals the store never go to another device.
  */
+import { assertMayAct } from '@/lib/agents/citizenship/mayAct';
 import { readReaction } from './reactions';
 import { CHAT_MESSAGE_MAX_LENGTH } from './chatLimits';
 import { atState, readHandedLine, stateOf, toHandedLine, type HandedLine } from './handedLines';
@@ -588,6 +589,7 @@ export class DirectMessenger {
   async send(peerId: string, text: string): Promise<DirectMessageRecord | null> {
     const body = text.trim().slice(0, CHAT_MESSAGE_MAX_LENGTH);
     if (!body || (await this.locked())) return null;
+    await assertMayAct();
     const session = this.sessions.get(peerId) ?? (await this.connect(peerId).then(() => this.sessions.get(peerId)));
     if (!session) return null;
     const me = this.identity.userId;

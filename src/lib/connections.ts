@@ -3,6 +3,7 @@
  * Handles peer-to-peer user connections and relationships
  */
 
+import { assertMayAct } from "@/lib/agents/citizenship/mayAct";
 import { put, getAll, remove, get } from './store';
 import { z } from 'zod';
 
@@ -42,6 +43,7 @@ export async function createConnection(
   peerId?: string,
   options?: CreateConnectionOptions
 ): Promise<Connection> {
+  await assertMayAct();
   // Validate input
   ConnectionSchema.parse({ userId, connectedUserId, status: 'pending' });
 

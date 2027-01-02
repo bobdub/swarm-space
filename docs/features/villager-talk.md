@@ -35,7 +35,7 @@ Coming back within ten minutes is the same talk: no second introduction, and gre
 
 ## Answers
 
-The villager's strongest trait, nudged by its work, picks the kind of answer. Among learned lines that already answer the prompt, it prefers those about its work and its interests. It never uses Infinity's own personality lines, and nothing it says is engraved into a coin. When nothing learned fits, it stays silent and the window says so.
+The villager's strongest trait, nudged by its work, picks the kind of answer. Among learned lines that already answer the prompt, it prefers those about its work and its interests. It never uses Infinity's own personality lines, and nothing it says is engraved into a coin. When nothing learned fits, it stays silent and the window says so. The people of Ember's Brew have voices of their own from the book ([embers-brew-island.md](embers-brew-island.md)).
 
 ## What Infinity learns
 

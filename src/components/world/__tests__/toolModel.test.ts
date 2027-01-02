@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { toolGeometry, TOOL_HEIGHT } from '../ToolModel';
 import { toolLook } from '../toolLook';
 import { isBucket } from '../BucketModel';
+import { isUnicycle } from '@/lib/brain/unicycle';
 import { isFishingRod } from '@/lib/brain/sea/handRod';
 import { getPrefab, isCarriedPrefab, listPrefabsBySection } from '@/lib/brain/prefabHouseCatalog';
 import { hangsUpright } from '@/lib/brain/npc/rig/villagerAct';
@@ -22,7 +23,7 @@ describe('what a carried tool looks like', () => {
     const carried = [...listPrefabsBySection('tools'), ...listPrefabsBySection('consumables')].filter(isCarriedPrefab);
     expect(carried.length).toBeGreaterThan(6);
     for (const p of carried) {
-      expect(!!toolLook(p.id) || isBucket(p.id) || isFishingRod(p.id), p.id).toBe(true);
+      expect(!!toolLook(p.id) || isBucket(p.id) || isFishingRod(p.id) || isUnicycle(p.id), p.id).toBe(true);
     }
   });
 

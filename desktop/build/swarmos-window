@@ -1,0 +1,2 @@
+This Swarm Browser can be the window of SwarmOS's own engine (src/osNode.cjs). SwarmOS looks for this file before it has the
+account live in itself: an older browser would start an engine of its own (os/files/usr/lib/swarmos/node).

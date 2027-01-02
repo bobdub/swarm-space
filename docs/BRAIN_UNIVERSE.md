@@ -214,3 +214,47 @@ Throttled console summary: `[AppHealth] Q=… trend=… hotspots=…`.
 
 Cross-link: `mem://architecture/neural-network`,
 `mem://architecture/uqrc-field-engine`.
+
+## Opening without freezing the page
+
+three.js builds a material's graphics program when it is first drawn, and waits for it. On entering the Brain that was some
+forty programs in one frame: seconds in which the page answered nothing, and where the graphics driver is slow, long enough
+for Firefox to say "this page is slowing down Firefox". `src/lib/brain/shaderQueue.ts` builds them a few a frame
+(`BUDGET_MS`, always at least one) and leaves out of the picture whatever still waits, so the world appears piece by piece.
+The people, beasts, crops and pictures of Ember's Brew come in one a frame too (`src/components/brain/OneByOne.tsx`).
+
+Measured in Firefox 162 with graphics drawn by the processor, longest freeze on entering: 1.8 s before, 1.1 s after. With 0.3 s
+added to every program, to imitate a slow driver: 9.5 s before, 1.2 s after.
+
+## Not drawing what nobody can see
+
+three.js leaves out what is beside or behind the camera, but not what the planet hides: a village over the horizon was drawn
+in full and then covered by the ground. `src/lib/brain/sight.ts` tells the same pass over the scene (`shaderQueue.ts`) what
+lies wholly behind the Earth, and what is under a quarter of a pixel wide (`LEAST_PX` from middle to edge), and that is left
+out of the drawing. It goes by the sphere round each mesh, for a set of copies the sphere round all of them, so a wide field in
+one instanced mesh is drawn whole or not at all. The Earth counts as 2 m smaller than the sea, whose last metres are seen
+through. Programs are built first for what is in the frame, and for the rest only when nothing in view waits.
+
+Counted in one frame looking at the shared village from 700 m away: 1,331 draw calls before, 37 after, with the same picture to
+the pixel. From 20 km up a dozen single pixels differ.
+In Firefox with graphics drawn by the processor, the same view went from 25 ms to 6 ms of script a frame and from 5.9 to 7.6 frames
+a second. Standing in the village nothing changed: all of it is in sight.
+
+## Standing in the village
+
+Two things took the page's time there, and neither was Ember's Brew.
+
+**React.** The heartbeat (`npcTickScheduler.ts`) updates every villager eight times a second, and each time the whole roster
+went through React: every body, home, garden and plant. Steps now go straight to the meshes (`subscribeNpc` in
+`npcRegistry.ts`), and React renders a villager only when its `NpcLook` changes (what it holds, whether it rides, how old it
+looks), and the roster only when somebody comes or goes. A `BuilderBlockView` whose drawing never depends on its block is
+`steady`: its moves render nothing.
+
+**Pieces.** Homes, pub and jetty were some 600 separate meshes. What stands still is wrapped in `<Still>`, and everything `Still`
+in one `<StillYard>` is joined into one mesh per kind of surface (`components/brain/Still.tsx`, `lib/brain/stillParts.ts`),
+with the colours on the corners. The parts stay in the scene, hidden, and are shown again at once when one of them
+changes, or when the ground under one moved; 20 quiet frames later they are joined anew.
+
+Measured in Firefox with graphics drawn by the processor, a guest at the village's spawn, 17 s each: the page's own script
+took 42% of the main thread before and 22% after, of which React in the scene went from 29% of the script to 2%. Draw
+calls went from about 860 to 540. The picture is the same but for single pixels on edges (at most 111 of 540,000).

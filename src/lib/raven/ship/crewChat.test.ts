@@ -7,7 +7,7 @@ import { ASKS, greet, knowNothing, learn, newsFrom, reply, subjectOf, type ChatC
 import { CrewChatLog } from './crewChatLog';
 import type { ShipNews } from './shipNews';
 import { TASKS } from './shipDay';
-import { goalOfDay, recordTask, storySoFar } from './shipStory';
+import { goalOfDay, recordCrewDay, recordTask, storySoFar } from './shipStory';
 
 const news: ShipNews = {
   underWay: true, place: 'We are out in space, 3.2 km from the Earth', ways: ['The Moon: 2.1 km, dead ahead'], course: null, time: '14:20', part: 'afternoon', day: 3,
@@ -123,6 +123,16 @@ describe('the goal and the story', () => {
     expect(s.day().clue).toBeTruthy();
     expect(s.read().stars.length).toBeGreaterThanOrEqual(stars + TASKS.length);
     expect(s.read().goals.filter((g) => g.label?.startsWith('My own'))).toHaveLength(MAX_GOALS - 5);
+  });
+
+  it('goes on for you when a crewmate finishes the day’s work', () => {
+    const s = sail();
+    s.day();
+    storySoFar(s.read()).choices[0].does.forEach(s.dispatch);
+    const goals = s.read().goals.length;
+    expect(recordCrewDay(s.read, s.dispatch)?.clue).toBeTruthy();
+    expect(s.read().goals).toHaveLength(goals);
+    expect(recordCrewDay(() => null, s.dispatch)).toBeNull();
   });
 
   it('goes from the first tasks to a heading, a clue a day, the finale and the chest', () => {

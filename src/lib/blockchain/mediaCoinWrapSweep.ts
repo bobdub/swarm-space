@@ -12,6 +12,7 @@
  * Backwards-compat: the exported names `runWrapSweep` / `startWrapSweep`
  * are preserved so existing boot / reconnect callers keep working.
  */
+import { isCitizenCoin } from "@/lib/agents/citizenship/boundCoin";
 import { CHAIN_ID } from "@/lib/blockchain/network";
 import { getAll, put } from "@/lib/store";
 import type { SwarmCoin } from "./types";
@@ -48,6 +49,7 @@ export function isHollowWalletCoin(c: SwarmCoin, userId: string): boolean {
   return (
     c.ownerId === userId &&
     c.status === "wallet" &&
+    !isCitizenCoin(c) &&
     !c.locked &&
     !c.vaultAddress &&
     c.kind !== "media" &&

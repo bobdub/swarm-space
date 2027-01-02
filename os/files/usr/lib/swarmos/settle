@@ -1,0 +1,24 @@
+#!/bin/sh
+# What SwarmOS's own files need besides being there. The package they come in runs this after every update and when the
+# image is built (os/apps/system). So a service that is to start with SwarmOS is turned on here, and not in os/build.sh,
+# where it would reach only people who fetch a whole new image. It can run any number of times.
+set -eu
+# Some of these belong to Ubuntu's packages, over which no other package may write.
+# One file at a time: the folders are the system's, with rights of their own.
+(cd /usr/share/swarmos/etc && find . ! -type d) | while IFS= read -r file; do
+  mkdir -p "/etc/$(dirname "$file")"
+  cp -a --remove-destination "/usr/share/swarmos/etc/$file" "/etc/$file"
+done
+systemctl -q enable swarmos-browser swarmos-apps swarmos-snaps swarmos-name swarmos-admin swarmos-uqrc swarmos-window \
+  swarmos-parts swarmos-parts-good
+# Signaling, for the person, from the first start on. What they choose is kept in their folder (signaling). Its service comes
+# with the Personal Server, which an update may bring only after this, so the link is made without asking for it.
+mkdir -p /etc/systemd/user/default.target.wants
+ln -sfn /usr/lib/systemd/user/swarmos-signaling.service /etc/systemd/user/default.target.wants/swarmos-signaling.service
+# Not while the image is built. What runs goes on as it is until the next start.
+[ -d /run/systemd/system ] || exit 0
+systemctl daemon-reload || :
+udevadm control --reload || :
+# The manifold of a SwarmOS that had none yet, or whose own has ended. One that runs is left alone.
+systemctl reset-failed swarmos-uqrc 2> /dev/null || :
+systemctl start --no-block swarmos-uqrc || :

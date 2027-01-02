@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Html } from '@react-three/drei';
 import { getBuilderBlockEngine } from '@/lib/brain/builderBlockEngine';
 import { BuilderBlockView } from '@/components/brain/builder/BuilderBlockView';
+import { Still, StillYard } from '@/components/brain/Still';
 import { COMPOUND_TABLE } from '@/lib/virtualHub/compoundCatalog';
 import { useBarLightsOn } from '@/lib/brain/barLightsStore';
 import { BarLightSwitchButton } from '@/components/brain/BarLightSwitchButton';
@@ -15,6 +16,8 @@ import {
 } from '@/components/brain/BarFurniture';
 import { BountyWallBoard } from '@/components/brain/BountyWallBoard';
 import { BOUNTY_BOARD_TABLE, BOUNTY_BOARD_TAG, BOUNTY_BOARD_YAW, BOUNTY_H, BOUNTY_RIGHT, BOUNTY_W } from '@/lib/pub/bountyWall';
+import { QuizOnTheBar } from '@/components/brain/QuizOnTheBar';
+import { BAR_QUIZ_BACK, BAR_QUIZ_RIGHT, BAR_QUIZ_TABLE, BAR_QUIZ_TAG } from '@/lib/pub/quiz/barQuiz';
 import { BarSignArt, DonorLeaderboardBoard, BAR_SIGN_ASPECT } from '@/components/brain/BarSignage';
 import { WorldClockFace } from '@/components/brain/WorldClockFace';
 import { StarChartBoard } from '@/components/brain/StarChartBoard';
@@ -296,6 +299,13 @@ export const SurfaceBar = memo(function SurfaceBar({
     key: bountyBodyId, tag: BOUNTY_BOARD_TAG, bodyId: bountyBodyId, tableId: BOUNTY_BOARD_TABLE,
   }), [bountyBodyId]);
 
+  // The Quantum Quiz, standing on the counter between two stools.
+  const quizBlockId = `${id}:quiz:${anchorPeerId}`;
+  const quizBodyId = `bar-quiz:${quizBlockId}`;
+  useEffect(() => registerPubAnchor({
+    key: quizBodyId, tag: BAR_QUIZ_TAG, bodyId: quizBodyId, tableId: BAR_QUIZ_TABLE,
+  }), [quizBodyId]);
+
   // The watch-party screen on the east wall.
   const screenBlockId = `${id}:screen:${anchorPeerId}`;
   const screenBodyId = `pub-screen:${screenBlockId}`;
@@ -522,6 +532,17 @@ export const SurfaceBar = memo(function SurfaceBar({
       meta: { width: BOUNTY_W, height: BOUNTY_H },
     });
     engine.placeBlock({
+      id: quizBlockId,
+      kind: 'bar-quiz',
+      anchorPeerId,
+      rightOffset: rightOffset + BAR_QUIZ_RIGHT,
+      forwardOffset: forwardOffset + COUNTER_FORWARD - BAR_QUIZ_BACK,
+      upOffset: COUNTER_H + 0.06,
+      mass: 1,
+      basin: 0,
+      meta: { solidRadius: 0 }, // the counter under it is solid
+    });
+    engine.placeBlock({
       id: screenBlockId,
       kind: 'pub-screen',
       anchorPeerId,
@@ -595,22 +616,24 @@ export const SurfaceBar = memo(function SurfaceBar({
       engine.removeBlock(clockBlockId, 'bar-clock');
       engine.removeBlock(starsBlockId, 'bar-stars');
       engine.removeBlock(bountyBlockId, 'bar-bounties');
+      engine.removeBlock(quizBlockId, 'bar-quiz');
       engine.removeBlock(screenBlockId, 'pub-screen');
       for (const seat of loungeSeats) engine.removeBlock(seat.blockId, 'pub-sofa');
       for (const { blockId } of arcadeSpots) engine.removeBlock(blockId, 'pub-arcade');
       for (const { blockId } of snackStands) engine.removeBlock(blockId, 'pub-snacks');
       for (const m of mirrors) engine.removeBlock(m.blockId, 'bar-mirror');
     };
-  }, [blocks, anchorPeerId, rightOffset, forwardOffset, roofBlockId, furniture, counterColliders, signBlockId, outSignBlockId, donorBlockId, clockBlockId, starsBlockId, bountyBlockId, screenBlockId, loungeSeats, arcadeSpots, snackStands, mirrors]);
+  }, [blocks, anchorPeerId, rightOffset, forwardOffset, roofBlockId, furniture, counterColliders, signBlockId, outSignBlockId, donorBlockId, clockBlockId, starsBlockId, bountyBlockId, quizBlockId, screenBlockId, loungeSeats, arcadeSpots, snackStands, mirrors]);
 
   return (
-    <>
+    <StillYard>
       {blocks.map(({ seg, bodyId }) => (
         <BuilderBlockView key={bodyId} bodyId={bodyId}>
           {() => {
             const dimX = seg.axis === 'x' ? seg.length : WALL_T;
             const dimZ = seg.axis === 'z' ? seg.length : WALL_T;
             return (
+              <Still>
               <mesh position={[0, 0, 0]} castShadow receiveShadow>
                 <boxGeometry args={[dimX, WALL_H, dimZ]} />
                 {/* DoubleSide: the follow camera can dip inside the wall
@@ -618,6 +641,7 @@ export const SurfaceBar = memo(function SurfaceBar({
                     and you see straight through the bar. */}
                 <meshStandardMaterial color={STONE} roughness={0.85} side={THREE.DoubleSide} />
               </mesh>
+              </Still>
             );
           }}
         </BuilderBlockView>
@@ -628,12 +652,14 @@ export const SurfaceBar = memo(function SurfaceBar({
             <IndoorsProbe />
             <LoungePresenceProbe />
             {/* Flat roof slab, which is the lounge's floor, open over the stairs. */}
+            <Still>
             {ROOF_SLABS.map((slab) => (
               <mesh key={slab.join()} position={[-(slab[0] + slab[1]) / 2, 0, (slab[2] + slab[3]) / 2]} castShadow receiveShadow>
                 <boxGeometry args={[slab[1] - slab[0], 0.3, slab[3] - slab[2]]} />
                 <meshStandardMaterial color={ROOF_COLOR} roughness={0.7} side={THREE.DoubleSide} />
               </mesh>
             ))}
+            </Still>
             <group position={[0, -(WALL_H + 0.15), 0]}>
               <PubLounge />
               <PubArcade />
@@ -645,6 +671,7 @@ export const SurfaceBar = memo(function SurfaceBar({
               </group>
             </group>
             {/* Doorway lintel — visual cap above the open south doorway. */}
+            <Still>
             <mesh
               position={[0, -0.45, -HALF_D]}
               castShadow
@@ -652,8 +679,10 @@ export const SurfaceBar = memo(function SurfaceBar({
               <boxGeometry args={[DOOR_HALF * 2 + 0.2, 0.6, WALL_T]} />
               <meshStandardMaterial color={WOOD} roughness={0.8} side={THREE.DoubleSide} />
             </mesh>
+            </Still>
 
             {/* Ceiling lights — disc fixtures hanging just below the roof slab. */}
+            <Still of={lightsOn}>
             {ceilingFixtures.map((f, i) => (
               <group key={`ceil-${i}`} position={[f.x, -0.2, f.z]}>
                 <mesh castShadow>
@@ -696,6 +725,7 @@ export const SurfaceBar = memo(function SurfaceBar({
                 </group>
               );
             })}
+            </Still>
 
             {/* Bar Lights switch on the inside of the south wall, beside the doorway. */}
             <InteriorLightSwitch />
@@ -755,6 +785,9 @@ export const SurfaceBar = memo(function SurfaceBar({
           </group>
         )}
       </BuilderBlockView>
+      <BuilderBlockView bodyId={quizBodyId}>
+        {() => <QuizOnTheBar />}
+      </BuilderBlockView>
       {mirrors.map((m) => (
         <BuilderBlockView key={m.bodyId} bodyId={m.bodyId}>
           {() => <BarMirror room={mirrorRoom} site={m.site} lightsOn={lightsOn} />}
@@ -771,7 +804,7 @@ export const SurfaceBar = memo(function SurfaceBar({
           </group>
         )}
       </BuilderBlockView>
-    </>
+    </StillYard>
   );
 });
 

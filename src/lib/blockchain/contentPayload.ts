@@ -21,6 +21,7 @@
  * encrypted bytes stay in chunk storage, so nothing is copied and posts keep
  * loading. File keys never enter a coin.
  */
+import { isCitizenCoin } from "@/lib/agents/citizenship/boundCoin";
 import { get, getAll, put } from "../store";
 import { applySeal } from "./coinFill";
 import type { CoinPayloadEntry, CoinPayloadMedia, SwarmCoin } from "./types";
@@ -184,7 +185,7 @@ async function upgradeLegacyEntries(coin: SwarmCoin): Promise<SwarmCoin> {
 }
 
 function isOpenContainer(coin: SwarmCoin, userId: string): boolean {
-  return coin.ownerId === userId && coin.status === "wallet" && coin.kind !== "media" && !coin.locked
+  return coin.ownerId === userId && coin.status === "wallet" && coin.kind !== "media" && !isCitizenCoin(coin) && !coin.locked
     && (coin.fillState === undefined || coin.fillState === "filling")
     && !coin.vaultAddress && !coin.firstArtifactNftId && (coin.wrappedChemicals?.length ?? 0) === 0
     && (coin.wrappedTokens?.length ?? 0) === 0 && !coin.wrappedChat && !coin.wrappedGame;

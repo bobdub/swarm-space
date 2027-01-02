@@ -21,6 +21,7 @@ Notes:
 - PeerJS Cloud stays last in the endpoint list, so if the local server is down the app still fails over to it. Stop the app or watch the P2P status popover if you need to be sure a run stayed local.
 - The Swarm Mesh and the room-discovery beacons both use the configured server.
 - Production builds are unchanged: with no `VITE_PEERJS_*` set, everything uses PeerJS Cloud as before.
+- A build that sets them uses those servers in Swarm Browser too, and leaves out `swarm://local/signaling` and the servers added under *More, SWARM servers*.
 
 GitHub Actions example step:
 

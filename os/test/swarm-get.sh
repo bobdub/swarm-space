@@ -332,6 +332,30 @@ started $outside 'swarm-browser 600'
 clean :98 -y && says '^  Swarm Browser' && says 'still open, so its cache stays' || fail "autoclean did not find the browser on SwarmOS's screen"
 ! kill -0 $inside 2> /dev/null || fail "autoclean left the browser on SwarmOS's screen open"
 kill -0 $outside && [ -d "${cache%/.cache/*}/.config/Swarm Browser/Cache" ] || fail "autoclean closed a browser outside SwarmOS, or took its cache"
+# One that hangs does not go when it is asked to.
+"${as_tester[@]}" env DISPLAY=:98 sh -c 'trap "" TERM; exec "$1" 600' - "$work/swarm-browser" & hangs=$!
+started $hangs 'swarm-browser 600'
+clean :98 -y && says 'does not answer, so it is ended' || fail "autoclean does not say that it ends a browser that hangs"
+! kill -0 $hangs 2> /dev/null || fail "autoclean left a browser that hangs"
+kill -0 $outside || fail "autoclean ended a browser outside SwarmOS"
+# One that asked "Leave this page?" and was told to stay: its second window is there for a while, and then gone.
+"${as_tester[@]}" env DISPLAY=:98 sh -c 'trap "" TERM; exec "$1" 600' - "$work/swarm-browser" & stays=$!
+started $stays 'swarm-browser 600'
+looks=$("${as_tester[@]}" mktemp)
+[ ! -e /usr/bin/wmctrl ] || mv /usr/bin/wmctrl "$work/wmctrl"
+cat > /usr/bin/wmctrl <<EOF
+#!/bin/sh
+[ "\$1" = -lp ] || exit 0
+echo >> $looks
+echo "0x1 0 $stays here Swarm Browser"
+[ "\$(wc -l < $looks)" -gt 5 ] || echo "0x2 0 $stays here Leave this page?"
+EOF
+chmod 755 /usr/bin/wmctrl
+clean :98 -y && [ "$(wc -l < "$looks")" -gt 5 ] || fail "autoclean did not look at the browser's windows"
+rm /usr/bin/wmctrl "$looks"
+[ ! -e "$work/wmctrl" ] || mv "$work/wmctrl" /usr/bin/wmctrl
+kill -0 $stays 2> /dev/null && ! says 'does not answer' || fail "autoclean ended a browser whose person chose to stay"
+kill -KILL $stays
 kill $outside $login
 cp -p "$work/desktop" /usr/lib/swarmos/desktop
 ok "autoclean asks first, and closes the browser on SwarmOS's own screen, not one on another"

@@ -20,6 +20,8 @@ import { useBuilderRenderMode } from '@/lib/brain/builderRenderModeStore';
 import { useUnsupportedPosts } from '@/lib/content/unsupportedPostsStore';
 import { idleDays, isMainBrainScope, MAIN_BRAIN_IDLE_MS } from '@/lib/world/placementActivity';
 import { FIRE_PIT_DAYS, firePitDaysLeft } from '@/lib/world/firePitLife';
+import { UnicycleModel } from '@/components/world/UnicycleModel';
+import { isUnicycle } from '@/lib/brain/unicycle';
 import { getPrefab, isCarriedPrefab, FIRE_PIT_ID, TRADING_STAND_ID } from '@/lib/brain/prefabHouseCatalog';
 import { BucketModel, isBucket } from '@/components/world/BucketModel';
 import { FishingRodModel, ROD_BUTT_M } from '@/components/world/FishingRodModel';
@@ -195,6 +197,8 @@ export function UserPlacementsLayer({
                     <BucketModel glow={selected ? 0.28 : targeted ? 0.2 : 0} />
                   ) : isFishingRod(prefab.id) ? (
                     <group position={[0, ROD_BUTT_M, 0]}><FishingRodModel prefabId={prefab.id} /></group>
+                  ) : isUnicycle(prefab.id) ? (
+                    <UnicycleModel glow={selected ? 0.28 : targeted ? 0.2 : 0} />
                   ) : toolLook(prefab.id) ? (
                     <ToolModel prefabId={prefab.id} glow={selected ? 0.28 : targeted ? 0.2 : 0} />
                   ) : (
@@ -352,7 +356,7 @@ export function UserPlacementsLayer({
                               }}
                               style={{ ...btnStyle, color: '#86efac' }}
                             >
-                              Pick up
+                              {isUnicycle(rec.prefabId) ? 'Ride' : 'Pick up'}
                             </button>
                           )}
                           {isFirePit && (

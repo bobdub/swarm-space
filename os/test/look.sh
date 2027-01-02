@@ -3,7 +3,8 @@ exec bash <<'LOOK'
   nm-online -q -t 120
   exec 3> /dev/tcp/10.0.2.100/7
   say() { echo "swarmos-test: $*" >&3; }
-  check() { local name=$1; shift; if "$@" > /dev/null 2>&1; then say "ok   $name"; else say "FAIL $name"; fi; }
+  # Each with the seconds since the computer started, so that a slow step can be found.
+  check() { local name=$1; shift; if "$@" > /dev/null 2>&1; then set -- ok '  '; else set -- FAIL ''; fi; say "$1$2 $name ($(cut -d. -f1 /proc/uptime) s)"; }
   titles() {
     for id in $(xprop -root _NET_CLIENT_LIST | grep -o '0x[0-9a-f]*'); do
       xprop -id "$id" _NET_WM_NAME WM_CLASS | cut -d= -f2- | tr '\n' ' '
@@ -19,6 +20,17 @@ exec bash <<'LOOK'
   # Whether a window has these words in its name.
   shown() { for id in $(xprop -root _NET_CLIENT_LIST | grep -o '0x[0-9a-f]*'); do xprop -id "$id" _NET_WM_NAME; done | grep -q "$@"; }
   say "$(. /etc/os-release; echo "$PRETTY_NAME")"
+  # Where this takes too long, boot.sh only sees that the end never comes. So something of its own, which outlives this shell,
+  # tells after five minutes what keeps the computer busy, and again shortly before boot.sh gives up, then with all there is.
+  cat > /tmp/busy <<'BUSY'
+exec 3> /dev/tcp/10.0.2.100/7
+{ echo "$(cut -d. -f1 /proc/uptime) s after the start, load $(cut -d' ' -f1-3 /proc/loadavg)"; free -m
+  echo 'the most seconds of the processor:'; ps -ww -eo cputimes,etimes,rss,args --sort=-cputimes | head -n 14
+  [ "$1" = some ] || { ps -ww -eo pid,ppid,stat,wchan:20,etimes,args --forest | grep -v ' \[.*\]$'; journalctl -b --no-pager -n 60 -o short-monotonic; }
+} 2>&1 | cut -c1-240 | sed 's/^/swarmos-test: busy: /' >&3
+BUSY
+  systemd-run --user --quiet --unit=swarmos-test-busy --on-active=$((300 * slow)) bash /tmp/busy some
+  systemd-run --user --quiet --unit=swarmos-test-late --on-active=$((slow > 1 ? 4800 : 1260)) bash /tmp/busy all
   # Nobody touches this computer while the test runs, and a screen that went dark and locked could not be looked at.
   dark_after() { xset q | grep -Eq "timeout: +$1 " && xset q | grep -Eq "Standby: $1 +Suspend: $1 +Off: $1$"; }
   check 'the screen does not go dark by itself' within 60 dark_after 0
@@ -60,6 +72,19 @@ exec bash <<'LOOK'
     check 'the first start says welcome' within 120 welcome
     check 'and the browser waits for it' sh -c '! pgrep -f "^/opt/Swarm Browser/swarm-browser"'
     picture welcome
+    # One set-up, one account: the node makes it, while the set-up is still open and with no window of the browser.
+    # The browser is the newest published one, and one from before 1 January 2027 can't do this.
+    if /usr/lib/swarmos/node can; then
+      check 'the set-up has an account made' sh -c 'echo zyx87654 | /usr/lib/swarmos/node account tester_1'
+      check 'and nobody else can read what it said' sh -c '[ "$(stat -c %a "$XDG_RUNTIME_DIR/swarmos-node-account")" = 600 ]'
+      made() { [ "$(/usr/lib/swarmos/node name)" = tester_1 ] && [ ! -e "$XDG_RUNTIME_DIR/swarmos-node-account" ]; }
+      check 'the node makes it' within 240 made
+      check 'as a service of SwarmOS' systemctl --user is-active swarmos-node
+      check 'without a window' sh -c '! xprop -root _NET_CLIENT_LIST | grep -o "0x[0-9a-f]*" | xargs -I@ xprop -id @ _NET_WM_NAME | grep "Swarm Browser"'
+    else
+      say 'this Swarm Browser is from before the node'
+    fi
+    check 'the terms of SWARM are there to read' grep -q 'Terms of Service' /usr/share/swarmos/terms.txt
     pkill -f '^yad --title=Welcome to SWARM'
     skipped() { ! pgrep -f '^/bin/bash /usr/lib/swarmos/setup' && [ -e "$HOME/.config/swarmos-welcomed" ]; }
     check 'the set-up can be left' within 30 skipped
@@ -88,6 +113,17 @@ exec bash <<'LOOK'
   sleep 5
   say "windows: $(titles)"
   check 'the browser opened SWARM' page
+  # There is one engine, whoever was first: the browser is a window on the node that runs already, or the node found the browser
+  # open, told it that it is the node now (desktop/src/nodeMode.cjs) and ended well.
+  if /usr/lib/swarmos/node can; then
+    engines() { pgrep -af '^/opt/Swarm Browser/swarm-browser( |$)' | grep -v -- ' --type='; }
+    # systemd forgets a service that ended well, so this is in the journal, which needs the password: there is one from the second start on.
+    node_said() { echo zyx87654 | sudo -S -k journalctl -b -q -o cat USER_UNIT=swarmos-node.service 2> /dev/null; }
+    handed_over() { local said; said=$(node_said); grep -q '^Started ' <<< "$said" && ! grep -Eq '^Failed |Main process exited|Failed with result' <<< "$said" && ! systemctl --user is-active swarmos-node; }
+    one_node() { [ "$(engines | wc -l)" = 1 ] && { engines | grep -q -- ' --node' || handed_over; }; }
+    check 'the node runs, and once' within 30 one_node
+    say_node="$(engines | tr '\n' '|' | cut -c1-300)"; say "node: $say_node $(node_said | tail -n 6 | tr '\n' '|' | cut -c1-500)"
+  fi
   check 'the browser runs in its sandbox' sh -c 'pgrep -f "^/opt/Swarm Browser/swarm-browser.*--type=renderer" && ! pgrep -f -- "[-]-no-sandbox"'
   check 'AppArmor knows the browser' sh -c 'grep -q "^swarm-browser" /proc/$(pgrep -o -f "^/opt/Swarm Browser/swarm-browser")/attr/current'
   check 'the bar is there' pgrep -x tint2
@@ -247,6 +283,25 @@ exec bash <<'LOOK'
     rm "$HOME/snap-added"
   fi
   [ ! -e /etc/swarmos-test-update ] || [ ! -d /snap/swarmos-test-snap ] || date > "$HOME/snap-added"
+  # Signaling runs from the start, for this computer alone. Everybody is let in only after a yes, and off stays off.
+  own() { echo "Authorization: Bearer $(sed -n 2p "$XDG_RUNTIME_DIR/swarmos-signaling")"; }
+  introduces() { [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$@" http://127.0.0.1:7776/signaling/peerjs/id)" = "$code" ]; }
+  if [ ! -e "$HOME/kept" ]; then
+    check 'signaling starts with SwarmOS' within 60 test -s "$XDG_RUNTIME_DIR/swarmos-signaling"
+    code=200; check 'and lets the browser in' introduces -H "$(own)"
+    check 'and the browser finds it' grep -qx 7776 "$XDG_RUNTIME_DIR/swarmos-signaling"
+    code=403; check 'but not a web page' introduces -H "$(own)" -H 'Origin: https://example.org'
+    check 'nor whoever comes through a tunnel on this computer' introduces
+    check 'nor the network' sh -c '! curl -s --max-time 5 "http://$(hostname -I | cut -d" " -f1):7776/signaling/peerjs/id"'
+    check 'and there is nothing else in it' sh -c '[ "$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:7776/health)" = 404 ]'
+    /usr/lib/swarmos/signaling choose public
+    code=200; check 'after a yes everybody is let in' within 30 introduces -H 'Origin: https://example.org'
+    /usr/lib/swarmos/signaling choose off
+    silent() { ! curl -s --max-time 5 http://127.0.0.1:7776/ && [ ! -e "$XDG_RUNTIME_DIR/swarmos-signaling" ]; }
+    check 'it can be turned off' within 30 silent
+  else
+    check 'signaling that was turned off stays off' sh -c '[ "$(/usr/lib/swarmos/signaling choice)" = off ] && ! curl -s --max-time 5 http://127.0.0.1:7776/'
+  fi
   # A Personal Server is set up at the first start, and must be back by itself at every later one, with what it holds.
   server=/usr/lib/swarmos/personal-server
   piece=$(printf swarm | sha256sum | cut -d' ' -f1)
@@ -255,6 +310,13 @@ exec bash <<'LOOK'
   in_files() { gio mount -l | grep -q '^Mount.*: Test one -> file:///run/media/.*/Test%20one$'; }
   how_to() { pgrep -f '^yad --title=Personal Server.*To use it in SWARM.*To unmount it' && shown 'Personal Server'; }
   holds() { [ "$(ask_server "http://localhost:7777/chunks/$piece")" = swarm ]; }
+  check 'the desktop is a package of its own, which an update can renew' sh -c 'dpkg-query -W -f "\${Version}" swarm-system | grep -Eq "^20[0-9.]+$"'
+  # One file in it is for root's eyes only, and is looked at below, with the password.
+  check 'and its files are as it brought them' sh -c '[ -z "$(dpkg --verify swarm-system | grep -v -e /usr/share/swarmos/signing-key.pem -e /usr/share/swarmos/system-from -e /usr/share/swarmos/etc/netplan/01-network-manager.yaml)" ]'
+  check 'what /etc needs is in place' sh -c 'cd /usr/share/swarmos/etc && find . ! -type d ! -path "./netplan/*" ! -path "./polkit-1/*" | while read -r file; do cmp "$file" "/etc/$file" || exit 1; done'
+  check 'no update of it is still on trial' within 60 sh -c '[ ! -e /var/lib/swarmos/parts/trying ]'
+  check 'the settings can be kept, and put back' sh -c 'echo 7 > "$HOME/.config/swarmos-test" && pkexec /usr/lib/swarmos/snapshot take && echo 8 > "$HOME/.config/swarmos-test" && pkexec /usr/lib/swarmos/snapshot back settings && grep -qx 7 "$HOME/.config/swarmos-test"'
+  check 'but nothing that somebody names' sh -c '! pkexec /usr/lib/swarmos/snapshot back /etc/passwd && ! pkexec /usr/lib/swarmos/install-updates /tmp/x.deb'
   check 'the Personal Server is an app of its own, which an upgrade can renew' sh -c 'dpkg-query -W -f "\${Version}" swarm-personal-server | grep -Eq "^[0-9]+\.[0-9]+\.[0-9]+$"'
   check 'the menu has the Personal Server' listed 'Personal Server,/usr/lib/swarmos/personal-server,'
   if [ ! -e "$HOME/kept" ]; then
@@ -365,6 +427,7 @@ exec bash <<'LOOK'
   check 'and opens nothing then' closed
   # The one password is the administrator's too. At a later start, and in a newer image, it has to be there again.
   check 'sudo takes the password' sh -c 'echo zyx87654 | sudo -S -k id -u | grep -qx 0'
+  check 'and root finds the network settings of the desktop whole too' sh -c 'echo zyx87654 | sudo -S -k dpkg --verify swarm-system > /tmp/verified && ! grep netplan /tmp/verified && echo zyx87654 | sudo -S -k cmp /usr/share/swarmos/etc/netplan/01-network-manager.yaml /etc/netplan/01-network-manager.yaml'
   check 'and no other' sh -c '! echo zyx87655 | sudo -S -k true && ! echo | sudo -S -k true'
   check 'and asks under the user name' sh -c 'echo | sudo -S -k true 2>&1 | grep -q "password for tester-1"'
   # The terminal words. They take the administrator's password, and nothing that names a program or a file.
@@ -609,9 +672,12 @@ HANDS
   check 'swarm-get autoclean names it, and closes nothing unasked' sh -c 'echo zyx87654 | sudo -S -k swarm-get autoclean > /tmp/clean.said; grep -qi "^  .*galculator" /tmp/clean.said && grep -q "Nothing was closed or cleared" /tmp/clean.said && pgrep -x galculator && pgrep -x swarm-browser'
   check 'and after a yes it closes all of it, the browser too' sh -c 'echo zyx87654 | sudo -S -k swarm-get autoclean -y > /tmp/clean.said; grep -q "^Freed: " /tmp/clean.said && ! pgrep -x galculator && ! pgrep -x swarm-browser'
   say "autoclean said: $(tr '\n' '|' < /tmp/clean.said | cut -c1-400)"
+  sleep 15 # longer than RestartSec in swarmos-node.service
+  check 'and nothing starts the browser again' sh -c '! pgrep -x swarm-browser && ! systemctl --user is-active swarmos-node'
   check 'but not the bar' pgrep -x tint2
   [ -e "$HOME/installed-from-here" ] && say 'this is the stick it was installed from'
   [ -e /etc/swarmos-first-start ] && say 'files of the first image are there'
+  systemctl --user stop swarmos-test-busy.timer swarmos-test-late.timer
   sync
   say end
 LOOK

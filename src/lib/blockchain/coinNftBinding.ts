@@ -13,6 +13,7 @@
  *   4. If the first artifact is removed from active availability, the
  *      coin seals immediately (handled by `sealOnArtifactRemoval`).
  */
+import { isCitizenCoin } from "@/lib/agents/citizenship/boundCoin";
 import type { SwarmCoin } from "./types";
 import { applySeal } from "./coinFill";
 
@@ -24,7 +25,7 @@ export interface BindArgs {
 
 export function canBind(coin: SwarmCoin): boolean {
   const phase = coin.fillState ?? (coin.status === "pool" ? "pool" : "filling");
-  return phase === "pool" && !coin.firstArtifactNftId;
+  return phase === "pool" && !coin.firstArtifactNftId && !isCitizenCoin(coin);
 }
 
 export function bindFirstArtifact({ coin, nftId, ownerId }: BindArgs): SwarmCoin {
@@ -44,7 +45,7 @@ export function bindFirstArtifact({ coin, nftId, ownerId }: BindArgs): SwarmCoin
 
 /** Per the spec, removal of the first artifact seals the coin instantly. */
 export function sealOnArtifactRemoval(coin: SwarmCoin, removedNftId: string): SwarmCoin {
-  if (coin.firstArtifactNftId !== removedNftId) return coin;
+  if (coin.firstArtifactNftId !== removedNftId || isCitizenCoin(coin)) return coin;
   if (coin.fillState === "sealed" || coin.fillState === "spent") return coin;
   return applySeal(coin);
 }

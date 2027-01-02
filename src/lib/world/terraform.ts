@@ -93,6 +93,12 @@ export function naturalHeight({ cx, cz }: Cell): number {
   return globeOf(landWorldOfBlock(cx))?.naturalAt(wayTo(cx + 0.5, cz + 0.5)) ?? 0;
 }
 
+/** How far (m) the ground in this direction lies under what it was made as. Less than nothing where it was raised. */
+export function groundLowered(world: LandWorldId, n: Vec3): number {
+  const globe = globeOf(world);
+  return globe ? globe.naturalAt(n) - globe.groundAt(n) : 0;
+}
+
 /** Why this block's ground can never be reshaped, whoever owns it. Null when it can. */
 export function fixedGround({ cx, cz }: Cell): string | null {
   const world = landWorldOfBlock(cx);

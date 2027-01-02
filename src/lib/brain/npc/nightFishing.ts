@@ -41,7 +41,7 @@ function beach(seat: number): VillageFeature {
   if (found) return found;
   const a = (NIGHT_BEACH_DEG * Math.PI) / 180;
   const off = { tx: VILLAGE_CENTRE.tx + Math.cos(a) * VILLAGE_RANGE_M, tz: VILLAGE_CENTRE.tz + Math.sin(a) * VILLAGE_RANGE_M };
-  return nearestFeatures('water', off, SHARK_FISHERS)[seat] ?? nearestFeatures('water', off, 1)[0];
+  return nearestFeatures('sea', off, SHARK_FISHERS)[seat] ?? nearestFeatures('sea', off, 1)[0];
 }
 
 /** Where the villager in place `seat` stands, at the water's edge. */

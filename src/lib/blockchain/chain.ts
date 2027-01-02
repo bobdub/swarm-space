@@ -28,6 +28,7 @@ import { contradictsCheckpoint, holdsCheckpoint, NETWORK_CHECKPOINT, type ChainC
 import { isProvenEntry, tokenIsThere } from "./ledgerRules";
 import { isSealedCoinExit } from "./sealedCoinLedger";
 import { isCommunityShare, isCreatorSellBack, isCreditRelease, isKeylessPayout, isMarketCloseDissolve, payoutStands, recentReleases, type CreditRelease } from "./payoutRules";
+import { isKitty, kittyTakes, quizEntryIsLate } from "@/lib/pub/quiz/quizLedger";
 import { CREATOR_PURCHASE_ID, isCreatorPurchase, isStaleCreatorTrade, purchaseFitsSupply } from "./creatorMarketLedger";
 import { unsignedEntryIds } from "./unsignedEntries";
 import { blockMayRecordWitnesses, latestCheckpoint, Participation, selectWitnesses, verifyWitnesses, witnessRoot } from "./witnesses";
@@ -1076,6 +1077,8 @@ export class SwarmChain {
       if (blockRequiresProof(draft) && (isMarketCloseDissolve(problem.tx) || (isCreatorPurchase(problem.tx) && !problem.unfundable))) { unfundable.push(problem.tx); continue; }
       // A sealed coin or its price that may no longer leave: the other side took theirs back first.
       if (blockRequiresProof(draft) && isSealedCoinExit(problem.tx)) { unfundable.push(problem.tx); continue; }
+      // An entry or answers for a Quantum Quiz that has ended, or a topic somebody else chose first.
+      if (blockRequiresProof(draft) && quizEntryIsLate(problem.tx, Date.parse(draft.timestamp))) { unfundable.push(problem.tx); continue; }
       if (!problem.unfundable || !isCheckedSwarmSpend(problem.tx)) continue;
       // A payment to the spender that waits in pending (left out of this
       // block for now) may still fund it later: only let go when it can't.
@@ -1381,6 +1384,7 @@ export class SwarmChain {
       for (const tx of block.transactions) {
         if (checkEntries && (seen.has(tx.id) || !await isProvenEntry(tx) || !tokenIsThere(accepted, tx) || isStaleCreatorTrade(tx))) return fail(tx);
         if (checkEntries && isCreatorPurchase(tx) && !purchaseFitsSupply(accepted, tx)) return fail(tx);
+        if (checkEntries && isKitty(tx.to) && !kittyTakes(tx, { ledger: accepted, at: Date.parse(block.timestamp) })) return fail(tx);
         if (checkEntries && isKeylessPayout(tx)) {
           const balance = balances.get(COMMUNITY_POOL) ?? 0;
           const terms = {

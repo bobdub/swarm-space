@@ -198,13 +198,15 @@ describe.each(AWAY)('building on %s', (world) => {
   it('pushes a walker round a single piece', () => {
     put(FIRE_PIT_ID, dir, world);
     const p = getBrainPhysics();
+    const tick = (p as unknown as { tick(): void }).tick.bind(p);
+    // The world before this one left the physics a moment ahead of the clock.
+    tick();
     const n = siteToNormal(structureFrame(dir, 0, world), 0.2, 0);
     const h = drawnGroundRadius(n, world) + BODY_LIFT_M + 0.02;
     p.addBody({
       id: 'walker', kind: 'self', pos: pointToScene([n[0] * h, n[1] * h, n[2] * h], world),
       vel: [0, 0, 0], mass: 1, trust: 0.5, meta: { attachedTo: 'earth-surface' },
     });
-    const tick = (p as unknown as { tick(): void }).tick.bind(p);
     for (let i = 0; i < 20; i++) { setEarthPoseTime(T0 + i / PHYSICS_HZ); endEarthFrame(); beginEarthFrame(); tick(); }
     const { n: at } = landUnder(p.getBody('walker')!.pos as Vec3);
     p.removeBody('walker');

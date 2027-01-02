@@ -16,22 +16,15 @@ put_back() {
   local package=$1 at=$work/$1 entry version file hash here
   mkdir -p "$at"
   cp -- "$kept/$package/swarm-apps.json" "$at/signed" || return 0
-  jq -ej .list "$at/signed" > "$at/list" || return 0
-  jq -ej .signature "$at/signed" | base64 -d > "$at/signature" || return 0
-  openssl dgst -sha256 -verify /usr/share/swarmos/signing-key.pem -signature "$at/signature" "$at/list" > /dev/null || return 0
-  # The same form as "apps" in /usr/bin/swarm-get reads.
-  entry=$(jq -er --arg package "$package" '
-    if .app == "swarm-apps" and (.apps | type) == "array" and (.apps | length) <= 50 and all(.apps[]; type == "object"
-      and (.package | type == "string" and length <= 40 and test("^swarm-[a-z0-9]+(-[a-z0-9]+)*$") and . != "swarm-browser")
-      and (.version | type == "string" and test("^[0-9]+(\\.[0-9]+){1,3}$"))
-      and (.file | type == "string" and length <= 40 and test("^[A-Za-z0-9]+(-[A-Za-z0-9]+)*$"))
-      and (.for == null or .for == "image"))
-    then first(.apps[] | select(.package == $package)) | [.version, .file] | join("\t") else error("not in our form") end' "$at/list") || return 0
+  /usr/lib/swarmos/verify-apps "$at/signed" /usr/share/swarmos/signing-key.pem > "$at/apps" 2> /dev/null || return 0
+  entry=$(awk -F'\t' -v package="$package" '$1 == package { print $2 "\t" $3; exit }' "$at/apps")
+  [ -n "$entry" ] || return 0
   IFS=$'\t' read -r version file <<< "$entry"
   file=$file$arch.deb
   here=$(dpkg-query -W -f '${Version}' "$package" 2> /dev/null) || here=
   [ -z "$here" ] || dpkg --compare-versions "$version" gt "$here" || return 0
   cp -- "$kept/$package/$file" "$at/$file" || return 0
+  jq -ej .list "$at/signed" > "$at/list" || return 0
   hash=$(jq -er --arg file "$file" '.files[$file] | select(type == "string" and test("^[0-9a-f]{64}$"))' "$at/list") || return 0
   printf '%s  %s\n' "$hash" "$at/$file" | sha256sum --check --strict --quiet > /dev/null 2>&1 || return 0
   [ "$(dpkg-deb -f "$at/$file" Package) $(dpkg-deb -f "$at/$file" Version)" = "$package $version" ] || return 0

@@ -14,6 +14,7 @@
  *      never becomes an unbounded blob.
  */
 
+import { isCitizenCoin } from "@/lib/agents/citizenship/boundCoin";
 import { networkIso } from "@/lib/time/networkStamp";
 import { getAll, put } from "../store";
 import { assertStorageWritable } from "../storage/quotaGuard";
@@ -37,7 +38,7 @@ export interface ChatCoinMessage {
 export async function findChatWrapCoin(userId: string): Promise<SwarmCoin | null> {
   let all = await getAll<SwarmCoin>("swarmCoins");
   const eligible = (c: SwarmCoin) =>
-    c.ownerId === userId && c.status === 'wallet' && !c.locked &&
+    c.ownerId === userId && c.status === 'wallet' && !isCitizenCoin(c) && !c.locked &&
     !c.vaultAddress && c.fillState !== 'spent' && c.kind !== 'media' &&
     !c.firstArtifactNftId && !c.wrappedChat && !c.wrappedGame &&
     (c.wrappedTokens?.length ?? 0) === 0 &&

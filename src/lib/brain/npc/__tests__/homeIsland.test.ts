@@ -4,6 +4,7 @@ vi.mock('@/lib/time/networkClock', () => ({ networkNow: () => Date.now() }));
 
 import { GAME_DAY_SECONDS } from '@/lib/brain/earth';
 import { BAR_FORWARD_M, BAR_HALF_D_M, BAR_HALF_W_M, BAR_RIGHT_M } from '@/lib/brain/barSite';
+import { TIDE_MIN_M } from '@/lib/brain/sea/seaSurface';
 import { groundElevationAt } from '@/lib/brain/groundHeight';
 import { isUnderRaven } from '@/lib/raven/ship/berth';
 import { ISLAND_WEDGES, islandSpot, onHomeIsland, villageNormal } from '../homeIsland';
@@ -71,7 +72,8 @@ describe('strolls over the island', () => {
         // Never late: a spot not reached in time would show as a jump.
         if (prev) expect(Math.hypot(p.tx - prev.tx, p.tz - prev.tz)).toBeLessThanOrEqual(SPEED * 60 + 1e-6);
         prev = p;
-        expect(groundElevationAt(villageNormal(p.tx, p.tz))).toBeGreaterThan(0);
+        // Dry land, but for the last steps to the low-water line where they fish.
+        expect(groundElevationAt(villageNormal(p.tx, p.tz))).toBeGreaterThan(p.drive === 'explore' && p.arrived ? 0 : TIDE_MIN_M - 0.3);
         if (p.drive === 'explore' && p.arrived && !onVillagePlot(p.tx, p.tz)) {
           wedges.add(Math.floor((Math.atan2(p.tz, p.tx) / (Math.PI * 2) + 0.5) * 8) % 8);
         }

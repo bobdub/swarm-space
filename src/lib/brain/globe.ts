@@ -207,6 +207,7 @@ export function globeFooting(o: {
   const stance = (c: Vec3) => ({ n: unit(c), feet: Math.hypot(c[0], c[1], c[2]) - BODY_LIFT_M - radius });
   return {
     id: o.id,
+    world: true,
     gravity: o.gravity,
     pull: o.pull,
     pace: o.pace,

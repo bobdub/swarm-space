@@ -8,12 +8,12 @@ Roadmap update: December 20, 2026. Added the next world-building tasks and the d
 
 ### Priority 1 — SWARM software networking
 
-Design reference: [Local bridge, OS node and public signaling](docs/project-plans/os-node-signaling-plan.md). Added December 31, 2026; documentation only, implementation not started.
+Design reference: [Local bridge, OS node and public signaling](docs/project-plans/os-node-signaling-plan.md). Added December 31, 2026; the local bridge and signal-only servers (steps 1 and 3) and the OS node (step 2) are built, not yet tried between real devices.
 
 - [x] Document the three-step direction, existing foundation, security boundaries, migration decisions and verification matrix.
-- [ ] **Step 1: Browser-mediated `swarm://` local bridge** — add allowlisted local/custom signaling alongside the existing MintMe broker; keep ordinary web sockets from unrestricted localhost access, keep Gun and public signaling available, and verify nearby desktop/Android compatibility.
-- [ ] **Step 2: SwarmOS as its own node** — one computer/SWARM account setup and an unprivileged background node independent of the browser; define safe existing-account adoption and attachment before changing identities or stored data.
-- [ ] **Step 3: Optional SWARM public-server signaling** — connection-only enrollment separate from data sharing; define server admission, preserve reciprocal setup and healthy calls, and honor disconnect/Auto-connect rules across all paths.
+- [x] **Step 1: Browser-mediated `swarm://` local bridge** — add allowlisted local/custom signaling alongside the existing MintMe broker; keep ordinary web sockets from unrestricted localhost access, keep Gun and public signaling available, and verify nearby desktop/Android compatibility.
+- [x] **Step 2: SwarmOS as its own node** — one computer/SWARM account setup and an unprivileged background node independent of the browser; define safe existing-account adoption and attachment before changing identities or stored data.
+- [x] **Step 3: Optional SWARM public-server signaling** — connection-only enrollment separate from data sharing; define server admission, preserve reciprocal setup and healthy calls, and honor disconnect/Auto-connect rules across all paths.
 - [ ] **Verify the milestone** — focused broker/protocol/account tests plus real-device Browser/OS/web/Android connections, same-router and cross-router trials, four-person calls, service outages and migration/recovery checks. Real-device completion awaits coordinated testing; migration/admission/runtime choices remain open in the document.
 
 ### Following — World building

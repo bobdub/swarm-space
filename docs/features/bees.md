@@ -20,10 +20,19 @@ one day in four. The daughter waits beside her mother until late morning or
 early afternoon, bees gather at the hive for 2.5 minutes, and the swarm flies
 to its new tree, where it builds a hive in 20 seconds.
 
-A swarm settles within 160 m, in a free wild patch with at least two trees and
-a flower, one colony to a patch. One swarm in ten is caught by the wind and can
-come down up to 1,250 m away: that is how bees cross the sea. The world holds
-240 colonies at most.
+A swarm settles past the horizon of the hive it leaves: 250 to 800 m away, in a
+free wild patch with at least two trees and a flower, one colony to a patch. One
+swarm in ten is caught by the wind and can come down up to 1,700 m away. The
+world holds 240 colonies at most. This holds from 5 January 2027, 08:37 UTC;
+before that a swarm settled within 160 m, or 1,250 m with the wind, and the hives
+founded then stay where they are.
+
+## Near and far
+
+Only the clock decides what a far hive is doing, so nothing runs for it. A hive
+is placed together with its tree when a player comes within 95 m. Its queen and
+bees are made at 90 m and come out one after another between 70 and 50 m. Past
+105 m they are taken away again. A swarm is drawn only within 160 m.
 
 Colonies can be lost: more often when hungry, and food runs short where hives
 stand close together. The village's own colony is never lost.
@@ -68,3 +77,8 @@ The mini map shows every hive with 🐝.
 Only fellings and broken hives, as nature events that last an hour. Queens,
 swarms and hives follow from the shared clock and the ground
 (`src/lib/brain/evolution/beeLife.ts`, `src/lib/brain/nature/wildHives.ts`).
+
+## Ember's Brew
+
+The skeps there hold a colony of their own, a daughter hive of the village's, kept by people and so never lost. Wild bees
+settle on that land from 2 January 2027, 05:11 UTC. Nothing about either changes what other bees did before that day.

@@ -19,6 +19,7 @@
  * chain in the last 60 seconds.
  */
 
+import { isCitizenCoin } from "@/lib/agents/citizenship/boundCoin";
 import { getMiningSession } from './storage';
 import { PEER_STALE_THRESHOLD_MINING } from '../p2p/swarmMineHealth.standalone';
 import { getAll } from '../store';
@@ -53,7 +54,7 @@ export interface MineHealthResult {
 async function getWeightedCoinBonus(userId: string): Promise<number> {
   try {
     const allCoins = await getAll<SwarmCoin>('swarmCoins');
-    const userCoins = allCoins.filter((c) => c.ownerId === userId && c.status === 'wallet');
+    const userCoins = allCoins.filter((c) => c.ownerId === userId && c.status === 'wallet' && !isCitizenCoin(c));
     return userCoins.reduce((sum, coin) => sum + (coin.weight ?? 0), 0);
   } catch {
     return 0;

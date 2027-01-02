@@ -3,7 +3,8 @@
  *
  * Draw with the things you gather. The brush picker shows Wood, Stone,
  * Fiber, Water, Honey, Gems and Gold with your live stock; each ~100 px
- * of stroke spends one unit from your bag. What you drew becomes a
+ * of stroke spends one unit from your bag. Where two materials cross they
+ * mix (`wetPaint.ts`), at no extra cost. What you drew becomes a
  * Molecule (via `labMaterials.compositionToMolecule`) that can be:
  *
  *   • minted as a placeable asset into the chosen Brain (Main Brain or one
@@ -17,7 +18,7 @@
  * The target defaults to the Brain the Lab was opened from: the project
  * when launched from a project, otherwise the Main Brain.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Sparkles, RotateCcw, ArrowLeft, Fish, Frame, Hammer, Lock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -32,7 +33,7 @@ import {
 import { VectorCanvas } from './VectorCanvas';
 import { LabErrorBoundary } from './LabErrorBoundary';
 import { ProjectPicker } from './ProjectPicker';
-import { resetLab, subscribeLab, type LabFieldStats } from '@/lib/remix/labField';
+import { resetLab, stirLab, subscribeLab, type LabFieldStats } from '@/lib/remix/labField';
 import { mintMolecule } from '@/lib/remix/lab.bus';
 import { forgeMoleculeAsTool } from '@/lib/brain/tool.bus';
 import { FORGE_TOOL_ACTIONS, type ForgeToolAction } from '@/lib/brain/toolForge';
@@ -59,9 +60,12 @@ import {
   type LabComposition,
   type LabMaterialId,
 } from '@/lib/remix/labMaterials';
-import { pictureFromStrokes, type DrawnStroke } from '@/lib/world/labPicture';
+import { recipeFormula, recipeLabel } from '@/lib/remix/pigmentMixer';
+import { mixesOn, type PaintStroke, type PaintedMix } from '@/lib/remix/wetPaint';
+import { pictureFromStrokes } from '@/lib/world/labPicture';
 import type { SizePreset } from '@/lib/remix/labMint';
 import { SIZE_PRESETS } from '@/lib/remix/labMint';
+import { learnFinishedDrawing, learnFinishedPicture } from '@/lib/brain/art/artStudio';
 import { getCurrentUser } from '@/lib/auth';
 import { useToast } from '@/hooks/use-toast';
 
@@ -104,8 +108,8 @@ export function LabTab({ embedded = false, projectId = null, onBack }: LabTabPro
     setSizePreset(v as SizePreset);
     if (toolAction === 'fish') setToolAction('chop');
   };
-  const strokesRef = useRef<DrawnStroke[]>([]);
-  const keepStrokes = useCallback((s: DrawnStroke[]) => { strokesRef.current = s; }, []);
+  const [strokes, setStrokes] = useState<PaintStroke[]>([]);
+  const mixes = useMemo(() => mixesOn(strokes), [strokes]);
   const [stats, setStats] = useState<LabFieldStats>({ ticks: 0, qScore: 0 });
   const [busy, setBusy] = useState<'mint' | 'forge' | null>(null);
   const [expanded, setExpanded] = useState(false);
@@ -124,6 +128,7 @@ export function LabTab({ embedded = false, projectId = null, onBack }: LabTabPro
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      resetLab();
       for (const m of LAB_MATERIALS) refundLabMaterial(m.id, compositionRef.current[m.id] ?? 0);
     };
   }, []);
@@ -178,7 +183,14 @@ export function LabTab({ embedded = false, projectId = null, onBack }: LabTabPro
       return false;
     }
     setComposition((c) => ({ ...c, [materialId]: (c[materialId] ?? 0) + units }));
+    stirLab(materialId, units);
     return true;
+  };
+
+  /** Empty paper, and a calm field for the next drawing. */
+  const clearCanvas = () => {
+    setClearSignal((n) => n + 1);
+    resetLab();
   };
 
   /** Clear the drawing. Unminted materials go back to the bag. */
@@ -187,7 +199,7 @@ export function LabTab({ embedded = false, projectId = null, onBack }: LabTabPro
       for (const m of LAB_MATERIALS) refundLabMaterial(m.id, composition[m.id] ?? 0);
     }
     setComposition({});
-    setClearSignal((n) => n + 1);
+    clearCanvas();
   };
 
   const molecule = useMemo(() => compositionToMolecule(composition, creationName), [composition, creationName]);
@@ -195,7 +207,8 @@ export function LabTab({ embedded = false, projectId = null, onBack }: LabTabPro
   const handleMint = async () => {
     if (!molecule || busy) return;
     setBusy('mint');
-    const picture = isPicture ? pictureFromStrokes(strokesRef.current) ?? undefined : undefined;
+    const drawing = pictureFromStrokes(strokes);
+    const picture = isPicture ? drawing ?? undefined : undefined;
     // Reserve the drawing's materials now: leaving or clearing the Lab while
     // this awaits must not refund them on top of the finished asset.
     const reserved = composition;
@@ -205,7 +218,10 @@ export function LabTab({ embedded = false, projectId = null, onBack }: LabTabPro
       const who = actorId();
       if (onMainBrain) {
         // No project tag: the asset joins the shared Main Brain catalog.
-        await mintMolecule({ molecule, actorId: who, sizePreset, picture });
+        const rec = await mintMolecule({ molecule, actorId: who, sizePreset, picture });
+        // Shared with everybody now; Infinity may look at it if the member lets it.
+        if (picture) learnFinishedPicture(rec.id, who, picture, name);
+        else if (drawing) learnFinishedDrawing(rec.id, who, drawing, name);
       } else {
         await submitMoleculeToProject({ projectId: target, molecule, actorId: who, sizePreset, picture });
       }
@@ -215,7 +231,7 @@ export function LabTab({ embedded = false, projectId = null, onBack }: LabTabPro
           ? `Pick ${molecule.name} in the Builder's Lab tab, then tap one of your walls to hang it.`
           : `${molecule.name} is ready in the Builder's Lab tab.`,
       });
-      setClearSignal((n) => n + 1);
+      clearCanvas();
       setName('');
     } catch (err) {
       releaseReserved(reserved);
@@ -229,6 +245,8 @@ export function LabTab({ embedded = false, projectId = null, onBack }: LabTabPro
   const handleForge = async () => {
     if (!molecule || busy) return;
     setBusy('forge');
+    const drawing = pictureFromStrokes(strokes);
+    const who = actorId();
     // Reserve the drawing's materials now: leaving or clearing the Lab while
     // this awaits must not refund them on top of the finished asset.
     const reserved = composition;
@@ -237,16 +255,17 @@ export function LabTab({ embedded = false, projectId = null, onBack }: LabTabPro
     try {
       const rec = await forgeMoleculeAsTool({
         molecule,
-        actorId: actorId(),
+        actorId: who,
         actionKind: toolAction,
         rodMix: isRod ? reserved : undefined,
         projectId: onMainBrain ? undefined : target,
       });
+      if (onMainBrain && drawing) learnFinishedDrawing(rec.id, who, drawing, name);
       toast({
         title: isRod ? 'Rod made' : 'Tool forged',
         description: isRod ? `${rec.tool.label} is in your Tools and Lab tabs. Take it to the water and cast.` : `${rec.tool.label} is in your Tools and Lab tabs. Equip it to ${FORGE_TOOL_ACTIONS.find((a) => a.id === toolAction)?.label.toLowerCase()}.`,
       });
-      setClearSignal((n) => n + 1);
+      clearCanvas();
       setName('');
     } catch (err) {
       releaseReserved(reserved);
@@ -260,9 +279,9 @@ export function LabTab({ embedded = false, projectId = null, onBack }: LabTabPro
   const canvas = (
     <LabErrorBoundary>
       <VectorCanvas
-        strokeColor={material.color}
+        material={materialId}
         onStrokeCommit={handleStrokeCommit}
-        onStrokesChange={keepStrokes}
+        onStrokesChange={setStrokes}
         onClear={() => clearDrawing(true)}
         clearSignal={clearSignal}
         expanded={expanded}
@@ -308,7 +327,7 @@ export function LabTab({ embedded = false, projectId = null, onBack }: LabTabPro
               type="button"
               size="sm"
               variant="ghost"
-              onClick={() => { resetLab(); clearDrawing(true); }}
+              onClick={() => clearDrawing(true)}
               className="h-7 gap-1 text-[11px]"
               title="Clear the drawing and return its materials"
             >
@@ -344,6 +363,7 @@ export function LabTab({ embedded = false, projectId = null, onBack }: LabTabPro
           {drawn > 0 ? <CompositionChips composition={composition} /> : (
             <span className="text-[10px] text-muted-foreground">Pick a material and draw. Each stroke spends from your bag.</span>
           )}
+          {drawn > 0 && <MixChips mixes={mixes} />}
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -547,6 +567,26 @@ function MaterialChips({
           {m.label} {stocks[m.id] ?? 0}
         </button>
       ))}
+    </div>
+  );
+}
+
+/** The colours that came from two materials meeting, and what is in them. */
+function MixChips({ mixes }: { mixes: PaintedMix[] }) {
+  const shown = mixes.slice(0, 6);
+  return (
+    <div className="flex basis-full flex-wrap items-center gap-1" data-testid="lab-mixes">
+      <span className="mr-1 text-[10px] uppercase tracking-wider text-muted-foreground">Mixed</span>
+      {shown.length === 0 && (
+        <span className="text-[10px] text-muted-foreground">Draw one material across another and they mix.</span>
+      )}
+      {shown.map((m) => (
+        <span key={m.key} title={recipeFormula(m.recipe)} className="inline-flex items-center gap-1 rounded-full bg-muted/40 px-1.5 py-[1px] text-[10px] text-foreground/80">
+          <span className="h-2.5 w-2.5 rounded-full border border-white/15" style={{ backgroundColor: m.color }} aria-hidden="true" />
+          {recipeLabel(m.recipe)}
+        </span>
+      ))}
+      {mixes.length > shown.length && <span className="text-[10px] text-muted-foreground">+{mixes.length - shown.length} more</span>}
     </div>
   );
 }

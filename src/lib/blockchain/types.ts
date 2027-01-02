@@ -532,6 +532,8 @@ export interface SwarmCoin {
   vaultAddress?: string;
   /** Locked coins can never be spent, transferred, withdrawn, or modified. */
   locked?: boolean;
+  /** An entity's founding promise. A coin that carries one never changes again (`agents/citizenship`). */
+  citizenship?: import("@/lib/agents/citizenship/promise").CitizenshipRecord;
   /** Append-only custody trail of on-chain transfers for this coin. */
   custodyChain?: { at: string; from: string; to: string; reason: string }[];
 }

@@ -9,6 +9,7 @@
  *             membership signature + role and talks to its own server.
  *             Server URL and credentials never leave the host.
  */
+import { waitToShare } from '@/lib/p2p/backgroundSharing';
 import { getSwarmMeshStandalone } from '@/lib/p2p/swarmMesh.standalone';
 import { getGlobalCell } from '@/lib/p2p/globalCell';
 import { getCurrentUser } from '@/lib/auth';
@@ -254,6 +255,7 @@ class GroupWareNode {
       if (m.op === 'get') {
         const bytes = await personalServerGet(host.serverId, userId, hash,
           async (b: ArrayBuffer) => (await sha256Hex(new Uint8Array(b))) === hash);
+        if (bytes && !(await waitToShare(Math.ceil(bytes.byteLength * 4 / 3)))) return reply(false, undefined, 'Not sharing files right now');
         return reply(true, bytes ? bytesToB64(new Uint8Array(bytes)) : null);
       }
       if (m.op === 'put') {

@@ -1,4 +1,5 @@
 // Credits system implementation
+import { assertMayAct } from "@/lib/agents/citizenship/mayAct";
 import { networkScoped } from "@/lib/blockchain/network";
 import { networkNow } from "@/lib/time/networkClock";
 import { epochDay, networkIso } from "@/lib/time/networkStamp";
@@ -818,6 +819,7 @@ export async function awardAchievementCredits(params: AchievementCreditParams): 
  * Hype a post (costs credits, portion burned)
  */
 export async function hymePost(postId: string, amount: number = CREDIT_REWARDS.HYPE_COST): Promise<void> {
+  await assertMayAct();
   const user = await getCurrentUser();
   if (!user) throw new Error("User not authenticated");
 
@@ -976,6 +978,7 @@ async function executeCreditTransfer(
   options?: TransferOptions,
   mode: "standard" | "account_merge" | "land_sale" = "standard",
 ): Promise<CreditTransaction> {
+  await assertMayAct();
   try {
     // An account merge sweeps the whole (possibly fractional) balance in one
     // signed-off handover, so the per-transfer cap and rate limit do not apply.

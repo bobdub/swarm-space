@@ -21,6 +21,10 @@ extraResources:
     filter:
       - '**/*'
       - '!downloads/**'
+  - from: build/swarmos-node
+    to: swarmos-node
+  - from: build/swarmos-window
+    to: swarmos-window
 
 # swarm:// links open in this app. Windows ignores this: there the app says so itself (src/links.cjs).
 protocols:

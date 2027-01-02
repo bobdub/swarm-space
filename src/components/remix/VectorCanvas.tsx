@@ -1,26 +1,28 @@
 /**
  * VectorCanvas — minimal HTML5 Canvas drawing surface for the Lab.
  *
- * SCAFFOLD STAGE — captures freehand strokes into an in-memory point
- * cloud and renders them. Element assignment, UQRC seeding, and live
- * `u(t)` projection arrive in a follow-up. No external drawing libs.
+ * Captures freehand strokes and paints them. The brush carries one gathered
+ * material; where it crosses another, the two mix while you draw
+ * (`wetPaint.ts`), lit by the Lab field as it is when the stroke starts.
+ * No external drawing libs.
  *
  * No `<form>`. All buttons `type="button"`.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import type { DrawnStroke } from '@/lib/world/labPicture';
+import { readLab } from '@/lib/remix/labField';
+import type { LabMaterialId } from '@/lib/remix/labMaterials';
+import { Brush, WetPaper, lineWidth, type PaintStroke } from '@/lib/remix/wetPaint';
 import { Eraser, Maximize2, Minimize2 } from 'lucide-react';
 
-type Stroke = DrawnStroke;
-
 interface VectorCanvasProps {
-  strokeColor: string;
+  /** What the brush is dipped in. */
+  material: LabMaterialId;
   /** Called when a stroke commits, with approximate length in canvas px.
    *  Return false to refuse it: the stroke is taken off the canvas. */
   onStrokeCommit?: (lengthPx: number) => boolean | void;
   /** The strokes on the canvas, whenever they change. */
-  onStrokesChange?: (strokes: DrawnStroke[]) => void;
+  onStrokesChange?: (strokes: PaintStroke[]) => void;
   /** Called when the user clears the canvas with the eraser. */
   onClear?: () => void;
   /** Bump to clear the canvas from outside (after a mint, on Reset). */
@@ -31,24 +33,8 @@ interface VectorCanvasProps {
   onToggleExpand?: () => void;
 }
 
-/**
- * Canvas 2D `strokeStyle` does NOT resolve CSS custom properties
- * (`hsl(var(--primary))` evaluates to an invalid color and silently breaks
- * the stroke pass — on some browsers the resulting NaN width crashes the
- * raster. Always feed a concrete hex/rgb to the context.
- */
-const FALLBACK_STROKE = '#c084fc'; // soft primary, matches default theme
-
-function safeStroke(color: string): string {
-  if (!color) return FALLBACK_STROKE;
-  if (color.startsWith('#') || color.startsWith('rgb')) return color;
-  // Anything that includes a CSS variable cannot be drawn into a 2D canvas.
-  if (color.includes('var(')) return FALLBACK_STROKE;
-  return color;
-}
-
 export function VectorCanvas({
-  strokeColor,
+  material,
   onStrokeCommit,
   onStrokesChange,
   onClear,
@@ -58,8 +44,9 @@ export function VectorCanvas({
 }: VectorCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const drawingRef = useRef<boolean>(false);
-  const [strokes, setStrokes] = useState<Stroke[]>([]);
-  const currentRef = useRef<Stroke | null>(null);
+  const [strokes, setStrokes] = useState<PaintStroke[]>([]);
+  const currentRef = useRef<Brush | null>(null);
+  const paperRef = useRef(new WetPaper());
 
   const redraw = useCallback(() => {
     const c = canvasRef.current;
@@ -67,23 +54,25 @@ export function VectorCanvas({
     const ctx = c.getContext('2d');
     if (!ctx) return;
     ctx.clearRect(0, 0, c.width, c.height);
-    const all = currentRef.current ? [...strokes, currentRef.current] : [...strokes];
+    const all = currentRef.current ? [...strokes, currentRef.current.stroke] : [...strokes];
     for (const s of all) {
       // Defense-in-depth: a stale tick can race the stroke reset and leave
       // a null slot in the iteration window. Skip rather than crash.
       if (!s || !Array.isArray(s.points) || s.points.length === 0) continue;
-      ctx.strokeStyle = safeStroke(s.color);
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
-      ctx.beginPath();
-      for (let i = 0; i < s.points.length; i++) {
-        const p = s.points[i];
-        if (!p) continue;
-        ctx.lineWidth = Math.max(1.5, p.pressure * 6);
-        if (i === 0) ctx.moveTo(p.x, p.y);
-        else ctx.lineTo(p.x, p.y);
-      }
-      ctx.stroke();
+      ctx.lineWidth = lineWidth(s.points[s.points.length - 1].pressure);
+      // One pass for each colour along the line; they meet at a shared point.
+      const cuts = [{ from: 0, color: s.color }, ...s.mixes];
+      cuts.forEach((cut, c) => {
+        const end = cuts[c + 1]?.from ?? s.points.length - 1;
+        if (end <= cut.from && cuts.length > 1) return;
+        ctx.strokeStyle = cut.color;
+        ctx.beginPath();
+        ctx.moveTo(s.points[cut.from].x, s.points[cut.from].y);
+        for (let i = cut.from + 1; i <= end; i++) ctx.lineTo(s.points[i].x, s.points[i].y);
+        ctx.stroke();
+      });
     }
   }, [strokes]);
 
@@ -111,16 +100,18 @@ export function VectorCanvas({
     drawingRef.current = true;
     (e.target as Element).setPointerCapture?.(e.pointerId);
     const rect = (e.target as HTMLCanvasElement).getBoundingClientRect();
-    currentRef.current = {
-      color: safeStroke(strokeColor),
-      points: [{ x: e.clientX - rect.left, y: e.clientY - rect.top, pressure: e.pressure || 0.5 }],
-    };
+    currentRef.current = new Brush(
+      paperRef.current,
+      material,
+      { x: e.clientX - rect.left, y: e.clientY - rect.top, pressure: e.pressure || 0.5 },
+      readLab(material),
+    );
     redraw();
   };
   const moveStroke = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!drawingRef.current || !currentRef.current) return;
     const rect = (e.target as HTMLCanvasElement).getBoundingClientRect();
-    currentRef.current.points.push({
+    currentRef.current.moveTo({
       x: e.clientX - rect.left,
       y: e.clientY - rect.top,
       pressure: e.pressure || 0.5,
@@ -130,16 +121,19 @@ export function VectorCanvas({
   const endStroke = () => {
     if (!drawingRef.current) return;
     drawingRef.current = false;
-    if (currentRef.current && currentRef.current.points.length > 1) {
-      const pts = currentRef.current.points;
+    if (currentRef.current && currentRef.current.stroke.points.length > 1) {
+      const pts = currentRef.current.stroke.points;
       let len = 0;
       for (let i = 1; i < pts.length; i++) {
         len += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
       }
-      const stroke = currentRef.current;
+      const { stroke } = currentRef.current;
       let kept = true;
       try { kept = onStrokeCommit?.(len) !== false; } catch { /* noop */ }
-      if (kept) setStrokes((prev) => [...prev, stroke]);
+      if (kept) {
+        paperRef.current.add(stroke);
+        setStrokes((prev) => [...prev, stroke]);
+      }
     }
     currentRef.current = null;
     redraw();
@@ -147,6 +141,7 @@ export function VectorCanvas({
 
   const clearAll = () => {
     setStrokes([]);
+    paperRef.current.clear();
     currentRef.current = null;
   };
 
@@ -156,6 +151,7 @@ export function VectorCanvas({
     if (clearSignal === lastSignal.current) return;
     lastSignal.current = clearSignal;
     setStrokes([]);
+    paperRef.current.clear();
     currentRef.current = null;
   }, [clearSignal]);
 
@@ -175,7 +171,7 @@ export function VectorCanvas({
           size="icon"
           variant="ghost"
           aria-label="Clear canvas"
-          title="Clear canvas (returns unminted materials)"
+          title={onClear ? 'Clear canvas (returns unminted materials)' : 'Clear canvas'}
           onClick={() => { clearAll(); onClear?.(); }}
           className="h-7 w-7"
         >

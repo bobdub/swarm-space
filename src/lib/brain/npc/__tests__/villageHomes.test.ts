@@ -17,7 +17,7 @@ vi.mock('@/lib/time/networkClock', () => ({ networkNow: () => Date.now() }));
 
 import { EARTH_EPOCH_MS, GAME_DAY_SECONDS, setEarthPoseTime } from '@/lib/brain/earth';
 import { getBuilderBlockEngine } from '@/lib/brain/builderBlockEngine';
-import { listResourceSites, _resetResourceSitesForTest } from '@/lib/world/baseResources';
+import { listWorkSites, _resetResourceSitesForTest } from '@/lib/world/baseResources';
 import { digClay, interact, stationWork } from '@/lib/world/wetWork';
 import { craftStations } from '../villageCraftYard';
 import {
@@ -122,7 +122,7 @@ describe('crafting makes home materials', () => {
   beforeEach(() => { _resetChemistryForTest(); _resetResourceSitesForTest(); });
 
   it('gathers rock, clay, dirt and fiber from the world, without new sites', () => {
-    const sites = listResourceSites();
+    const sites = listWorkSites().filter((s) => s.kind === 'stone' || s.kind === 'fiber');
     // Rock and fiber come from boulders and grass that really grow there.
     const wild = new Map(wildPatchesNear(tangentDirection(VILLAGE_CENTRE.tx, VILLAGE_CENTRE.tz), 120)
       .flatMap((i) => wildPatch(i)?.pieces ?? []).map((p) => [p.id, p.kind]));
@@ -136,7 +136,7 @@ describe('crafting makes home materials', () => {
       expect(fromVillageCentre(s.tx, s.tz)).toBeLessThan(VILLAGE_RANGE_M);
     }
     const npc = { id: 'npc-t', name: 'T', skills: {} } as unknown as Npc;
-    const site = (kind: string) => sites.find((s) => s.kind === kind)!;
+    const site = (kind: string) => listWorkSites().find((s) => s.kind === kind)!;
     expect(interact(npc, 'craft', site('stone'), new Set(['mine'])).ok).toBe(true);
     expect(interact(npc, 'craft', site('fiber')).ok).toBe(true);
     expect(digClay(npc).ok).toBe(true);
@@ -231,7 +231,7 @@ describe('home plots', () => {
     const plots = homePlots();
     expect(plots.length).toBeGreaterThanOrEqual(NPC_CAP);
     const huts = homeHutSpots();
-    for (const h of huts) for (const s of listResourceSites()) {
+    for (const h of huts) for (const s of listWorkSites()) {
       expect(Math.hypot(h.x - s.tx, h.z - s.tz)).toBeGreaterThan(HUT_ROOF_R);
     }
     for (let i = 0; i < huts.length; i++) {

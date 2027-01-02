@@ -9,6 +9,9 @@
  * that hour the colony lives in the patch's next tree. Every peer with the
  * same events sees the same hive and nothing else is sent.
  *
+ * The skeps of Ember's Brew hold a colony of their own (`EMBER_HIVE_SITE`),
+ * and since `EMBER_BEE_DAY` wild bees settle on that land as on any other.
+ *
  * The village's own colony keeps its hive (`hiveRehome.ts`); here it only
  * gets its queen.
  */
@@ -30,8 +33,10 @@ import { NATURE_CATALOG } from './natureCatalog';
 import { getGrowthLayout } from './natureGrowth';
 import { HIVE_BODY_ID, readNatureEvents } from './natureWorld';
 import { isByEmberIsle } from '../emberIsle/emberIsleSite';
+import { EMBER_HIVE, planNormal } from '../emberIsle/emberIslePlan';
+import { EMBER_HIVE_ID, isEmberHiveDown } from '../emberIsle/emberPlants';
 import {
-  isWildPatchLoaded, wildPatch, wildPatchCentre, wildPatchesNear, wildPieceNormal, type WildPatch, type WildPiece,
+  EMBER_HIVE_PATCH, WILD_PATCH_RADIUS_M, isWildPatchLoaded, wildPatch, wildPatchCentre, wildPatchesNear, wildPieceNormal, type WildPatch, type WildPiece,
 } from './wildLand';
 import { hoursSince, solarHourAt } from './wildClock';
 
@@ -39,6 +44,17 @@ const BIOME_TAG = 'nature.biome.v1';
 /** How far (m) a swarm flies to a new home, and how far one can be blown. */
 export const SWARM_RANGE_M = 160;
 export const WIND_RANGE_M = 1250;
+/**
+ * From this day (5 January 2027, 08:37 UTC) a swarm settles only past the horizon of the hive it leaves: further than
+ * `HORIZON_M`, where somebody standing at the old hive can see neither the new one nor the tree it hangs in. So that
+ * it can still find land, it also flies further. Hives founded before stay where they are: never move this day once it
+ * has passed. It lies some days after the release, because a page still on the release before settles swarms by the old
+ * rule and would show other hives.
+ */
+export const HORIZON_DAY = 80;
+export const HORIZON_M = 250;
+export const HORIZON_SWARM_RANGE_M = 800;
+export const HORIZON_WIND_RANGE_M = 1700;
 /** A patch bees settle in has at least this many trees and flowers. */
 const MIN_TREES = 2;
 const MIN_FLOWERS = 1;
@@ -63,44 +79,71 @@ const count = (p: WildPatch, kind: string) => p.pieces.reduce((n, x) => n + (x.k
  */
 const OLD_ISLET_FLOWERS = new Map([[12277, 1], [12445, 1], [12500, 2], [12534, 2], [12644, 3], [12733, 1], [12788, 1], [13086, 2], [13175, 1], [13209, 1], [13230, 2], [13264, 1], [13285, 1], [13319, 1]]);
 
-function livable(site: number): boolean {
-  // Bees never settled on Ember's Brew: their history is older than that land, and stays as it was.
-  if (isByEmberIsle(wildPatchCentre(site))) return OLD_ISLET_FLOWERS.has(site);
+/** The skeps of Ember's Brew, as a place in `beeGround`. */
+export const EMBER_HIVE_SITE = -2;
+/** The bees' day the skeps were settled. Only the skeps' own bees know of it, so it could lie in the past. */
+export const EMBER_HIVE_DAY = 4;
+/**
+ * From this day (2 January 2027, 05:11 UTC) bees settle on Ember's Brew by the same rule as anywhere. What they did before
+ * is history and stays as it was: never move this day once it has passed.
+ */
+export const EMBER_BEE_DAY = 58;
+
+function livable(site: number, day: number): boolean {
+  if (day < EMBER_BEE_DAY && isByEmberIsle(wildPatchCentre(site))) return OLD_ISLET_FLOWERS.has(site);
   const p = wildPatch(site);
   return !!p && count(p, 'tree') >= MIN_TREES && count(p, 'flower') >= MIN_FLOWERS;
 }
 
 export function siteNormal(site: number): Vec3 {
+  if (site === EMBER_HIVE_SITE) return planNormal(EMBER_HIVE);
   return site === VILLAGE_SITE ? getEarthLocalSiteFrame(SHARED_VILLAGE_ISLAND_ANCHOR).normal : wildPatchCentre(site);
 }
 
-const places = new Map<number, BeePlace>();
+const places = new Map<string, BeePlace>();
 const reach = new Map<string, readonly number[]>();
 const q16 = (v: number) => Math.round(v * 16) / 16;
 
 export const beeGround: BeeGround = {
-  place(site) {
-    let place = places.get(site);
+  kept: { site: EMBER_HIVE_SITE, day: EMBER_HIVE_DAY },
+  place(site, day = 0) {
+    const key = `${site}:${day >= EMBER_BEE_DAY}`;
+    let place = places.get(key);
     if (!place) {
       const warm = 1 - Math.abs(siteNormal(site)[1]);
-      const patch = site === VILLAGE_SITE ? null : wildPatch(site);
-      const flowers = OLD_ISLET_FLOWERS.get(site) ?? (patch ? count(patch, 'flower') : 4);
+      const patch = site < 0 ? null : wildPatch(site);
+      const flowers = (day < EMBER_BEE_DAY ? OLD_ISLET_FLOWERS.get(site) : undefined) ?? (patch ? count(patch, 'flower') : 4);
       place = {
         env: { ...defaultEnv(hash32(0xbee, site)), depthM: 0, land: true, temperature: q16(0.2 + 0.6 * warm), latLight: q16(0.5 + 0.5 * warm) },
         forage: 0.85 + 0.05 * flowers,
       };
-      places.set(site, place);
+      places.set(key, place);
     }
     return place;
   },
-  near(site, far) {
-    const key = `${site}:${far}`;
+  near(site, far, day = 0) {
+    // Its bees kept to the skeps until then, or they would have changed what the others did.
+    if (site === EMBER_HIVE_SITE && day < EMBER_BEE_DAY) return [];
+    const key = `${site}:${far}:${day >= EMBER_BEE_DAY}`;
     let near = reach.get(key);
     if (!near) {
-      near = wildPatchesNear(siteNormal(site), far ? WIND_RANGE_M : SWARM_RANGE_M).filter((i) => i !== site && livable(i));
+      near = wildPatchesNear(siteNormal(site), far ? WIND_RANGE_M : SWARM_RANGE_M).filter((i) => i !== site && livable(i, day));
       reach.set(key, near);
     }
     return near;
+  },
+  reach(site, far, day = 0) {
+    if (day < HORIZON_DAY) return beeGround.near(site, far, day);
+    const key = `${site}:${far}:horizon`;
+    let past = reach.get(key);
+    if (!past) {
+      const from = siteNormal(site);
+      // Either hive may hang at the edge of its patch, on the side toward the other.
+      const inSight = new Set(wildPatchesNear(from, HORIZON_M + 2 * (WILD_PATCH_RADIUS_M + HIVE_REACH)));
+      past = wildPatchesNear(from, far ? HORIZON_WIND_RANGE_M : HORIZON_SWARM_RANGE_M).filter((i) => !inSight.has(i) && livable(i, day));
+      reach.set(key, past);
+    }
+    return past;
   },
 };
 
@@ -133,6 +176,7 @@ function hiveAt(site: number, colonyId: number, t: number): Vec3 {
     const at = layout && resolveHive(layout, fells, hiveDowns, EARTH_EPOCH_MS + t * 1000);
     return at ? siteToNormal(getEarthLocalSiteFrame(SHARED_VILLAGE_ISLAND_ANCHOR), at.x, at.z) : siteNormal(site);
   }
+  if (site === EMBER_HIVE_SITE) return siteNormal(site);
   const patch = wildPatch(site);
   const tree = patch && hostTrees(patch, colonyId)[0];
   if (!patch || !tree) return siteNormal(site);
@@ -340,6 +384,8 @@ export function syncWildHives(now = Date.now()): boolean {
 
   const events = listNatureEvents();
   for (const c of colonies) {
+    // Nothing at all is made ready for a hive whose land is not placed: nobody is near it.
+    if (c.site >= 0 && !isWildPatchLoaded(c.site)) continue;
     const meta = queenMeta(c, day, waiting.get(c.id));
     if (c.site === VILLAGE_SITE) {
       const hive = engine.getBlock(HIVE_BODY_ID);
@@ -348,8 +394,14 @@ export function syncWildHives(now = Date.now()): boolean {
       }
       continue;
     }
+    if (c.site === EMBER_HIVE_SITE) {
+      const home = wildPatch(EMBER_HIVE_PATCH)!;
+      // Broken, it is mended and the bees are back within the hour, as a wild colony goes back to its tree.
+      if (isWildPatchLoaded(EMBER_HIVE_PATCH) && !isEmberHiveDown(now)) put('hive', EMBER_HIVE_ID, home.anchorId, { x: 0, z: 0, up: 0 }, { ...meta, look: 'hive', turn: 0 });
+      continue;
+    }
     const flight = today.get(c.id);
-    if (!isWildPatchLoaded(c.site) || (flight && t < flight.arrivesAt)) continue;
+    if (flight && t < flight.arrivesAt) continue;
     const patch = wildPatch(c.site)!;
     const arrived = flight ? now - (t - flight.arrivesAt) * 1000 : -Infinity;
     const at = events.filter((e) => e.anchorPeerId === patch.anchorId);

@@ -177,6 +177,32 @@ it does when a file can't be replaced. Members' data is in another folder and is
 Versions before 1.12 can't do this. Their members get one notice to install the newest by
 hand (`src/lib/app/oldApp.ts`): only newer apps name their own version in `version.json`.
 
+## Signaling: several doors at once
+
+bobdub asked for this on 31 December 2026. Before two peers can connect, a signaling server has to pass their first
+messages between them. Servers don't know each other's peers, so a page at one of them is out of reach for everybody at
+another. Swarm Browser therefore stands at all of them for the page (`src/nearby/doors.cjs`), as `swarm://local/signaling`
+(see [The swarm:// local services](#the-swarm-local-services)), and asks them one after the other when somebody is called:
+
+1. **This computer and its network**: its own pages, and the Swarm Browsers on the same network (`src/nearby/network.cjs`).
+2. **The signaling of this computer's own SwarmOS**, if it is one ([swarmos.md](swarmos.md)).
+3. **SWARM servers**, up to four, which a person adds by name under *More*, *SWARM servers* (`src/signalingWindow/`,
+   `src/signalingServers.cjs`): a friend's or a public one. People write and see `swarm://signal.example.org`; what is behind it only this program
+   knows. That is always encrypted on the internet, and plain only at a private address (`192.168.…`) in the person's own home.
+4. **PeerJS Cloud**, where every website and phone is. It is always there, so nobody on the web is out of reach.
+
+- A call goes to one door at a time. It goes on to the next when a door says that it doesn't have that peer (`EXPIRE`), when
+  the door closes, or when nobody answers within 6 seconds, so no server can hide a peer by keeping quiet. An answer goes back the way
+  the offer came.
+- Names anybody may take, such as the lobby's slots for newcomers, are asked for at PeerJS Cloud first and held at every door. A new account on
+  the website therefore meets a Swarm Browser in the lobby as before, whatever else that one is connected to.
+- Only PeerJS Cloud can say that an id is taken. Each server gets a token of its own, so none can take this peer's place at another.
+- The page gets in only while a server on the internet does. Otherwise it is turned away and does what it always did: it tries PeerJS
+  Cloud itself, and then the local network alone (next section). Changing servers never closes a link that is open (`retirePeer`).
+- The local network is therefore in use whenever SWARM is on, and no longer only without the internet. Windows and a Mac may
+  ask once whether the app may use it.
+- A private tab gets no `swarm://local/signaling`. The Android app has none of this yet: it is at PeerJS Cloud, and at the local network without it.
+
 ## With no server at all
 
 Peers find each other through PeerJS Cloud, never through the site. When that doesn't
@@ -190,7 +216,7 @@ answer, two things keep the mesh going:
   network, phones included. The lobby beacon then introduces newcomers as usual. The page
   asks every 30 s whether the shared server is back, and returns to it.
 
-The local network is touched only while the page needs it: a multicast call to
+The local network is touched only while a page is connected: a multicast call to
 `239.255.83.87:48387` every 4 s, and one WebSocket between each two devices that carries
 peer ids and signaling messages. Windows may ask once whether the app may use the network.
 It can't reach beyond that network: people in different places need a server on the
@@ -198,14 +224,63 @@ internet for their first contact. Networks that keep their guests apart block it
 
 ## Sharing with the window closed
 
-**Keep sharing pinned sites when closed**, in the menu at the end of the toolbar, is off
-until chosen. With it, closing the last window hides it instead, and an icon by the clock
+**Keep sharing files and sites when closed**, in the menu at the end of the toolbar, is off
+until chosen. In SWARM it is *Settings, Storage, Share files when Swarm Browser is closed*. With it, closing the last window hides it instead, and an icon by the clock
 opens it again or quits. Where the desktop has no such icons, starting Swarm Browser again
 brings the window back. The page is loaded afresh as it goes out of sight, which ends any
 call, so a closed window never leaves a microphone or camera on (`src/keepSharing.cjs`,
-`src/tray.cjs`).
+`src/tray.cjs`). The tabs wait as they were, and are there again when the window is.
 
-## The swarm:// local bridge
+A page that hangs never says that it may go. Closing its window or quitting gives it five seconds, and then ends it. Out of
+sight, a page that answers nothing for two minutes is ended and loaded anew.
+
+While no window is open, two limits hold: 1 MB a second and 50 GB a calendar month, until the
+person picks others in Settings. They cover torrents, file pieces, Media Coins, the pages and files of
+sites, pages of games hosted on this device, chat pictures, copies of arcade games, the files of site drafts for the member's other devices, files of a
+GroupWare Node, the data of sealed coins that were sold, and the account parcels carried for other members. Chat, moves in a game, the records peers keep in step
+and the member's own account are neither held back nor counted, and with a window open nothing is.
+Once the month's amount is sent, nothing more goes out until the next month or until a window is opened.
+A peer whose turn would come too late is told no, so that it can ask somebody else.
+
+`swarm://local/sharing` gives the page the choice (`on`, `speed`, `data`), whether no window is open
+(`out`) and whether this is SwarmOS's node (`node`). A `POST` of SWARM's own page changes the first
+three. The app says `swarm:sharing` in the page whenever any of it changes. The page's side is
+`src/lib/p2p/backgroundSharing.ts`: until the app has answered, nothing is shared.
+
+## As the node of SwarmOS
+
+`swarm-browser --node` (`nodeMode.cjs`, Linux only) starts the app without a window: SwarmOS does so before anybody opens the
+browser ([swarmos.md](swarmos.md), *The node*). It is the same engine, with the same page and account, so nothing competes for
+the identity. The page waits at `/sites` and the saved tabs are left as they are. Opening the browser is a second start, which
+puts the window on what runs, through the router, without loading the page afresh. Both can start in the same moment: Chromium then turns one
+away without telling the other, so every later start says twice what it wants, and is heard once (`oneApp.cjs`). A browser that was ended hard leaves a dead
+lock, and two starts could each clear it away and both run on one account. So on Linux starts ask for the lock one at a time (`inTurn.cjs`). If the person was first, the later
+`--node` only turns that app into the node. Closing the last window goes on out of sight, whatever *Keep sharing* says. Without that choice a node
+with no window stays on SWARM but gives no files or sites away. With or without it, it mines nothing until a window is open. The page
+is loaded afresh first, so no camera, microphone or shared screen stays on. Where SwarmOS's own engine has the account, closing the
+last window closes the app, and *Keep sharing* is the engine's choice, which shares files as usual only while a window is open. After an update it starts again as the node, with its window.
+
+`swarm://local/account` (`nodeAccount.cjs`) is there only while the set-up of SwarmOS waits for its SWARM account. A `GET` gives the
+name. A `POST` with a salt of 16 bytes and 200,000 or 250,000 rounds gives the AES key PBKDF2 makes of the password, never the
+password itself, and `{"made": true}` or `false` ends it. The page's side is `src/lib/app/nodeAccount.ts`, and
+what it stores is what a sign-up stores. A private tab and a page of any other address get nothing.
+As with any account, the page holds the identity's key once it has made it.
+The page asks when it loads, and again when the node starts while the browser is open already (`swarm:account`).
+
+## Publishing Desk
+
+**Publishing Desk** in the menu, or under Apps in SWARM, opens a window of the app's own that shares YouTube videos on other
+apps at set times ([publishing-desk.md](publishing-desk.md)). It also sends while its window is closed, if the app keeps running.
+
+## The swarm:// local services
+
+`swarm://local/<service>` names what SWARM's page may reach on its own computer. The list is in `src/main.cjs`
+(`src/localServices.cjs`) and has five names: `mintme-bridge`, `signaling`, `publishing-desk`, `account` and `sharing`. The page asks the app's own address,
+`/?local=<service>`, and is told a place on `127.0.0.1` under a word made anew at each start, open to the app's `Origin` alone.
+It names no host, port, pool or path, and is never told a password. Any other name is a 404, and an ordinary `ws://` or `wss://`
+call to `localhost` is refused as before. `/?mintme-bridge` is the older way to ask for the first, which installed releases of the site use.
+
+### The miner's bridge
 
 bobdub asked for this on 29 December 2026, as the one exception to "the browser is left as it
 is for SwarmOS". On SwarmOS a member's Personal Server runs on the same computer, at
@@ -238,8 +313,9 @@ always 404. The Android app has no such bridge. The runbook
 
 - The page has no line to the computer: sandbox on, no Node, no preload. Only the
   toolbar and the screen picker have small preloads of their own.
-- One thing on the computer is reached for the page, and only this: the MintMe miner's bridge of
-  the SwarmOS Personal Server (`src/mintmeBridge.cjs`, see "The swarm:// local bridge" below).
+- Three things on the computer are reached for the page, and only these: the MintMe miner's bridge of
+  the SwarmOS Personal Server, signaling (see "The swarm:// local services" above), and the account that SwarmOS's set-up asked for
+  ("As the node of SwarmOS").
   The page still gets no preload and no Node for it.
 - SWARM's own page never leaves SWARM. Links to websites open in tabs of their own; links for other
   programs go to the system, and only `https`, `http`, `mailto` and `tel` are passed on.
@@ -287,7 +363,9 @@ member's data.
 `swarm-browser`. The files for Windows and Linux are published together or not at all, because SwarmOS gets its browser
 from them. A Mac file whose build did not pass is left out of that version, since GitHub often has no Mac free: the
 other files are published, a Mac keeps what it has (`readList`), and running the failed jobs again adds it. A run that
-is started again after a newer one was published publishes nothing. Take new Electron versions regularly: they carry Chromium's security fixes, and
+is started again after a newer one was published publishes nothing. `scripts/app-publish.mjs` uploads
+all new files under other names first and then lets them take the names of the old ones, so a run that fails halfway leaves
+the downloads as they were. Take new Electron versions regularly: they carry Chromium's security fixes, and
 installed apps get them by themselves. Nothing is code signed yet:
 
 - **Windows** warns of an unknown publisher.

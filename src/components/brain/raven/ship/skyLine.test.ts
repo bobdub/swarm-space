@@ -38,6 +38,6 @@ describe("the pilot's line to another world", () => {
     const r = ship('earth', false);
     nextWorld(r);
     expect(skyLine(r)).toBeNull();
-    expect(courseLine(r)).toMatch(/^Cindra: \d+\.\d km, /);
+    expect(courseLine(r)).toMatch(/^Cindra: [\d,]+ km, /);
   });
 });

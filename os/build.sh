@@ -85,6 +85,8 @@ mmdebstrap --mode=root --variant=minbase --format=directory --architectures="$ar
 echo "== SwarmOS on top"
 # Quick and careless writing was for the build only: a stick may be pulled out at any time.
 sed -i /force-unsafe-io/d "$root/etc/dpkg/dpkg.cfg.d/99mmdebstrap"
+# What a SwarmOS in use can get as a small update goes into the package in os/apps/system, not into a step here: a step
+# here reaches people only with a whole new image.
 cp -r --no-preserve=ownership "$here/files/." "$root/"
 chmod 600 "$root/etc/netplan/01-network-manager.yaml"
 install -D -m 644 "$work/signing-key.pem" "$root/usr/share/swarmos/signing-key.pem"
@@ -113,18 +115,6 @@ echo "SwarmOS $version" > "$root/etc/issue"
 echo swarmos > "$root/etc/hostname"
 # "LOCAL" keeps the system from writing to the computer's own clock, which may belong to Windows.
 printf '0.0 0 0\n0\nLOCAL\n' > "$root/etc/adjtime"
-sed -i -f "$here/files/usr/share/swarmos/openbox.sed" "$root/etc/xdg/openbox/rc.xml"
-grep -q 'class="swarm\*"' "$root/etc/xdg/openbox/rc.xml"
-# The Windows key with L locks the screen (lock). Only here: openbox.sed is also for the desktop on another system
-# (os/app), which has that system's own lock.
-sed -i 's#</keyboard>#  <keybind key="W-l"><action name="Execute"><command>/usr/lib/swarmos/lock --say</command></action></keybind>\n</keyboard>#' "$root/etc/xdg/openbox/rc.xml"
-grep -q 'key="W-l"' "$root/etc/xdg/openbox/rc.xml"
-# Ubuntu's openbox gives the Print Screen key to scrot, which is not in the image. Here it takes a picture that can be pasted
-# at once (screenshot), and with Alt only the window in front.
-sed -i -e 's#<command>scrot -s</command>#<command>/usr/lib/swarmos/screenshot --window</command>#' \
-  -e 's#<command>scrot</command>#<command>/usr/lib/swarmos/screenshot</command>#' "$root/etc/xdg/openbox/rc.xml"
-[ "$(grep -A1 -E 'key="(A-)?Print"' "$root/etc/xdg/openbox/rc.xml" | grep -c /usr/lib/swarmos/screenshot)" = 2 ]
-
 # The user has no password until the person chooses one in the set-up (start-password), and is locked until then: sudo
 # gives nothing, so nothing the browser runs as can change the system. With the password the person is the administrator,
 # which is what the group sudo means on Ubuntu. netdev may join networks.
@@ -138,10 +128,7 @@ chroot "$root" systemctl mask casper.service casper-md5check.service NetworkMana
   console-setup.service keyboard-setup.service
 # The place of the account is ours to look after, not casper's.
 echo '. /usr/lib/swarmos/data.sh' >> "$root/usr/share/initramfs-tools/scripts/casper-helpers"
-# Typed without its capitals, swarm-UQRC is the same. The link is made here because two files whose names differ only in
-# their case can't lie side by side where this is checked out on Windows or a Mac.
-ln -s swarm-UQRC "$root/usr/bin/swarm-uqrc"
-chroot "$root" systemctl enable swarmos-browser swarmos-apps swarmos-snaps swarmos-name swarmos-admin swarmos-uqrc swarmos-window NetworkManager systemd-resolved systemd-timesyncd apparmor
+chroot "$root" systemctl enable NetworkManager systemd-resolved systemd-timesyncd apparmor
 chroot "$root" env CASPER_GENERATE_UUID=1 update-initramfs -u -k all
 rm -f "$root/etc/machine-id" "$root/var/lib/dbus/machine-id"
 : > "$root/etc/machine-id"
@@ -150,6 +137,12 @@ ln -sf ../run/systemd/resolve/stub-resolv.conf "$root/etc/resolv.conf"
 # through "sudo swarm-get upgrade" (os/apps/personal-server). Installed here, the system knows which version it has.
 bash "$here/apps/personal-server/build.sh" "$root/tmp" > /dev/null
 chroot "$root" dpkg --install /tmp/Swarm-Personal-Server.deb > /dev/null
+# So are SwarmOS's own files (os/apps/system): the copy above only put them where the steps before this need them. The package
+# also has what is made from them, such as the keys of the desktop, and turns our services on (settle).
+cp "$root/etc/xdg/openbox/rc.xml" "$work/rc.xml"
+OPENBOX_RC=$work/rc.xml bash "$here/apps/system/build.sh" "$root/tmp" > /dev/null
+chroot "$root" dpkg --install /tmp/Swarm-System.deb > /dev/null
+grep -q 'key="W-l"' "$root/etc/xdg/openbox/rc.xml"
 rm -rf "$root"/var/lib/apt/lists/* "$root"/var/cache/apt/*.bin "$root"/var/log/*.log "$root"/tmp/*
 chroot "$root" dpkg-query -W -f '${Package} ${Version}\n' > "$out/SwarmOS$suffix.packages.txt"
 

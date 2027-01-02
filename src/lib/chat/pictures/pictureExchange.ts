@@ -6,6 +6,7 @@
  * A peer that knows a picture from a room's chat but doesn't hold it fetches it
  * for whoever asks, because two people in a room may share no link.
  */
+import { sharesFiles, waitToShare } from '@/lib/p2p/backgroundSharing';
 import { networkScoped } from '@/lib/blockchain/network';
 import { arrayBufferToBase64, base64ToArrayBuffer } from '@/lib/crypto';
 import { PartInbox, sendInParts } from '@/lib/p2p/messageParts';
@@ -201,7 +202,7 @@ export class PictureExchange {
     const { hash } = message;
     const entry = this.wanted.get(hash);
     if (message.t === 'who') {
-      if (await hasPicture(hash)) { this.tell(peerId, { t: 'has', hash }); return; }
+      if (await hasPicture(hash)) { if (sharesFiles()) this.tell(peerId, { t: 'has', hash }); return; }
       if (!this.named.has(hash)) return;
       const waiting = this.askers.get(hash) ?? new Set();
       if (waiting.size < MAX_ASKERS) waiting.add(peerId);
@@ -212,9 +213,9 @@ export class PictureExchange {
       entry.holders.push(peerId);
       this.fetchNext();
     } else if (message.t === 'get') {
-      if (!this.allowed(peerId)) return;
+      if (!this.allowed(peerId) || !sharesFiles()) return;
       const sealed = await readPicture(hash);
-      if (sealed) this.tell(peerId, { t: 'picture', hash, data: arrayBufferToBase64(sealed.slice().buffer) });
+      if (sealed && await waitToShare(Math.ceil(sealed.length * 4 / 3))) this.tell(peerId, { t: 'picture', hash, data: arrayBufferToBase64(sealed.slice().buffer) });
     } else if (entry) {
       const sealed = await this.readSealed(message);
       if (this.wanted.get(hash) !== entry) return;

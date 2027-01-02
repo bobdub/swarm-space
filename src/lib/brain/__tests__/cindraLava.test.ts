@@ -33,11 +33,13 @@ function stand(n: Vec3, kind: 'self' | 'avatar' = 'self', up = 0) {
   setEarthPoseTime(0);
   endEarthFrame();
   const p = new UqrcPhysics();
+  const step = (p as unknown as { tick(): void }).tick.bind(p);
+  // From here on it knows how far the world goes in a step.
+  step();
   p.addBody({
     id: 'ann', kind, pos: groundToScene(n, 'cindra', BODY_LIFT_M + up), vel: [0, 0, 0],
     mass: 1, trust: 1, meta: { attachedTo: 'earth-surface' },
   });
-  const step = (p as unknown as { tick(): void }).tick.bind(p);
   let t = 0;
   const run = (seconds: number) => {
     for (let i = 0; i < seconds * PHYSICS_HZ; i++) {

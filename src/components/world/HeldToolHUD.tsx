@@ -36,6 +36,9 @@ import {
   subscribeHeldTool,
   type HeldTool,
 } from '@/lib/world/heldToolStore';
+import { isUnicycle } from '@/lib/brain/unicycle';
+import { fetchUnicycle } from '@/lib/world/unicycleParking';
+import { buildOwnerId } from '@/lib/world/buildOwnership';
 import { getPrefab } from '@/lib/brain/prefabHouseCatalog';
 import {
   applyToolToTarget,
@@ -90,6 +93,10 @@ export function HeldToolHUD({ selectedPlacementId, selfId }: HeldToolHUDProps) {
 
   if (isFishingRod(held.prefabId) && selfId) {
     return <FishingRodHUD selfId={selfId} held={held} label={prefab.label} />;
+  }
+
+  if (isUnicycle(held.prefabId)) {
+    return <PutDown label="Get off the unicycle" title="Get off" onDrop={() => { void getOff(held, selfId); }} />;
   }
 
   const ToolIcon = toolIconFor(held.prefabId);
@@ -162,6 +169,13 @@ export function HeldToolHUD({ selectedPlacementId, selfId }: HeldToolHUDProps) {
       <PutDown label={`Drop ${prefab.label}`} title={`Drop ${prefab.label}`} onDrop={() => { void onDrop(); }} />
     </>
   );
+}
+
+/** Leaves the unicycle standing at the rider's side, in place of any left before. */
+async function getOff(held: HeldTool, selfId?: string): Promise<void> {
+  setHeldTool(null);
+  const parked = await dropHeldToolOnGround(held, selfId, 1);
+  await fetchUnicycle(buildOwnerId(parked), parked.placementId);
 }
 
 /** Lets go of what is in the hand, on release: a slip of the thumb must not drop it. */

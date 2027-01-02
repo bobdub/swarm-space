@@ -28,6 +28,8 @@ export const EARTH_FRAME: Frame = { origin: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0
 
 export interface Footing {
   id: string;
+  /** Is it a world: does where it is follow from the pose alone? A ship's place is that of the last step. */
+  world?: boolean;
   /** Pull towards the floor (m/s²). */
   gravity: number;
   /** The same at one point of the frame, where it is not alike everywhere. */

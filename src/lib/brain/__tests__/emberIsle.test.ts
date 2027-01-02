@@ -151,20 +151,28 @@ describe("Ember's Brew island", () => {
     }
   });
 
-  it('stands everything on dry land, each by one of the named places, a house or a crossing', () => {
+  it('stands everything on dry land, each by one of the named places, the main road or a crossing', () => {
     const ways = EMBER_TRACES.filter((t) => t.kind === 'road' || t.kind === 'path').map((t) => traceLine(t, 0.5));
-    const doors = EMBER_TRACES.filter((t) => t.kind === 'building').map((t) => planNormal([(t.points[0][0] + t.points[2][0]) / 2, (t.points[0][1] + t.points[2][1]) / 2]));
+    const mainRoad = traceLine(EMBER_TRACES.find((t) => t.id === 'main-road')!, 0.5);
     for (const p of EMBER_PROPS) {
       const n = planNormal(p.at);
       expect(emberBankAt(n), p.id).toBeGreaterThan(0.8);
-      if (p.kind === 'mailbox') { expect(Math.min(...doors.map((d) => arcM(d, n))), p.id).toBeLessThan(10); continue; }
+      if (p.kind === 'mailbox') {
+        // On the verge of the main road, its door to the road, where the postman passes (bobdub, 2 January 2027).
+        const [x, z] = planMetres(p.at), off = (w: readonly number[]) => Math.hypot(w[0] - x, w[1] - z);
+        const road = mainRoad.reduce((a, b) => (off(b) < off(a) ? b : a));
+        expect(off(road), p.id).toBeGreaterThan(2.3);
+        expect(off(road), p.id).toBeLessThan(4);
+        expect(Math.sign(road[1] - z), p.id).toBe(p.turn ? 1 : -1);
+        continue;
+      }
       if (p.kind === 'signpost') {
         const [x, z] = planMetres(p.at), off = Math.min(...ways.flat().map((w) => Math.hypot(w[0] - x, w[1] - z)));
         expect(off, p.id).toBeGreaterThan(1.3);
         expect(off, p.id).toBeLessThan(4.5);
         continue;
       }
-      expect(Math.min(...EMBER_PLACES.map((s) => arcM(planNormal(s.at), n))), p.id).toBeLessThan(p.id === 'plug' ? 60 : p.kind === 'blueberry' ? 22 : 12); // the plug: in the middle of the lake; the bushes: all over their patch
+      expect(Math.min(...EMBER_PLACES.map((s) => arcM(planNormal(s.at), n))), p.id).toBeLessThan(p.id === 'plug' ? 60 : 12); // the plug: in the middle of the lake
     }
     for (const at of EMBER_MUSHROOMS) {
       const [x, z] = planMetres(at);

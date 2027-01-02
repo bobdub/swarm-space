@@ -23,7 +23,8 @@ import { StartLiveRoomButton } from "@/components/streaming/StartLiveRoomButton"
 import { MentionPopover } from "@/components/MentionPopover";
 import { bindMentions, insertMention, rebaseMentions, trimMentionBindings } from "@/lib/mentions";
 import type { MentionBinding } from "@/types";
-import { canUseMemberFeatures, isGuestUser } from '@/lib/preview/guestAccess';
+import { CitizenGateError } from '@/lib/agents/citizenship/gateState';
+import { isGuestUser } from '@/lib/preview/guestAccess';
 import {
   MEDIA_COIN_PASS_MAX_BYTES,
   POST_UPLOAD_MAX_FILES,
@@ -107,7 +108,8 @@ export const PostComposer = ({
   }, [showPostHistory, user]);
 
   useEffect(() => {
-    if (!canUseMemberFeatures(user)) {
+    // An entity whose gate is shut has an account already; its banner says why it can't post.
+    if (!user || isGuestUser(user)) {
       setShowAccountSetup(true);
       setUserPosts([]);
       return;
@@ -163,7 +165,7 @@ export const PostComposer = ({
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
 
-    if (!user || !canUseMemberFeatures(user)) {
+    if (!user || isGuestUser(user)) {
       setShowAccountSetup(true);
       toast.error("Please complete account setup first");
       return;
@@ -324,7 +326,7 @@ export const PostComposer = ({
       onPostCreated?.(signedPost);
     } catch (error) {
       if (courier && !postSaved) await courier.abort().catch(() => {});
-      toast.error("Failed to create post");
+      toast.error(error instanceof CitizenGateError ? error.message : "Failed to create post");
       console.error(error);
     } finally {
       setLoading(false);

@@ -24,6 +24,7 @@ import { ENTITY_DISPLAY_NAME, ENTITY_USER_ID } from '@/lib/p2p/entityVoice';
 import { brainDisplayName } from '@/lib/preview/guestAccess';
 import { selfLearnStamp } from "@/lib/brain/agent/learnConsent";
 import { isGhost, subscribeLife } from "@/lib/brain/life/lifeStore";
+import { isRiding, subscribeRiding } from "@/lib/brain/riding";
 
 import { BRAIN_ROOM_ID } from "@/lib/chat/networkChatRoom";
 
@@ -50,6 +51,8 @@ export interface BrainVoicePeer {
   boat?: unknown;
   /** True while the peer is a ghost (see `lib/brain/life`). */
   ghost?: boolean;
+  /** True while the peer rides a unicycle. */
+  riding?: boolean;
   /** Looks on at a stream, or at a game through one, without joining in. */
   watching?: boolean;
   /** Camera state reported by the peer. */
@@ -59,7 +62,7 @@ export interface BrainVoicePeer {
 }
 
 /** The roster part of a presence: who a peer is, not where they stand. */
-type PresenceMeta = Pick<RoomPresence, "peerId" | "username" | "avatarId" | "color" | "pv" | "ghost" | "watching">;
+type PresenceMeta = Pick<RoomPresence, "peerId" | "username" | "avatarId" | "color" | "pv" | "ghost" | "riding" | "watching">;
 
 const metaOf = (p: RoomPresence): PresenceMeta => ({
   peerId: p.peerId,
@@ -68,12 +71,13 @@ const metaOf = (p: RoomPresence): PresenceMeta => ({
   color: p.color,
   pv: p.pv,
   ghost: p.ghost,
+  riding: p.riding,
   watching: p.watching,
 });
 
 const sameMeta = (a: PresenceMeta, b: PresenceMeta): boolean =>
   a.username === b.username && a.avatarId === b.avatarId && a.color === b.color && a.pv === b.pv
-  && a.ghost === b.ghost && a.watching === b.watching;
+  && a.ghost === b.ghost && a.riding === b.riding && a.watching === b.watching;
 
 /**
  * P2P voice chat for the Brain. Reuses the existing WebRTCManager exactly
@@ -153,6 +157,7 @@ export function useBrainVoice(
         pv: BRAIN_PHYSICS_VERSION,
         boat: lastSelfBoatRef.current,
         ghost: isGhost() || undefined,
+        riding: isRiding() || undefined,
         watching: watchingRef.current,
       });
     } catch (err) {
@@ -294,6 +299,9 @@ export function useBrainVoice(
     };
   }, [enabled, user?.id, roomId, refreshParticipants, broadcastPresence]);
 
+  // Getting on a unicycle or off it is told at once too.
+  useEffect(() => subscribeRiding(broadcastPresence), [broadcastPresence]);
+
   // Coming on stage, or leaving it, is told at once and without joining again.
   useEffect(() => {
     if (watchingRef.current === watching) return;
@@ -351,6 +359,7 @@ export function useBrainVoice(
         pv: pres?.pv,
         boat: pres?.boat,
         ghost: pres?.ghost,
+        riding: pres?.riding,
         watching: pres?.watching,
         cameraOn: p.isVideoEnabled,
         muted: p.isMuted,
@@ -377,6 +386,7 @@ export function useBrainVoice(
         pv: pres.pv,
         boat: pres.boat,
         ghost: pres.ghost,
+        riding: pres.riding,
         watching: pres.watching,
         cameraOn: false,
         muted: true,

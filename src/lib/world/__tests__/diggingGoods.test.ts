@@ -34,7 +34,7 @@ vi.mock('@/lib/brain/volcanoOrgan', () => ({ getVolcanoOrgan: () => ({}), SHARED
 vi.mock('@/lib/brain/earth', async (original) => ({
   ...(await original<typeof import('@/lib/brain/earth')>()),
   EARTH_RADIUS: 100,
-  getEarthPose: () => ({ center: [0, 0, 0], spinQuat: [0, 0, 0, 1], invSpinQuat: [0, 0, 0, 1], sun: [90_000, 0, 0], moon: [9000, 0, 0], seconds: 0 }),
+  getEarthPose: () => ({ center: [0, 0, 0], spinQuat: [0, 0, 0, 1], invSpinQuat: [0, 0, 0, 1], sun: [90_000, 0, 0], moon: [9000, 0, 0], moonNorth: [0, 1, 0], planets: [[1e7, 0, 0], [2e7, 0, 0], [3e7, 0, 0]], seconds: 0 }),
   quatRotate: (_q: unknown, v: number[]) => v,
   worldPosToLocalNormal: (p: number[]) => { const r = Math.hypot(p[0], p[1], p[2]) || 1; return [p[0] / r, p[1] / r, p[2] / r]; },
 }));

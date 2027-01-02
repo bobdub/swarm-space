@@ -32,6 +32,7 @@ vi.mock('@/lib/streaming/webrtcSignalingBridge.standalone', () => ({
 
 import { useBrainVoice } from '../useBrainVoice';
 import { _resetLifeForTest, bindLifeUser, damageLife, eatFromBag } from '@/lib/brain/life/lifeStore';
+import { setRiding } from '@/lib/brain/riding';
 import { recordHarvestForResource } from '@/lib/remix/harvestedInventory';
 
 beforeEach(() => { sent.length = 0; });
@@ -71,5 +72,17 @@ describe('ghosts are announced', () => {
     act(() => { eatFromBag('food'); });
     expect(sent[2].ghost).toBeUndefined();
     expect(sent).toHaveLength(3);
+  });
+});
+
+describe('a unicycle is announced', () => {
+  it('tells the room at once when its rider gets on and off', async () => {
+    const { result } = renderHook(() => useBrainVoice(true, 'room-ride', { audio: false }));
+    await waitFor(() => expect(result.current.joined).toBe(true));
+    sent.length = 0;
+    act(() => { setRiding(true); });
+    act(() => { result.current.broadcastSelfPosition([1, 2, 3]); });
+    act(() => { setRiding(false); });
+    expect(sent.map((p) => p.riding)).toEqual([true, true, undefined]);
   });
 });

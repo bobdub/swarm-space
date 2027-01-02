@@ -1,0 +1,190 @@
+:root {
+  color-scheme: dark;
+}
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+body {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 18px 20px 72px;
+  background: #14161c;
+  color: #eceef4;
+  font: 15px/1.5 system-ui, sans-serif;
+}
+h1 {
+  flex: 1;
+  margin: 0;
+  font-size: 20px;
+}
+h2 {
+  margin: 26px 0 6px;
+  font-size: 16px;
+}
+p {
+  margin: 8px 0 12px;
+  color: #b4bac8;
+}
+header,
+.row,
+.filters,
+.when {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.narrow {
+  display: grid;
+  gap: 12px;
+  max-width: 460px;
+}
+.narrow p {
+  margin: 0;
+}
+.notice {
+  padding: 10px 12px;
+  border: 1px solid #6b5a2a;
+  border-radius: 8px;
+  background: #2a2618;
+  color: #f3e3b3;
+}
+nav {
+  display: flex;
+  gap: 4px;
+  margin: 16px 0;
+  border-bottom: 1px solid #2a2e3a;
+}
+nav button {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 6px 6px 0 0;
+  background: none;
+  color: #b4bac8;
+}
+nav button[aria-selected='true'] {
+  border-bottom-color: #8fb4ff;
+  color: #fff;
+}
+label {
+  display: block;
+  color: #b4bac8;
+  font-size: 14px;
+}
+label.pick {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #eceef4;
+  font-size: 15px;
+}
+.pick small {
+  margin-left: auto;
+  color: #b4bac8;
+}
+input:not([type='checkbox']),
+textarea {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+}
+input[type='date'],
+input[type='time'] {
+  width: auto;
+}
+input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+}
+textarea {
+  resize: vertical;
+}
+fieldset {
+  margin: 16px 0;
+  padding: 0;
+  border: 0;
+}
+legend {
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+.choice,
+li {
+  margin-bottom: 8px;
+  padding: 12px;
+  border: 1px solid #2a2e3a;
+  border-radius: 8px;
+  background: #1c1f28;
+}
+.choice .details,
+li form {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+ul {
+  margin: 14px 0;
+  padding: 0;
+  list-style: none;
+}
+li strong {
+  overflow-wrap: anywhere;
+}
+li p {
+  margin: 2px 0 8px;
+  overflow-wrap: anywhere;
+}
+li p.why {
+  color: #ffc9a8;
+}
+input:not([type='checkbox']),
+textarea,
+button {
+  padding: 8px 12px;
+  border: 1px solid #3a4052;
+  border-radius: 6px;
+  background: #232733;
+  color: #eceef4;
+  font: inherit;
+}
+button {
+  min-height: 38px;
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+button.main {
+  border-color: #8fb4ff;
+  background: #8fb4ff;
+  color: #10131a;
+  font-weight: 600;
+}
+button.quiet {
+  border-color: transparent;
+  background: none;
+  color: #b4bac8;
+}
+button[aria-pressed='true'] {
+  border-color: #8fb4ff;
+}
+:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+#said:not(:empty) {
+  position: fixed;
+  right: 20px;
+  bottom: 16px;
+  left: 20px;
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid #3a4052;
+  border-radius: 8px;
+  background: #262b38;
+  color: #fff;
+}

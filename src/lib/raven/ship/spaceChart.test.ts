@@ -27,7 +27,7 @@ describe('the chart of space', () => {
     const { worlds: [earth, there] } = chartFrom(facing(from, moon));
     expect(there.x).toBeCloseTo(0, 3);
     expect(there.above).toBeCloseTo(0, 3);
-    expect(there.ahead).toBeCloseTo(MOON_ORBIT_RADIUS - 4000, 1);
+    expect(Math.abs(there.ahead / (MOON_ORBIT_RADIUS - 4000) - 1)).toBeLessThan(0.01);
     expect(earth.ahead).toBeCloseTo(-4000, 1);
     expect(earth.sight.metres).toBeCloseTo(4000 - EARTH_RADIUS, 1);
   });

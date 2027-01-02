@@ -35,6 +35,7 @@ import {
   type SiteListing,
   type SwarmSite,
 } from './siteStore';
+import { sharesFiles, waitToShare } from '@/lib/p2p/backgroundSharing';
 import { blockOn, type SiteBlock } from './siteBlocks';
 import { parseSiteTarget, siteAddress, signedAtOf, type SiteHead } from './siteRecord';
 
@@ -443,8 +444,9 @@ async function answerFind(peerId: string, id: string, query: string): Promise<vo
 
 async function answerGet(peerId: string, { id, address, hash, offset }: Extract<SiteMessage, { kind: 'get' }>): Promise<void> {
   if (typeof address !== 'string' || typeof hash !== 'string' || !Number.isInteger(offset) || offset < 0) return;
-  const bytes = await pageBytes(address, hash);
-  if (!bytes || offset >= bytes.length) { send(peerId, { kind: 'none', id }); return; }
+  const bytes = sharesFiles() ? await pageBytes(address, hash) : null;
+  const size = Math.min(PART_BYTES, (bytes?.length ?? 0) - offset);
+  if (!bytes || size <= 0 || !(await waitToShare(Math.ceil(size * 4 / 3)))) { send(peerId, { kind: 'none', id }); return; }
   const part = bytes.slice(offset, offset + PART_BYTES);
   send(peerId, { kind: 'part', id, data: arrayBufferToBase64(part.buffer) });
 }

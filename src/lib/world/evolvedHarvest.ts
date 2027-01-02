@@ -18,7 +18,7 @@
  */
 import { EARTH_RADIUS, type Vec3 } from '@/lib/brain/earth';
 import { deckElevationAt } from '@/lib/brain/sea/deckSupport';
-import type { LandWorldId } from '@/lib/brain/worldGround';
+import { worldRadius, type LandWorldId } from '@/lib/brain/worldGround';
 import { groundElevationAt } from '@/lib/brain/groundHeight';
 import { pondDepthAt } from '@/lib/brain/nature/pondCarve';
 import { isGroundCleared } from '@/lib/brain/nature/clearedGround';
@@ -32,7 +32,7 @@ import type { Nursery } from '@/lib/brain/evolution/nurseries';
 import type { Realized } from '@/lib/brain/evolution/runtime';
 import { pondGrowth, pondHabit, pondPlantHeight, pondPlantReach } from '@/lib/brain/evolution/pondHabit';
 import { TRAITS, T_EARS, T_LEG_LENGTH, T_NECK } from '@/lib/brain/evolution/traits';
-import { deadIn, deathsVersion, recordDeath, _resetEvolvedDeathsForTest } from '@/lib/world/evolvedDeaths';
+import { deadIn, deathsVersion, earthEpoch, recordDeath, _resetEvolvedDeathsForTest } from '@/lib/world/evolvedDeaths';
 import { evolvedTakes, liveEpoch, showEpoch, shownEpoch, type Takes } from '@/lib/world/evolvedTakes';
 import type { SpeciesTraits } from '@/lib/world/speciesNamesStore';
 
@@ -165,7 +165,7 @@ export function isSiteCleared({ on }: Pick<Nursery, 'on'>, n: Vec3): boolean {
 
 /**
  * Every body on screen near `near`, where it is drawn now.
- * Only the Earth's unless another world is named: nothing is gathered or hunted elsewhere yet.
+ * Only the Earth's unless another world is named: no line is cast and no dragon-kin hunts elsewhere yet.
  */
 function* bodies(near: Vec3, withinM: number, world: LandWorldId = 'earth'): Generator<{ body: EvolvedBody; site: Nursery; x: number; z: number; cells: CellBuffers; i: number }> {
   let k = 0;
@@ -214,28 +214,28 @@ function bare(b: EvolvedBody): boolean {
 }
 
 /**
- * The nearest body within reach of feet at `n`, `height` m above mean sea level, that `work`
+ * The nearest body within reach of feet at `n` of `world`, `height` m above its mean sea level or radius, that `work`
  * applies to. `spent` is the kin in reach whose fruit or honey has all been gathered, when there is nothing else.
  */
-export function findEvolved(n: Vec3, height: number, work: EvolvedWork): { body: EvolvedBody | null; spent: KinKey | null } {
+export function findEvolved(n: Vec3, height: number, work: EvolvedWork, world: LandWorldId = 'earth'): { body: EvolvedBody | null; spent: KinKey | null } {
   let best: EvolvedBody | null = null;
   let bestD = Infinity;
   let spent: KinKey | null = null;
-  for (const { body } of bodies(n, EVOLVED_REACH_M)) {
+  for (const { body } of bodies(n, EVOLVED_REACH_M, world)) {
     if (!WORKS[work].includes(body.kin) || Math.abs(body.height - height) > REACH_HEIGHT_M) continue;
     if (work === 'gather' && bare(body)) { spent = body.kin; continue; }
-    const d = arc(body.n, n);
+    const d = arc(body.n, n, worldRadius(world));
     if (d < bestD) { best = body; bestD = d; }
   }
   return { body: best, spent: best ? null : spent };
 }
 
 /** What stands nearest within reach of a tool that found nothing to do: its kin. */
-export function evolvedInReach(n: Vec3, height: number): KinKey | null {
+export function evolvedInReach(n: Vec3, height: number, world: LandWorldId = 'earth'): KinKey | null {
   let what: KinKey | null = null;
   let bestD = Infinity;
-  for (const { body } of bodies(n, EVOLVED_REACH_M)) {
-    const d = arc(body.n, n);
+  for (const { body } of bodies(n, EVOLVED_REACH_M, world)) {
+    const d = arc(body.n, n, worldRadius(world));
     if (d >= bestD || Math.abs(body.height - height) > REACH_HEIGHT_M) continue;
     bestD = d;
     what = body.kin;
@@ -317,8 +317,9 @@ export function traitsOfEvolved(b: Pick<EvolvedBody, 'siteId' | 'id'>): SpeciesT
 /** The body is dead, for every player and for good: its lineage goes on from those that are left (`evolvedDeaths.ts`). */
 export function takeEvolved(b: EvolvedBody): void {
   take([bodyKey(b.siteId, b.id)], []);
-  const life = list.find((r) => r.nursery.id === b.siteId)?.life;
-  if (!life) return;
+  const place = list.find((r) => r.nursery.id === b.siteId);
+  if (!place) return;
+  const { life, nursery } = place;
   const { dead } = load();
   const { cells, count } = life.colony;
   let total = 0, alive = 0;
@@ -327,7 +328,7 @@ export function takeEvolved(b: EvolvedBody): void {
     total++;
     if (cells.id[i] !== b.id && !dead.has(bodyKey(b.siteId, cells.id[i]))) alive++;
   }
-  recordDeath(b.siteId, life.checkpoint.epoch, b.lineage, b.id, alive, total);
+  recordDeath(b.siteId, earthEpoch(life.checkpoint.epoch, nursery.env.world), b.lineage, b.id, alive, total);
 }
 
 /** Fruit or honey: the body stays, and that tree or that home has no more until the next epoch. */

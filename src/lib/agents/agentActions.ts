@@ -8,6 +8,7 @@
  * What the bot writes is signed with its own key and carries the caretaker's
  * vouch, so nothing it does is signed as the caretaker.
  */
+import { offerFor, takeAcceptance } from './citizenship/handoff';
 import { postAuthorFields, sendToMesh, tellMentioned } from '@/lib/content/publishPost';
 import { isAuthorBlocked } from '@/lib/content/blockedNodeContent';
 import { isPostUnsupported } from '@/lib/content/unsupportedPostsStore';
@@ -304,6 +305,8 @@ export async function act(slot: AgentSlot, key: string, call: AgentCall): Promis
     case 'writePage':
       return tooFast(slot.id) ? refuse('too-fast', `Write at most ${WRITES_A_MINUTE} times a minute.`)
         : onPage(slot, key, call.id, (id) => writeForBot(id, key, { base: call.base, changes: call.changes, note: call.note }));
+    case 'citizenship': return offerFor(slot);
+    case 'acceptCitizenship': return takeAcceptance(slot, call);
     case 'doneTask': return onPage(slot, key, call.id, (id) => finishTask(id, key, call.task, call.note));
     default:
       return refuse('blocked', 'That is not open to bots. Wallet, mining, transfers, land and market actions stay with people.');

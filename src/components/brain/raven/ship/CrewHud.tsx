@@ -1,7 +1,7 @@
 /**
  * CrewHud — who is aboard and at which post, the panel of the post you hold,
- * the bunk you sleep in, and the way back for someone who dropped out. Says so when somebody comes
- * or goes, and when the controls change hands.
+ * the bunk you sleep in, and the way back for someone who dropped out. Ship's news goes in the chat;
+ * a pop-up is only for what the player must act on at once.
  */
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ChevronDown, ChevronUp, X } from 'lucide-react';
@@ -15,6 +15,7 @@ import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
 import {
   CREW_MAX, LIFE_SUPPORT_PER_S, POSTS, bearingTo, postName, sayBearing, saySight, sightOf, type CrewMember, type PostId,
 } from '@/lib/raven/ship/crew';
+import { CrewNews, SettledNews } from '@/lib/raven/ship/crewNews';
 import { WORLDS, WORLD_IDS, courseName, worldNamed, type World } from '@/lib/raven/ship/worlds';
 import { type ShipDayLog } from '@/lib/raven/ship/shipDay';
 import { sayAsleep } from './ShipDayCard';
@@ -89,12 +90,43 @@ interface Seen {
   crew: readonly CrewMember[];
 }
 
-/** Watches the ship twice a second, mends Health while life support is worked, and tells the news. */
-export function useCrewWatch(raven: RavenFlight): Seen {
+/** What changed aboard, for the chat, once it has lasted. */
+function tellShip(raven: RavenFlight, next: Seen, ship: SettledNews, now: number, onNews: (text: string) => void): void {
+  const mine = next.crew.find((m) => m.self)?.id;
+  const tell = (text: string | null) => { if (text) onNews(text); };
+  tell(ship.see('anchor', next.anchored, now, () => (!next.underWay ? null
+    : next.anchored ? 'The anchor is down. She waits here while any of her crew is online in SWARM.' : 'The anchor is up. Left empty for five minutes, she flies home.')));
+  tell(ship.see('pilot', next.pilot, now, (was) => {
+    if (was === mine || next.pilot === mine) return null;
+    if (next.pilot) return `${crewName(next.pilot)} has the controls.`;
+    if (!next.underWay || !was) return null;
+    return `${crewName(was)} let go of the controls. ${raven.landed() ? '' : next.auto ? `The autopilot is taking her to ${inWords(next.auto)}. ` : 'She is holding steady. '}The front console is free.`;
+  }));
+  tell(ship.see('auto', next.auto, now, (was) => {
+    if (!next.underWay) return null;
+    if (next.auto) return `Autopilot on: ${next.auto}. She flies and lands by herself.`;
+    if (raven.landed()) return `The autopilot has landed her: ${was}.`;
+    const lost = raven.nowhereToLand();
+    if (!lost) return `Autopilot off.${next.pilot === null ? ' She is holding steady. The front console is free.' : ''}`;
+    const title = `No place to land near ${inWords(lost)}`;
+    if (next.pilot !== mine) return `${title}. The autopilot is off and she hovers.`;
+    // The pilot has to choose what she does next.
+    toast.message(title, { id: 'raven-auto', description: 'The autopilot is off and she hovers. Take the controls, or choose another place.' });
+    return null;
+  }));
+  for (const m of next.crew) {
+    if (m.self) continue;
+    const name = crewName(m.id);
+    tell(ship.see(`ghost ${m.id}`, m.ghost, now, () => (m.ghost ? `${name} is a ghost. A meal brings them back. Share food in the stew pot if there is none.` : null), false));
+  }
+}
+
+/** Watches the ship twice a second, mends Health while life support is worked, and tells the news. `onNews` gets it for the chat; keep it the same between renders. */
+export function useCrewWatch(raven: RavenFlight, onNews: (text: string) => void): Seen {
   const [seen, setSeen] = useState<Seen>({ aboard: false, underWay: false, canReturn: false, stranded: null, pilot: null, auto: null, anchored: false, crew: [] });
-  const old = useRef<Seen | null>(null);
   useEffect(() => {
-    old.current = null;
+    const news = new CrewNews();
+    const ship = new SettledNews();
     let turned = raven.turnedAway();
     let last = performance.now();
     const look = () => {
@@ -111,48 +143,18 @@ export function useCrewWatch(raven: RavenFlight): Seen {
         turned = raven.turnedAway();
         toast.message('The Raven is full', { id: 'raven-full', description: 'All seven places are taken. Someone has to step off first.' });
       }
-      if (raven.flewHome()) toast.message('The Raven flew home to Earth', { id: 'raven-anchor', description: 'None of her crew was online for five minutes.' });
-      const was = old.current;
-      if (was?.aboard && next.aboard && next.underWay && was.anchored !== next.anchored) {
-        toast.message(next.anchored ? 'The anchor is down' : 'The anchor is up', {
-          id: 'raven-anchor', description: next.anchored ? 'She waits here while any of her crew is online in SWARM.' : 'Left empty for five minutes, she flies home.',
-        });
+      if (raven.flewHome()) onNews('The Raven flew home to Earth. None of her crew was online for five minutes.');
+      for (const { id, came } of news.look(next.aboard ? next.crew.filter((m) => !m.self).map((m) => m.id) : null, now)) {
+        onNews(`${crewName(id)} ${came ? 'came aboard' : 'left the ship'}.`);
       }
-      if (was?.aboard && next.aboard) {
-        for (const m of next.crew) if (!m.self && !was.crew.some((o) => o.id === m.id)) toast.message(`${crewName(m.id)} came aboard`, { id: `raven-crew-${m.id}` });
-        for (const m of was.crew) if (!m.self && !next.crew.some((o) => o.id === m.id)) toast.message(`${crewName(m.id)} left the ship`, { id: `raven-crew-${m.id}` });
-        const mine = next.crew.find((m) => m.self)?.id;
-        if (was.pilot !== next.pilot && was.pilot !== mine && next.pilot !== mine) {
-          if (next.pilot) toast.message(`${crewName(next.pilot)} has the controls`, { id: 'raven-pilot', description: undefined });
-          else if (next.underWay && was.pilot) {
-            toast.message(`${crewName(was.pilot)} let go of the controls`, {
-              id: 'raven-pilot', description: raven.landed() ? 'The front console is free.' : next.auto ? `The autopilot is taking her to ${inWords(next.auto)}. The front console is free.` : 'She is holding steady. The front console is free.',
-            });
-          }
-        }
-        if (next.underWay && next.auto !== was.auto) {
-          const lost = raven.nowhereToLand();
-          const say = (what: string, description?: string) => toast.message(what, { id: 'raven-auto', description });
-          if (next.auto) say(`Autopilot on: ${next.auto}`, next.pilot !== null && next.pilot === mine ? 'She lands by herself. Leave the controls if you like, or steer to take over.' : 'She flies and lands by herself.');
-          else if (raven.landed()) say(`The autopilot has landed her: ${was.auto}`);
-          else if (lost) say(`No place to land near ${inWords(lost)}`, 'The autopilot is off and she hovers. Take the controls, or choose another place.');
-          else say('Autopilot off', next.pilot === null ? 'She is holding steady. The front console is free.' : undefined);
-        }
-      }
-      for (const m of next.crew) {
-        if (m.self) continue;
-        const name = crewName(m.id);
-        if (next.aboard && m.ghost && !was?.crew.some((o) => o.id === m.id && o.ghost)) {
-          toast.message(`${name} is a ghost`, { id: `raven-ghost-${m.id}`, description: 'A meal brings them back. Share food in the stew pot if there is none.' });
-        }
-      }
-      old.current = next;
+      if (next.aboard) tellShip(raven, next, ship, now, onNews);
+      else ship.away(now);
       setSeen((s) => (JSON.stringify(s) === JSON.stringify(next) ? s : next));
     };
     look();
     const id = window.setInterval(look, LOOK_MS);
     return () => window.clearInterval(id);
-  }, [raven]);
+  }, [raven, onNews]);
   return seen;
 }
 

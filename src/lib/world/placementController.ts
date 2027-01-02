@@ -8,11 +8,11 @@
  * scaffold-bus event so labour credit + sub-Q telemetry flow through the
  * shared bus exactly as sculpting does.
  */
+import { recordPoseAt } from '@/lib/brain/recordSky';
 import {
   EARTH_EPOCH_MS,
   STRUCTURE_SHELL_RADIUS,
   getEarthPose,
-  getEarthPoseAt,
   getEarthPoseTime,
   registerLocalSiteFrame,
   quatRotate,
@@ -28,7 +28,8 @@ import { sampleSurfaceLift } from '@/lib/brain/surfaceProfile';
 import { emitWorldMutation } from '@/lib/world/world.bus';
 
 export interface PlaceAtHitInput {
-  hitPoint: Vec3;       // world-space click on Earth
+  /** The scene point clicked just now; with `placedAtPoseTime`, a point as saved. */
+  hitPoint: Vec3;
   prefabId: string;     // catalog id (built-in or minted)
   actorId: string;      // local peer id
   yaw?: number;
@@ -54,13 +55,14 @@ function gridKey(p: Vec3, step = 0.25): string {
     .join(',');
 }
 
-function deriveLocalFrame(hitPoint: Vec3, poseTime = getEarthPoseTime()): {
+/** The frame at a saved point. */
+function deriveLocalFrame(hitPoint: Vec3, poseTime: number): {
   normal: Vec3;
   forward: Vec3;
   right: Vec3;
   world?: LandWorldId;
 } {
-  const { world, n: normal } = landUnder(hitPoint, getEarthPoseAt(poseTime));
+  const { world, n: normal } = landUnder(hitPoint, recordPoseAt(poseTime));
   const ref: Vec3 = Math.abs(normal[1]) < 0.95 ? [0, 1, 0] : [1, 0, 0];
   let rx = ref[1] * normal[2] - ref[2] * normal[1];
   let ry = ref[2] * normal[0] - ref[0] * normal[2];
@@ -73,10 +75,11 @@ function deriveLocalFrame(hitPoint: Vec3, poseTime = getEarthPoseTime()): {
   return { normal, forward: [fx, fy, fz], right: [rx, ry, rz], ...(world === 'earth' ? null : { world }) };
 }
 
-/** Derive the frame at a scene hit, on whichever world it is, and register a synthetic anchor. */
-export function frameForHit(hitPoint: Vec3, anchorId: string, poseTime = getEarthPoseTime()): void {
-  const frame = deriveLocalFrame(hitPoint, poseTime);
-  registerLocalSiteFrame(anchorId, frame.normal, frame.forward, frame.right, frame.world);
+/** A point of the scene now, as it is saved with the time `poseTime`: in the frame records are written in (`recordSky.ts`). */
+export function recordPoint(hit: Vec3, poseTime: number, from = getEarthPose()): Vec3 {
+  const { world } = landUnder(hit, from);
+  const c = toFrame(landWorldFrame(world, from), worldToEarthLocal(hit, from));
+  return pointToScene(c, world, recordPoseAt(poseTime));
 }
 
 export interface PlacedHandle {
@@ -112,8 +115,8 @@ export function placementLocalDir(rec: AnchoredPlacement): Vec3 {
 
 /**
  * World point on the ground where a placement stands right now. The stored
- * `hitPoint` is only true at `placedAtPoseTime`: Earth has spun and orbited
- * since, so read this whenever a live world position is needed.
+ * `hitPoint` is only true at `placedAtPoseTime`, in the sky records are
+ * written in, so read this whenever a live world position is needed.
  */
 export function placementWorldPoint(rec: AnchoredPlacement): Vec3 {
   const dir = placementLocalDir(rec);
@@ -140,9 +143,8 @@ export function movedPlacementHandle<T extends PlacedHandle>(
   // the exact pose time that is stored, so the pair always agree.
   const from = getEarthPose();
   const { world, n } = landUnder(hit, from);
-  const c = toFrame(landWorldFrame(world, from), worldToEarthLocal(hit, from));
   const placedAtPoseTime = getEarthPoseTime();
-  const hitPoint = pointToScene(c, world, getEarthPoseAt(placedAtPoseTime));
+  const hitPoint = recordPoint(hit, placedAtPoseTime, from);
   const { world: _was, ...rest } = rec;
   if (world !== 'earth') {
     return { ...rest, ...standingFrame(rec.prefabId, n, yaw, world), hitPoint, placedAtPoseTime, upOffset } as unknown as T;
@@ -184,10 +186,11 @@ export function placePrefabAtHit(input: PlaceAtHitInput): PlacedHandle | null {
     console.warn('[placement] unknown prefab', input.prefabId);
     return null;
   }
-  const placementId =
-    input.placementId ?? `place:${input.prefabId}:${gridKey(input.hitPoint)}:${Date.now().toString(36)}`;
-  const anchorId = `anchor:${placementId}`;
   const placedAtPoseTime = input.placedAtPoseTime ?? getEarthPoseTime();
+  const hitPoint = input.placedAtPoseTime === undefined ? recordPoint(input.hitPoint, placedAtPoseTime) : input.hitPoint;
+  const placementId =
+    input.placementId ?? `place:${input.prefabId}:${gridKey(hitPoint)}:${Date.now().toString(36)}`;
+  const anchorId = `anchor:${placementId}`;
   const frame = input.localNormal && input.localForward && input.localRight
     ? {
         normal: input.localNormal,
@@ -195,7 +198,7 @@ export function placePrefabAtHit(input: PlaceAtHitInput): PlacedHandle | null {
         right: input.localRight,
         world: input.world,
       }
-    : deriveLocalFrame(input.hitPoint, placedAtPoseTime);
+    : deriveLocalFrame(hitPoint, placedAtPoseTime);
   registerLocalSiteFrame(anchorId, frame.normal, frame.forward, frame.right, frame.world);
 
   const block = getBuilderBlockEngine().placeBlock({
@@ -211,7 +214,7 @@ export function placePrefabAtHit(input: PlaceAtHitInput): PlacedHandle | null {
     meta: {
       prefabId: prefab.id,
       placedBy: input.actorId,
-      hitPoint: input.hitPoint,
+      hitPoint,
       // A building is walked into: its walls are solid through its own deck
       // (`structureDeck.ts`), never as one round post in the middle.
       ...(prefab.sectionId === 'buildings' ? { solidRadius: 0 } : null),
@@ -235,7 +238,7 @@ export function placePrefabAtHit(input: PlaceAtHitInput): PlacedHandle | null {
     anchorId,
     prefabId: input.prefabId,
     actorId: input.actorId,
-    hitPoint: input.hitPoint,
+    hitPoint,
     placedAtPoseTime,
     localNormal: frame.normal,
     localForward: frame.forward,

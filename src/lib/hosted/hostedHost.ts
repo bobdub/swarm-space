@@ -4,6 +4,7 @@
  * (`rulesRunner.ts`), keeps each player's round and decides what a win pays.
  */
 import { getCurrentUser } from '@/lib/auth';
+import { sharesFiles, waitToShare } from '@/lib/p2p/backgroundSharing';
 import { PartInbox, sendInParts } from '@/lib/p2p/messageParts';
 import { loadOrCreateNodeId } from '@/lib/p2p/nodeIdentity';
 import { getSite, headOf, hydrateSites } from '@/lib/sites/siteStore';
@@ -23,6 +24,8 @@ const COST: Record<ToHost['t'], number> = { open: 5, restart: 3, input: 1, ping:
 const MAX_WAITING = 8;
 /** Everybody's together, so that a crowd can't pile up work without end. */
 const MAX_WAITING_ALL = 200;
+/** A page waits this long for its turn to be sent: the player asks again after three seconds. */
+const VIEW_WAIT_MS = 2_500;
 const SETTLE_EVERY_MS = 60_000;
 const MAX_ALLOWANCES = 5000;
 
@@ -82,13 +85,18 @@ function dropGame(address: string): void {
 
 const resultOf = ({ show, over, win }: Outcome, paid: GameResult['award'] = null): GameResult => ({ show, over, won: win !== null, award: paid });
 
-async function answer(player: string, msg: ToHost, reply: Reply): Promise<void> {
+/** `away`: the player is on another device, so a page sent there is shared (`backgroundSharing.ts`). */
+async function answer(player: string, msg: ToHost, reply: Reply, away: boolean): Promise<void> {
   const { page } = msg;
   const row = await hostedHere(page);
   if (!row) { dropGame(page); reply({ t: 'closed', page }); return; }
   const n = msg.t === 'open' ? 0 : msg.n;
   try {
     if (msg.t === 'open') {
+      if (away && msg.stamp !== row.stamp && !(await waitToShare(JSON.stringify(row.view), VIEW_WAIT_MS))) {
+        reply(sharesFiles() ? { t: 'skipped', page, n, why: 'busy' } : { t: 'closed', page });
+        return;
+      }
       const game = gameOf(row);
       const vault = await vaultNotice(page);
       reply({ t: 'view', page, stamp: row.stamp, ...(msg.stamp === row.stamp ? {} : { view: row.view }), vault });
@@ -121,7 +129,7 @@ async function answer(player: string, msg: ToHost, reply: Reply): Promise<void> 
 }
 
 /** One message of a player's at a time, in the order they came. */
-function take(player: string, msg: ToHost, reply: Reply): void {
+function take(player: string, msg: ToHost, reply: Reply, away = true): void {
   const n = msg.t === 'open' ? 0 : msg.n;
   const queue = turns.get(player) ?? { last: Promise.resolve(), waiting: 0 };
   if (queue.waiting >= MAX_WAITING || waitingAll >= MAX_WAITING_ALL || !allowed(player, COST[msg.t])) {
@@ -131,7 +139,7 @@ function take(player: string, msg: ToHost, reply: Reply): void {
   queue.waiting++;
   waitingAll++;
   queue.last = queue.last
-    .then(() => answer(player, msg, reply))
+    .then(() => answer(player, msg, reply, away))
     .catch((error) => { console.warn('[hosted] a message failed', error); reply({ t: 'failed', page: msg.page, n }); })
     .finally(() => {
       queue.waiting--;
@@ -193,7 +201,7 @@ export function ownMesh(userId: string): HostedMesh {
   return {
     send: async (_channel, _peer, payload) => {
       const msg = readToHost(inbox.take('here', payload, TO_HOST_MAX_CHARS));
-      if (msg) take(userId, msg, (message) => { void sendInParts(back, HOSTED_CHANNEL, 'here', message); });
+      if (msg) take(userId, msg, (message) => { void sendInParts(back, HOSTED_CHANNEL, 'here', message); }, false);
       return true;
     },
     onMessage: (_channel, handler) => { handlers.add(handler); return () => { handlers.delete(handler); }; },

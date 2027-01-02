@@ -4,6 +4,7 @@
  * A game for sale leaves only its author's device, and only to an account that
  * paid for it or used a copy code. A free game comes from anybody who has it.
  */
+import { sharesFiles, waitToShare } from '@/lib/p2p/backgroundSharing';
 import { getCurrentUser } from '@/lib/auth';
 import { PartInbox, sendInParts } from '@/lib/p2p/messageParts';
 import { getSite, hydrateSites } from '@/lib/sites/siteStore';
@@ -69,7 +70,7 @@ export function attachArcadeHost(mesh: ArcadeMesh): () => void {
     const player = mesh.provenUserId(peerId);
     if (msg.t === 'ask') {
       const found = await copyFor(msg, undefined);
-      if ('html' in found) await reply({ t: 'have', game, hash: msg.hash });
+      if ('html' in found && sharesFiles()) await reply({ t: 'have', game, hash: msg.hash });
       return;
     }
     if (msg.t === 'code') {
@@ -99,6 +100,7 @@ export function attachArcadeHost(mesh: ArcadeMesh): () => void {
     sending++;
     try {
       const found = await copyFor(msg, player);
+      if ('html' in found && !(await waitToShare(found.html))) { await reply({ t: 'no', game, why: 'busy' }); return; }
       await reply('html' in found ? { t: 'copy', game, html: found.html } : { t: 'no', game, why: found.why });
     } finally { sending--; }
   };

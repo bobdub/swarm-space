@@ -2,13 +2,13 @@
 
 const fs = require('node:fs')
 const path = require('node:path')
-const { app, BrowserWindow, WebContentsView, clipboard, dialog, shell } = require('electron')
+const { app, BrowserWindow, Menu, WebContentsView, clipboard, dialog, shell } = require('electron')
 const { APP_ORIGIN, NEW_TAB, isAppUrl, toAppUrl, readAddress, showAddress, showPlace, isSystemLink, opensHere, keepable, pageTitle } = require('./address.cjs')
 const { Tabs, PageHistory } = require('./tabs.cjs')
 const { WebTabs, showsWeb, newPrivate } = require('./webTabs.cjs')
 const { getLibrary } = require('./library.cjs')
 const { showContextMenu, showEditMenu, showMainMenu } = require('./menus.cjs')
-const { staysOpen, stayedOpen } = require('./keepSharing.cjs')
+const { keepsSharing, sharingNow, staysOpen, stayedOpen, whenSharingChanges } = require('./keepSharing.cjs')
 const { barAtBottom, whenBarMoves } = require('./barPlace.cjs')
 const { showTray, hideTray } = require('./tray.cjs')
 const { getAppUpdate, stayWithVersion, useNewVersion } = require('./appUpdate.cjs')
@@ -24,7 +24,11 @@ const NOTE_MS = 6000
 /** A move through the app's router takes a moment; one that never comes was refused. */
 const ARRIVE_MS = 1000
 const REVIVE_MS = 30_000
+/** How long a page that hangs may hold up closing, and how long it may hang where nobody sees it. */
+const PATIENCE = { closing: 5_000, outOfSight: 120_000 }
 const BACKGROUND = '#14161c'
+/** Where the page is while no window shows it. */
+const OUT_OF_SIGHT = '/sites'
 
 const sizeFile = () => path.join(app.getPath('userData'), 'window.json')
 
@@ -49,14 +53,20 @@ const pathOf = (url) => toAppUrl(url)?.slice(APP_ORIGIN.length) ?? null
  * Tabs share one running page (see tabs.cjs), because only one can hold the peers. Websites and private tabs have their own (webTabs.cjs).
  */
 class SwarmWindow {
-  /** `saved` is what `getLibrary().savedTabs()` gave, to go on with instead of `url`. */
-  constructor(connection, url, { show = true, saved = null } = {}) {
+  /**
+   * `saved` is what `getLibrary().savedTabs()` gave, to go on with instead of `url`. `standby` starts out of sight, on a
+   * plain page: the tabs wait untouched until somebody opens the browser (nodeMode.cjs).
+   */
+  constructor(connection, url, { show = true, saved = null, standby = false } = {}) {
     this.connection = connection
     this.note = ''
     this.fullscreen = false
     this.panel = null
     /** Closed by the person, and about to go on out of sight. */
-    this.hiding = false
+    this.hiding = standby
+    /** No person has this window: what its page gives away then is their choice (keepSharing.cjs). */
+    this.out = standby
+    this.standby = standby
 
     const { width, height, maximized } = savedSize()
     this.window = new BrowserWindow({
@@ -64,7 +74,7 @@ class SwarmWindow {
       height,
       minWidth: 420,
       minHeight: 480,
-      show,
+      show: show && !standby,
       title: 'Swarm Browser',
       icon: path.join(__dirname, 'icon.png'),
       backgroundColor: BACKGROUND,
@@ -99,13 +109,22 @@ class SwarmWindow {
     this.connectToolbar()
     this.connectPage()
     this.connectWindow()
-    if (maximized && show) this.window.maximize()
+    /** A window that was never shown would come on screen by this. */
+    this.maximized = maximized && show
+    if (this.maximized && !standby) this.window.maximize()
     this.layout()
 
     this.window.loadFile(path.join(__dirname, 'toolbar/toolbar.html')).catch(() => {})
+    /** What to load once the connection answers for the page. Before that a page would be asked for on the network. */
+    this.first = standby ? OUT_OF_SIGHT : this.onPage.path
     connection.watch(this.page)
-      .then(() => this.load(this.onPage.path))
+      .then(() => {
+        const first = this.first
+        this.first = null
+        return this.load(first)
+      })
       .catch((error) => { if (!this.page.isDestroyed()) console.error('The page did not open:', error.message) })
+    if (standby) return
     if (this.tabs.active.hasOwnPage) this.web.show(this.tabs.active)
     this.here.focus()
   }
@@ -116,7 +135,31 @@ class SwarmWindow {
   /** A private tab's page is this window's too, for what asks which window a page is in. */
   holds(page) { byPage.set(page, this) }
 
+  /** Whether the page answers within `ms`. One in an endless loop never does. */
+  answers(ms) {
+    let timer
+    return Promise.race([
+      this.page.mainFrame.executeJavaScript('0').then(() => true, () => true),
+      new Promise((resolve) => { timer = setTimeout(resolve, ms, false) })
+    ]).finally(() => clearTimeout(timer))
+  }
+
+  /**
+   * Said before the page is asked to go. A page that hangs would never answer that either: the window would stay, and the
+   * app could not be quit, which on SwarmOS keeps a processor busy for good. So such a page is ended.
+   */
+  async insist() {
+    const leaving = this.leaving = {}
+    if (await this.answers(PATIENCE.closing) || this.leaving !== leaving || this.page.isDestroyed()) return
+    this.gaveUp = true
+    this.page.forcefullyCrashRenderer()
+  }
+
   load(appPath) {
+    if (this.first !== null) {
+      this.first = appPath
+      return Promise.resolve()
+    }
     return this.page.loadURL(`${APP_ORIGIN}${appPath}`).catch(() => {})
   }
 
@@ -232,13 +275,15 @@ class SwarmWindow {
 
   /** Tells the toolbar, and keeps the tabs for the next start. */
   changed() {
+    if (this.standby) return
     getLibrary().saveTabs(this.tabs.save(keepable))
     this.tell()
   }
 
   pageMoved(url, loaded) {
     const appPath = pathOf(url)
-    if (appPath === null) return
+    // On standby the page is at none of the tabs, and they are kept as they are.
+    if (appPath === null || this.standby) return
     const { navigationHistory } = this.page
     const move = { path: appPath, index: navigationHistory.getActiveIndex(), length: navigationHistory.length(), loaded }
     if (Tabs.pageMoved(this.onPage, this.history, move)) this.bring()
@@ -289,11 +334,14 @@ class SwarmWindow {
    */
   goOutOfSight() {
     this.hiding = true
+    this.out = true
     // Nothing private goes on out of sight.
     this.tabs.withoutPrivate()
     if (!this.tabs.active.hasOwnPage) this.onPage = this.tabs.active
     this.web.end()
-    void this.load('/sites')
+    // The tabs wait as they are until somebody comes back.
+    this.standby = true
+    void this.load(OUT_OF_SIGHT)
   }
 
   hide() {
@@ -306,12 +354,30 @@ class SwarmWindow {
   comeBack() {
     this.hiding = false
     if (this.window.isDestroyed()) return
+    this.out = false
+    this.tellSharing()
+    if (this.standby) this.takeUp()
     if (this.tabs.active.hasOwnPage) this.web.show(this.tabs.active)
     if (this.window.isMinimized()) this.window.restore()
     this.window.show()
     // A Mac says only later that it is shown.
     hideTray()
     this.window.focus()
+  }
+
+  /** The tabs of the last time come on, in the page that runs already: loading it afresh would drop its peers. */
+  takeUp() {
+    this.standby = false
+    if (this.maximized) this.window.maximize()
+    this.maximized = false
+    if (this.onPage.path !== OUT_OF_SIGHT) this.route(this.onPage.path, this.onPage.entry)
+    else this.pageMoved(this.page.getURL(), true)
+  }
+
+  /** Tells the page whether its files may go to others. While it loads, Electron keeps this until it is there. */
+  tellSharing() {
+    if (this.page.isDestroyed() || !isAppUrl(this.page.getURL())) return
+    this.page.executeJavaScript(`dispatchEvent(new CustomEvent('swarm:sharing', { detail: ${JSON.stringify(sharingNow(this.out))} })); 0`).catch(() => {})
   }
 
   layout() {
@@ -523,6 +589,7 @@ class SwarmWindow {
 
     // Without this a page that asks "Leave site?" could never be closed.
     page.on('will-prevent-unload', (event) => {
+      this.leaving = null // it answers
       const choice = dialog.showMessageBoxSync(window, {
         type: 'question',
         message: 'Leave this page?',
@@ -533,6 +600,8 @@ class SwarmWindow {
       })
       if (choice === 0) return event.preventDefault()
       this.hiding = false
+      this.standby = false
+      this.out = false
       stayedOpen()
       stayWithVersion()
     })
@@ -543,8 +612,14 @@ class SwarmWindow {
 
     page.on('render-process-gone', async (_event, { reason }) => {
       if (reason === 'clean-exit' || window.isDestroyed()) return
+      if (this.gaveUp) {
+        this.gaveUp = false
+        if (this.hiding && staysOpen()) void this.load(OUT_OF_SIGHT)
+        else window.destroy()
+        return
+      }
       if (!window.isVisible()) {
-        // Nobody is there to ask, and pinned sites should stay available.
+        // Nobody is there to ask, and what is shared should stay available.
         if (staysOpen()) setTimeout(() => { if (!page.isDestroyed()) page.reload() }, REVIVE_MS)
         return
       }
@@ -573,16 +648,24 @@ class SwarmWindow {
       event.preventDefault()
       if (this.hiding && staysOpen()) return
       this.hiding = false
+      this.out = false
       const { width, height } = window.getNormalBounds()
       try {
         fs.writeFileSync(sizeFile(), JSON.stringify({ width, height, maximized: window.isMaximized() }))
       } catch { /* the size is a nicety */ }
       const last = BrowserWindow.getAllWindows().every((other) => other === window || !byFrame.has(other))
+      void this.insist()
       if (last && staysOpen()) this.goOutOfSight()
       else this.page.close({ waitForBeforeUnload: true })
     })
     window.on('show', hideTray)
+    // A page that hangs out of sight is seen by nobody and slows the whole computer. Ended, it is loaded anew (REVIVE_MS).
+    const pulse = setInterval(async () => {
+      if (!this.out || this.page.isDestroyed() || await this.answers(PATIENCE.outOfSight)) return
+      if (this.out && !this.page.isDestroyed()) this.page.forcefullyCrashRenderer()
+    }, PATIENCE.outOfSight * 1.5)
     window.on('closed', () => {
+      clearInterval(pulse)
       clearTimeout(this.noteTimer)
       clearTimeout(this.bringTimer)
       // A view's page outlives a window that was destroyed outright.
@@ -597,6 +680,19 @@ const everyWindow = (action) => BrowserWindow.getAllWindows().forEach((window) =
   if (swarm) action(swarm)
 })
 
+/** Whether the app runs with no window open. */
+function outOfSight() {
+  let out = true
+  everyWindow((swarm) => { out &&= swarm.out })
+  return out
+}
+
+whenSharingChanges(() => {
+  const item = Menu.getApplicationMenu()?.getMenuItemById('keep-sharing')
+  if (item) item.checked = keepsSharing()
+  everyWindow((swarm) => swarm.tellSharing())
+})
+
 whenBarMoves(() => everyWindow((swarm) => { swarm.layout(); swarm.tell() }))
 
 /** Shows bookmarks, history and downloads as they change, in every window, and follows what `ses` saves. */
@@ -608,6 +704,12 @@ function connectLibrary(ses, { listed = true } = {}) {
     if (listed) library.download(item)
     item.once('done', () => everyWindow((swarm) => swarm.web.downloaded(contents)))
   })
+}
+
+/** SWARM's own page in one of the windows, also one that is out of sight, or null. */
+function runningPage() {
+  const window = BrowserWindow.getAllWindows().find((each) => byFrame.has(each))
+  return window ? byFrame.get(window).page : null
 }
 
 /** Shows the window in use, or the one that went on out of sight, with `path` in a new tab if there is one. */
@@ -639,4 +741,4 @@ function connectSite(contents) {
   })
 }
 
-module.exports = { SwarmWindow, connectLibrary, connectSite, everyWindow, showAnyWindow, windowOfPage }
+module.exports = { PATIENCE, SwarmWindow, connectLibrary, connectSite, everyWindow, outOfSight, runningPage, showAnyWindow, windowOfPage }

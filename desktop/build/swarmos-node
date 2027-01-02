@@ -1,0 +1,2 @@
+This Swarm Browser can be SwarmOS's node: `swarm-browser --node` runs it without a window (src/nodeMode.cjs).
+/usr/lib/swarmos/node looks for this file, because the browser and SwarmOS are updated apart from each other.

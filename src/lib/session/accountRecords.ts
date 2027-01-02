@@ -142,7 +142,7 @@ export async function copyOriginalAccount(userId: string): Promise<boolean> {
     if (!(await get<MetaRow>("meta", row.k))?.v) await put("meta", row);
   }
   // The account goes in last: once it is listed, its key is already there.
-  const { id, username, displayName, publicKey, wrappedKeyRef, createdAt, profile } = found.user;
-  await put("users", { id, username, displayName, publicKey, wrappedKeyRef, createdAt, profile });
+  const { id, username, displayName, publicKey, wrappedKeyRef, createdAt, profile, entity } = found.user;
+  await put("users", { id, username, displayName, publicKey, wrappedKeyRef, createdAt, profile, ...(entity ? { entity } : {}) });
   return true;
 }

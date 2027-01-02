@@ -16,6 +16,7 @@
 
 import type { MeshTransportAdapter } from "./torrentSwarm.standalone";
 import { shouldYieldTorrents } from "./callActivity";
+import { mayShare, onSharingChange, sharesFiles, waitToShare } from "./backgroundSharing";
 import { registerPeerBacklogProbe } from "./peerBacklog";
 import { isContentBurned } from "@/lib/blockchain/burnVaultStore";
 import type { StandaloneSwarmMesh } from "./swarmMesh.standalone";
@@ -26,7 +27,7 @@ type AnyMesh = StandaloneSwarmMesh | StandaloneBuilderMode;
 export function createMeshTorrentAdapter(
   mesh: AnyMesh,
   localPeerId: string
-): MeshTransportAdapter {
+): MeshTransportAdapter & { waitToShare(bytes: number): Promise<boolean> } {
   // One read-only total for ambient work that yields to the network: bytes
   // waiting to go out to every connected peer. No peer or message is exposed.
   registerPeerBacklogProbe(() => {
@@ -58,6 +59,11 @@ export function createMeshTorrentAdapter(
     isCallActive(): boolean {
       return shouldYieldTorrents();
     },
+
+    sharesFiles,
+    mayShare,
+    waitToShare,
+    onSharingChange,
 
     // Burn Vault: a file retired on this device is never pulled again, even
     // when a peer announces it as a torrent.

@@ -10,10 +10,9 @@
  *
  * Geometry, not force. Curvature *is* gravity.
  *
- * The basin is *non-stationary*: Earth orbits the galactic core and spins
- * on its own axis. Every animation tick `updateEarthPin(field, pose)`
- * clears the previous-tick Earth cells and rewrites the radial basin at
- * the *live* center. Bodies inside the atmosphere shell integrate in
+ * Gravity carries the Earth round the Sun (`gravitySky.ts`), and the field's
+ * lattice goes with it, as wide as a few Earths: `pose.center` is where the
+ * Earth stands in that moving window, and the basin with it. Bodies inside the atmosphere shell integrate in
  * Earth-local coords (see uqrcPhysics.ts) so a foot pinned to the surface
  * stays pinned even as the planet rotates underneath the world frame.
  */
@@ -22,6 +21,8 @@ import { writePinTemplate, idx3, FIELD3D_AXES, type Field3D } from '../uqrc/fiel
 import { EMBER_ISLE_LANDS } from './emberIsle/emberIsleSite';
 import { setIslandProvider, snapToLand } from './surfaceProfile';
 import { networkNow } from '../time/networkClock';
+import { GravitySky, EARTH, MOON, SUN } from './gravitySky';
+import { FIRST_TO_SUN, MOON_RADII_AWAY, PLANET_STARTS } from './skyBodies';
 import type { LandWorldId } from './worldGround';
 
 /**
@@ -45,7 +46,7 @@ export const WORLD_SCALE = 212.5;
 const WORLD_SIZE = 60 * WORLD_SCALE;
 
 function worldToLattice(p: number, N: number): number {
-  return ((p / WORLD_SIZE + 0.5) * N + N) % N;
+  return ((((p / WORLD_SIZE + 0.5) * N) % N) + N) % N;
 }
 
 // Earth sits *outside* the galactic disk (galaxy spans 1700–4675 m around
@@ -66,26 +67,6 @@ export const EARTH_POSITION: [number, number, number] = [
 // the surface uniformly.
 export const EARTH_RADIUS = 8.0 * WORLD_SCALE;          // 1700 m
 export const EARTH_ATMOSPHERE = 2.4 * WORLD_SCALE;       // 510 m thick
-
-/**
- * The Sun's world-space position at the shared epoch (t = 0). The Sun is
- * not static: it travels with the solar system along Earth's galactic
- * orbit and Earth revolves around it once per in-game year. Live consumers
- * read `pose.sun` (see getEarthPoseAt) so the scene light, shaders, spawn
- * and weather can never disagree about which hemisphere is lit.
- */
-// Declination of the Sun seen from Earth: Earth-like, so mid latitudes get
-// both days and nights. (It was ~58°, which left everything north of ~25° N,
-// the village included, under a midnight sun.) Same azimuth and distance as
-// before; only the tilt above Earth's equator changed.
-const SUN_DECLINATION = 23 * Math.PI / 180;
-const SUN_OFFSET_AZIMUTH = Math.atan2(15, 20);
-const SUN_OFFSET_DISTANCE = Math.hypot(20, 40, 15) * WORLD_SCALE;
-export const SUN_POSITION: [number, number, number] = [
-  40 * WORLD_SCALE + Math.cos(SUN_DECLINATION) * Math.cos(SUN_OFFSET_AZIMUTH) * SUN_OFFSET_DISTANCE,
-  Math.sin(SUN_DECLINATION) * SUN_OFFSET_DISTANCE,
-  15 * WORLD_SCALE + Math.cos(SUN_DECLINATION) * Math.sin(SUN_OFFSET_AZIMUTH) * SUN_OFFSET_DISTANCE,
-];
 
 /**
  * The Sun position that site frames (village, volcano, every anchor id) were
@@ -197,8 +178,8 @@ export const GAME_DAY_SECONDS = 86400 / GAME_DAYS_PER_REAL_DAY;
 export const GAME_HOUR_SECONDS = GAME_DAY_SECONDS / 24;
 /** In-game days per year: one revolution of Earth around the Sun. */
 export const GAME_YEAR_DAYS = 365;
-/** In-game days per lunar cycle (new moon → new moon). */
-export const LUNAR_CYCLE_DAYS = 28;
+/** In-game days from new moon to new moon, near enough: what the Moon's distance and the Earth's pull make it. */
+export const LUNAR_CYCLE_DAYS = 3.29;
 /** Earth's revolution around the Sun (real seconds). */
 export const SOLAR_ORBIT_PERIOD = GAME_YEAR_DAYS * GAME_DAY_SECONDS;
 
@@ -213,66 +194,53 @@ export const SOLAR_ORBIT_PERIOD = GAME_YEAR_DAYS * GAME_DAY_SECONDS;
  * surface sweeps at ≈ 0.87 m/s — subtly alive without dragging the player.
  */
 export const EARTH_SPIN_PERIOD = 1 / (1 / GAME_DAY_SECONDS + 1 / SOLAR_ORBIT_PERIOD);
-/** Earth's orbital radius around the galactic core (galaxy.ts core sits at 0,0,0). */
-export const EARTH_ORBIT_RADIUS = Math.hypot(EARTH_POSITION[0], EARTH_POSITION[2]);
-/**
- * Orbital period (seconds, sim time).
- * Keep the orbit much slower than local walking speeds so the sky feels stable
- * from the surface instead of the whole world translating beneath the player.
- */
-export const EARTH_ORBIT_PERIOD = 21600;
-/** Initial orbital phase derived from EARTH_POSITION so spawn==boot is continuous. */
-const EARTH_ORBIT_PHASE_0 = Math.atan2(EARTH_POSITION[2], EARTH_POSITION[0]);
 
-// ── The solar system — Sun, Earth and Moon move as one family ───────────
+// ── The sky — Sun, Earth, Moon and planets, moved by gravity ────────────
 //
-// Nothing in the sky is static. The whole system rides Earth's galactic
-// orbit (EARTH_ORBIT_PERIOD, unchanged); within it Earth revolves around
-// the Sun once per in-game year and the Moon revolves around Earth once per
-// lunar cycle. Every position derives from the shared UTC epoch clock
-// below, so every peer computes the identical sky.
+// `gravitySky.ts` starts them once and lets their weights do the rest: the
+// Earth goes round the Sun and the Moon round the Earth. It works in the
+// frame of their common middle, millions of metres across. A scene that size
+// would shake (graphics cards keep seven digits), so what is drawn and stood
+// on is measured from the Earth instead, as a camera's view is from the
+// camera: `pose.center` for the Earth, and the others from there.
 
-/** Sun offset from Earth's centre at the epoch (preserves the boot sky). */
-const SUN_OFFSET_0: Vec3 = [
-  SUN_POSITION[0] - EARTH_POSITION[0],
-  SUN_POSITION[1] - EARTH_POSITION[1],
-  SUN_POSITION[2] - EARTH_POSITION[2],
-];
-/** From the Earth to the Sun (m). */
-export const SUN_DISTANCE = Math.hypot(...SUN_OFFSET_0);
 /** Moon radius (m). */
 export const MOON_RADIUS = EARTH_RADIUS * 0.27;
-/** Moon orbit radius around Earth's centre (m). */
-export const MOON_ORBIT_RADIUS = EARTH_RADIUS * 4.5;
-/** Moon orbit inclination: slight tilt so it doesn't eclipse every month. */
+/** How far the Moon was started from the Earth's centre (m). It stays within a few parts in a thousand of this. */
+export const MOON_ORBIT_RADIUS = MOON_RADIUS * MOON_RADII_AWAY;
+/** Moon orbit inclination at the start: slight, so it doesn't eclipse every month. */
 const MOON_INCLINATION = Math.asin(0.18);
-/**
- * Moon's sidereal period (seconds). The Sun's direction advances once per
- * year in the same sense, so 1/P_moon = 1/lunar-cycle + 1/year keeps the
- * *synodic* period (the phase cycle) at exactly LUNAR_CYCLE_DAYS.
- */
-export const MOON_ORBIT_PERIOD =
-  1 / (1 / (LUNAR_CYCLE_DAYS * GAME_DAY_SECONDS) + 1 / SOLAR_ORBIT_PERIOD);
 
-/** Sun world position for an Earth centre at shared-epoch time `t`. */
-function sunPositionAt(center: Vec3, t: number): Vec3 {
-  // Earth's prograde revolution about the Sun ⇔ the Sun's direction, seen
-  // from Earth, turns about +Y once per year.
-  const off = quatRotate(quatY((t / SOLAR_ORBIT_PERIOD) * Math.PI * 2), SUN_OFFSET_0);
-  return [center[0] + off[0], center[1] + off[1], center[2] + off[2]];
+let _sky: GravitySky | null = null;
+/** The one sky, made when first asked for. */
+export const getSky = (): GravitySky => (_sky ??= newSky());
+/** `checkpoint` false: worked out from the epoch all the way. */
+export function newSky(checkpoint = true): GravitySky {
+  return new GravitySky({
+    radius: EARTH_RADIUS,
+    pull: 9.81,
+    spinPeriod: EARTH_SPIN_PERIOD,
+    year: SOLAR_ORBIT_PERIOD,
+    moonRadius: MOON_RADIUS,
+    moonAway: MOON_ORBIT_RADIUS,
+    toSun: FIRST_TO_SUN,
+    toMoon: [1, 0, 0],
+    moonWay: [0, Math.sin(MOON_INCLINATION), -Math.cos(MOON_INCLINATION)],
+  }, checkpoint);
 }
 
-/** Moon offset from Earth's centre (world axes) at shared-epoch time `t`. */
-export function getMoonOffsetAt(seconds: number): Vec3 {
-  const theta = (seconds / MOON_ORBIT_PERIOD) * Math.PI * 2;
-  const c = Math.cos(theta);
-  const s = Math.sin(theta);
-  // Prograde (same sense as quatY spin), tilted about the X axis.
-  return [
-    c * MOON_ORBIT_RADIUS,
-    s * Math.sin(MOON_INCLINATION) * MOON_ORBIT_RADIUS,
-    -s * Math.cos(MOON_INCLINATION) * MOON_ORBIT_RADIUS,
-  ];
+/**
+ * Where the scene is centred, from the Earth (m, the world's axes): nothing
+ * near the Earth, and drawn along with a traveller far out, so that they and
+ * the ground they reach stay near the middle, where numbers are fine.
+ */
+let _window: Vec3 = [0, 0, 0];
+const WINDOW_FROM_M = 20_000;
+/** Called once a frame, before the frame's pose is taken, with where the viewer is from the Earth's centre. */
+export function followTraveller(fromEarth: Vec3): void {
+  const far = Math.hypot(fromEarth[0], fromEarth[1], fromEarth[2]);
+  const k = Number.isFinite(far) && far > WINDOW_FROM_M ? 1 - WINDOW_FROM_M / far : 0;
+  _window = [fromEarth[0] * k, fromEarth[1] * k, fromEarth[2] * k];
 }
 
 /** djb2 string hash → uint32 deterministic. */
@@ -351,12 +319,12 @@ export interface EarthPose {
   spinQuat: Quat;     // rotation Earth-local → world
   invSpinQuat: Quat;  // rotation world → Earth-local (conjugate)
   spinAngle: number;  // radians, for debug / shader sync
-  orbitPhase: number;
-  /** Sun world position (moves with the solar system). */
+  /** Where the Sun, the Moon and each planet (in the order of `PLANET_STARTS`) are drawn from here. */
   sun: Vec3;
-  /** Moon world position (orbits Earth). */
   moon: Vec3;
-  /** The shared-epoch time (s) this is the pose of: what else moves up there is worked out from it. */
+  planets: Vec3[];
+  /** The Moon's orbit turns about this (unit). */
+  moonNorth: Vec3;
   seconds: number;
 }
 
@@ -435,20 +403,25 @@ export function quatRotate(q: Quat, v: Vec3): Vec3 {
 
 /** Earth pose (center + spin) at an explicit shared-epoch time in seconds. */
 export function getEarthPoseAt(seconds: number): EarthPose {
-  const t = seconds;
-  const orbitPhase = EARTH_ORBIT_PHASE_0 + (t / EARTH_ORBIT_PERIOD) * Math.PI * 2;
-  const spinAngle = (t / EARTH_SPIN_PERIOD) * Math.PI * 2;
-  const center: Vec3 = [
-    Math.cos(orbitPhase) * EARTH_ORBIT_RADIUS,
-    EARTH_POSITION[1],
-    Math.sin(orbitPhase) * EARTH_ORBIT_RADIUS,
-  ];
+  const { at, moonNorth } = getSky().at(seconds);
+  const home = at[EARTH];
+  const center: Vec3 = [EARTH_POSITION[0] - _window[0], EARTH_POSITION[1] - _window[1], EARTH_POSITION[2] - _window[2]];
+  const seen = (p: Vec3): Vec3 => [center[0] + (p[0] - home[0]), center[1] + (p[1] - home[1]), center[2] + (p[2] - home[2])];
+  return {
+    center,
+    ...earthSpin((seconds / EARTH_SPIN_PERIOD) * Math.PI * 2),
+    sun: seen(at[SUN]),
+    moon: seen(at[MOON]),
+    moonNorth,
+    planets: PLANET_STARTS.map((_, i) => seen(at[MOON + 1 + i])),
+    seconds,
+  };
+}
+
+/** How the Earth is turned at an angle of its spin. */
+export function earthSpin(spinAngle: number): Pick<EarthPose, 'spinQuat' | 'invSpinQuat' | 'spinAngle'> {
   const spinQuat = quatY(spinAngle);
-  const invSpinQuat = quatConjugate(spinQuat);
-  const sun = sunPositionAt(center, t);
-  const mo = getMoonOffsetAt(t);
-  const moon: Vec3 = [center[0] + mo[0], center[1] + mo[1], center[2] + mo[2]];
-  return { center, spinQuat, invSpinQuat, spinAngle, orbitPhase, sun, moon, seconds };
+  return { spinQuat, invSpinQuat: quatConjugate(spinQuat), spinAngle };
 }
 
 /** Unit vector from Earth's centre toward the Sun for a pose. */
@@ -493,8 +466,7 @@ function unitFrom(from: Vec3, to: Vec3): Vec3 {
  * Frame-scoped pose cache.
  *
  * Every renderer used to call `getEarthPose()` inside its own `useFrame`,
- * each re-reading `Date.now()`. Earth's centre translates along its orbit
- * at ~2.6 m/s, so consumers that sampled milliseconds apart placed the
+ * each re-reading `Date.now()`. The Earth turns meanwhile, so consumers that sampled milliseconds apart placed the
  * ground, the avatar and the camera at slightly different Earth positions
  * — a per-frame offset that reads as the ground jumping.
  *
@@ -679,21 +651,26 @@ setIslandProvider(
   EARTH_RADIUS,
 );
 
+/** Where the Earth stood when sites were laid out, to the last digit. */
+const SITE_FRAME_PHASE = Math.atan2(EARTH_POSITION[2], EARTH_POSITION[0]);
+const SITE_FRAME_AWAY = Math.hypot(EARTH_POSITION[0], EARTH_POSITION[2]);
+
 export function getEarthLocalSiteFrame(anchorId: string): SiteFrame {
   const cached = _localFrameCache.get(anchorId);
   if (cached) return cached;
   const zeroPose: EarthPose = {
     center: [
-      Math.cos(EARTH_ORBIT_PHASE_0) * EARTH_ORBIT_RADIUS,
+      Math.cos(SITE_FRAME_PHASE) * SITE_FRAME_AWAY,
       EARTH_POSITION[1],
-      Math.sin(EARTH_ORBIT_PHASE_0) * EARTH_ORBIT_RADIUS,
+      Math.sin(SITE_FRAME_PHASE) * SITE_FRAME_AWAY,
     ],
     spinQuat: [0, 0, 0, 1],
     invSpinQuat: [0, 0, 0, 1],
     spinAngle: 0,
-    orbitPhase: EARTH_ORBIT_PHASE_0,
     sun: [...SITE_FRAME_SUN_POSITION],
     moon: [EARTH_POSITION[0] + MOON_ORBIT_RADIUS, EARTH_POSITION[1], EARTH_POSITION[2]],
+    moonNorth: [0, 1, 0],
+    planets: [],
     seconds: 0,
   };
   const worldAtZero = spawnOnEarth(anchorId, zeroPose);

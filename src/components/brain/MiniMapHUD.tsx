@@ -20,6 +20,7 @@ import { getFleet } from '@/lib/brain/sea/fleet';
 import { travel } from '@/lib/brain/sea/dockSite';
 import { listBerths } from '@/lib/brain/sea/berths';
 import { getCrewBoatKey } from '@/lib/brain/sea/crew';
+import { BESIDE_M, trackRaven } from '@/lib/brain/ravenTracker';
 import { saySight } from '@/lib/raven/ship/crew';
 import { getSpaceChart, mapWorld } from '@/lib/raven/ship/spaceChart';
 import { WORLDS } from '@/lib/raven/ship/worlds';
@@ -45,7 +46,7 @@ const MAP_RANGES_M = [300, 600, 1500, 2700] as const;
 const DEFAULT_RANGE_INDEX = 1;
 const RANGE_KEY = 'swarm:minimap:range';
 /** The same out in space: the widest holds the planets too. */
-const SPACE_RANGES_M = [1000, 3000, 9000, 18_000, 60_000] as const;
+const SPACE_RANGES_M = [1000, 3000, 9000, 18_000, 60_000, 150_000, 3_000_000, 140_000_000] as const;
 const DEFAULT_SPACE_RANGE_INDEX = 2;
 const SPACE_RANGE_KEY = 'swarm:minimap:space-range';
 /** On the Moon and the planets: from close enough to tell the blocks of land apart to half the world. */
@@ -84,7 +85,7 @@ function readRangeIndex(key: string, ranges: readonly number[], normal: number):
  * built from (`mapSurface.ts`). Peers are violet, portals amber, boats
  * are hull arrows and the jetty is a brown line. Landmarks (home, volcano,
  * bar, fire pits, hives, nests, mountains, your own land) come from
- * `mapLandmarks.ts`. Your nearest land is pinned to the edge when it is off the map.
+ * `mapLandmarks.ts`, and The Raven from `ravenTracker.ts`. Your nearest land is pinned to the edge when it is off the map.
  *
  * On the Moon and the planets it is a map of their ground (`groundMap.ts`),
  * north up as well. Out in space it is a chart of what lies around you instead
@@ -207,6 +208,7 @@ export function MiniMapHUD({ selfId, onClose }: Props) {
     let navAt = 0;
 
     const groundView = new GroundMapView(selfId, size, dpr);
+    const poseOf = (id: string) => physics.placedAt(id);
 
     let raf = 0;
     const draw = () => {
@@ -234,10 +236,10 @@ export function MiniMapHUD({ selfId, onClose }: Props) {
         if (world && world !== 'earth') {
           setMode('ground');
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-          groundView.draw(ctx, world, body.pos as Vec3, GROUND_RANGES_M[rangesRef.current.ground], now, physics.getBodies());
+          groundView.draw(ctx, world, body.pos as Vec3, GROUND_RANGES_M[rangesRef.current.ground], now, physics.getBodies(), poseOf);
           if (now - navAt > 250) {
             navAt = now;
-            const note = groundView.note(world, body.pos as Vec3);
+            const note = groundView.note(world, body.pos as Vec3, poseOf);
             setGround((old) => (JSON.stringify(old) === JSON.stringify(note) ? old : note));
           }
           raf = requestAnimationFrame(draw);
@@ -295,6 +297,14 @@ export function MiniMapHUD({ selfId, onClose }: Props) {
           if (!p) continue;
           drawLandmark(ctx, lm, p[0], p[1]);
           if (LANDMARK_STYLE[lm.kind].showLabel) named.unshift({ lm, x: p[0], y: p[1] });
+        }
+        const raven = trackRaven('earth', frame);
+        const ravenAt = raven?.spot && raven.spot.distanceM > BESIDE_M ? raven.spot.n : null;
+        const ravenDot = ravenAt && toMap(ravenAt);
+        if (ravenAt && ravenDot) {
+          const lm: MapLandmark = { kind: 'raven', key: 'raven', n: ravenAt, label: 'The Raven' };
+          drawLandmark(ctx, lm, ravenDot[0], ravenDot[1]);
+          named.unshift({ lm, x: ravenDot[0], y: ravenDot[1] });
         }
         drawLabels(ctx, named, size);
 
@@ -360,6 +370,11 @@ export function MiniMapHUD({ selfId, onClose }: Props) {
           drawEdgePin(ctx, he, hn, toHome.distanceM, size, '🏠', 180);
         }
 
+        // The Raven off the map. At her berth the pin for home already points to her.
+        if (ravenAt && !ravenDot && !raven!.home) {
+          drawEdgePin(ctx, ...projectToMap(frame, ravenAt), raven!.spot!.distanceM, size, '🐦‍⬛', 45);
+        }
+
         // You, at the centre: an arrow pointing the way you face.
         const heading = getViewHeading();
         drawSelf(ctx, heading, size);
@@ -370,6 +385,7 @@ export function MiniMapHUD({ selfId, onClose }: Props) {
             homeDistanceM: toHome.distanceM,
             homeBearing: toHome.bearing,
             heading,
+            raven: raven && { says: raven.says, short: raven.short, near: !!raven.spot },
           });
         }
 
@@ -470,7 +486,7 @@ export function MiniMapHUD({ selfId, onClose }: Props) {
       {mode === 'ground' && ground && (
         <div className={`rounded-md bg-foreground/5 px-1.5 py-1 font-semibold text-foreground/90 ${small ? 'mt-1 max-w-[140px] text-[10px]' : 'mt-2 max-w-[220px] text-xs md:max-w-[280px]'}`}>
           <p>{BLOCK_NOTE[ground.block][small ? 0 : 1]}</p>
-          {ground.raven && <p>{small ? `Raven: ${ground.raven}` : `The Raven: ${ground.raven}`}</p>}
+          {ground.raven && <p>{small ? `Raven: ${ground.raven.short}` : `The Raven: ${ground.raven.says}`}</p>}
         </div>
       )}
       {nav && mode === 'earth' && small && (
@@ -496,6 +512,16 @@ export function MiniMapHUD({ selfId, onClose }: Props) {
           )}
         </div>
       )}
+      {nav?.raven && mode === 'earth' && (
+        <div
+          data-raven-track=""
+          className={`rounded-md bg-foreground/5 font-semibold text-foreground/90 ${small ? 'mt-1 max-w-[140px] px-1.5 py-0.5 text-[10px]' : 'mt-2 max-w-[220px] px-2 py-1.5 text-xs md:max-w-[280px]'}`}
+          title={`The Raven: ${nav.raven.says}`}
+        >
+          <p>{small ? `Raven: ${nav.raven.short}` : `🐦‍⬛ The Raven: ${nav.raven.says}`}</p>
+          {!small && !nav.raven.near && <p className="font-normal text-foreground/60">The pub’s door signed THE RAVEN leads aboard her</p>}
+        </div>
+      )}
     </div>
   );
 }
@@ -503,6 +529,8 @@ interface NavLine {
   homeDistanceM: number;
   homeBearing: number;
   heading: number | null;
+  /** Where The Raven is; `near` when she is on the Earth or in its air. */
+  raven: { says: string; short: string; near: boolean } | null;
 }
 
 interface LocalWeather { icon: string; label: string; tempF: number; tempC: number; rainChance: number }

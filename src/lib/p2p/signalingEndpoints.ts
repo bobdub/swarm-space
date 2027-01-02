@@ -90,6 +90,32 @@ export function resolveSignalingEndpoints(env: EnvShape = {}): SignalingEndpoint
   });
 }
 
+/** Where Swarm Browser keeps the app (desktop/src/origin.cjs). */
+const SWARM_BROWSER_HOST = 'swarm.localhost';
+/** Swarm Browser's name for this computer's own signaling. It is asked for, never dialled (desktop/src/localServices.cjs). */
+const LOCAL_SIGNALING_ASK = '/?local=signaling';
+/** All Swarm Browser ever answers: a place on this computer, under a word made for this run of the app. */
+const LOCAL_SIGNALING_PLACE = /^ws:\/\/127\.0\.0\.1:([1-9]\d{0,4})(\/[0-9a-f]{64}\/)$/;
+
+/**
+ * `swarm://local/signaling`, or null outside Swarm Browser for computers. Through it
+ * this peer is at several places at once, and the app asks them in this order:
+ * this computer and its network, the SWARM servers the person added, PeerJS
+ * Cloud. So people on the website reach us as before, and nothing here has to
+ * choose between servers. It opens only while a server on the internet does.
+ */
+export async function localSignalingEndpoint(hostname = globalThis.location?.hostname): Promise<SignalingEndpoint | null> {
+  if (hostname !== SWARM_BROWSER_HOST) return null;
+  try {
+    const res = await fetch(LOCAL_SIGNALING_ASK, { cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(3_000) });
+    // An app from before this answers with its page, which is no JSON.
+    const said = res.ok ? (await res.json() as { url?: unknown } | null) : null;
+    const place = typeof said?.url === 'string' ? LOCAL_SIGNALING_PLACE.exec(said.url) : null;
+    if (!place || Number(place[1]) > 65535) return null;
+    return { id: 'swarm-local', label: 'swarm://local/signaling', host: '127.0.0.1', port: Number(place[1]), secure: false, path: place[2] };
+  } catch { return null; }
+}
+
 /**
  * The signaling server inside Swarm Browser, or null in any other browser.
  * It finds other Swarm Browsers on the same network, so people near each other
@@ -123,10 +149,16 @@ export async function signalingAnswers(endpoint: SignalingEndpoint): Promise<boo
  * A successful open resets the failure count but keeps the current endpoint.
  * The nearby endpoint, when there is one, comes last: it reaches only this
  * network, so the mesh leaves it (`goHome`) as soon as a shared server answers.
+ * Swarm Browser's own way to all of them (`useLocal`) comes first, and is left
+ * after one failure: the servers behind it are tried directly then. A build with
+ * servers of its own (VITE_PEERJS_*) never takes that way: the app doesn't know them,
+ * and must not be told a host by a page, so this peer would be missing where that
+ * build's website looks first.
  */
 export class SignalingEndpointRotation {
   private index = 0;
   private failures = 0;
+  private local: SignalingEndpoint | null = null;
 
   constructor(
     private readonly endpoints: SignalingEndpoint[],
@@ -138,8 +170,20 @@ export class SignalingEndpointRotation {
 
   private all(): SignalingEndpoint[] {
     const nearby = this.nearby();
-    return nearby ? [...this.endpoints, nearby] : this.endpoints;
+    return [...(this.local ? [this.local] : []), ...this.endpoints, ...(nearby ? [nearby] : [])];
   }
+
+  /** Whether Swarm Browser's own way leads everywhere this build's peers are. */
+  takesLocal(): boolean { return this.endpoints.every((e) => e === PEERJS_CLOUD_ENDPOINT); }
+
+  /** Puts Swarm Browser's way first, or takes it out. The endpoint in use stays the one in use, except on a first call. */
+  useLocal(offered: SignalingEndpoint | null): void {
+    const local = this.takesLocal() ? offered : null;
+    if (Boolean(local) !== Boolean(this.local) && this.index > 0) this.index += local ? 1 : -1;
+    this.local = local;
+  }
+
+  isLocal(): boolean { return this.local !== null && this.index === 0; }
 
   current(): SignalingEndpoint { return this.all()[this.index] ?? this.endpoints[0]; }
 
@@ -154,7 +198,7 @@ export class SignalingEndpointRotation {
   reportFailure(): boolean {
     this.failures += 1;
     const { size } = this;
-    if (size < 2 || this.failures < this.failuresBeforeSwitch) return false;
+    if (size < 2 || this.failures < (this.isLocal() ? 1 : this.failuresBeforeSwitch)) return false;
     this.failures = 0;
     this.index = (this.index + 1) % size;
     return true;

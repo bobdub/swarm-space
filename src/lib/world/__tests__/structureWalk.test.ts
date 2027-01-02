@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  BODY_CENTER_HEIGHT, BODY_SHELL_RADIUS, EARTH_ORBIT_PERIOD, EARTH_RADIUS, beginEarthFrame, earthLocalToWorld, endEarthFrame, getEarthPose,
+  BODY_CENTER_HEIGHT, BODY_SHELL_RADIUS, GAME_DAY_SECONDS, EARTH_RADIUS, beginEarthFrame, earthLocalToWorld, endEarthFrame, getEarthPose,
   quatRotate, setEarthPoseTime, worldPosToLocalNormal, type Vec3,
 } from '@/lib/brain/earth';
 import { groundElevationAt } from '@/lib/brain/groundHeight';
@@ -13,10 +13,10 @@ import { fitToGround, normalToSite, siteToNormal, structureFrame } from '../stru
 import { buildingShape } from '../structureShape';
 
 /**
- * The field a walker feels turns with the planet's six-hour orbit, and at some
+ * The field a walker feels turns as the planet turns in it, and at some
  * hours it leans on them sideways, so the house is tried all the way round.
  */
-const TIMES = Array.from({ length: 12 }, (_, i) => 30_000_000 + (i * EARTH_ORBIT_PERIOD) / 12);
+const TIMES = Array.from({ length: 12 }, (_, i) => 30_000_000 + (i * GAME_DAY_SECONDS) / 12);
 const s = buildingShape(USER_HOUSE_ID)!;
 const t = tangentToSurfaceLocal(28.75, -1.25);
 const l = Math.hypot(...t);

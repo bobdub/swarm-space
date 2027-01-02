@@ -41,7 +41,8 @@ describe('species of the planets', () => {
     const down = n.map((x) => -x) as Vec3;
     const hit = evolvedOnRay(from, down, world)!;
     expect(hit.body.siteId).toBe(nursery.id);
-    // From the Earth there is nothing there, and no tool works on it.
+    // A tool reaches it there, and from the Earth there is nothing.
+    expect(evolvedInReach(n, hit.body.height, world)).not.toBeNull();
     expect(evolvedOnRay(from, down)).toBeNull();
     expect(evolvedInReach(n, hit.body.height)).toBeNull();
     for (const work of ['gather', 'chop', 'hunt', 'other'] as const) expect(findEvolved(n, hit.body.height, work)).toEqual({ body: null, spent: null });

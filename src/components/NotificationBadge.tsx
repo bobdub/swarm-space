@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { getUnreadCount } from "@/lib/notifications";
+import { coalesced } from "@/lib/utils/coalesced";
 import { cn } from "@/lib/utils";
 
 interface NotificationBadgeProps {
@@ -12,12 +13,13 @@ export function NotificationBadge({ className }: NotificationBadgeProps) {
   useEffect(() => {
     let isMounted = true;
 
-    const loadCount = async () => {
+    // Notices can come many at a time, and each count reads the whole inbox.
+    const loadCount = coalesced("notification badge", async () => {
       const count = await getUnreadCount();
       if (isMounted) {
         setUnreadCount(count);
       }
-    };
+    });
 
     void loadCount();
 

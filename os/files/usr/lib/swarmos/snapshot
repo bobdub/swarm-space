@@ -1,0 +1,195 @@
+#!/bin/bash
+# The slim copy that is kept before an update: the settings, the SWARM account, and SwarmOS's own files that the update
+# replaces. bobdub asked for it on 1 January 2027 in place of a copy of the whole system, which is half of an 8 GB drive.
+# This is a few megabytes. Downloads, added programs and what the browser has of other people are not in it: for those
+# there is the full backup (backup).
+#
+#   snapshot take            keeps a copy. The one before it is kept too, and older ones go
+#   snapshot back settings   puts the settings of the newest copy back
+#   snapshot back account    puts the SWARM account back as well. Swarm Browser has to be closed: ends with 5 if it is open
+#
+# Runs as root for whoever sits at the computer, and takes nothing from them but those words. What belongs to the person
+# is read and written with the person's own rights, so no link in the home folder leads it anywhere else.
+#
+# It is also what the package of these files runs before it replaces them (preinst, os/apps/system/build.sh), with the
+# list of the files it is going to put in place. A copy that can't be made never keeps an update from being installed.
+set -uo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
+umask 077
+kept=/var/lib/swarmos/snapshot
+home=/home/swarm
+profile='.config/Swarm Browser'
+# Where the browser keeps SWARM's data, the account among it (desktop/src/origin.cjs). Beside the database lies what is too
+# large for it.
+data="$profile/IndexedDB/https_swarm.localhost_0.indexeddb"
+as_person() { setpriv --reuid=swarm --regid=swarm --init-groups env -i HOME="$home" PATH="$PATH" LC_ALL=C XDG_RUNTIME_DIR="/run/user/$(id -u swarm)" "$@"; }
+# Where the account lives in SwarmOS itself (node), its engine makes the copy and puts it back (os/node/src/slim.mjs).
+engine=/usr/lib/swarm-node/swarm-node
+node=.local/share/swarmos-node
+lives() { [ -x "$engine" ] && as_person test -e "$home/.config/swarmos-engine"; }
+room() { df --output=avail -BM /var/lib/swarmos | tail -n 1 | tr -dc 0-9; }
+
+# The names of the settings, each with a zero behind it: everything small in .config that is not the browser's or a cache.
+settings_names() {
+  as_person sh -c 'cd "$HOME" && [ -d .config ] && find .config \( -path "$0" -o -iname "*cache*" \) -prune -o \( -type f -size -2048k -o -type l \) -print0' "$profile"
+}
+# The files of the database, with their sizes. A log only grows, and half a last word in one is left out when it is read.
+database_state() {
+  as_person sh -c 'cd "$HOME/$0.leveldb" && find . -type f ! -name "LOG*" \( -name "*.log" -printf "%f\n" -o -printf "%f %s\n" \) | sort' "$data" 2> /dev/null
+}
+
+take_account() { # <the copy>
+  local names=() name size try before
+  if lives; then
+    # The browser has only its own settings then, which are small.
+    as_person timeout 120 "$engine" copy > /dev/null || return 1
+    size=$(as_person du -sm "$home/$node/copy.db" 2> /dev/null | cut -f1)
+    [ "$(room)" -gt $((${size:-0} + 128)) ] &&
+      as_person tar -C "$home" -cf - "$node/copy.db" .config/swarmos-engine 2> /dev/null | zstd -q -f -T0 -o "$1/account.tar.zst"
+    try=("${PIPESTATUS[@]}")
+    as_person rm -f "$home/$node/copy.db"
+    [ "${try[*]}" = "0 0" ] && return 0
+    rm -f /var/lib/swarmos/snapshot/new/account.tar.zst
+    return 1
+  fi
+  as_person test -d "$home/$data.leveldb" || return 1
+  for name in "$profile/Local Storage" "$profile/Preferences" "$profile/Local State" "$data.leveldb"; do
+    ! as_person test -e "$home/$name" || names+=("$name")
+  done
+  while IFS= read -r -d '' name; do names+=("$profile/$name"); done \
+    < <(as_person sh -c 'cd "$HOME/$0" && find . -maxdepth 1 -name "*.json" -type f -size -2048k -printf "%P\0"' "$profile" 2> /dev/null)
+  # Only while it is small: this is where the pictures and films of other people are.
+  size=$(as_person du -sm "$home/$data.blob" 2> /dev/null | cut -f1)
+  [ -z "$size" ] || [ "$size" -gt 100 ] || names+=("$data.blob")
+  size=$(as_person sh -c 'cd "$HOME" && du -smc -- "$@"' sh "${names[@]}" 2> /dev/null | tail -n 1 | cut -f1)
+  [ "$(room)" -gt $((${size:-0} + 128)) ] || return 1
+  # The browser may be open. If its files are the same ones after the copy as before, the copy is a whole database.
+  for try in 1 2 3 4 5; do
+    before=$(database_state)
+    as_person tar -C "$home" -cf - "${names[@]}" 2> /dev/null | zstd -q -f -T0 -o "$1/account.tar.zst"
+    [ "$before" != "$(database_state)" ] || return 0
+    sleep $try
+  done
+  rm -f /var/lib/swarmos/snapshot/new/account.tar.zst
+  return 1
+}
+
+# What is there now of the files that the update writes or takes away, for parts-guard. An update that has not started yet
+# proves nothing, so while one is on trial the files from before it stay, and only what this one touches besides is added.
+take_parts() { # <the version that is replaced>
+  local at=/var/lib/swarmos/parts name
+  if [ ! -e "$at/trying" ] || [ ! -e "$at/before.version" ]; then
+    rm -rf /var/lib/swarmos/parts/before /var/lib/swarmos/parts/before.new /var/lib/swarmos/parts/before.version
+    mkdir -p "$at/before" && chmod 755 "$at" && : > "$at/before.new" || return 1
+  fi
+  cd / || return 1
+  while IFS= read -r name; do
+    if [ -e "$at/before/$name" ] || [ -L "$at/before/$name" ] || grep -qxF -- "$name" "$at/before.new"; then continue; fi
+    if [ -L "$name" ] || [ -f "$name" ]; then cp -a --parents -- "$name" "$at/before" || return 1
+    elif [ ! -e "$name" ]; then echo "$name" >> "$at/before.new" || return 1; fi
+  done < <({
+    echo "$SWARM_SYSTEM_FILES"
+    dpkg -L swarm-system 2> /dev/null | sed 's#^/##'
+    find etc/systemd -type l -name 'swarmos-*'
+  } | sort -u)
+  # Last, once the rest is on the drive: without it nothing is put back.
+  sync -f "$at/before"
+  [ -e "$at/before.version" ] || echo "${1:--}" > "$at/before.version"
+}
+
+take() { # [the version that is replaced]
+  local new=$kept/new name with=settings
+  # A start that saves nothing has nowhere to keep it, and is as it was after the next start anyway.
+  [ -s /run/swarmos-part ] || return 0
+  [ -z "${SWARM_SYSTEM_FILES:-}" ] || (take_parts "$1") || :
+  mkdir -p "$kept" && chmod 711 "$kept" || return 0
+  [ "$(room)" -gt 64 ] || return 0
+  rm -rf /var/lib/swarmos/snapshot/new
+  mkdir -m 711 "$new" || return 0
+  settings_names | as_person tar -C "$home" --null -T - -cf - 2> /dev/null | zstd -q -o "$new/settings.tar.zst"
+  (
+    cd / || exit
+    for name in etc/NetworkManager/system-connections etc/localtime etc/timezone var/lib/swarmos/name; do
+      [ ! -e "$name" ] && [ ! -L "$name" ] || printf '%s\0' "$name"
+    done | tar --null -T - -cf - 2> /dev/null
+  ) | zstd -q -o "$new/system.tar.zst"
+  ! take_account "$new" || with=account
+  # For the person, a word a line: when, of which image and desktop, and whether the account is in it.
+  if [ -n "${SWARM_SYSTEM_FILES:-}" ]; then name=$1 # dpkg says it: what it installs counts as there already
+  else name=$(dpkg-query -W -f '${Version}' swarm-system 2> /dev/null) || name=; fi
+  printf '%s\n' "$(date +%s)" "$(. /etc/os-release && echo "$VERSION_ID")" "${name:--}" "$with" > "$new/when"
+  chmod 644 "$new/when"
+  sync -f "$new/when"
+  rm -rf /var/lib/swarmos/snapshot/before
+  [ ! -d "$kept/newest" ] || mv "$kept/newest" "$kept/before"
+  mv "$new" "$kept/newest"
+}
+
+back_settings() {
+  local had name
+  # Who this computer introduces is not a matter of going back: only the person's own yes lets others in (signaling).
+  zstd -dqc "$kept/newest/settings.tar.zst" | as_person tar -C "$home" --exclude=.config/swarmos-signaling --exclude=.config/swarmos-engine -xf - || return 1
+  # What nobody had chosen yet has no file. So a choice made since then goes, and it is as if nobody had chosen again.
+  had=$(zstd -dqc "$kept/newest/settings.tar.zst" | tar -tf -) || return 1
+  for name in background bar keyboard screen-off; do
+    grep -qxF ".config/swarmos-$name" <<< "$had" || as_person rm -f "$home/.config/swarmos-$name"
+  done
+  zstd -dqc "$kept/newest/system.tar.zst" | tar -C / -xpf - || return 1
+  nmcli connection reload 2> /dev/null || :
+}
+
+# What is there now is set aside in the browser's folder ("replaced"), and stays there until the next time.
+back_account() {
+  [ -s "$kept/newest/account.tar.zst" ] || return 1
+  ! pgrep -u swarm -x swarm-browser > /dev/null && ! pgrep -u swarm -f "^${engine%/*}/" > /dev/null || return 5
+  as_person sh -c 'mkdir -p "$HOME/$0" && cd "$HOME/$0" && rm -rf ./coming ./replaced && mkdir coming' "$profile" || return 1
+  zstd -dqc "$kept/newest/account.tar.zst" | as_person tar -C "$home/$profile/coming" -xf - || return 1
+  as_person bash -c '
+    set -e
+    cd "$HOME/$0"
+    if [ -e "coming/$1/copy.db" ]; then
+      "$2" back "coming/$1/copy.db"
+      mv "coming/.config/swarmos-engine" "$HOME/.config/swarmos-engine"
+      rm -rf ./coming
+      exit
+    fi
+    # From before the account moved into SwarmOS: it lives in the browser again, and what SwarmOS had is set aside too.
+    rm -f "$HOME/.config/swarmos-engine"
+    mkdir -p IndexedDB replaced/IndexedDB
+    [ ! -e "$HOME/$1" ] || mv -T "$HOME/$1" replaced/swarmos-node
+    for path in "coming/$0"/* "coming/$0"/IndexedDB/*; do
+      name=${path#"coming/$0/"}
+      [ -e "$path" ] && [ "$name" != IndexedDB ] || continue
+      [ ! -e "$name" ] || mv -T "$name" "replaced/$name"
+      mv -T "$path" "$name"
+    done
+    rm -rf ./coming' "$profile" "$node" "$engine"
+}
+
+case ${1:-} in
+  install | upgrade) # dpkg's words
+    image=$(. /etc/os-release && echo "${VERSION_ID:-}")
+    # Both are times of the same width.
+    if [[ $image < $SWARM_SYSTEM_NEEDS ]]; then
+      echo "This needs the newer SwarmOS first: sudo swarm-get dist-upgrade" >&2
+      exit 1
+    fi
+    take "${2:-}"
+    exit 0
+    ;;
+  take) take "" ;;
+  back)
+    [ -e "$kept/newest/when" ] || exit 1
+    case ${2:-} in
+      settings) back_settings ;;
+      account)
+        back_account
+        code=$?
+        [ $code = 0 ] || exit $code
+        back_settings
+        ;;
+      *) exit 2 ;;
+    esac
+    ;;
+  *) exit 2 ;;
+esac

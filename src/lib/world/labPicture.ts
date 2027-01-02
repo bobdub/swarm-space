@@ -31,11 +31,15 @@ export interface LabPicture {
 export interface DrawnStroke {
   color: string;
   points: { x: number; y: number; pressure: number }[];
+  /** Where paint mixed: from this point on the line has another colour. */
+  mixes?: { from: number; color: string }[];
 }
 
 export const PICTURE_EDGE = 1000;
 export const MAX_STROKES = 300;
 export const MAX_POINTS = 900;
+/** Lines a picture may be cut into for its mixed colours, when it has fewer lines itself. */
+const MAX_PIECES = 160;
 export const PAPER = '#f3ead6';
 /** Thinnest line that still reads from across a room, in picture units. */
 const MIN_LINE = 7;
@@ -69,6 +73,49 @@ function thin(p: number[], eps: number): number[] {
   return out;
 }
 
+type Point = DrawnStroke['points'][number];
+interface Piece { color: string; points: Point[] }
+
+const lengthOf = (p: Point[]) => {
+  let d = 0;
+  for (let i = 1; i < p.length; i++) d += Math.hypot(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y);
+  return d;
+};
+
+/** One line as its pieces of one colour; neighbours share the point where they meet. */
+function piecesOf(s: DrawnStroke): Piece[] {
+  const out: Piece[] = [];
+  const cuts = [{ from: 0, color: s.color }, ...(s.mixes ?? [])];
+  cuts.forEach((cut, i) => {
+    const points = s.points.slice(cut.from, (cuts[i + 1]?.from ?? s.points.length - 1) + 1);
+    if (points.length > 1) out.push({ color: cut.color, points });
+  });
+  return out;
+}
+
+/** Give pieces shorter than `min` to their neighbour in the same line. */
+function joinShort(pieces: Piece[], min: number): Piece[] {
+  const out: Piece[] = [];
+  for (const piece of pieces) {
+    const last = out[out.length - 1];
+    if (last && lengthOf(piece.points) < min) last.points = last.points.concat(piece.points.slice(1));
+    else if (last && lengthOf(last.points) < min) {
+      out[out.length - 1] = { color: piece.color, points: last.points.concat(piece.points.slice(1)) };
+    } else out.push({ ...piece });
+  }
+  return out;
+}
+
+/** Every line in pieces of one colour, the smallest mixes given up first when there are too many. */
+function splitByColor(lines: DrawnStroke[]): { piece: Piece; line: DrawnStroke }[] {
+  const most = Math.max(lines.length, MAX_PIECES);
+  let split = lines.map(piecesOf);
+  for (let min = 2; split.reduce((n, p) => n + p.length, 0) > most; min *= 1.5) {
+    split = split.map((p) => joinShort(p, min));
+  }
+  return split.flatMap((pieces, i) => pieces.map((piece) => ({ piece, line: lines[i] })));
+}
+
 /** Turn what was drawn into a picture, cropped to the drawing with a margin. */
 export function pictureFromStrokes(drawn: DrawnStroke[]): LabPicture | null {
   let lines = drawn.filter((s) => s?.points?.length > 1);
@@ -90,10 +137,10 @@ export function pictureFromStrokes(drawn: DrawnStroke[]): LabPicture | null {
   const tall = Math.max(y1 - y0 + pad * 2, long / 2);
   const left = (x0 + x1 - wide) / 2, top = (y0 + y1 - tall) / 2;
   const k = PICTURE_EDGE / long;
-  const full = lines.map((s) => ({
-    c: HEX.test(s.color) ? s.color : '#444444',
-    s: Math.round(Math.max(MIN_LINE, Math.max(1.5, s.points[s.points.length - 1].pressure * 6) * k)),
-    p: s.points.flatMap((q) => [Math.round((q.x - left) * k), Math.round((q.y - top) * k)]),
+  const full = splitByColor(lines).map(({ piece, line }) => ({
+    c: HEX.test(piece.color) ? piece.color : '#444444',
+    s: Math.round(Math.max(MIN_LINE, Math.max(1.5, line.points[line.points.length - 1].pressure * 6) * k)),
+    p: piece.points.flatMap((q) => [Math.round((q.x - left) * k), Math.round((q.y - top) * k)]),
   }));
   let strokes = full;
   for (let eps = 1.5; ; eps *= 1.6) {

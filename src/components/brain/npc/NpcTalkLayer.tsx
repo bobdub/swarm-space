@@ -13,7 +13,7 @@ import { blockWorldPos, getBuilderBlockEngine } from '@/lib/brain/builderBlockEn
 import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
 import { EARTH_RADIUS, earthLocalToWorld, getEarthPose, getEarthPoseTime, quatRotate, type Vec3 } from '@/lib/brain/earth';
 import { getBuilderRenderMode } from '@/lib/brain/builderRenderModeStore';
-import { emberFolkOf, folkSpot } from '@/lib/brain/emberIsle/emberFolk';
+import { emberFolkOf, folkSpot } from '@/lib/brain/emberIsle/emberLife';
 import { getTalker, listTalkers } from '@/lib/brain/npc/talk/talkers';
 import type { Npc } from '@/lib/brain/npc/npcTypes';
 import { HUT_R } from '@/lib/brain/npc/villageHomeShape';
@@ -46,7 +46,7 @@ const CORE_M = 0.46;
 function bodyOf(npc: Npc): { at: Vector3; up: Vector3; size: number } | null {
   const islander = emberFolkOf(npc.id);
   if (islander) {
-    const { normal, elevation } = folkSpot(islander, getBuilderRenderMode() === 'game' ? getEarthPoseTime() : 0);
+    const { normal, elevation } = folkSpot(islander, getEarthPoseTime());
     const r = EARTH_RADIUS + elevation + CORE_M * islander.size;
     return {
       at: new Vector3(...earthLocalToWorld(normal.map((v) => v * r) as Vec3)),

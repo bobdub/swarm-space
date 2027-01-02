@@ -34,6 +34,7 @@ import { playerSwingEnergy } from '@/lib/world/swingEnergy';
 import { recordLocalPlacement, removeLocalPlacement, type PlacementRecord } from '@/lib/world/worldPlacementsStore';
 import { placePrefabAtHit } from '@/lib/world/placementController';
 import { gridToWorldPoint } from '@/lib/world/landGrid';
+import { dirToScene, landUnder, pointToScene, worldRadius } from '@/lib/brain/worldGround';
 import { tangentToCell } from '@/lib/world/landPlots';
 import { canBuildAtWorldPoint, canDigAtNormal, worldPointToTangent } from '@/lib/world/landPermissions';
 import { breakRoadBlock, isPavedRoad } from '@/lib/world/roads';
@@ -63,6 +64,8 @@ import { tryCatchNearbyHen, tryTakeNestEgg } from '@/lib/world/henHunting';
 import {
   cutEvolved, evolvedInReach, findEvolved, pickEvolved, scatterEvolved, takeEvolved, type EvolvedBody, type EvolvedWork,
 } from '@/lib/world/evolvedHarvest';
+import { isByEmberIsle } from '@/lib/brain/emberIsle/emberIsleSite';
+import { CROP_YIELD, cropInReach, pickCrop } from '@/lib/brain/emberIsle/cropGrowth';
 import { discoverEvolved } from '@/lib/world/speciesDiscovery';
 import { speciesLabel } from '@/lib/world/speciesNamesStore';
 
@@ -561,6 +564,15 @@ export function resolveNearbyTarget(toolPrefabId: string, selfId?: string): Tool
   };
 }
 
+/** A knife swung near a beast of Ember's Brew catches it (`emberHunting.ts`). True when it did. */
+async function knifeAtEmberAnimal(toolPrefabId: string, selfId?: string): Promise<boolean> {
+  if (!toolPrefabId.startsWith('tool_knife') || !selfId) return false;
+  const body = getBrainPhysics().getBody(selfId);
+  if (!body || !isByEmberIsle(worldPosToLocalNormal(body.pos, getEarthPose()))) return false;
+  // Loaded only there: they know their whole island.
+  return (await import('@/lib/world/emberHunting')).tryCatchEmberAnimal(toolPrefabId, selfId);
+}
+
 /**
  * A knife swung with a shark in reach drives it off (it dives away for a
  * minute; see `sea/sharks.ts`). True when it did.
@@ -610,8 +622,8 @@ function tryWorkEvolved(toolPrefabId: string, selfId?: string): boolean {
   const prefab = getPrefab(toolPrefabId);
   if (!work || !self || !prefab) return false;
   const pose = getEarthPose();
-  const height = Math.hypot(self.pos[0] - pose.center[0], self.pos[1] - pose.center[1], self.pos[2] - pose.center[2]) - EARTH_RADIUS;
-  const { body, spent } = findEvolved(worldPosToLocalNormal(self.pos, pose), height, work);
+  const { world, n, r } = landUnder(self.pos, pose);
+  const { body, spent } = findEvolved(n, r - worldRadius(world), work, world);
   if (!body) {
     if (spent) {
       swingProgress(toolPrefabId, prefab.label, spent === 'bee'
@@ -620,16 +632,15 @@ function tryWorkEvolved(toolPrefabId: string, selfId?: string): boolean {
     }
     return spent !== null;
   }
-  const r = EARTH_RADIUS + body.height + 0.3;
-  const w = quatRotate(pose.spinQuat, [body.n[0] * r, body.n[1] * r, body.n[2] * r]);
-  const point: Vec3 = [pose.center[0] + w[0], pose.center[1] + w[1], pose.center[2] + w[2]];
+  const out = worldRadius(world) + body.height + 0.3;
+  const point = pointToScene([body.n[0] * out, body.n[1] * out, body.n[2] * out], world, pose);
   const cuts = work !== 'gather' && body.kin !== 'chicken';
   // Same land rule as for any tree or hive.
   if (cuts && landBlocks(point, selfId)) return true;
   // Before the body is taken: what is worked is met.
   discoverEvolved(body);
   const name = speciesLabel(body.speciesId);
-  const up = quatRotate(pose.spinQuat, body.n);
+  const up = dirToScene(body.n, world, pose);
   const probe = resolveSwingProbe(point, up, prefab.color, prefab.mass);
   const show = (label: string, ok: boolean, material: ImpactMaterial = 'flora') =>
     emitTargetImpact(point, up, prefab.color, probe.intensity, label, ok, material);
@@ -655,6 +666,29 @@ function tryWorkEvolved(toolPrefabId: string, selfId?: string): boolean {
   return true;
 }
 
+/** A Bucket in the fields of Ember's Brew (`emberIsle/cropGrowth.ts`). False when nothing there is for it. */
+function tryPickCrop(toolPrefabId: string, selfId?: string): boolean {
+  const self = selfId ? getBrainPhysics().getBody(selfId) : undefined;
+  const prefab = getPrefab(toolPrefabId);
+  if (!self || !prefab) return false;
+  const pose = getEarthPose();
+  const height = Math.hypot(self.pos[0] - pose.center[0], self.pos[1] - pose.center[1], self.pos[2] - pose.center[2]) - EARTH_RADIUS;
+  const crop = cropInReach(worldPosToLocalNormal(self.pos, pose), height);
+  if (!crop || (!crop.ripe && resolveNearbyTarget(toolPrefabId, selfId))) return false;
+  const point: Vec3 = [self.pos[0], self.pos[1], self.pos[2]];
+  const up = unitFrom(point);
+  emitTargetImpact(point, up, prefab.color, resolveSwingProbe(point, up, prefab.color, prefab.mass).intensity, crop.ripe ? 'collect' : 'not ripe', crop.ripe, 'flora');
+  if (!crop.ripe) {
+    swingProgress(toolPrefabId, prefab.label, 'This is still growing. Come back when it is ripe.');
+    return true;
+  }
+  pickCrop(crop);
+  const got = CROP_YIELD[crop.kind];
+  recordPlayerHarvest(got.kind, 1);
+  swingSuccess(toolPrefabId, prefab.label, `Picked ${got.name} · +1 ${got.says}.`);
+  return true;
+}
+
 /** The tool for each kin, said when another one was swung at it. */
 const EVOLVED_TOOL: Record<string, string> = {
   mushroom: 'Use a Bucket.',
@@ -673,9 +707,10 @@ function wrongToolForEvolved(toolPrefabId: string, selfId?: string): boolean {
   const work = evolvedWorkOf(toolPrefabId);
   const self = selfId ? getBrainPhysics().getBody(selfId) : undefined;
   if (!work || work === 'other' || !self) return false;
-  const pose = getEarthPose();
-  const height = Math.hypot(self.pos[0] - pose.center[0], self.pos[1] - pose.center[1], self.pos[2] - pose.center[2]) - EARTH_RADIUS;
-  const says = EVOLVED_TOOL[evolvedInReach(worldPosToLocalNormal(self.pos, pose), height) ?? ''];
+  const { world, n, r } = landUnder(self.pos);
+  const kin = evolvedInReach(n, r - worldRadius(world), world);
+  // The pools of the planets take no line yet.
+  const says = world !== 'earth' && (kin === 'fish' || kin === 'shark') ? 'This one is too quick to gather.' : EVOLVED_TOOL[kin ?? ''];
   if (!says) return false;
   swingProgress(toolPrefabId, getPrefab(toolPrefabId)?.label ?? '', says);
   return true;
@@ -729,10 +764,12 @@ export async function applyToolToTarget(toolPrefabId: string, target: ToolTarget
   // A knife swung within reach of a free-range hen catches her, unless it
   // is aimed at something the player built.
   if (target?.kind !== 'placement' && tryCatchNearbyHen(toolPrefabId, selfId)) return true;
+  if (target?.kind !== 'placement' && await knifeAtEmberAnimal(toolPrefabId, selfId)) return true;
   // Standing at a flock's nest with an egg in it: a bucket collects the egg.
   if (target?.kind !== 'placement' && verbFor(toolPrefabId) === 'gather' && tryTakeNestEgg(toolPrefabId, selfId)) return true;
   // Evolved life in reach is worked by the rules of what it most resembles.
   if (target?.kind !== 'placement' && tryWorkEvolved(toolPrefabId, selfId)) return true;
+  if ((!target || target.kind === 'surface' || target.kind === 'shell') && verbFor(toolPrefabId) === 'gather' && tryPickCrop(toolPrefabId, selfId)) return true;
   // A ground or water spot picked earlier only counts while the player is
   // still beside it; walking off leaves it behind (the swing then works on
   // what is in front of them).
@@ -987,7 +1024,7 @@ function chopHive(
   // Shared with every peer: the comb falls and the colony moves house.
   recordNatureEvent('hive-down', block.bodyId, block.anchorPeerId, block.rightOffset, block.forwardOffset, now);
   clearTargetIfBlock(blockId);
-  swingSuccess(toolPrefabId, toolLabel, 'The hive breaks. The bees fly off to build a new one in another tree.');
+  swingSuccess(toolPrefabId, toolLabel, block.meta.look ? 'The hive breaks and the bees fly off. They are back once it is mended, in an hour.' : 'The hive breaks. The bees fly off to build a new one in another tree.');
   return true;
 }
 
@@ -1550,8 +1587,16 @@ export async function swingToolBackIntoWorld(toolPrefabId: string, selfId?: stri
 export async function dropHeldToolOnGround(
   held: { prefabId: string; source: PlacementRecord },
   selfId?: string,
+  /** Metres to the player's right, for what would be hidden straight ahead. */
+  aside = 0,
 ): Promise<PlacementRecord> {
   const spot = pointInFrontOfSelf(selfId, 0.7);
+  const ahead = aside && selfId ? facingForward(getBrainPhysics().getIntent(selfId)) : null;
+  if (spot && ahead) {
+    const u = spot.up;
+    const right = [ahead[1] * u[2] - ahead[2] * u[1], ahead[2] * u[0] - ahead[0] * u[2], ahead[0] * u[1] - ahead[1] * u[0]];
+    for (let i = 0; i < 3; i++) spot.point[i] += right[i] * aside;
+  }
   if (spot) {
     const now = Date.now();
     const handle = placePrefabAtHit({

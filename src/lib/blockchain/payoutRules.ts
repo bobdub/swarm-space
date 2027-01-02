@@ -22,6 +22,7 @@ import { CREATOR_VAULT_CREATOR_SHARE, CREDIT_TO_SWARM_RATIO, type SwarmBlock, ty
 import { standPayoutStands } from "@/lib/world/tradingStand/standPayouts";
 import { STAND_ADDRESS_PREFIX } from "@/lib/world/tradingStand/standTotals";
 import { chestSpendStands, VILLAGE_CHEST_ADDRESS } from "@/lib/world/tradingStand/villageChest";
+import { chestMayEnter, isKitty, kittyPays } from "@/lib/pub/quiz/quizLedger";
 
 export const MARKET_ESCROW_PREFIX = SALE_ESCROW_PREFIX;
 export const PUB_ESCROW_PREFIX = "pub-escrow:";
@@ -260,7 +261,10 @@ export function payoutStands(tx: SwarmTransaction, c: PayoutContext): boolean {
   if (tx.from === COMMUNITY_POOL) return marketVaultPayoutStands(tx, c);
   if (tx.from.startsWith(CREATOR_VAULT_PREFIX)) return creatorVaultPayoutStands(tx, c);
   if (tx.from.startsWith(MARKET_ESCROW_PREFIX)) return saleEscrowPayoutStands(tx, c);
+  if (isKitty(tx.from)) return kittyPays(tx, c);
   if (tx.from.startsWith(PUB_ESCROW_PREFIX)) return pubPayoutStands(tx, c);
+  // Which villager may enter, and when, is checked with every other quiz entry (`kittyTakes`).
+  if (tx.from === VILLAGE_CHEST_ADDRESS && isKitty(tx.to)) return chestMayEnter(tx, c.balance);
   if (tx.from === VILLAGE_CHEST_ADDRESS && tx.to === COMMUNITY_POOL) return chestSpendStands(tx, c);
   if (tx.from.startsWith(STAND_ADDRESS_PREFIX)) return standPayoutStands(tx, c);
   return false;

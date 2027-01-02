@@ -17,6 +17,7 @@
  *   8. The 5% mining tax mints empty coins into the pool (graveyard throttle)
  */
 
+import { assertNotCitizenCoin, isCitizenCoin } from "@/lib/agents/citizenship/boundCoin";
 import { networkIso } from "@/lib/time/networkStamp";
 import { getAll, put } from "../store";
 import { validateMineHealth } from "./mineHealthValidator";
@@ -47,7 +48,7 @@ function shuffle<T>(arr: T[]): T[] {
 async function getPoolCoins(): Promise<SwarmCoin[]> {
   const all = await getAll<SwarmCoin>("swarmCoins");
   // Media coins are Sync Vault containers — never usable as fungible wrappers.
-  return all.filter((c) => c.status === "pool" && c.kind !== "media");
+  return all.filter((c) => c.status === "pool" && c.kind !== "media" && !isCitizenCoin(c));
 }
 
 async function saveCoin(coin: SwarmCoin): Promise<void> {
@@ -216,6 +217,7 @@ export async function extractTokensFromCoin(
   const coin = all.find((c) => c.coinId === coinId);
 
   if (!coin) throw new Error(`Coin ${coinId} not found`);
+  assertNotCitizenCoin(coin);
   if (coin.ownerId !== userId) throw new Error("You do not own this coin");
   if (coin.wrappedTokens.length === 0) throw new Error("Coin contains no wrapped tokens");
 
@@ -311,7 +313,7 @@ export async function getUserWalletCoins(userId: string): Promise<SwarmCoin[]> {
   // Vault-locked coins live under a vault address and are never part of
   // the spendable wallet set.
   return all.filter(
-    (c) => c.ownerId === userId && c.status === "wallet" && !c.locked && c.kind !== "media",
+    (c) => c.ownerId === userId && c.status === "wallet" && !c.locked && !isCitizenCoin(c) && c.kind !== "media",
   );
 }
 

@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest';
-import { setEarthPoseTime, getEarthPose, spawnOnEarth, EARTH_ORBIT_PERIOD } from '../earth';
+import { setEarthPoseTime, getEarthPose, spawnOnEarth, followTraveller } from '../earth';
 import { UqrcPhysics, AVATAR_WALK_SPEED_MPS, PHYSICS_HZ, WORLD_SIZE } from '../uqrcPhysics';
 import { createField3D, step3D, FIELD3D_N, type Field3D } from '../../uqrc/field3D';
 import { initLavaMantle, updateLavaMantlePin, lavaMantleReassertDue } from '../lavaMantle';
@@ -54,11 +54,12 @@ describe('UQRC hotspot regressions', () => {
     const saved = new UqrcPhysics();
     tickOf(saved);
     const snap = saved.snapshot();
-    setEarthPoseTime(EARTH_ORBIT_PERIOD / 8);
+    followTraveller([0, 0, 26_000]);
     const fresh = new UqrcPhysics();
     const restored = new UqrcPhysics();
     restored.restore(snap);
     initLavaMantle(restored.getField());
+    followTraveller([0, 0, 0]);
     expect(maskCount(restored.getField())).toBe(maskCount(fresh.getField()));
     // The evolved field values still come back wherever no live pin re-seeds them.
     const f = restored.getField();

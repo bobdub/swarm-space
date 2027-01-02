@@ -3,9 +3,8 @@
  * tone modulated by UQRC field dynamics, instead of pinning every element
  * to a static hex.
  *
- * SCAFFOLD STAGE — pure function. Real call-sites (ElementChip,
- * ElementsVisual) opt-in by replacing `entry.color` with
- * `fieldColor(symbol, q)` once the field tick is wired.
+ * Pure function. The Lab's paint takes its glow from it
+ * (`pigmentMixer.ts`); other views can opt in the same way.
  *
  * Mapping:
  *   • Hue       — base CPK hue.
@@ -15,7 +14,7 @@
  */
 import { ELEMENT_COLORS } from '@/lib/virtualHub/compoundCatalog';
 
-function hexToRgb(hex: string): [number, number, number] {
+export function hexToRgb(hex: string): [number, number, number] {
   const h = hex.replace('#', '');
   return [
     parseInt(h.slice(0, 2), 16),
@@ -24,7 +23,7 @@ function hexToRgb(hex: string): [number, number, number] {
   ];
 }
 
-function rgbToHsv(r: number, g: number, b: number): [number, number, number] {
+export function rgbToHsv(r: number, g: number, b: number): [number, number, number] {
   r /= 255; g /= 255; b /= 255;
   const max = Math.max(r, g, b), min = Math.min(r, g, b);
   const d = max - min;
@@ -42,7 +41,7 @@ function rgbToHsv(r: number, g: number, b: number): [number, number, number] {
   return [h, s, max];
 }
 
-function hsvToHex(h: number, s: number, v: number): string {
+export function hsvToHex(h: number, s: number, v: number): string {
   const c = v * s;
   const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
   const m = v - c;

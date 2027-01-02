@@ -5,7 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
-  BODY_CENTER_HEIGHT, BODY_SHELL_RADIUS, EARTH_ORBIT_PERIOD, EARTH_RADIUS, beginEarthFrame, earthLocalToWorld, endEarthFrame,
+  BODY_CENTER_HEIGHT, BODY_SHELL_RADIUS, GAME_DAY_SECONDS, EARTH_RADIUS, beginEarthFrame, earthLocalToWorld, endEarthFrame,
   getEarthPose, setEarthPoseTime, type Vec3,
 } from '@/lib/brain/earth';
 import { groundElevationAt } from '@/lib/brain/groundHeight';
@@ -150,7 +150,7 @@ describe('depth stages', () => {
 describe('standing in a hole', () => {
   afterEach(() => { endEarthFrame(); setEarthPoseTime(null); });
 
-  const TIMES = [0, 1, 2, 3].map((i) => 30_000_000 + (i * EARTH_ORBIT_PERIOD) / 4);
+  const TIMES = [0, 1, 2, 3].map((i) => 30_000_000 + (i * GAME_DAY_SECONDS) / 4);
 
   it.each(TIMES)('falls to the floor, is held by the walls and climbs out (clock %d)', (T0) => {
     const spot = HOME();

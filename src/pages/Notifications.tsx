@@ -1,4 +1,5 @@
 import { TopNavigationBar } from "@/components/TopNavigationBar";
+import { coalesced } from "@/lib/utils/coalesced";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Bell, Heart, MessageCircle, User as UserIcon, Check, AtSign, Users, ShieldCheck, Coins, Award, Wallet, Info, EyeOff, Gift, Volume2, VolumeX } from "lucide-react";
@@ -77,10 +78,11 @@ const Notifications = () => {
   }, []);
 
   useEffect(() => {
-    void loadNotifications();
+    const load = coalesced("notifications page", loadNotifications);
+    void load();
 
     const handleUpdate = () => {
-      void loadNotifications();
+      void load();
     };
 
     window.addEventListener("notifications-updated", handleUpdate);

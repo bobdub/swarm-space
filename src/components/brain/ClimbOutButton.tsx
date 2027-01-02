@@ -3,11 +3,11 @@ import { GameAction } from '@/components/brain/hud/ActionDock';
 import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
 import { facingForward } from '@/lib/brain/facing';
 
-/** Shown while the player is down a dug hole: puts them back on the ground behind where they look. */
+/** Shown while the player is down a dug hole, on any world, or beside the wall of a wide one: puts them back on the ground behind where they look. */
 export function ClimbOutButton({ selfId }: { selfId: string }) {
   const [down, setDown] = useState(false);
   useEffect(() => {
-    const poll = () => setDown(getBrainPhysics().pitOf(selfId) !== null);
+    const poll = () => setDown(getBrainPhysics().wallsRound(selfId) !== null);
     poll();
     const id = window.setInterval(poll, 200);
     return () => window.clearInterval(id);

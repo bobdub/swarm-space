@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type FormEvent } from 'react';
 import { Loader2 } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
+import { AcceptCitizenship, Graduated } from '@/components/agents/AcceptCitizenship';
 import { BotPageEditor, type BotPage } from '@/components/hotbox/BotPageEditor';
 import { BotTasks } from '@/components/hotbox/BotTasks';
 import { TopNavigationBar } from '@/components/TopNavigationBar';
@@ -15,9 +16,12 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuthReady } from '@/hooks/useAuthReady';
+import { useCitizenGate } from '@/hooks/useCitizenGate';
 import { AgentClient, ENDED, type AgentResult, type AgentStatus } from '@/lib/agents/agentClient';
 import { parseAgentInvite, type AgentInvite } from '@/lib/agents/agentInvite';
 import { agentTab } from '@/lib/agents/agentTab';
+import { entityOrigin } from '@/lib/agents/citizenship/gateState';
+import { acceptCitizenship, type OfferSeen } from '@/lib/agents/citizenship/handoff';
 import { hotBoxMesh } from '@/lib/hotbox/hotboxMesh';
 import type { BotTask, Changes } from '@/lib/hotbox/hotboxWire';
 import { getBrainInviteState, retryBrainInvite, subscribeBrainInvite } from '@/lib/p2p/brainInvite';
@@ -46,7 +50,21 @@ const HELP = {
   doneTask: "await agent.doneTask(pageId, taskId, 'What I did') tells your caretaker a task is done",
   readPage: 'await agent.readPage(id) gives { page: { title, html, css, js }, version }',
   writePage: "await agent.writePage(id, { html }, 'What I changed') saves the parts given over what you last read",
+  citizenship: 'await agent.citizenship() gives the offer your caretaker made you to become a citizen of your own, with the ten rules you would promise; null without one',
+  acceptCitizenship: "await agent.acceptCitizenship({ name, password }) promises them. It makes your own key and account in this browser, locked with a password only you should know",
 };
+
+const offered = async (client: AgentClient): Promise<AgentResult> => client.call({ op: 'citizenship' });
+
+async function accept(client: AgentClient, { name = '', password = '' }: { name?: string; password?: string } = {}): Promise<AgentResult> {
+  const got = await offered(client);
+  if (!got.ok) return got;
+  const offer = got.offer as OfferSeen | null;
+  if (!offer) return { ok: false, reason: 'not-found', message: 'Your caretaker has not offered you citizenship.' };
+  try { return { ok: true, record: await acceptCitizenship(client, offer, { name: name || offer.name, password }) }; } catch (error) {
+    return { ok: false, reason: 'failed', message: error instanceof Error ? error.message : 'That did not work. Try again.' };
+  }
+}
 
 const api = (client: AgentClient) => ({
   help: HELP,
@@ -69,6 +87,8 @@ const api = (client: AgentClient) => ({
   doneTask: (id: string, task: string, note?: string) => client.doneTask(id, task, note),
   readPage: (id: string) => client.readPage(id),
   writePage: (id: string, changes: Changes, note?: string) => client.writePage(id, changes, note),
+  citizenship: () => offered(client),
+  acceptCitizenship: (as: { name?: string; password?: string }) => accept(client, as),
 });
 
 export default function Agent() {
@@ -76,7 +96,11 @@ export default function Agent() {
   const { user, isReady } = useAuthReady();
   const invite = useMemo(() => parseAgentInvite(pathname, hash), [pathname, hash]);
   const tab = agentTab();
-  const problem = !invite ? ["This link isn't complete", 'Ask your caretaker to copy it again. Everything after the # belongs to it.']
+  /** The account this browser made for the entity the bot is becoming. */
+  const entity = user && invite && entityOrigin(user.id)?.formerBotId === invite.botId ? user : null;
+  const gate = useCitizenGate(user?.id);
+  const grown = !!entity && (gate?.standing === 'open' || gate?.standing === 'behind' || gate?.standing === 'retired');
+  const problem = grown ? null : !invite ? ["This link isn't complete", 'Ask your caretaker to copy it again. Everything after the # belongs to it.']
     : invite.hostPeerId === `peer-${loadOrCreateNodeId()}` ? ["This is your bot's link", 'Paste the invite to your bot. It opens the link in its own browser.']
       : user && canUseMemberFeatures(user) ? ['Somebody is signed in here', "This link is for a bot, in a browser profile with no account. Your bot has to open it in one of its own."]
         // The bot's peer id is taken when the page loads, so moving here inside the app is too late.
@@ -94,13 +118,14 @@ export default function Agent() {
             {problem[0].startsWith('Reload') && <Button type="button" size="sm" onClick={() => window.location.reload()}>Reload</Button>}
           </div>
         )}
-        {!problem && tab && isReady && <AgentHome invite={tab} guest={!!user} />}
+        {grown && <Graduated name={entity.displayName || entity.username} />}
+        {!problem && !grown && tab && isReady && <AgentHome invite={tab} guest={!!user} made={!!entity} />}
       </main>
     </div>
   );
 }
 
-function AgentHome({ invite, guest }: { invite: AgentInvite; guest: boolean }) {
+function AgentHome({ invite, guest, made }: { invite: AgentInvite; guest: boolean; made: boolean }) {
   const [client, setClient] = useState<AgentClient | null>(null);
 
   // The mesh needs somebody to be, and the bot's own name is its caretaker's to use.
@@ -119,7 +144,7 @@ function AgentHome({ invite, guest }: { invite: AgentInvite; guest: boolean }) {
     };
   }, [invite]);
 
-  return client && <Desk client={client} />;
+  return client && <Desk client={client} made={made} />;
 }
 
 const PLAIN: Partial<Record<AgentStatus, string>> = {
@@ -127,7 +152,7 @@ const PLAIN: Partial<Record<AgentStatus, string>> = {
   unknown: "Your caretaker's browser doesn't know this link. They may be signed out there, or have removed you. Keep this page open if it should work.",
 };
 
-function Desk({ client }: { client: AgentClient }) {
+function Desk({ client, made }: { client: AgentClient; made: boolean }) {
   const status = useSyncExternalStore(client.subscribe, client.getStatus);
   const call = useSyncExternalStore(subscribeBrainInvite, getBrainInviteState);
   /** Once paired, the work stays on screen through a lost connection. */
@@ -146,6 +171,7 @@ function Desk({ client }: { client: AgentClient }) {
         {closed}
       </p>
       {status === 'confirm' && <Confirm client={client} />}
+      {everPaired && !closed && <AcceptCitizenship client={client} online={status === 'paired'} made={made} />}
       {everPaired && !closed && <Work client={client} online={status === 'paired'} />}
       <details className="text-sm text-foreground/70">
         <summary className="cursor-pointer">From a script</summary>

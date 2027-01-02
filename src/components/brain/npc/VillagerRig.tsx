@@ -6,7 +6,9 @@
  * (`lib/brain/npc/rig`): speed over the ground, what it is doing, what it
  * holds and who stands near.
  *
- * Read-only: it moves no block and writes no store.
+ * Read-only: it moves no block and writes no store. A villager's steps come
+ * from the registry, never through React: `npc` here is as it was when last
+ * rendered, which is only when what it holds or looks like changes.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
@@ -14,9 +16,10 @@ import * as THREE from 'three';
 import { blockOffsetInFrame } from '@/lib/brain/blockFrame';
 import { getBuilderBlockEngine } from '@/lib/brain/builderBlockEngine';
 import { getEarthPoseTime } from '@/lib/brain/earth';
-import { listNpcs } from '@/lib/brain/npc/npcRegistry';
+import { getNpc, listNpcs, subscribeNpc } from '@/lib/brain/npc/npcRegistry';
 import { hash01 } from '@/lib/brain/npc/npcIdentity';
 import { toolKindOf } from '@/lib/brain/npc/npcTools';
+import { NpcUnicycle, wheelFor, type NpcWheel } from './NpcUnicycle';
 import { npcWalkSpeed } from '@/lib/brain/npc/npcTickScheduler';
 import type { Npc } from '@/lib/brain/npc/npcTypes';
 import { planKey, villagerPlan, type BodyPlan } from '@/lib/brain/npc/rig/bodyPlan';
@@ -58,9 +61,11 @@ interface Props {
   animated: boolean;
   inHand: string | null;
   drinkId: string | null;
+  /** It has a unicycle and can use it here. */
+  rides: boolean;
 }
 
-export function VillagerRig({ npc, animated, inHand, drinkId }: Props) {
+export function VillagerRig({ npc, animated, inHand, drinkId, rides }: Props) {
   const key = planKey(npc);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the key holds everything the plan depends on
   const plan = useMemo(() => villagerPlan(npc), [key]);
@@ -69,7 +74,7 @@ export function VillagerRig({ npc, animated, inHand, drinkId }: Props) {
   const held = drinkId ? <HeldGlass drinkId={drinkId} /> : inHand ? <HeldToolMesh prefabId={inHand} /> : null;
   const upright = drinkId !== null || (inHand !== null && hangsUpright(inHand));
   const Body = animated ? MovingBody : StillBody;
-  return <Body npc={npc} plan={plan} geometry={geometry} upright={upright} tool={inHand} drink={drinkId !== null}>{held}</Body>;
+  return <Body npc={npc} plan={plan} geometry={geometry} upright={upright} tool={inHand} drink={drinkId !== null} rides={rides}>{held}</Body>;
 }
 
 interface BodyProps {
@@ -80,27 +85,44 @@ interface BodyProps {
   upright: boolean;
   tool: string | null;
   drink: boolean;
+  rides: boolean;
   children: React.ReactNode;
 }
 
-function StillBody({ npc, plan, geometry, upright, children }: BodyProps) {
+function StillBody({ npc, plan, geometry, upright, rides, children }: BodyProps) {
   const group = useRef<THREE.Group>(null);
+  const wheel = useRef<NpcWheel>(null);
+  const { size, ride } = useMemo(() => wheelFor(plan), [plan]);
   const last = useRef({ tx: npc.tx, tz: npc.tz });
+  const { id } = npc;
   useLayoutEffect(() => {
-    const dx = npc.tx - last.current.tx;
-    const dz = npc.tz - last.current.tz;
-    last.current = { tx: npc.tx, tz: npc.tz };
-    if (Math.hypot(dx, dz) > 0.02) group.current?.rotation.set(0, headingOf(dx, dz), 0);
-  }, [npc.tx, npc.tz]);
+    const stand = ({ tx, tz }: { tx: number; tz: number }) => {
+      const dx = tx - last.current.tx;
+      const dz = tz - last.current.tz;
+      last.current = { tx, tz };
+      const g = group.current;
+      if (!g) return;
+      const metres = Math.hypot(dx, dz);
+      const moving = metres > 0.02;
+      if (moving) g.rotation.set(0, headingOf(dx, dz), 0);
+      g.position.y = (rides && moving ? ride.hipY - plan.hipY : 0) - CORE_UP;
+      wheel.current?.set(moving, g.rotation.y, metres);
+    };
+    stand(getNpc(id) ?? last.current);
+    return subscribeNpc(id, stand);
+  }, [id, rides, ride, plan]);
   const grip = useMemo(() => {
     const i = plan.limbs.findIndex((l) => l.kind === 'arm' && l.side === -1);
     return gripAt(plan).add(new THREE.Vector3(...restJoints(plan)[limbJoint(i) + 2].at));
   }, [plan]);
   return (
-    <group ref={group} position={[0, -CORE_UP, 0]} rotation={[0, hash01(npc.id) * Math.PI * 2, 0]}>
-      <mesh geometry={geometry} material={stillMaterial} castShadow />
-      <group position={grip} quaternion={upright ? undefined : ACROSS}>{children}</group>
-    </group>
+    <>
+      <group ref={group} position={[0, -CORE_UP, 0]} rotation={[0, hash01(npc.id) * Math.PI * 2, 0]}>
+        <mesh geometry={geometry} material={stillMaterial} castShadow />
+        <group position={grip} quaternion={upright ? undefined : ACROSS}>{children}</group>
+      </group>
+      {rides && <group position={[0, -CORE_UP, 0]}><NpcUnicycle ref={wheel} size={size} /></group>}
+    </>
   );
 }
 
@@ -127,8 +149,11 @@ const camera = new THREE.Vector3();
 const place = new THREE.Vector3();
 const scale = new THREE.Vector3();
 
-function MovingBody({ npc, plan, geometry, upright, tool, drink, children }: BodyProps) {
+function MovingBody({ npc: rendered, plan, geometry, upright, tool, drink, rides, children }: BodyProps) {
   const group = useRef<THREE.Group>(null);
+  const wheelAt = useRef<THREE.Group>(null);
+  const wheel = useRef<NpcWheel>(null);
+  const { size, ride } = useMemo(() => wheelFor(plan), [plan]);
   const prop = useRef<THREE.Group>(null);
   const engine = useMemo(() => getBuilderBlockEngine(), []);
   const { mesh, bones } = useMemo(() => makeSkinned(plan, geometry), [plan, geometry]);
@@ -139,16 +164,17 @@ function MovingBody({ npc, plan, geometry, upright, tool, drink, children }: Bod
     return { bone: bones[limbJoint(i) + 2], grip: gripAt(plan) };
   }, [plan, bones]);
 
-  const speed = npcWalkSpeed(npc);
+  const speed = npcWalkSpeed(rendered);
   const walk = useMemo(() => ({ speed, stride: solveGait(plan, speed).stride }), [plan, speed]);
 
   const self = useRef<ReturnType<typeof firstState> | null>(null);
-  self.current ??= firstState(npc);
+  self.current ??= firstState(rendered);
 
   useFrame((state, delta) => {
     const s = self.current;
     const g = group.current;
     if (!s || !g) return;
+    const npc = getNpc(rendered.id) ?? rendered;
     const dt = Math.min(0.1, delta);
     const now = state.clock.elapsedTime;
     const seconds = getEarthPoseTime();
@@ -173,6 +199,7 @@ function MovingBody({ npc, plan, geometry, upright, tool, drink, children }: Bod
     s.mix = Math.min(1, s.mix + dt / ACT_BLEND_S);
 
     const m = s.motion;
+    const was = { tx: m.tx, tz: m.tz };
     stepMotion(m, npc, now, Math.min(0.5, delta), s.face, (speed) => solveGait(plan, speed).stride, sharedStride(walk.speed, walk.stride, seconds));
     g.rotation.y = m.heading;
     // The block is already on the newest spot: stand back from it by what is left to walk.
@@ -188,6 +215,11 @@ function MovingBody({ npc, plan, geometry, upright, tool, drink, children }: Bod
     } else {
       g.position.set(0, -CORE_UP, 0);
     }
+    const riding = rides && m.move > 0.3;
+    s.riding += ((riding ? 1 : 0) - s.riding) * ease(8, dt);
+    if (s.riding < 0.001) s.riding = 0;
+    wheelAt.current?.position.copy(g.position);
+    wheel.current?.set(riding, m.heading, Math.min(1, Math.hypot(m.tx - was.tx, m.tz - was.tz)));
 
     const away = camera.setFromMatrixPosition(state.camera.matrixWorld).distanceTo(place.setFromMatrixPosition(g.matrixWorld));
     s.frame += 1;
@@ -210,6 +242,7 @@ function MovingBody({ npc, plan, geometry, upright, tool, drink, children }: Bod
     poseBody(pose, plan, {
       speed: m.speed, phase: m.phase, move: m.move, now: s.now, before: s.before, mix: s.mix,
       seconds: clock, lookYaw: s.yaw, lookPitch: s.pitch,
+      ride: { ...ride, on: s.riding, angle: wheel.current?.angle ?? 0 },
     });
     bones[HIPS].position.copy(pose.hips);
     pose.turns.forEach((turn, i) => bones[i].quaternion.copy(turn));
@@ -225,10 +258,13 @@ function MovingBody({ npc, plan, geometry, upright, tool, drink, children }: Bod
   });
 
   return (
-    <group ref={group} position={[0, -CORE_UP, 0]}>
-      <primitive object={mesh} />
-      <group ref={prop}>{children}</group>
-    </group>
+    <>
+      <group ref={group} position={[0, -CORE_UP, 0]}>
+        <primitive object={mesh} />
+        <group ref={prop}>{children}</group>
+      </group>
+      {rides && <group ref={wheelAt} position={[0, -CORE_UP, 0]}><NpcUnicycle ref={wheel} size={size} /></group>}
+    </>
   );
 }
 
@@ -247,6 +283,8 @@ function firstState(npc: Npc) {
     mix: 1,
     yaw: 0,
     pitch: 0,
+    /** 0 on foot, 1 on its unicycle. */
+    riding: 0,
   };
 }
 
@@ -255,7 +293,7 @@ function nearestOther(npc: Npc): { tx: number; tz: number; eyes: number } | null
   let best: Npc | null = null;
   let bestD = HEED_M;
   for (const other of listNpcs()) {
-    if (other.id === npc.id || Math.abs((other.up ?? 0) - (npc.up ?? 0)) > 1.5) continue;
+    if (other.id === npc.id || other.face !== npc.face || Math.abs((other.up ?? 0) - (npc.up ?? 0)) > 1.5) continue;
     const d = Math.hypot(other.tx - npc.tx, other.tz - npc.tz);
     if (d < bestD) { bestD = d; best = other; }
   }

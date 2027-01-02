@@ -13,6 +13,7 @@
  *     `wrappedChemicals` payload (so it carries across projects).
  *   - cancelCraft refunds deposited atoms to the global inventory.
  */
+import { assertNotCitizenCoin, isCitizenCoin } from '@/lib/agents/citizenship/boundCoin';
 import { networkScoped } from "@/lib/blockchain/network";
 import { getAll, put } from '@/lib/store';
 import type { SwarmCoin } from '@/lib/blockchain/types';
@@ -203,7 +204,7 @@ export async function listAllCoins(): Promise<SwarmCoin[]> {
 export async function listCraftableCoins(userId: string): Promise<SwarmCoin[]> {
   const all = await listAllCoins();
   return all.filter((c) => {
-    if (c.kind === "media") return false;
+    if (c.kind === "media" || isCitizenCoin(c)) return false;
     const ownedByUserOrPool = c.ownerId === userId || c.status === 'pool';
     const unsealed = !c.fillState || c.fillState === 'pool' || c.fillState === 'bound' || c.fillState === 'filling';
     return ownedByUserOrPool && unsealed;
@@ -212,7 +213,7 @@ export async function listCraftableCoins(userId: string): Promise<SwarmCoin[]> {
 
 export async function listSealedUserCoins(userId: string): Promise<SwarmCoin[]> {
   const all = await listAllCoins();
-  return all.filter((c) => c.kind !== 'media' && c.ownerId === userId && (c.fillState === 'sealed' || (c.fillState === undefined && c.status === 'wallet')));
+  return all.filter((c) => c.kind !== 'media' && !isCitizenCoin(c) && c.ownerId === userId && (c.fillState === 'sealed' || (c.fillState === undefined && c.status === 'wallet')));
 }
 
 // ── Public API ──────────────────────────────────────────────────────────
@@ -360,6 +361,7 @@ export async function finalizeCraft(coinId: string, userId: string): Promise<Swa
   const all = await listAllCoins();
   const coin = all.find((c) => c.coinId === coinId);
   if (!coin) throw new Error('Coin not found');
+  assertNotCitizenCoin(coin);
 
   const wrappedChemicals = Object.entries(cur.contents)
     .filter(([, n]) => n > 0)
@@ -409,6 +411,7 @@ export async function smeltCoin(coinId: string, projectId: string): Promise<void
   const all = await listAllCoins();
   const coin = all.find((c) => c.coinId === coinId);
   if (!coin) throw new Error('Coin not found');
+  assertNotCitizenCoin(coin);
   if (coin.fillState && coin.fillState !== 'sealed') throw new Error('Only sealed coins can be smelted');
 
   const parts = (coin.wrappedChemicals ?? []).flatMap((p) => {

@@ -1,10 +1,13 @@
 #!/bin/bash
-# The Update Manager: newer versions of SwarmOS itself, of Swarm Browser and of the programs added with the Software Manager.
-# The browser is installed by install-browser, which takes only a newer one from the list we signed. SwarmOS is fetched
-# by install-system under the same rule, and put in place when it starts the next time (swarmos_update in data.sh).
+# The Update Manager: newer versions of SwarmOS, of Swarm Browser and our apps, and of the programs added with the Software
+# Manager. SwarmOS's own desktop (os/apps/system), our apps and the browser are small, and install-updates installs them
+# at once, taking only what is newer and in a list we signed. The system underneath is a whole image: it is fetched by
+# install-system under the same rule, and put in place when SwarmOS starts the next time (swarmos_update in data.sh).
+# It is newer only now and then, when something changed that the small updates can't carry.
 set -uo pipefail
 downloads=https://github.com/bobdub/swarm-space/releases/download/swarm-browser
 system_from=$(cat /usr/share/swarmos/system-from)
+apps_from=${system_from%/*}/swarm-apps
 # On an ARM computer both come from files of their own: the list of the newest SwarmOS for ARM, and the browser for ARM
 # (verify-system, verify-browser).
 arch=$(dpkg --print-architecture)
@@ -16,18 +19,23 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 . /usr/lib/swarmos/dialogs.sh
 
-# What is there: the browser's newest version in $work/browser, in $work/system the newest SwarmOS with its size, and in
-# $work/programs what has a newer version among the added programs and the parts they run on, which Flathub updates on
-# their own.
+# What is there: the browser's newest version in $work/browser, the desktop of SwarmOS and our apps in $work/apps, the
+# newest system underneath with its size in $work/system, and in $work/programs what has a newer version among the added
+# programs and the parts they run on, which Flathub updates on their own.
 look() {
   uqrc fire update.check 2> /dev/null || :
-  rm -f "$work/browser" "$work/programs" "$work/unanswered" "$work/system" "$work/system-unanswered"
+  rm -f "$work/browser" "$work/programs" "$work/unanswered" "$work/system" "$work/system-unanswered" "$work/apps" "$work/apps-unanswered"
   echo "Asking for the newest SwarmOS"
   if curl -fsSL --retry 2 --max-time 60 -o "$work/swarmos.json" "$system_from/swarmos$suffix.json"; then
     /usr/lib/swarmos/verify-system "$work/swarmos.json" /usr/share/swarmos/signing-key.pem | head -n 1 > "$work/system"
     [ -s "$work/system" ] || rm -f "$work/system"
   else
     : > "$work/system-unanswered"
+  fi
+  if curl -fsSL --retry 2 --max-time 60 -o "$work/swarm-apps.json" "$apps_from/swarm-apps.json"; then
+    /usr/lib/swarmos/verify-apps "$work/swarm-apps.json" /usr/share/swarmos/signing-key.pem > "$work/apps" || rm -f "$work/apps"
+  else
+    : > "$work/apps-unanswered"
   fi
   echo "Asking for the newest Swarm Browser"
   if curl -fsSL --retry 2 --max-time 60 -o "$work/swarm-browser-desktop.json" "$downloads/swarm-browser-desktop.json"; then
@@ -41,20 +49,30 @@ look() {
   fi
 }
 
-update_browser() {
-  local version=$1 kept=$HOME/.cache/swarmos
-  mkdir -p "$kept"
-  cp "$work/swarm-browser-desktop.json" "$kept/"
-  busy "Fetching Swarm Browser $version…" curl -fL --retry 2 -o "$kept/Swarm-Browser.deb" "$downloads/Swarm-Browser$suffix.deb" &&
-    busy "Installing Swarm Browser $version…" /usr/bin/pkexec /usr/lib/swarmos/install-browser "$kept/Swarm-Browser.deb"
-  local done=$?
-  rm -f "$kept/Swarm-Browser.deb" "$kept/swarm-browser-desktop.json"
-  if [ $done -eq 0 ]; then
-    tell dialog-information "Swarm Browser $version is installed. You get it when the browser is opened the next time: close its windows, then open it again."
-  else
-    failed "Swarm Browser $version could not be installed. The one you have stays as it is.
+installed() { dpkg-query -W -f '${Version}' "$1" 2> /dev/null; }
 
-$(tail -n 3 "$work/said")"
+# SwarmOS's desktop, our apps and the browser, in one go. install-updates asks for them itself.
+update_ours() {
+  local before desktop browser words done
+  before=$(installed swarm-system) browser=$(installed swarm-browser)
+  busy "Installing the updates. A copy of your settings and SWARM account is kept first…" /usr/bin/pkexec /usr/lib/swarmos/install-updates
+  done=$?
+  desktop=$(installed swarm-system)
+  if [ $done -ne 0 ]; then
+    failed "Not every update could be installed. What you have goes on working.
+
+$(tail -n 4 "$work/said")"
+  fi
+  words=
+  [ "$browser" = "$(installed swarm-browser)" ] || words="
+
+You get the new Swarm Browser when it is opened the next time."
+  if [ "$desktop" != "$before" ]; then
+    window --fixed --image=dialog-question --button="Later:1" --button="Restart now:0" --text="$(words "SwarmOS is updated. It is all in use after a restart, which takes no longer than usual.
+
+Restart now? Save your work first.")" && [ -z "$system_do" ] && exec systemctl reboot
+  elif [ $done -eq 0 ]; then
+    tell dialog-information "The updates are installed.$words"
   fi
 }
 
@@ -96,10 +114,10 @@ while :; do
   here=$(dpkg-query -W -f '${Version}' swarm-browser 2> /dev/null)
   newest=$(cat "$work/browser" 2> /dev/null)
   count=$(grep -c . "$work/programs" 2> /dev/null)
-  ready=
+  ready='' ours=
   if [ -e "$work/unanswered" ]; then browser="Nobody answered. Is the network connected?"
   elif [ -z "$newest" ]; then browser="The answer does not carry our signature, so it is left alone"
-  elif dpkg --compare-versions "$newest" gt "${here:-0}"; then browser="$newest is ready"; ready=1
+  elif dpkg --compare-versions "$newest" gt "${here:-0}"; then browser="$newest is ready"; ready=1; ours=1
   else browser="This is the newest"; fi
   if ! flatpak list --user --app --columns=application 2> /dev/null | grep -q .; then programs="None added"
   elif [ ! -e "$work/programs" ]; then programs="Flathub did not answer"
@@ -107,29 +125,48 @@ while :; do
   else programs="All are the newest"; fi
   system_here=$(. /etc/os-release; echo "${VERSION_ID:-}")
   system_newest= system_do=
+  # The desktop and our apps. One that needs a newer system waits for it.
+  desktop_here=$(installed swarm-system) desktop= rows=()
+  while IFS=$'\t' read -r package version _ name needs; do
+    [ -n "$package" ] || continue
+    is=$(installed "$package")
+    if ! dpkg --compare-versions "$version" gt "${is:-0}"; then news="This is the newest"
+    elif [ "$needs" != - ] && dpkg --compare-versions "$needs" gt "${system_here:-0}"; then news="$version comes after the newer system"
+    else news="$version is ready"; ready=1; ours=1; fi
+    if [ "$package" = swarm-system ]; then desktop=$news; else rows+=("$name" "${is:-new}" "$news"); fi
+  done < <(cat "$work/apps" 2> /dev/null)
+  if [ -e "$work/apps-unanswered" ]; then desktop="Nobody answered. Is the network connected?"
+  elif [ ! -e "$work/apps" ]; then desktop="The answer does not carry our signature, so it is left alone"; fi
+  # Its last update did not start, and the one before it is in place (parts-guard).
+  if read -r _ _ before 2> /dev/null < /var/lib/swarmos/parts/put-back; then
+    desktop_here=${before/#-/}
+    [ "$desktop" != "This is the newest" ] || desktop="The last update did not start, so it was taken back"
+  fi
   [ ! -e "$work/system" ] || read -r system_newest system_bytes _ < "$work/system"
   if [ -e "$work/system-unanswered" ]; then system="Nobody answered. Is the network connected?"
   elif [ -z "$system_newest" ]; then system="The answer does not carry our signature, so it is left alone"
   elif ! dpkg --compare-versions "$system_newest" gt "${system_here:-0}"; then system="This is the newest"
   elif [ "$(cut -d' ' -f1 /var/lib/swarmos/system/ready 2> /dev/null)" = "$system_newest" ]; then system="$system_newest is fetched. Restart to put it in place"; system_do=restart; ready=1
   elif [ ! -s /run/swarmos-part ]; then system="$system_newest is there, but there is nowhere to keep it"
-  else system="$system_newest is ready"; system_do=fetch; ready=1; fi
+  else system="$system_newest is ready: $((system_bytes / 1000000)) MB"; system_do=fetch; ready=1; fi
   if [ -n "$ready" ]; then buttons=(--button="Close:1" --button="Look again:2" --button="Update:0"); else buttons=(--button="Look again:2" --button="Close:1"); fi
-  about="A newer SwarmOS is fetched here too, and put in place when it starts the next time. Your account stays."
+  about="Updates of SwarmOS are small. Only now and then the system underneath is newer too: that one is large, and is put in place when SwarmOS starts the next time. Your account stays."
   # Not the SWARM account is missing then, but the place on the drive. warn-unsaved knows why, and what helps.
   if [ ! -s /run/swarmos-part ]; then
-    about="<b>SwarmOS saves nothing this time</b>, so it can't update itself. This is about the drive, not your SWARM account."
+    about="<b>SwarmOS saves nothing this time</b>, so updates are gone when it is switched off. This is about the drive, not your SWARM account."
     buttons=(--button="Why, and what helps:3" "${buttons[@]}")
   fi
-  window --list --no-selection --width=640 --height=300 "${buttons[@]}" --column=" " --column="Here" --column="News" \
-    --text="$about" \
-    "SwarmOS" "$system_here" "$system" \
+  window --list --no-selection --width=680 --height=340 "${buttons[@]}" --column=" " --column="Here" --column="News" \
+    --text="$(words "$about")" \
+    "SwarmOS" "${desktop_here:-as in the system}" "${desktop:-Nothing is published for it yet}" \
     "Swarm Browser" "${here:-not installed}" "$browser" \
+    "${rows[@]}" \
+    "The system underneath" "$system_here" "$system" \
     "Programs you added" "" "$programs" > /dev/null
   case $? in
     0)
-      if [ -n "$newest" ] && dpkg --compare-versions "$newest" gt "${here:-0}"; then update_browser "$newest"; fi
       [ "${count:-0}" -eq 0 ] || update_programs
+      [ -z "$ours" ] || update_ours
       # Last, because it may end with a restart.
       case $system_do in
         fetch) update_system "$system_newest" $((system_bytes / 1000000)) ;;

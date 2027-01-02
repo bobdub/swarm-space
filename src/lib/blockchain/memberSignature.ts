@@ -1,3 +1,4 @@
+import { assertMayAct } from "../agents/citizenship/mayAct";
 import { getCachedPrivateKey, getCurrentUser } from "../auth";
 import { requiredSigner } from "./ledgerRules";
 import type { SwarmTransaction } from "./types";
@@ -36,6 +37,7 @@ interface PendingLedger {
  * nothing a member did is lost.
  */
 export async function recordEntry(chain: { addTransaction(tx: SwarmTransaction): void }, tx: SwarmTransaction): Promise<SwarmTransaction> {
+  await assertMayAct();
   const entry = await signAsMember(tx);
   chain.addTransaction(entry);
   if (!entry.signature) rememberUnsigned(entry.id);

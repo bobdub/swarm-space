@@ -8,6 +8,7 @@
  * transaction. Either way the local copy is released and this device stops
  * accepting or seeding the content (burnVaultStore).
  */
+import { isCitizenCoin } from "@/lib/agents/citizenship/boundCoin";
 import { CHAIN_ID } from "@/lib/blockchain/network";
 import { get, put, remove } from "@/lib/store";
 import type { SwarmCoin } from "./types";
@@ -30,7 +31,7 @@ export interface BurnResult {
 
 async function moveCoinToBurnVault(coinId: string, contentHash: string): Promise<boolean> {
   const coin = await get<SwarmCoin>("swarmCoins", coinId).catch(() => undefined);
-  if (!coin) return false;
+  if (!coin || isCitizenCoin(coin)) return false;
   if (coin.vaultAddress === BURN_VAULT_ADDRESS) return true;
   const now = new Date().toISOString();
   const from = coin.vaultAddress ?? coin.ownerId;

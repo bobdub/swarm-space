@@ -53,6 +53,9 @@ jobs:
       - name: Raven sync guard tests
         run: node --test scripts/__tests__/raven-sync.test.mjs
 
+      - name: Publishing keeps the old downloads until the new ones are up
+        run: node --test scripts/__tests__/app-publish.test.mjs
+
       - name: Install (frozen bun.lock)
         run: bash scripts/ci-bun-install.sh
 
@@ -99,9 +102,41 @@ jobs:
       - name: Tests
         run: npx vitest run --shard=${{ matrix.shard }}/4
 
+  # The same engine without a browser, as SwarmOS will run it (os/node). A change in src can break it.
+  os-node:
+    name: SwarmOS's node
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+
+      - name: Install (frozen bun.lock)
+        run: bash scripts/ci-bun-install.sh
+
+      - name: Install the node's own packages
+        working-directory: os/node
+        run: npm ci --no-audit --no-fund
+
+      - name: Typecheck
+        run: npx tsc -p os/node/tsconfig.json --noEmit
+
+      - name: Run it, and link two of them
+        working-directory: os/node
+        run: npm run build && npm test
+
   all:
     name: All checks
-    needs: [build, test]
+    needs: [build, test, os-node]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -110,6 +145,7 @@ jobs:
         env:
           BUILD: ${{ needs.build.result }}
           TESTS: ${{ needs.test.result }}
+          OS_NODE: ${{ needs.os-node.result }}
         run: |
-          echo "build: $BUILD, tests: $TESTS"
-          [ "$BUILD" = success ] && [ "$TESTS" = success ]
+          echo "build: $BUILD, tests: $TESTS, SwarmOS's node: $OS_NODE"
+          [ "$BUILD" = success ] && [ "$TESTS" = success ] && [ "$OS_NODE" = success ]

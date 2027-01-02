@@ -57,6 +57,10 @@ Investigation found two root causes:
 
 ## Implementation notes (2026-11-17)
 
+The orbits below were replaced on 2026-12-31: gravity moves the Sun, Earth, Moon
+and planets now (`src/lib/brain/gravitySky.ts`), and the 6 h path is gone. The game day,
+hour, year and the weather's pace are as written here.
+
 - **Whole solar system orbits (decided by the project owner).** With the Sun
   fixed in the world and Earth circling the galactic core every 6 h, the
   Sun's direction swung ±40°, so game days varied 2.8–3.9 h and "one sunrise

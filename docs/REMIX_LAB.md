@@ -10,6 +10,7 @@ Route: `/remix` (lazy-loaded, behind `<AuthGuard/>`).
 
 ## Tabs
 
+- **Infinity** — where Infinity paints (`docs/features/infinity-art.md`).
 - **Lab** — 2D vector canvas + element/molecule picker + UQRC live HUD.
   Strokes carry pressure (→ local energy density), elements come from
   `SHELL_DEFS ∪ INNER_SYMBOLS`, molecules from `moleculeCatalog`. Mint
@@ -36,6 +37,25 @@ Route: `/remix` (lazy-loaded, behind `<AuthGuard/>`).
    Drop   ──► registerCustomPrefab(prefab)
               (Builder Bar reads static ∪ runtime overlay)
 ```
+
+## Mixing colours
+
+Materials mix where they meet on the canvas, while you draw (December 2026 plan
+"Teach Infinity to draw", piece 2).
+
+- `pigmentMixer.ts` says what colour materials make together. It mixes like
+  paint (Kubelka–Munk in each channel), so Water over Gold is green. Every mix
+  has a recipe of at most 6 whole parts, such as 2 Gold + 1 Water. The weight of
+  a material's atoms sets how strongly it colours.
+- `wetPaint.ts` is the brush. Crossing another material it goes half and half,
+  then wipes itself clean over about 60 px. The line underneath stays as it was.
+- `labField.ts` is stirred by each finished stroke. Its Q-score and curvature
+  brighten and deepen the next strokes through `fieldElementColor.ts`. A new
+  drawing starts in a calm field, so the same strokes give the same colours.
+- A mixed line is saved as several strokes of one colour each, in the picture
+  format every release can read. At most 160 pieces are kept unless there are
+  more lines than that; the shortest mixes go first.
+- Mixing costs nothing: you pay for the material on your brush.
 
 ## Sharing creations
 

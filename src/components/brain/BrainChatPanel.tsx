@@ -101,7 +101,7 @@ export interface BrainChatLine {
   avatarRef?: string;
   infinityReplyTo?: string;
   /** Local interface status, never broadcast, learned, or sealed as conversation. */
-  systemNotice?: 'app_update' | 'discovery';
+  systemNotice?: 'app_update' | 'discovery' | 'crew';
   /** The token a `discovery` notice is about, when it can be rejected. */
   tokenRef?: string;
   replyTo?: { id: string; author: string; preview: string };

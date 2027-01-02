@@ -155,17 +155,17 @@ function sunPast(from: Position, toSun: Vec3, centre: Vec3, radius: number): num
   return smoothstep(radius * 0.96, radius, off);
 }
 
-/** The same past each of the planets, when the pose says what time it is. */
-function sunPastPlanets(from: Position, toSun: Vec3, { sun, seconds }: Pick<EarthPose, 'sun'> & Partial<Pick<EarthPose, 'seconds'>>): number {
-  if (seconds === undefined) return 1;
-  const when = { sun, seconds };
+/** The same past each of the planets, when the pose says where they are. */
+function sunPastPlanets(from: Position, toSun: Vec3, { planets, seconds }: Partial<Pick<EarthPose, 'planets' | 'seconds'>>): number {
+  if (seconds === undefined || !planets) return 1;
+  const when = { planets, seconds };
   return PLANET_IDS.reduce((lit, id) => lit * sunPast(from, toSun, planetPose(id, when).at, PLANETS[id].radius), 1);
 }
 
 /** The one celestial ray a viewer at world `position` receives under `pose`. */
 export function celestialRayAt(
   position: Position,
-  pose: Pick<EarthPose, 'center' | 'sun' | 'moon'> & Partial<Pick<EarthPose, 'seconds'>>,
+  pose: Pick<EarthPose, 'center' | 'sun' | 'moon'> & Partial<Pick<EarthPose, 'planets' | 'seconds'>>,
 ): CelestialRay {
   const cadence = skyCadenceAt(position, pose);
   const up = unit(position[0] - pose.center[0], position[1] - pose.center[1], position[2] - pose.center[2]);

@@ -22,6 +22,7 @@ import { getBuilderBlockEngine, type BuilderBlock } from '@/lib/brain/builderBlo
 import { HomeGarden } from './HomeGarden';
 import { CROPS, type Crop } from '@/lib/brain/npc/villageGarden';
 import { BuilderBlockView } from '@/components/brain/builder/BuilderBlockView';
+import { Still, StillYard } from '@/components/brain/Still';
 import { HOME_BLOCK_KIND, STATION_BLOCK_KIND, VILLAGE_STAND_BODY, VILLAGE_STAND_KIND } from '@/lib/brain/npc/villageHomeBlocks';
 import { VILLAGE_STAND_SIZE } from '@/lib/brain/npc/villageStandSite';
 import { VILLAGE_STAND_NAME } from '@/lib/world/tradingStand/villageStand';
@@ -87,8 +88,11 @@ function Hut({ progress, occupied }: { progress: number; occupied: boolean }) {
 
   const doorHalf = Math.sin(DOOR_GAP / 2) * HUT_R;
   const wallH = WALL_H * walls;
+  // While it is being built it changes every few seconds.
+  const Built = progress >= 1 ? Still : 'group';
   return (
     <group>
+      <Built>
       {/* Stone footing: a low ring, laid first, open at the door. */}
       <mesh position={[0, 0.06, 0]} scale={[1, Math.max(0.05, Math.min(1, frame * 3)), 1]} receiveShadow castShadow>
         <cylinderGeometry args={[HUT_R + 0.25, HUT_R + 0.3, 0.2, 28, 1, true, DOOR_GAP / 2, Math.PI * 2 - DOOR_GAP]} />
@@ -130,15 +134,6 @@ function Hut({ progress, occupied }: { progress: number; occupied: boolean }) {
             <cylinderGeometry args={[0.42, 0.46, 0.14, 12]} />
             <meshStandardMaterial color={STONE} roughness={0.95} />
           </mesh>
-          <mesh position={[0, 0.2, 0.25]}>
-            <coneGeometry args={[0.24, occupied ? 0.5 : 0.12, 8]} />
-            <meshStandardMaterial
-              color={occupied ? HEARTH : DOOR_DARK}
-              emissive={occupied ? HEARTH : '#000000'}
-              emissiveIntensity={occupied ? 2.2 : 0}
-              roughness={1}
-            />
-          </mesh>
           <mesh position={[-1.25, 0.08, -0.9]} rotation={[0, 0.5, 0]} receiveShadow>
             <boxGeometry args={[0.8, 0.08, 1.8]} />
             <meshStandardMaterial color={THATCH} roughness={1} />
@@ -151,6 +146,19 @@ function Hut({ progress, occupied }: { progress: number; occupied: boolean }) {
         <mesh position={[0, 0.1 + WALL_H + (ROOF_H * roof) / 2 - 0.08, 0]} castShadow>
           <coneGeometry args={[ROOF_R * (0.5 + 0.5 * roof), ROOF_H * roof, 24, 1, true]} />
           <meshStandardMaterial color={THATCH} roughness={1} side={THREE.DoubleSide} />
+        </mesh>
+      )}
+      </Built>
+      {/* The hearth's fire, lit and put out every night. */}
+      {walls >= 1 && (
+        <mesh position={[0, 0.2, 0.25]}>
+          <coneGeometry args={[0.24, occupied ? 0.5 : 0.12, 8]} />
+          <meshStandardMaterial
+            color={occupied ? HEARTH : DOOR_DARK}
+            emissive={occupied ? HEARTH : '#000000'}
+            emissiveIntensity={occupied ? 2.2 : 0}
+            roughness={1}
+          />
         </mesh>
       )}
     </group>
@@ -294,6 +302,7 @@ const ROOF_POSTS = [[-1, -1, 2.3], [1, -1, 2.3], [-1, 1, 2.9], [1, 1, 2.9]].map(
 function Workshop({ label }: { label: string }) {
   return (
     <group>
+      <Still>
       {/* Trodden floor. */}
       <mesh position={[0, 0.03, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[WORKSHOP_HALF_LEN_M * 2, WORKSHOP_HALF_DEPTH_M * 2 + 1.6]} />
@@ -318,6 +327,7 @@ function Workshop({ label }: { label: string }) {
           <StationProps id={id} />
         </group>
       ))}
+      </Still>
       <WorkshopSign label={label} />
     </group>
   );
@@ -366,12 +376,12 @@ export function VillageHomesLayer() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [engine]);
   return (
-    <group>
+    <StillYard>
       {ids.map((id) => (id.startsWith(`${STATION_BLOCK_KIND}:`)
         ? <StationView key={id} bodyId={id} />
         : id === VILLAGE_STAND_BODY
           ? <VillageStandView key={id} bodyId={id} />
           : <HomeView key={id} bodyId={id} />))}
-    </group>
+    </StillYard>
   );
 }

@@ -34,12 +34,26 @@
  *     longest to hand its slot over. Holders say how long they have held, not
  *     since when, so clocks need not agree. Isolated nodes do not ask: one that
  *     cannot connect to anybody never lets go, and would block the slot.
+ *
+ * Holders that don't answer hide nobody. A slot belongs to whoever registered it,
+ * also when a hello never gets through to them (a network that lets no direct
+ * connection in, a computer that hangs), and a few of those closed the lobby to
+ * every newcomer (January 2027):
+ *
+ *   - The hello travels with the dial as well, over the signaling server. A
+ *     holder that hears it there dials back and tells its peers, even when no
+ *     connection to the probe comes about.
+ *   - Behind the first slots stand more rows of them (`LOBBY_ROWS`). When nobody
+ *     in a row answers although it is taken, the next row is asked, and a slot
+ *     there is claimed.
  */
 
 import { DEFAULT_ICE_SERVERS } from './iceServers';
 import { getSwarmMeshStandalone } from './swarmMesh.standalone';
 
 export const LOBBY_SLOT_COUNT = 4;
+/** Rows of that many slots. One is only used while nobody in the rows before it answers. */
+export const LOBBY_ROWS = 3;
 export const LOBBY_ID_PREFIX = 'swarm-lobby-v1-';
 /** Tick that checks the mesh state and schedules claims and probes. */
 export const LOBBY_TICK_MS = 5_000;
@@ -78,6 +92,9 @@ export const LOBBY_FLUSH_MS = 400;
 /** The server takes a moment to free the slot: the one taking over tries this often, this many times. */
 export const LOBBY_TAKEOVER_RETRY_MS = 1_000;
 export const LOBBY_TAKEOVER_TRIES = 8;
+
+/** A holder waits this long for a hello over the connection before it goes by the one that came with the dial. */
+export const LOBBY_UNHEARD_MS = 4_000;
 
 const LOG = '[Lobby]';
 
@@ -138,9 +155,9 @@ function shuffled<T>(items: T[], random: () => number = Math.random): T[] {
   return order;
 }
 
-/** Every slot, in the order to try claiming them. */
-export function slotsToClaim(random: () => number = Math.random): number[] {
-  return shuffled(Array.from({ length: LOBBY_SLOT_COUNT }, (_, i) => i), random);
+/** Every slot of a row, in the order to try claiming them. */
+export function slotsToClaim(random: () => number = Math.random, row = 0): number[] {
+  return shuffled(Array.from({ length: LOBBY_SLOT_COUNT }, (_, i) => row * LOBBY_SLOT_COUNT + i), random);
 }
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -149,6 +166,8 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 
 interface LobbyConn {
   peer: string;
+  /** What the other side sent along with its dial. */
+  metadata?: unknown;
   open?: boolean;
   on(event: 'open' | 'close' | 'error', fn: () => void): void;
   on(event: 'data', fn: (data: unknown) => void): void;
@@ -214,6 +233,8 @@ export class LobbyBeacon {
   private restUntil = 0;
   /** We promised a holder who left that we stay. */
   private coverUntil = 0;
+  /** Free slots behind a row that is taken but silent, from the last probe. */
+  private spare: number[] = [];
   /** The probe under way also asks the other holders whether we may leave. */
   private asking = false;
 
@@ -301,7 +322,7 @@ export class LobbyBeacon {
   private async seekSlot(isolated: boolean): Promise<void> {
     this.claiming = true;
     try {
-      if (await this.claim(slotsToClaim()) || isolated) return;
+      if (await this.claim([...slotsToClaim(), ...(isolated ? this.spare : [])]) || isolated) return;
       const server = this.ready()?.getSignalingEndpoint().id;
       const { free, released } = await this.probe(true);
       if (released === null) { await this.claim(shuffled(free)); return; }
@@ -351,7 +372,7 @@ export class LobbyBeacon {
         if (!settled) { settle(false); return; }
         // A probe that already left again says nothing about our slot.
         if (err?.type === 'peer-unavailable') return;
-        if (this.held?.peer === peer) this.release('lobby slot error');
+        if (this.held?.peer === peer) this.release(`lobby slot error: ${err?.type}`);
       });
       const lost = () => { if (this.held?.peer === peer) this.release('lobby slot lost'); };
       peer.on('disconnected', lost);
@@ -365,9 +386,27 @@ export class LobbyBeacon {
     // Long enough for a hello and a request to hand over after it.
     const close = setTimeout(() => { try { conn.close(); } catch { /* ignore */ } }, 2 * LOBBY_PROBE_TTL_MS);
     let knocked = false;
+    const othersFor = (mesh: LobbyMesh, id: string) => shuffled(mesh.getConnectedPeerIds().filter((each) => each !== id && !mesh.isBlocked(each) && !mesh.isKeptApart(each))).slice(0, LOBBY_SHARED_PEERS);
+    const knock = (mesh: LobbyMesh, newcomerId: string, others: string[]) => {
+      if (knocked) return;
+      knocked = true;
+      console.log(`${LOG} 👋 Newcomer ${newcomerId.slice(0, 16)} found us through the lobby`);
+      mesh.knockBack(newcomerId);
+      for (const id of others.slice(0, LOBBY_DIALS_PER_LIST)) mesh.relayKnock(id, newcomerId);
+    };
+    // This connection may never open: what came with the dial has to do then.
+    let told: string[] | null = null;
+    const unheard = setTimeout(() => {
+      const hello = parseLobbyHello(conn.metadata);
+      const mesh = this.ready();
+      if (!hello?.wants || !mesh || this.held?.peer !== peer || hello.peerId === mesh.getPeerId() || mesh.isBlocked(hello.peerId)) return;
+      told = othersFor(mesh, hello.peerId);
+      knock(mesh, hello.peerId, told);
+    }, LOBBY_UNHEARD_MS);
     conn.on('data', (raw) => {
       const hello = parseLobbyHello(raw);
       const mesh = this.ready();
+      if (hello) clearTimeout(unheard);
       if (!hello || !mesh || mesh.isBlocked(hello.peerId)) return;
       // Our own probe, sent before we got this slot: do not keep it waiting.
       if (hello.peerId === mesh.getPeerId()) { try { conn.close(); } catch { /* ignore */ } return; }
@@ -378,17 +417,11 @@ export class LobbyBeacon {
       if (!held && !hello.replace) return;
       if (held) reply.heldMs = Math.max(0, this.now() - held.since);
       if (hello.leaving) reply.covers = this.promiseToStay(hello.peerId, mesh.getPeerId());
-      if (!hello.replace) {
-        const others = mesh.getConnectedPeerIds().filter((id) => id !== hello.peerId && !mesh.isBlocked(id) && !mesh.isKeptApart(id));
-        reply.peers = shuffled(others).slice(0, LOBBY_SHARED_PEERS);
-      }
+      if (!hello.replace) reply.peers = told ?? othersFor(mesh, hello.peerId); // the ones told to dial, if they were
       try { conn.send(JSON.stringify(reply)); } catch { /* ignore */ }
       // Older versions do not say whether they are looking; a holder who wants to leave mostly is not.
-      if (knocked || hello.replace || !(hello.wants ?? !hello.leaving)) return;
-      knocked = true;
-      console.log(`${LOG} 👋 Newcomer ${hello.peerId.slice(0, 16)} found us through the lobby`);
-      mesh.knockBack(hello.peerId);
-      for (const id of (reply.peers ?? []).slice(0, LOBBY_DIALS_PER_LIST)) mesh.relayKnock(id, hello.peerId);
+      if (hello.replace || !(hello.wants ?? !hello.leaving)) return;
+      knock(mesh, hello.peerId, reply.peers ?? []);
     });
     conn.on('close', () => clearTimeout(close));
   }
@@ -438,7 +471,7 @@ export class LobbyBeacon {
     let peer: LobbyPeer | null = null;
     try {
       peer = await this.makePeer(`lobbyprobe-${Math.random().toString(36).slice(2, 12)}`);
-      const holders = await this.askSlots(peer, free, takeover);
+      const holders = await this.askRows(peer, free, takeover);
       if (this.asking && await this.askToStay(holders)) this.stepAside();
       if (takeover && free.length === 0) released = await this.askToHandOver(holders);
     } catch { /* no signaling server: try again later */ } finally {
@@ -449,21 +482,45 @@ export class LobbyBeacon {
     return { free, released };
   }
 
-  /** Say hello to every slot, and wait until each has answered, proved empty or run out of time. */
-  private async askSlots(peer: LobbyPeer, free: number[], takeover: boolean): Promise<Holder[]> {
+  /** Ask the first row, and the next one for as long as a row is taken and nobody in it answers. */
+  private async askRows(peer: LobbyPeer, free: number[], takeover: boolean): Promise<Holder[]> {
     const holders: Holder[] = [];
+    const dialed = new Set<string>();
+    const opened = new Promise<void>((resolve) => peer.on('open', resolve));
+    const links = this.ready()?.getConnectedPeerIds().length ?? 0;
+    this.asking = this.mayLeave(links);
+    let spare: number[] = [];
+    for (let row = 0; row < LOBBY_ROWS; row++) {
+      const { answered, silent, empty } = await this.askSlots(peer, opened, row, holders, dialed, takeover);
+      free.push(...empty);
+      if (row > 0) spare = empty;
+      if (answered || !silent || !this.ready()) break;
+      console.log(`${LOG} Nobody answers in row ${row} of the lobby`);
+    }
+    // Somebody has to stand where the next newcomer will look.
+    if (spare.length > 0 && !this.held && links === 0) this.nextClaimAt = this.now();
+    this.spare = shuffled(spare);
+    return holders;
+  }
+
+  /** Say hello to every slot of a row, and wait until each has answered, proved empty or run out of time. */
+  private async askSlots(
+    peer: LobbyPeer, opened: Promise<void>, row: number, holders: Holder[], dialed: Set<string>, takeover: boolean,
+  ): Promise<{ answered: boolean; silent: boolean; empty: number[] }> {
+    const free: number[] = [];
+    let answered = false;
+    /** Asked, and neither answered nor free: also when the connection to them failed. */
+    const silent = new Set<number>();
     const mesh = this.ready();
-    if (!mesh) return holders;
+    if (!mesh) return { answered, silent: false, empty: free };
     const selfId = mesh.getPeerId();
     const links = mesh.getConnectedPeerIds().length;
-    this.asking = this.mayLeave(links);
     const hello: LobbyHello = { type: 'lobby-hello', peerId: selfId, wants: links < LOBBY_TARGET_LINKS };
-    const dialed = new Set<string>();
-    const pending = new Set(slotsToClaim().filter((slot) => slot !== this.held?.slot));
+    const pending = new Set(slotsToClaim(Math.random, row).filter((slot) => slot !== this.held?.slot));
     await this.waitFor<void>((done) => {
       const settle = (slot: number, empty: boolean) => {
         if (!pending.delete(slot)) return;
-        if (empty) free.push(slot);
+        if (empty) { free.push(slot); silent.delete(slot); }
         if (pending.size === 0) done();
       };
       peer.on('error', (err) => {
@@ -471,13 +528,16 @@ export class LobbyBeacon {
         if (err?.type !== 'peer-unavailable') return;
         for (const slot of [...pending]) if (err.message?.endsWith(lobbySlotId(slot))) settle(slot, true);
       });
-      peer.on('open', () => {
+      void opened.then(() => {
         if (!this.ready()) return;
+        for (const slot of pending) silent.add(slot);
         for (const slot of [...pending]) {
           let conn: LobbyConn;
-          try { conn = peer.connect(lobbySlotId(slot), { reliable: true }); } catch { settle(slot, false); continue; }
+          try { conn = peer.connect(lobbySlotId(slot), { reliable: true, metadata: hello }); } catch { settle(slot, false); continue; }
           let holder: Holder | null = null;
+          let wasOpen = false;
           conn.on('open', () => {
+            wasOpen = true;
             try { conn.send(JSON.stringify(hello)); } catch { /* ignore */ }
           });
           conn.on('data', (raw) => {
@@ -485,7 +545,9 @@ export class LobbyBeacon {
             if (!answer) return;
             if (holder) { holder.reply?.(answer); return; }
             if (!pending.has(slot)) return;
+            silent.delete(slot);
             if (answer.peerId !== selfId) {
+              answered = true;
               // There is more to ask: keep the connection.
               if (takeover || this.asking) {
                 holder = { slot, heldMs: answer.heldMs, peerId: answer.peerId, conn };
@@ -497,12 +559,12 @@ export class LobbyBeacon {
             if (!holder) { try { conn.close(); } catch { /* ignore */ } }
           });
           conn.on('error', () => settle(slot, false));
-          // Closed without a word: the holder is just leaving.
-          conn.on('close', () => { settle(slot, true); holder?.reply?.(); });
+          // Closed without a word: the holder is just leaving. One that never opened says nothing about the slot.
+          conn.on('close', () => { settle(slot, wasOpen); holder?.reply?.(); });
         }
       });
     });
-    return holders;
+    return { answered, silent: silent.size > 0, empty: free };
   }
 
   /** We want to leave: ask the holders, the latest first, until one promises to stay. */

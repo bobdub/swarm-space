@@ -41,6 +41,7 @@ import { MEDIA_FILE_MAX_BYTES, SITE_MAX_FILES, type SiteContent } from '@/lib/si
 import { listDrafts, lookedAtBefore, type SiteDraft } from '@/lib/sites/siteDrafts';
 import { coinCountOf, joinCoinCounts, listReceipts, readCoinCount, takeCoinCount, takeReceipt, type CoinCount, type Receipt } from '@/lib/arcade/arcadeStore';
 import { isGameAddress } from '@/lib/arcade/gameListing';
+import { cropsPicked } from '@/lib/brain/emberIsle/cropGrowth';
 import { wildTaken } from '@/lib/brain/nature/wildTaken';
 import { joinNotes, keepNotes, loadNotes, readNotes, type VaultNotes } from '@/lib/roleplay/vaultNotes';
 import { DEEDS_EVENT, deedsToShare, joinDeeds, takeDeed, type LandDeed } from '@/lib/world/boundaryMarker';
@@ -624,6 +625,7 @@ export const RECORD_KINDS: RecordKind[] = [
   vaultNotes,
   takenKind('honey-taken', honeyTaken),
   takenKind('wild-taken', wildTaken),
+  takenKind('crops-picked', cropsPicked),
   takenKind('evolved-taken', evolvedTakes),
   takenKind('messages-held', heldMessages),
   deeds,

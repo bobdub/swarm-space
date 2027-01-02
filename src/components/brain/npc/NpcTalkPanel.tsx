@@ -10,6 +10,7 @@ import { HoldProgressRing } from '@/components/ui/HoldProgressRing';
 import { Input } from '@/components/ui/input';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useFloatingRect, type FloatingRect, type ResizeCorner } from '@/hooks/useFloatingRect';
+import { VOICE_BOOK } from '@/lib/brain/emberIsle/emberVoices';
 import { getEarthPoseTime } from '@/lib/brain/earth';
 import { NO_LOOK } from '@/lib/brain/lookGuard';
 import { getTalker } from '@/lib/brain/npc/talk/talkers';
@@ -159,8 +160,13 @@ function Conversation({ npcId, talk, playerId }: { npcId: string; talk: TalkStat
       </div>
       <div aria-live="polite" className="min-h-0 flex-1 space-y-1.5 overflow-y-auto overscroll-contain [overflow-wrap:anywhere]">
         {talk.lines.map((line) => (
-          <p key={line.id} className={line.from === 'npc' ? 'rounded-lg bg-secondary/60 px-2 py-1' : 'ml-6 rounded-lg bg-primary/20 px-2 py-1 text-right'}>
+          <p key={line.id} className={line.from === 'npc' ? 'whitespace-pre-line rounded-lg bg-secondary/60 px-2 py-1' : 'ml-6 rounded-lg bg-primary/20 px-2 py-1 text-right'}>
             {line.text}
+            {line.chapter && (
+              <a href={VOICE_BOOK.url} target="_blank" rel="noopener noreferrer" className="mt-0.5 block text-[11px] text-muted-foreground underline-offset-2 hover:underline">
+                {VOICE_BOOK.title}, “{line.chapter}”, by {VOICE_BOOK.author}
+              </a>
+            )}
           </p>
         ))}
         {talk.mood === 'thinking' && <p className="px-2 text-muted-foreground" aria-label={`${name} is thinking`}>…</p>}

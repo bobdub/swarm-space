@@ -18,6 +18,7 @@
  *   - Creator tokens: 10:1 to SWARM (TOKEN_TO_SWARM_RATIO)
  */
 
+import { isCitizenCoin } from "@/lib/agents/citizenship/boundCoin";
 import { networkIso } from "@/lib/time/networkStamp";
 import { getAll, get, put } from "../store";
 import { validateMineHealth } from "./mineHealthValidator";
@@ -105,7 +106,7 @@ export async function getUserPaymentAssets(userId: string): Promise<PaymentAsset
 
     // Also include SWARM coins the user owns in their wallet
     const swarmCoins = await getAll<SwarmCoin>("swarmCoins");
-    const walletCoins = swarmCoins.filter((c) => c.ownerId === userId && c.status === "wallet");
+    const walletCoins = swarmCoins.filter((c) => c.ownerId === userId && c.status === "wallet" && !isCitizenCoin(c));
     if (walletCoins.length > 0) {
       assets.push({
         type: "coin",
@@ -147,7 +148,7 @@ function shuffle<T>(arr: T[]): T[] {
 
 async function getPoolCoins(): Promise<SwarmCoin[]> {
   const all = await getAll<SwarmCoin>("swarmCoins");
-  return all.filter((c) => c.status === "pool");
+  return all.filter((c) => c.status === "pool" && !isCitizenCoin(c));
 }
 
 async function saveCoin(coin: SwarmCoin): Promise<void> {
@@ -210,7 +211,7 @@ export async function lockPost(
   } else if (asset.type === "coin") {
     // Deduct sub-chain coins from user's wallet
     const userCoins = (await getAll<SwarmCoin>("swarmCoins"))
-      .filter((c) => c.ownerId === userId && c.status === "wallet");
+      .filter((c) => c.ownerId === userId && c.status === "wallet" && !isCitizenCoin(c));
     if (userCoins.length < paymentInAsset) {
       throw new Error(
         `Insufficient ${asset.ticker} coins. Need: ${paymentInAsset}, Have: ${userCoins.length}. ` +
@@ -448,7 +449,7 @@ export async function unlockPost(
     await saveProfileTokenHolding(holding);
   } else if (paymentAsset.type === "coin") {
     const userCoins = (await getAll<SwarmCoin>("swarmCoins"))
-      .filter((c) => c.ownerId === userId && c.status === "wallet");
+      .filter((c) => c.ownerId === userId && c.status === "wallet" && !isCitizenCoin(c));
     if (userCoins.length < paymentInUserAsset) {
       throw new Error(
         `Insufficient ${paymentAsset.ticker} coins. Need: ${paymentInUserAsset}, Have: ${userCoins.length}`,

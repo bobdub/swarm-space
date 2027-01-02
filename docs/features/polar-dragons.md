@@ -25,8 +25,9 @@ egg lifecycle rule. The dragons circle above the summit and come down to the nes
 The dragons fly above the drawn air, whose shell would hide them by day, so
 `DragonLayer` draws them, and the rock and Eye, after the sky. The mountain itself is the Earth's own ground.
 
-The Earth has no seasons: the Sun stays 23° below the horizon at the pole. The
-rock therefore carries its own light, worked out once with its shape
+The pole has half a year of day and half a year of night, each about 26 real days:
+the Sun rises there on 14 January, sets on 9 February and rises again on 7 March 2027.
+For the night the rock carries its own light, worked out once with its shape
 (`bakeGlow`): faint starlight, and the Eye's gold and violet on the faces
 turned to it.
 

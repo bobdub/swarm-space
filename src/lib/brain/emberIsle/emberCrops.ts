@@ -1,14 +1,15 @@
 /**
  * emberCrops — what grows in the fields of Ember's Brew, and the yellow
  * bricks of the way to the throne: rows of the same few shapes, so each kind
- * is drawn as one instanced mesh (`components/brain/EmberCropLayer.tsx`).
- * The spots are worked out from the plan's own fields and are the same for
+ * is drawn as instanced meshes (`components/brain/EmberCropLayer.tsx`).
+ * How the plants grow and are picked is in `cropGrowth.ts`; a `blueberry` is
+ * the fruit on one `bush`. The spots are worked out from the plan's own fields and are the same for
  * everyone; nothing is sent or stored.
  */
 import { hash01 } from '../npc/npcIdentity';
 import { EMBER_PROPS, EMBER_SCARECROW, EMBER_TRACES, planMetres, traceLine } from './emberIslePlan';
 
-export type CropKind = 'corn' | 'wheat' | 'pumpkin' | 'tobacco' | 'tuft' | 'brick';
+export type CropKind = 'corn' | 'wheat' | 'pumpkin' | 'tobacco' | 'tuft' | 'bush' | 'blueberry' | 'brick';
 /** Metres right and north of the island's middle, how far it is turned (radians), and its size. */
 export interface Crop { x: number; z: number; turn: number; size: number }
 
@@ -60,6 +61,10 @@ export function emberCrops(): Readonly<Record<CropKind, readonly Crop[]>> {
   // Pumpkins leave room round whatever stands among them.
   const stands = [...EMBER_PROPS.map((p) => ({ at: planMetres(p.at), m: p.clearM + 0.4 })), { at: planMetres(EMBER_SCARECROW.at), m: 1.6 }];
   const roomy = (c: Crop) => stands.every(({ at, m }) => Math.hypot(c.x - at[0], c.z - at[1]) > m);
+  const bushes = [...EMBER_PROPS.filter((p) => p.kind === 'blueberry').map((p): Crop => {
+    const [x, z] = planMetres(p.at);
+    return { x, z, turn: p.turn ?? 0, size: 1 };
+  }), ...rows('blueberry', ...inner('blueberry-field', 0.8), 1.9, 1.3, 0.3).map((c) => ({ ...c, size: c.size * 1.3 }))];
   return made = {
     corn: rows('corn', c0, [middle, c1[1]], 1.7, 1, 0.3).filter(aisle),
     wheat: rows('wheat', [middle, c0[1]], c1, 1.05, 1, 0.4).filter(aisle),
@@ -71,6 +76,8 @@ export function emberCrops(): Readonly<Record<CropKind, readonly Crop[]>> {
       const l = Math.hypot(bx - ax, bz - az) || 1, off = s * (0.95 + hash01(`tuft:${i}:${s}`) * 0.7);
       return { x: x + ((bz - az) / l) * off, z: z - ((bx - ax) / l) * off, turn: i * 2.4 + s, size: 0.7 + hash01(`tuft:s${i}:${s}`) * 0.6 };
     })),
+    bush: bushes,
+    blueberry: bushes,
     brick: bricks(),
   };
 }

@@ -1,5 +1,6 @@
 'use strict'
 
+const path = require('node:path')
 const { APP_ORIGIN, isAppUrl } = require('./address.cjs')
 const { HOSTED } = require('./origin.cjs')
 const { copies, fileFor, find, send, sha256, saveNewest } = require('./offlineCopy.cjs')
@@ -8,6 +9,12 @@ const { Updates } = require('./updates.cjs')
 /** Only its clock is read: a page can't tell the time from files on the device. */
 const CLOCK = 'https://github.com/robots.txt'
 const CLOCK_WAIT_MS = 6000
+
+/** SwarmOS has SWARM's engine, and starts it or puts a newer one in its place. */
+const waitForNode = () => new Response(`<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="2"><title>SWARM</title>
+<style>body{display:grid;place-items:center;height:100vh;margin:0;font:16px system-ui;background:#0b0f1a;color:#dbe4ff}</style><p>SwarmOS is starting SWARM…`, {
+  status: 503, headers: { 'content-type': 'text/html', 'cache-control': 'no-store' }
+})
 
 /** For a file that comes from the hosted site, when this device's own is missing or damaged. */
 const HOST_WAIT_MS = 15_000
@@ -22,17 +29,21 @@ const HOST_WAIT_MS = 15_000
  * it, and lose their CORS checks, cookies rules, redirects and streaming.
  */
 class Connection {
-  constructor(session, { bundledDir, savedDir, version, bridge = null, swarmos = null }) {
+  constructor(session, { bundledDir, savedDir, version, services = null, swarmos = null, node = null }) {
     this.session = session
-    /** Where the MintMe miner reaches the Personal Server on this computer (mintmeBridge.cjs), if this app has one. */
-    this.bridge = bridge
+    /** What the page may reach on this computer (localServices.cjs), if this app has any. */
+    this.services = services
     /** Where the page says who signed in, on a SwarmOS (swarmosLink.cjs), if this app has it. */
     this.swarmos = swarmos
+    /** SwarmOS's own engine, whose window this app is when there is one (osNode.cjs). */
+    this.node = node
     this.bundledDir = bundledDir
     this.savedDir = savedDir
     /** The app's own. The page tells members of an app without one that it can't update itself (src/lib/app/oldApp.ts). */
     this.version = version
     this.copies = []
+    /** The page that came with SwarmOS's node. Private tabs never get that one. */
+    this.nodeCopies = []
     /** The page came from a host, so files this device doesn't know are that page's. */
     this.hosted = false
     this.saving = null
@@ -47,19 +58,30 @@ class Connection {
     return found
   }
 
+  /** As `look`, for a page: that of SwarmOS's node when there is one, or null while that has to be waited for. */
+  async lookForPage(isPrivate) {
+    const node = isPrivate ? null : await this.node?.page()
+    if (node?.wait) return null
+    this.nodeCopies = node ? await copies(node.dir, path.join(node.dir, 'none')) : this.nodeCopies
+    return node ? this.nodeCopies : this.look()
+  }
+
   /** What the app's address answers. */
   async answer(url, { method = 'GET', isPage = false, origin = null, body = null, isPrivate = false } = {}) {
     const { pathname, searchParams } = new URL(url)
     if (searchParams.has('clock')) return this.clock()
     if (searchParams.has('swarmos-link') && !isPage) return this.link(method, origin, body, isPrivate)
+    if (searchParams.has('local') && !isPage && method === 'POST') return this.say(searchParams.get('local'), origin, body, isPrivate)
     if (method !== 'GET' && method !== 'HEAD') return new Response(null, { status: 405 })
-    // Asked by the miner (LOCAL_BRIDGE_ASK in src/lib/blockchain/mintmeMiner/stratum.ts). Only a page at this address gets to read it.
-    if (searchParams.has('mintme-bridge')) {
-      const offer = await this.bridge?.offer()
+    // swarm://local/<service>. Releases from before 31 December 2026 ask for the miner's by its own name. Only a page at this address gets to read it.
+    if ((searchParams.has('local') || searchParams.has('mintme-bridge')) && !isPage) {
+      const offer = await this.services?.offer(searchParams.get('local') ?? 'mintme-bridge', { isPrivate })
       return Response.json(offer ?? { url: null }, { status: offer ? 200 : 404, headers: { 'cache-control': 'no-store' } })
     }
     const isVersion = pathname === '/version.json'
-    const found = isPage || isVersion || !this.copies.length ? await this.look() : this.copies
+    const isNew = isPage || isVersion || !(this.copies.length || this.nodeCopies.length)
+    const found = isNew ? await this.lookForPage(isPrivate) : [...this.nodeCopies, ...this.copies]
+    if (!found) return isPage ? waitForNode() : new Response(null, { status: 503 })
     if (isVersion && found.length && !this.hosted) {
       const { release, id } = found[0].list
       return Response.json({ release, id, app: this.version }, { headers: { 'cache-control': 'no-store' } })
@@ -73,6 +95,8 @@ class Connection {
       return send(name, bytes)
     }
     if (!isApp && !listed && !this.hosted && found.length) return new Response('Not found', { status: 404 })
+    // A page from the host would start an engine of its own beside the node's.
+    if (isApp && found === this.nodeCopies) return waitForNode()
     const theirs = await this.fromHost(name, isApp || this.hosted ? null : found.map(({ list }) => list.files[name]))
     if (theirs && isApp) this.hosted = true
     if (theirs) return send(name, theirs)
@@ -94,6 +118,13 @@ class Connection {
     if (!here) return new Response(null, { status: 404 })
     if (origin !== APP_ORIGIN) return new Response(null, { status: 403 })
     return new Response(null, { status: this.swarmos.tell(body) ? 202 : 400 })
+  }
+
+  /** What SWARM's page says to a service of this computer. Other pages can send here too, and are not listened to. */
+  async say(service, origin, body, isPrivate) {
+    if (origin !== APP_ORIGIN) return new Response(null, { status: 403 })
+    const answer = await this.services?.take(service, body, { isPrivate })
+    return Response.json(answer ?? {}, { status: answer ? 200 : 400, headers: { 'cache-control': 'no-store' } })
   }
 
   /** The hosted site's own file, or null. Only one with a hash in `hashes` counts, when there are any to go by. */

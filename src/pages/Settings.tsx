@@ -58,6 +58,7 @@ import { SovereignSecurityPanel } from "@/components/settings/SovereignSecurityP
 import { SettingsTabErrorBoundary } from "@/components/settings/SettingsTabErrorBoundary";
 import { ArchiveImportModal } from "@/components/settings/ArchiveImportModal";
 import { StorageTargetsPanel } from "@/components/settings/StorageTargetsPanel";
+import { BackgroundSharingCard } from "@/components/settings/BackgroundSharingCard";
 import { PersonalServersPanel } from "@/components/settings/PersonalServersPanel";
 import { GroupWarePanel } from "@/components/settings/GroupWarePanel";
 
@@ -730,6 +731,7 @@ const Settings = () => {
                   <AccountExportModal defaultOpen={searchParams.get("export") === "1"} />
                   <ArchiveImportModal />
                 </Card>
+                <BackgroundSharingCard />
                 <StorageTargetsPanel />
                 <PersonalServersPanel />
                 <GroupWarePanel />

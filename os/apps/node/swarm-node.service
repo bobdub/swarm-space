@@ -1,0 +1,21 @@
+# This computer's place on SWARM, once the account lives in SwarmOS (/usr/lib/swarmos/node). It needs no screen and no browser, and has
+# the person's rights and no more.
+[Unit]
+Description=SWARM
+ConditionPathExists=|%h/.config/swarmos-engine
+ConditionPathExists=|%t/swarm-node-move
+StartLimitIntervalSec=10min
+StartLimitBurst=10
+
+[Service]
+ExecStart=/usr/lib/swarm-node/swarm-node
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=15
+NoNewPrivileges=yes
+# What the person does on the screen comes first.
+Nice=5
+IOSchedulingPriority=6
+
+[Install]
+WantedBy=default.target

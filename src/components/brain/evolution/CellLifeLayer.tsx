@@ -42,10 +42,10 @@ import { VIEW_M } from '@/lib/brain/evolution/constants';
 import { lifeClockAt } from '@/lib/brain/evolution/lifecycle';
 import { getNurseries, type Nursery } from '@/lib/brain/evolution/nurseries';
 import { EARTH_LIFE } from '@/lib/brain/evolution/lifeWorld';
-import { lifeOn } from '@/lib/brain/evolution/planetSites';
+import { getAllPlanetLife, lifeOn } from '@/lib/brain/evolution/planetSites';
 import { getMeadows, getMushroomBeds, getNewcomerSites, getShores } from '@/lib/brain/evolution/shore';
 import { LIFE_BUDGETS, LifeRuntime, StressGovernor, type LifeLevel } from '@/lib/brain/evolution/runtime';
-import { keptIn, onDeaths } from '@/lib/world/evolvedDeaths';
+import { earthEpoch, keptIn, onDeaths } from '@/lib/world/evolvedDeaths';
 import { followLife, publishLife, stepHunt } from '@/lib/world/evolvedHarvest';
 import { isPlanet, planetPose } from '@/lib/brain/planets';
 import { landUnder, type LandWorldId } from '@/lib/brain/worldGround';
@@ -78,7 +78,11 @@ export function CellLifeLayer() {
     next();
     return () => { if (w.cancelIdleCallback) w.cancelIdleCallback(id); else window.clearTimeout(id); };
   }, []);
-  useEffect(() => onDeaths((site, epoch) => runtime.relive(site, epoch)), [runtime]);
+  // A death is told by the Earth's count of epochs; each world's life has its own.
+  useEffect(() => onDeaths((site, epoch) => {
+    const world = getAllPlanetLife().find((s) => s.id === site)?.env.world;
+    runtime.relive(site, epoch - earthEpoch(0, world));
+  }), [runtime]);
   useEffect(() => () => {
     publishLife([], 0, 0, 0);
     runtime.release();
@@ -122,12 +126,11 @@ export function CellLifeLayer() {
 
     const t = getEarthPoseTime();
     const clock = lifeClockAt(t, st.life);
-    // Any of it can be met and named. Gathering and hunting know only the Earth's so far.
-    const home = st.world === 'earth';
-    const realized = runtime.step(clock, st.near, st.level, home ? followLife : undefined);
+    const realized = runtime.step(clock, st.near, st.level, followLife);
     // What was taken is kept by the Earth's epochs, wherever you are.
     publishLife(realized, lifeClockAt(t).epoch, clock.fraction, budget.instances);
-    if (home) stepHunt(delta, t);
+    // Dragon-kin hunt on the Earth alone so far.
+    if (st.world === 'earth') stepHunt(delta, t);
 
     st.frame++;
     if (st.frame % budget.everyFrames === 0) drawer.draw(realized, clock.fraction, t, budget.instances);

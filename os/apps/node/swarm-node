@@ -1,0 +1,9 @@
+#!/bin/sh
+# SWARM's engine on SwarmOS, with the Node that came with it (os/node/src/main.ts says what it can be asked).
+here=/usr/lib/swarm-node
+# Started as the service once to take the account over from Swarm Browser (/usr/lib/swarmos/node move).
+if [ $# = 0 ] && [ -e "$XDG_RUNTIME_DIR/swarm-node-move" ]; then
+  rm -f "$XDG_RUNTIME_DIR/swarm-node-move"
+  set -- move
+fi
+exec "$here/node" --no-warnings "$here/app/main.mjs" "$@"

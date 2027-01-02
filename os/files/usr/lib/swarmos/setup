@@ -1,6 +1,6 @@
 #!/bin/bash
 # The set-up of the first start, in the order bobdub laid out: welcome, the computer's name with the administrator's user
-# name and password, the network, the SWARM account, time and date, and what SWARM is. It comes before the browser opens. Next goes on,
+# name and password, the network, the SWARM account, introducing others, time and date, and what SWARM is. It comes before the browser opens. Next goes on,
 # Skip leaves a page as it is, and closing the window leaves the set-up. The user name and password have no Skip. With --once it only shows at the first start, and with --name only the page for the name.
 # Says, on its last line, where the browser should open: nothing, or the page to sign up on.
 seen=$HOME/.config/swarmos-welcomed
@@ -12,6 +12,9 @@ fi
 name=$(cat /var/lib/swarmos/name 2> /dev/null || hostname)
 user=$(cat /var/lib/swarmos/admin-name 2> /dev/null)
 link=
+made= # the SWARM account that SwarmOS made
+# The password that was just chosen, until the SWARM account is made with it. It is never written down here.
+secret=
 
 # show <heading> <words> <more for yad>...
 show() {
@@ -49,9 +52,12 @@ warn() { printf "\n\n<span foreground='#ff8080'>%s</span>" "$1"; }
 hello() {
   show "Welcome to SwarmOS" "SwarmOS is a small system built around <b>SWARM</b>, the Imagination network.
 
-A few questions first: what this computer is called, your user name and password, your network, your SWARM account, and the time. All but the user name and password can be skipped, and Settings has them later." \
+A few questions first: what this computer is called, your user name and password, which your SWARM account can have too, your network, and the time. All but the user name and password can be skipped, and Settings has them later." \
     --button="Next:0"
 }
+
+# Whether SwarmOS can make the SWARM account itself. An older browser can't, and then the browser's own sign-up is offered.
+one_account() { /usr/lib/swarmos/node can; }
 
 # Whether the person has chosen the password: the one of the drive, or of a start that saves nothing.
 chosen() { [ -e /run/swarmos-password ] || [ -e /var/lib/swarmos/admin-key ]; }
@@ -64,6 +70,7 @@ computer() {
     words="Give this computer a name. Other computers on your network see it. Letters, digits and hyphens, without spaces. It is used from the next start.
 
 <b>Your user name</b> is the administrator's: <tt>sudo</tt> in the terminal asks for the password under it. Small letters, digits, hyphens and underscores."
+    ! one_account || chosen || words="$words Your SWARM account gets the same name, so 3 to 20 of them, without hyphens."
     if chosen; then
       words="$words
 
@@ -96,6 +103,10 @@ This start saves nothing, so the password lasts until the computer is switched o
       hint="A user name starts with a small letter, and has small letters, digits, hyphens and underscores."
       continue
     fi
+    if [ -n "$asked" ] && one_account && ! [[ $member =~ ^[a-z][a-z0-9_]{2,19}$ ]]; then
+      hint="On SWARM a user name has 3 to 20 letters, digits and underscores, and no hyphen."
+      continue
+    fi
     if [ "$new" != "$name" ]; then
       pkexec /usr/lib/swarmos/computer-name "$new" || { hint="The name could not be kept."; continue; }
       name=$new
@@ -111,8 +122,11 @@ This start saves nothing, so the password lasts until the computer is switched o
       hint="The two passwords are not the same."
     elif [ ${#new} -lt 8 ]; then
       hint="Please use at least 8 characters for the password."
+    elif [[ $new == [[:space:]]* || $new == *[[:space:]] ]]; then
+      hint="A password can't start or end with a space."
     elif printf '\n%s\n' "$new" | busy "Keeping your password..." pkexec /usr/lib/swarmos/start-password change "$(cat "$HOME/.config/swarmos-keyboard" 2> /dev/null || echo us)"; then
       : > "$HOME/.config/swarmos-password-offered"
+      secret=$new
       return 0
     else
       hint="The password could not be set."
@@ -241,11 +255,53 @@ Without a network you can go on, and SWARM shows what it has kept." \
 # SWARM has to be in reach to make an account on it.
 online() { curl -fsS --max-time 10 -o /dev/null https://swarm-space.lovable.app/; }
 
+# The terms of SWARM, as its sign-up has them. Only "I accept" goes on.
+terms() {
+  show "The terms of SWARM" "Read them to the end. With <b>I accept</b> you agree to them, and to SWARM keeping your account and what you share on this computer." \
+    --height=560 --text-info --wrap --show-uri --margins=8 --filename=/usr/share/swarmos/terms.txt --button="Back:2" --button="I accept:0"
+}
+
 account() {
-  local member offer= unsaved=
-  [ -e /run/swarmos-part ] || unsaved="
+  # One set-up, one account: made by the node of this computer, with the password of the page before.
+  if [ -n "$made" ]; then
+    show "Your SWARM account" "<b>$made</b> is your SWARM account. It is made on this computer while you go on here, and has the password you chose. Nothing of the password is sent anywhere." \
+      --button="Back:2" --button="Next:0"
+    return
+  fi
+  while [ -n "$secret" ] && [[ $user =~ ^[A-Za-z0-9_]{3,20}$ ]] && one_account; do
+    show "Your SWARM account" "SwarmOS can be on SWARM as <b>$user</b>, with the password you just chose: one account for the computer and for SWARM. It is made here on your computer, and needs no internet for that.
+
+From then on this computer is on SWARM from the moment it starts, also while the browser is closed. Swarm Browser opens signed in.
+
+No web page is told your password. The key of the account is made and kept on this computer, closed with it.
+
+<b>Another account</b> opens the sign-up in the browser instead. With <b>Skip</b> you can sign in to an account you have, or bring one back with its Recovery Link.$(unsaved)" \
+      --button="Back:2" --button="Skip:1" --button="Another account:4" --button="Make my account:0"
+    case $? in
+      0) ;;
+      4) sign_up; return ;;
+      *) return $? ;;
+    esac
+    terms || { [ $? -eq 2 ] && continue; return 252; }
+    if printf '%s\n' "$secret" | /usr/lib/swarmos/node account "$user"; then
+      made=$user secret=
+      return 0
+    fi
+    break
+  done
+  sign_up
+}
+
+# What a start without a place for the account means for one that is made now.
+unsaved() {
+  [ -e /run/swarmos-part ] || echo "
 
 <b>This start saves nothing.</b> An account made now is gone when the computer is switched off, unless you open its Recovery Link on another device and sign in there first."
+}
+
+# The sign-up in the browser.
+sign_up() {
+  local member offer=
   # What SWARM takes as a user name: 3 to 20 letters, digits and underscores.
   member=$(printf '%s' "${user:-$name}" | tr - _ | cut -c1-20)
   [ ${#member} -ge 3 ] || member=
@@ -258,7 +314,7 @@ account() {
       [ -z "$member" ] || set -- "$@" --button="Use the name $member:3"
       show "Your SWARM account" "You are connected, and SWARM is in reach. Would you like to set up your SWARM account now?
 
-$offer<b>Custom account</b> opens the sign-up empty. With <b>Skip</b> you can sign up later, sign in to an account you have, or bring one back with its Recovery Link.$unsaved" "$@"
+$offer<b>Custom account</b> opens the sign-up empty. With <b>Skip</b> you can sign up later, sign in to an account you have, or bring one back with its Recovery Link.$(unsaved)" "$@"
       case $? in
         3) link="swarm://home/auth?signup=1&name=$member"; return 0 ;;
         4) link="swarm://home/auth?signup=1"; return 0 ;;
@@ -271,6 +327,19 @@ Without it you can go on, and set up your SWARM account in the browser later." \
         --button="Back:2" --button="Go on without:1" --button="Check again:0" || return $?
     fi
   done
+}
+
+# Whether this computer introduces other people's peers too. Nothing does so before the person said yes (signaling).
+helping() {
+  local words
+  words=$(/usr/lib/swarmos/welcome --words signaling)
+  show "Help others connect" "$words" --button="Back:2" --button="Not now:1" --button="Accept:0"
+  case $? in
+    0) /usr/lib/swarmos/signaling choose public; return 0 ;;
+    1) return 1 ;;
+    2) return 2 ;;
+    *) return 252 ;;
+  esac
 }
 
 # Where this computer is comes first, in a window that can be searched (place), then the clock itself.
@@ -331,7 +400,7 @@ if [ "${1:-}" = --name ]; then
   exit 0
 fi
 page=0
-pages=(hello computer network account clock about)
+pages=(hello computer network account helping clock about)
 while [ $page -lt ${#pages[@]} ]; do
   "${pages[$page]}"
   case $? in

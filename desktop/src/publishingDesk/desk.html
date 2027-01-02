@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Publishing Desk</title>
+    <link rel="stylesheet" href="desk.css" />
+    <script src="desk.js" defer></script>
+  </head>
+  <body>
+    <main id="new" hidden>
+      <h1>Publishing Desk</h1>
+      <p>Choose when your YouTube videos are shared on your other apps. Your posts and keys stay locked on this computer.</p>
+      <form id="create" class="narrow">
+        <label>Choose a passphrase <input id="create-pass" type="password" autocomplete="off" required /></label>
+        <label>Type it again <input id="create-again" type="password" autocomplete="off" required /></label>
+        <p>Four or more random words work well. Nobody can recover it for you, so write it down somewhere safe.</p>
+        <button class="main" type="submit">Create the vault</button>
+      </form>
+    </main>
+
+    <main id="locked" hidden>
+      <h1>Publishing Desk</h1>
+      <p>Nothing is sent until you unlock it.</p>
+      <form id="unlock" class="narrow">
+        <label>Passphrase <input id="unlock-pass" type="password" autocomplete="off" required /></label>
+        <button class="main" type="submit">Unlock</button>
+        <button id="start-over" class="quiet" type="button">I forgot my passphrase</button>
+      </form>
+    </main>
+
+    <main id="open" hidden>
+      <header>
+        <h1>Publishing Desk</h1>
+        <button id="pause" type="button"></button>
+        <button id="lock" type="button">Lock</button>
+      </header>
+      <p id="paused" class="notice" hidden>Everything is paused. Nothing is sent.</p>
+      <p id="keys-lost" class="notice" hidden>Your posts are here, but the keys belong to another Windows account. Add them again under Apps and safety.</p>
+      <p id="closes" class="notice" hidden>
+        Posts go out only while Swarm Browser is running.
+        <button id="keep-open" type="button">Keep it running when I close it</button>
+      </p>
+
+      <nav role="tablist" aria-label="Publishing Desk">
+        <button role="tab" id="tab-add" aria-controls="add" type="button">Add a video</button>
+        <button role="tab" id="tab-list" aria-controls="list" type="button">Your posts</button>
+        <button role="tab" id="tab-apps" aria-controls="apps" type="button">Apps and safety</button>
+      </nav>
+
+      <section id="add" role="tabpanel" aria-labelledby="tab-add">
+        <form id="schedule">
+          <label>YouTube link
+            <textarea id="links" rows="2" required placeholder="https://www.youtube.com/watch?v=..."></textarea>
+          </label>
+          <p id="found">For several videos, put each link on its own line. They go out one a day. You can type a title after a link.</p>
+          <fieldset>
+            <legend>Share on</legend>
+            <div id="choices"></div>
+          </fieldset>
+          <button class="main" type="submit">Schedule</button>
+        </form>
+      </section>
+
+      <section id="list" role="tabpanel" aria-labelledby="tab-list" hidden>
+        <div class="filters" role="group" aria-label="Show">
+          <button type="button" data-show="now">Needs you</button>
+          <button type="button" data-show="next">Coming up</button>
+          <button type="button" data-show="sent">Sent</button>
+        </div>
+        <ul id="shares"></ul>
+        <button id="more" type="button" hidden>Show more</button>
+      </section>
+
+      <section id="apps" role="tabpanel" aria-labelledby="tab-apps" hidden>
+        <h2>MintMe</h2>
+        <div id="mintme-there" hidden>
+          <p id="mintme-token"></p>
+          <button id="mintme-forget" type="button">Remove the key</button>
+        </div>
+        <form id="mintme" class="narrow">
+          <p>
+            Make an API key in MintMe's settings and copy both parts here. Such a key can also trade and withdraw your funds.
+            Swarm Browser uses it only to post on your token's page. If you ever have doubts, delete the key on MintMe and it stops working everywhere.
+          </p>
+          <label>Your token's name <input id="mintme-name" autocomplete="off" required maxlength="100" /></label>
+          <label>API ID <input id="mintme-id" type="password" autocomplete="off" required /></label>
+          <label>API key <input id="mintme-secret" type="password" autocomplete="off" required /></label>
+          <button type="submit">Check and save</button>
+        </form>
+        <h2>Swarm Space</h2>
+        <p>Posts as the member who is signed in when you schedule. No key is needed.</p>
+        <h2>X, Facebook and Minds</h2>
+        <p>You get a reminder at the time you chose. The app opens with your words copied, and you press post. No password is kept here.</p>
+        <h2>Backup</h2>
+        <p>A backup has your posts, locked with your passphrase, and no keys. Restored posts wait until you give them a new time.</p>
+        <div class="row">
+          <button id="back-up" type="button">Save a backup</button>
+        </div>
+        <form id="restore" class="narrow">
+          <label>Passphrase of the backup <input id="restore-pass" type="password" autocomplete="off" required /></label>
+          <button type="submit">Restore a backup</button>
+        </form>
+        <h2>Privacy</h2>
+        <p id="hides"></p>
+      </section>
+    </main>
+    <p id="said" role="status"></p>
+  </body>
+</html>

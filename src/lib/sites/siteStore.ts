@@ -10,6 +10,7 @@
  * Copies held only to pass on share a budget, oldest out first. Nothing that is
  * blocked here (`siteBlocks`) is kept at all.
  */
+import { assertMayAct } from '@/lib/agents/citizenship/mayAct';
 import { getCurrentUser } from '@/lib/auth';
 import { networkScoped } from '@/lib/blockchain/network';
 import { isAccountRetired, onAccountRetired } from '@/lib/p2p/contentLifecycle';
@@ -504,6 +505,7 @@ export async function publishSite({ address, content }: { address: string; conte
   const target = parseSiteTarget(typed);
   if (!target || target.page) return fail('invalid', siteAddressProblem(typed) ?? 'That address can’t be used.');
   if (target.authorId && target.authorId !== user.id) return fail('taken', 'That site belongs to someone else.');
+  try { await assertMayAct(); } catch (error) { return fail('signed-out', (error as Error).message); }
   const page = cleanContent(content);
   const problem = siteContentProblem(page);
   if (problem) return fail(siteBytes(page) > SITE_MAX_BYTES ? 'too-large' : 'invalid', problem);

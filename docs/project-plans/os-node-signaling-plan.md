@@ -2,7 +2,13 @@
 
 Requested by Mike on December 31, 2026.
 
-Status: next roadmap milestone. This document describes proposed work, not a deployed network or a fix already verified on real devices.
+Status: steps 1 and 3 are built (31 December 2026, [Swarm Browser](../features/swarm-browser.md#signaling-several-doors-at-once), [SwarmOS](../features/swarmos.md)) and not yet tried between real devices. Step 2 is built too ([SwarmOS](../features/swarmos.md), *The node*). This document describes the plan, not a deployed network.
+
+How step 2 was settled: the node is Swarm Browser's own engine started by SwarmOS without a window, because the mesh runs only there and it leaves one identity. The set-up's password stays in SwarmOS and the browser's own program, which gives the page only derived keys. The page still makes and holds the identity's key, as on every other system, so "never raw private keys to a page" below is not met to the letter. Accounts from before are never merged or replaced: they keep the offer to link.
+
+On 1 January 2027 bobdub chose the other way round: SwarmOS runs SWARM and the browser is only its window ([swarmos-runs-swarm.md](swarmos-runs-swarm.md)). The mesh has since been shown to run outside the browser, so the reason above no longer holds.
+
+Settled by bobdub on 31 December 2026: public signaling is anonymous with basic rate limits, which replaces the line below against rate limiting. It starts only once the person accepts it in the welcome. Existing SwarmOS users keep the `swarm-account` link prompt as their way.
 
 ## Goal
 
@@ -81,8 +87,8 @@ Keep focused protocol and lifecycle tests; real-device checks remain required be
 
 ## Decisions still open
 
-1. Existing-account adoption when the OS setup and stored SWARM account differ.
-2. Public/Personal Server signaling admission policy.
-3. Native node runtime, supported SwarmOS editions and the authenticated attachment contract.
+1. Settled: existing accounts stay as they are, with the offer to link them.
+2. Settled: anonymous, with basic rate limits, after the person's yes.
+3. Settled for the image, on a stick, a disk and in `SwarmOS.exe`. `SwarmOS.deb`, `SwarmOS.rpm` and the overlay have no node of their own.
 
 These are implementation gates, not reasons to delay recording this roadmap. No runtime behavior changes with this document.

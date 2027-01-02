@@ -11,9 +11,21 @@ in them. Walk up to someone and hold E (or press and hold the prompt) until the 
 fills to talk, the same way you raise a building. On the bridge, the **ship log** stand opens the
 day's goal, a chat with each of the crew and the story so far. Walking away closes it.
 
+## Finding her
+
+The map (the compass button) always tells where The Raven is, whoever flew her off:
+
+- **On the Earth or in its air** she is the 🐦‍⬛ on the map. Off the map, an arrow at its edge points to her. The line under the
+  map says how far and which way, and whether she is in the air or at home by the jetty.
+- **Anywhere else** that line says where: "landed on Cindra", "flying over the Moon", or "in space" and how far from the nearest world. The
+  pub's door signed THE RAVEN leads aboard her from there.
+- **From the Moon or a planet** the map there says the same, so you can tell that she has gone without you, and where to.
+
+How it works: `trackRaven` in `src/lib/brain/ravenTracker.ts` reads what your device already knows of her flight. Nothing is sent for it.
+
 ## The ship log
 
-- **The goal** is to complete all seven of the day's tasks. It is new every ship's day, at midnight, and each day another of
+- **The goal** is to complete all seven of the day's tasks between you and your crewmates. It is new every ship's day, at midnight, and each day another of
   the crew sets it. There is nothing to tick: a task counts when you do it at its place aboard. The morning check-in pays too,
   but needs a crewmate, so it is not part of the goal.
 - **Bounties** shows the three newest open bounties, and all of them on a press. It is the same list as the [Bounty Board](token-holds.md#the-bounty-board) in the pub; a row opens the bounty's post, which leaves the Brain.
@@ -81,7 +93,7 @@ joystick that walk you about now steer her:
 - **The map becomes a chart of space** (the compass button) out there. You are in the middle with her
   bow up, seen from above her decks: the Earth and the Moon to scale, how far above (▲) or below (▼) you they lie, and
   the way to each in words. What is off the chart sits on its edge, on the way to it, and so do the Sun and the star
-  figures you have found. Zoom from 2 km to 120 km across. Back in the air it is the Earth's map again.
+  figures you have found. Zoom from 2 km across to the whole way round the Sun. Back in the air it is the Earth's map again.
 - **Over another world it becomes a map of its ground**, from when she levels off to land and for as long as you are there. See
   "The map on the ground".
 - Hold E or "Let go" to leave the controls. She hovers where she is.
@@ -123,7 +135,7 @@ Climb past 240 m and she lets go of level flight. W and S now add and take off s
 has when you let go; A and D turn her, and Space and C (or the two buttons) lift and lower her nose. The
 Space that carried you up does nothing more until you let go of it, so she never loops by herself, and S brings her to a stop:
 press it again to go astern. She is
-faster the farther out she is, up to 324 km/h, so the Moon is a minute or two away. The pilot's line says how
+faster the farther out she is, so the Moon, 105 km off, is about three minutes away. The pilot's line says how
 far it is and which way: point her at it. Click or tap the line to choose another world. When a world stands
 between, the line leads you round it instead.
 
@@ -168,14 +180,15 @@ know of it, and their device may send her home sooner.
 ## The three planets
 
 Far past the Moon three small planets go round the same Sun. Choose one on the pilot's line, or let the navigator
-set the course from anywhere, and point her at it. More than 3 km from every world she goes faster still, up to
-1,440 km/h, and slows by herself as she nears one, so each is a few minutes out.
+set the course from anywhere, and point her at it. More than 3 km from every world her deep-space drive
+takes over: the farther she is from everything the faster she goes, up to 2,000 km a second, and she slows by herself
+as she nears one, so each is about eight minutes out. From the Earth they are points of light.
 
 | Planet | What it is | Pull (Earth 9.81) | Its day | From the Earth |
 | --- | --- | --- | --- | --- |
-| Cindra | iron and ash, cracks of glowing lava, burnt-out cones | 4.6 m/s² | 45 minutes | 17 to 37 km |
-| Verdane | copper-green tablelands in steps | 3.3 m/s² | 24 minutes | 25 to 45 km |
-| Nivara | a shell of ice with sunken cracks and low domes | 1.7 m/s² | 80 minutes | 34 to 54 km |
+| Cindra | iron and ash, cracks of glowing lava, burnt-out cones | 4.6 m/s² | 45 minutes | 41,500 to 90,500 km |
+| Verdane | copper-green tablelands in steps | 3.3 m/s² | 24 minutes | 60,500 to 110,000 km |
+| Nivara | a shell of ice with sunken cracks and low domes | 1.7 m/s² | 80 minutes | 82,000 to 131,500 km |
 
 You land, walk down the ramp and go home from them as on the Moon. Each has its own weight, so you walk and jump
 differently, and each turns: stay a while and the Sun sets. She waits while anyone walks there.
@@ -189,15 +202,16 @@ slopes can be walked down.
 **Mind the cold on Nivara.** It takes your Health for as long as you are off the ship: a quarter of an hour from full to
 nothing. Aboard, or on her ramp, you are out of it. Who dies of either wakes as a ghost in the village pub too.
 
-**Space goes on past them.** You may fly anywhere, with nothing to land on, out to 200 km from the Sun. The space map
+**Space goes on past them.** You may fly anywhere, with nothing to land on, out to 160,000 km from the Earth. The space map
 always shows the way back to the Earth and the Moon.
 
 How it works: `src/lib/brain/planets.ts` holds only each planet's size, density, distance from the Sun, day and tilt.
-Its mass, pull and year are worked out from those, with the constant of gravity that gives this Earth its 9.81 m/s²
+Gravity moves them (`gravitySky.ts`). Their mass and pull are worked out from those, with the constant of gravity that gives this Earth its 9.81 m/s²
 (the same sum gives the Moon's pull to within 2%). The pull weakens with height, and the spin takes a little off it at
 the equator. The ground is one mesh for drawing and walking (`globe.ts`, shared with the Moon). A frame that turns with
-the planet carries the ship and everyone on it. Between worlds she is reckoned from the Sun against the stars
-(`ship/worlds.ts`). Nothing more is sent for this but `k` in her state and `rw`, where you walk on a planet. Someone on an older
+the planet carries the ship and everyone on it. Between worlds she is reckoned from the Earth against the stars
+(`ship/worlds.ts`), since she keeps the Earth's own way round the Sun. The scene goes along with a traveller far out
+(`followTraveller` in `earth.ts`), so numbers stay fine there, and worlds past the camera's reach are points of light (`FarWorlds.tsx`). Nothing more is sent for this but `k` in her state and `rw`, where you walk on a planet. Someone on an older
 version does not see her past the Moon.
 
 ### The map on the ground
@@ -210,13 +224,18 @@ On the Moon and the three planets the map shows the ground round you, north up, 
   and under the map it says whether the one you stand on is open.
 - **What is built**: 🏡 houses, 🍺 bars and a dark square for each single piece. Violet dots are other people.
 - **The way back.** The Raven (🐦‍⬛) and your nearest land (🚩) are pinned to the edge when they are off the map, and the
-  way to her is told in words.
+  way to her is told in words. When she is not on that world, they say where she is instead.
 
 It zooms from 80 m to 2.2 km across. The compass goes by that world's own north there. What is claimed and built is described
 in [land grid](land-grid.md) and [player buildings](player-buildings.md), and how the ground is reshaped in [terraforming](terraforming.md): the map shows it as it is now.
 
 How it works: `src/lib/brain/groundMap.ts` reads the ground, land and buildings, `src/components/brain/groundMapDraw.ts` draws
 them, and `mapWorld` in `ship/spaceChart.ts` says which map serves. Nothing is sent or stored.
+
+A planet moves metres between a step of the physics and the frame after it, so the physics takes whoever walks on one along
+at the top of each frame (`carryAlong` in `uqrcPhysics.ts`), and `placedAt(id)` says at which pose a body's place is true.
+Read a place on another world with that pose. Read with any other, the map shakes and land can't be claimed, because the
+block under you seems to change (fixed 1 January 2027).
 
 ## A crew of seven
 
@@ -239,6 +258,11 @@ told. Someone who drops out while she is under way is put back aboard when they 
 lasts, up to a day, if there is still room. With nobody left aboard it lasts 5 minutes, unless her anchor is down. Walking off while she stands gives your place up, and so does the
 button below.
 
+The ship's news is told in the Brain's chat, never in a pop-up: who comes aboard or leaves, who has the controls, the autopilot,
+the anchor, a crewmate turned ghost, tasks, Credits and the new day. What can flicker with a shaky connection is told only once
+it has lasted 5 seconds. A pop-up is kept for what you must act on at once (air, power or heat running out, nowhere to land
+while you fly her) and for an answer to what you just did (the ship is full, a door is shut, you are back in the village). Each device writes those lines for its own player; they are not sent.
+
 **The button by the back door** takes you home to the village circle while she stands on the ground. Hold it. Its
 sign says VILLAGE there and SPACEWALK from the moment she lifts off. In the air it stays shut and the tavern door is
 the way off. Out in
@@ -253,7 +277,9 @@ warm reactor. She stays there until someone shoos her again or the next dawn, an
 Taking the controls begins the voyage, and a day's tasks for everyone aboard. The hours are the world's own,
 read from the sun over the village on the shared clock, wherever she flies. A game day is about 3 hours 26
 minutes. The ship's day turns over at the village's midnight, with the clock on the bridge, and the card at the top left
-shows the time and ticks the tasks off. Between midnight and 6:00 the new day's morning tasks are still to come.
+shows the time and ticks the tasks off. The list is the crew's: a task any of you does is ticked for everyone aboard, and
+says so when it was a crewmate. You can still do it yourself, and it pays only whoever does it. Exercise needs a breakfast
+of your own. A day finished between you moves each player's story on once, whoever did the last task. Between midnight and 6:00 the new day's morning tasks are still to come.
 
 | Task | When | Where |
 | --- | --- | --- |
@@ -376,10 +402,16 @@ voyage does not erase your album.
   state in presence (`rv`, beside the boats'), with where each person stands aboard (`rd`); the others work out
   where she is on the shared clock. The latest `e` (epoch) wins. Everyone who knows where she is passes it on,
   so she outlives her pilot. It runs after each physics tick and moves everyone aboard as one rigid piece.
+- News of a crewmate arrives between two physics ticks, when the frame has already moved on. `hear` puts them down at the
+  Earth's pose of the last tick (`placing`), because the next tick reads their place at that pose. With the newer pose they
+  fell out of the ship in space, so nobody saw them and no task paid (fixed 2 January 2027).
 - She is drawn part way between two physics ticks, exactly as bodies are (`renderBlend` in `uqrcPhysics.ts`).
   Draw anything aboard inside her group or it will shake at speed.
 - `src/lib/raven/ship/crew.ts`: who has the seven places, the posts and the bunks, settled the same way on every
   device from what each person sends in `rd` (when they came aboard, what they hold and since when).
+- `src/lib/raven/ship/crewTasks.ts`: the tasks the crew have done today on this voyage, passed on in presence (`rt`) by
+  everyone aboard. Older versions neither send nor show them.
+- `src/lib/raven/ship/crewNews.ts`: when a change aboard has lasted long enough to be told in the chat.
 - `src/lib/raven/ship/crewCalendar.ts`: the year's checked days and who has today's, passed on in presence (`rn`).
 - `src/components/brain/raven/ship/monthArt.ts`: the 13 month pictures, drawn from shapes, on `CalendarBoard.tsx`.
   Days are only ever added, and the earliest check-off wins.

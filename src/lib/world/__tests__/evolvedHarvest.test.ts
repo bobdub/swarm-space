@@ -40,7 +40,10 @@ import {
 } from '@/lib/world/evolvedHarvest';
 
 import { _resetSpeciesNamesForTest, listDiscoveries, mergeSpeciesName } from '@/lib/world/speciesNamesStore';
-import { acceptDeaths, attachDeathsGossip, keptAt, type Deaths } from '@/lib/world/evolvedDeaths';
+import { groundToScene } from '@/lib/brain/worldGround';
+import { PLANETS, type PlanetId } from '@/lib/brain/planets';
+import { PLANET_LIFE } from '@/lib/brain/evolution/planetSites';
+import { acceptDeaths, attachDeathsGossip, earthEpoch, keptAt, keptIn, type Deaths } from '@/lib/world/evolvedDeaths';
 import { evolvedTakes } from '@/lib/world/evolvedTakes';
 import { clickEvolved } from '@/lib/world/speciesDiscovery';
 
@@ -66,7 +69,7 @@ function genomeOf(key: KinKey, env: NurseryEnv): Float64Array {
 }
 
 /** One place with `bodies` cells of one lineage of that kin, all at its middle. */
-function place(key: KinKey, { env = SHORE, viable = 9, bodies = 3, epoch = EPOCH, id = 'shore-test' } = {}) {
+function place(key: KinKey, { env = SHORE, viable = 9, bodies = 3, epoch = EPOCH, id = 'shore-test', on = undefined as PlanetId | undefined } = {}) {
   const life = new NurseryLife(env);
   const genome = genomeOf(key, env);
   life.checkpoint.epoch = epoch;
@@ -75,8 +78,8 @@ function place(key: KinKey, { env = SHORE, viable = 9, bodies = 3, epoch = EPOCH
   const c = life.colony;
   c.count = bodies;
   for (let i = 0; i < bodies; i++) { c.cells.x[i] = i * 0.2; c.cells.z[i] = 0; c.cells.age[i] = 50; }
-  const nursery: Nursery = { id, home: HOME, e1: E1, e2: E2, env, nearVillage: false };
-  publishLife([{ nursery, life, ready: true }], epoch, 0, 96);
+  const nursery: Nursery = { id, home: HOME, e1: E1, e2: E2, env, nearVillage: false, ...(on && { on: { id: on, radius: PLANETS[on].radius, groundAt: PLANETS[on].globe.groundAt, water: 0 } }) };
+  publishLife([{ nursery, life, ready: true }], earthEpoch(epoch, env.world), 0, 96);
   return { life, nursery };
 }
 
@@ -400,6 +403,31 @@ describe('who else knows', () => {
     expect([id, 11, 12].every((x) => isTaken('shore-test', x))).toBe(true);
     await swing(KNIFE);
     expect(harvest).not.toHaveBeenCalled();
+  });
+
+  it('a planet\'s life is gathered where it stands, and dead by the Earth\'s count of epochs', async () => {
+    const world = PLANET_LIFE.verdane.life;
+    const later = earthEpoch(0, world);
+    const env: NurseryEnv = { ...SHORE, world };
+    const { life, nursery } = place('flower', { id: 'verdane-test', env, epoch: EPOCH - later, on: 'verdane' });
+    // On the same spot of the Earth there is nothing.
+    await swing(BUCKET);
+    expect(harvest).not.toHaveBeenCalled();
+    self.pos = groundToScene(HOME, 'verdane', 0.9);
+    await swing(BUCKET);
+    expect(harvest).toHaveBeenCalledTimes(1);
+    expect(harvest.mock.calls[0][0]).toBe('fibre');
+    expect(listDiscoveries()).toHaveLength(1);
+    expect(keptAt('verdane-test', EPOCH)?.get(77)).toBe(666);
+    expect(keptIn(nursery, life.checkpoint, { ticks: 1000 })?.get(77)).toBe(666);
+  });
+
+  it('a fish-kin in a planet\'s pool is not promised to a line that can\'t be cast there', async () => {
+    place('fish', { id: 'verdane-test', env: { ...SHORE, world: PLANET_LIFE.verdane.life }, on: 'verdane' });
+    self.pos = groundToScene(HOME, 'verdane', 0.9);
+    await swing(BUCKET);
+    expect(harvest).not.toHaveBeenCalled();
+    expect(JSON.stringify(Object.values(toastFns).flatMap((f) => f.mock.calls))).toContain('too quick to gather');
   });
 
   it('killing the last of a lineage ends it; fruit and honey kill nothing', async () => {

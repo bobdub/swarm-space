@@ -7,8 +7,9 @@ close to the dragons (31 December 2026), and on 1 January 2027 for a full contin
 - **Where and how big:** discs of land run together (`EMBER_ISLE_LANDS`) and on into the dragons' mountain: about 1.1 km
   across and 1.8 km from the far shore to the other side of the mountain. The land has the shape of the story's map, because
   bobdub asked for "a village that conforms to the map we drew from the book". The right one of two natural islets off its
-  coast is part of it now. bobdub first wanted every house to see the Sun rise, then dropped that (1 January 2027): from the
-  scarecrow's southwards it never does, as long as the Earth has no seasons.
+  coast is part of it now. bobdub first wanted every house to see the Sun rise, then dropped that (1 January 2027). The Earth has
+  seasons now, so every house has it: in the village's middle the Sun is up for between 0.31 and 0.69 of a game day. South of
+  the scarecrow there are times of year when it never rises, and others when it never sets.
 - **Ice:** the pole's ice has thawed on this land, for the eye and for every rule (`isPolarIce`), so grass, flowers and
   trees grow there by the ordinary wild rules, and wild hens settle clear of the village (`onEmberTrace`). The top of the mountain and the pole's other side keep their ice.
 - **The golden path** runs from the gate over the empty land and up the mountain, as far as the bare rock under the throne.
@@ -30,9 +31,24 @@ close to the dragons (31 December 2026), and on 1 January 2027 for a full contin
   lost shards. A place has a signpost only while the thing is missing (`signed` in `EMBER_PLACES`): today none has one.
   Names are cut into the six gravestones instead.
 - **Fields** (`emberCrops.ts`, drawn by `EmberCropLayer.tsx`): corn and wheat with the way to the cabin between them,
-  pumpkins, and tobacco with the last two blueberry bushes beside it. They are to look at and walk through.
+  pumpkins, and tobacco with the last two blueberry bushes beside it, and the
+  blueberry patch in close rows. They live (`cropGrowth.ts`):
+  each plant comes up from seed, ripens in the time the villagers' gardens take (about two hours), stands ripe for some
+  days, dies and seeds again, each in its own time by the shared clock. A Bucket picks a ripe one for 1 Food (corn, wheat,
+  pumpkin, blueberries) or 1 Fibre (tobacco, the grass along the trail), and it grows again from seed for that player.
+  The fields hold about 11,200 plants and bricks. They are drawn in patches of 16 m (`cropPatches.ts`), so those out of view cost nothing,
+  and in plainer shapes of the same size and colour from 20 m and again from 70 m (`emberCropShapes.ts`). Before that they
+  took about three quarters of the time to draw a picture there, even where no field could be seen.
+  Its people, animals and crops are not worked out at all while the viewer is far from the island (`emberFar.ts`).
+- **The story's trees and flowers** (`emberPlants.ts`, drawn by `StoryPlant.tsx`): the Tree of Fruit, the big tree by Cane's
+  grave, the rope tree, the black flower and the flowers by the hives are ordinary wild plants with the story's look, as
+  bobdub asked on 1 January 2027 ("we have to follow the same rules as everywhere else"). An axe fells a tree for everyone
+  and it stands again after an hour; a Bucket picks its fruit when ripe, or the flower. The frozen rose is a relic in ice,
+  not a living plant.
 - **Words out of doors:** the graves carry their names, and Jack's, Cane's and the bartender's what the traveler says over
-  them in *Embers Brew* (`words` in the plan, `EmberGraveWords.tsx`). Each house has a mailbox with a name (`mailbox-…`).
+  them in *Embers Brew* (`words` in the plan, `EmberGraveWords.tsx`). Each house has a mailbox with a name
+  (`mailbox-…`), on the verge of the main road where its own way turns off, so the postman can reach them all from the road
+  (bobdub, 2 January 2027).
   Seven signposts stand at the crossings (`emberSigns.ts`): the way each arm points is worked out from the plan's roads,
   and how far it is comes from the books, in their miles. An arm without a distance is one the books do not give.
   Where things stand to one another is the books' too, and a test holds the main ones (`has everything where the books have it`). The marks' material is drawn nearer than it is (`GROUND_NUDGE`), so writing on it takes `BOARD_NUDGE`.
@@ -65,13 +81,41 @@ close to the dragons (31 December 2026), and on 1 January 2027 for a full contin
   porch, and The Boy feeds the hens. Nate minds his stand and Cliff minds the fishing stand. Hope and Magic talk
   before the mansion, and Poe and Rose walk up and down the road. Those who are dead in the story have their graves
   instead. You talk to them, and to the troll, as to any villager ([villager-talk.md](villager-talk.md)).
-  They are in no roster: they do not eat, sleep, age or own anything. Jill, Bell, The Boy, Nate, Cliff, Hope and Magic go
-  their rounds (`round`: stops, and straight lines between them that a test keeps out of walls, stalls and water), and
-  Poe and Rose walk the road, all on the shared clock (on Game; on Light and Base everyone stands still).
-- **Honey bees:** three skeps by the trail from the farm to the bar. Their bees keep the hours of the island. They are no
-  colony of the bees' shared history, and give no honey.
+  They live by the rules of the home village (`emberIsle/emberLife.ts`; "make everything conform to the rules … but nothing
+  should contradict the story", bobdub, 1 January 2027). The village's own needs give each a day by the island's sun: it
+  sleeps in its bed, eats and drinks at its table, and spends the day at the place the story gives it, some with an
+  evening at the bar. It walks between them by door, stairs and road (`emberPaths.ts`), through no wall, stall, fence or
+  water. Hope and Magic sleep in the barn, since nobody lives in the mansion, and Hope and Magic, and Poe and Rose, keep
+  together. The troll keeps to its bridge, and sits down there to eat and sleep.
+- **How they speak** (`emberIsle/emberVoices.ts`): by name, from the book. MindsGaming gave bobdub the text of *Ember's Brew*
+  and said it could be used. The lines it gives Jill, Nate, the Traveler and The Boy are kept word for word in
+  `voices/embersBrew.json`, each with its chapter. When one of them has a line that shares a word with what you said, it
+  says that, once in a talk, with the book, chapter, author and link under it. Otherwise it answers as any villager does,
+  from what people taught the network, and leans towards its own words: the more the book lets it say, the smoother and
+  stronger that voice. The others lean on the words of the whole book, and a child on those of both parents. Left out are
+  the songs, one long set of directions, and lines about killing, dying and burying. The learner never sees these lines.
+  Switching the book off in Infinity's profile takes the voices away.
+- **Their children:** the people of the story do not age or die, like the founders of the home village. From 3 January
+  2027 a child is born every four days. Poe and Rose are the first parents. Later Nate, Cliff, Courage and Dew may have
+  children too, but only with somebody born there, so nobody the story keeps apart becomes a couple. A child takes after
+  both parents, sleeps on a mat in the cabin, plays, grows up in some days, helps in the fields, has children of its own,
+  and lives 14 to 17 days. All of it follows from names and the shared clock: nothing is sent or stored, and none of it
+  enters the home village's roster. A seat is taken only while somebody sits there.
+- **The beasts** (`emberIsle/emberAnimals.ts`, drawn by `EmberAnimalLayer.tsx`): Jill's four cows, Dot's wolf with two of
+  "his pack", and the frog and the toad with two more of each. They look and stay as in the books, and live like the land's
+  hens. Cows graze inside their fence by day and lie down at night. The wolves prowl from dusk to morning, and the frog and
+  the toad hop about their bridges by night and sit on their stone and stump by day. Each has a young one when it is old,
+  which grows up beside it and takes its place: every 20 days for a cow, 14 for a wolf, 8 for a frog or toad. A knife
+  catches a grown one for Food (`world/emberHunting.ts`): it is gone for everyone, one is born there after 10 minutes and
+  is grown after 50. The catch travels as the hens' `hen-caught` event with the anchor `ember-animals`, so older devices
+  pass it on. Cows and wolves are solid where they are now.
+- **Honey bees:** three skeps by the trail from the farm to the bar. They hold a real colony, settled with a daughter of the
+  village's queen, and give 3 Honey a day to a Bucket. Broken, they are mended and the bees are back after an hour. The
+  people keep them, so the colony is never lost, as in the village. bobdub asked for this on 1 January 2027.
 - **Seats** (`emberIsle/emberSeats.ts`, `EmberSeatPrompt.tsx`): beside a chair, stool or bed in a house that nobody of the
   story sits on, a Sit down button puts you on it (`takePlainSeat` in `lib/pub/seating.ts`). Stand up, or walk off.
+  The same button serves one stool off the island: on Bob the Cat's land by the vent of the village volcano
+  (`lib/brain/craterStool.ts`). It stands there for everybody, is not one of the land's own pieces, and so can't be moved or deleted.
 - **What is only drawn:** fires and jars are furniture and cannot be used.
 - **Farmer Bill's chickens** are an ordinary flock (`ember-farm`), added last in `land/chickens.ts` so no other flock's
   name or place depends on it.
@@ -112,7 +156,8 @@ on 31 December 2026, because at its first 440 m it stood out as a spike from spa
 lower than about 380 m is under the horizon from the middle of the island, so the mountain can't be seen from there; its dragons come to the island instead, and fly round above the village every 11 minutes or so. The gateway and the tablet stand well
 before it instead, about 590 m from the pole, because the dragons strike whoever comes near.
 
-The island is worked out alike on every device; nothing is sent or stored. Wild bees do not settle on it, because their
-shared history began before it was there; those of the two old islets keep their places (`OLD_ISLET_FLOWERS` in `wildHives.ts`). The land may be claimed like any other.
+The island is worked out alike on every device; nothing is sent or stored. Wild bees settle on it
+like anywhere else from 2 January 2027, 05:11 UTC (`EMBER_BEE_DAY` in `wildHives.ts`); until then only those of the two old islets have places there,
+because their shared history began before the land did. The land may be claimed like any other.
 
 Distances in the story are miles (60 from the mountain to town); the plan keeps the layout, not the scale.

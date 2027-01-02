@@ -1,7 +1,8 @@
 // Local authentication and identity management
 
+import { entityOrigin, isEntityOrigin, markEntity, type EntityOrigin } from "@/lib/agents/citizenship/gateState";
 import { networkScoped } from "@/lib/blockchain/network";
-import { genIdentityKeyPair, wrapPrivateKey, unwrapPrivateKey, computeUserId, arrayBufferToBase64, base64ToArrayBuffer } from "./crypto";
+import { type Passphrase, genIdentityKeyPair, wrapPrivateKey, unwrapPrivateKey, computeUserId, arrayBufferToBase64, base64ToArrayBuffer } from "./crypto";
 import { put, get, getAll, remove } from "./store";
 import { awardGenesisCredits } from "./credits";
 import { vault, type SealedValue } from "./crypto/memoryVault";
@@ -25,6 +26,8 @@ export interface UserMeta {
     avatarRef?: string;
     bannerRef?: string;
   };
+  /** An entity's alone: where it came from. Goes with the account into every backup, so its gate goes too. */
+  entity?: EntityOrigin;
 }
 
 export interface WrappedKey {
@@ -285,9 +288,20 @@ export async function isWalletUnlocked(): Promise<boolean> {
 /**
  * Retrieve the cached private key — from the in-memory vault first, then from
  * the tab-session seal so a page refresh does not revoke authorization.
- * Returns null if no key is cached for the signed-in account.
+ * Returns null if no key is cached for the signed-in account, and for an
+ * entity whose founding promise does not hold right now.
  */
 export async function getCachedPrivateKey(): Promise<string | null> {
+  const id = getCurrentUser()?.id;
+  if (entityOrigin(id) && !(await (await import("./agents/citizenship/gate")).mayActNow(id))) return null;
+  return readCachedPrivateKey();
+}
+
+/**
+ * The same without asking an entity's gate. Only for the entity's own word on
+ * its promise, which it gives before there is a founding coin to read.
+ */
+export async function readCachedPrivateKey(): Promise<string | null> {
   const owner = getCurrentUser()?.id;
   if (!owner || hasIntentionalSignOut()) return null;
   if (sealedPrivateKey && sealedPrivateKeyOwner === owner) {
@@ -426,6 +440,8 @@ async function activateSession(user: UserMeta, options: { announce?: boolean } =
   if (!isGuestUser(user)) discardGuest();
 
   clearSignOutMarker();
+  // Before anybody is signed in: from here on the key is only given out through the gate.
+  if (isEntityOrigin(user.entity)) markEntity(user.id, user.entity);
   writeSessionEntry(user);
   await setLastActiveUserId(user.id);
   if (announce) window.dispatchEvent(new Event("user-login"));
@@ -569,10 +585,10 @@ function tellSwarmos(user: UserMeta, password: string): void {
 export async function createLocalAccount(
   username: string,
   displayName: string,
-  passphrase: string,
-  options: { networkMode?: NetworkMode } = {}
+  passphrase: Passphrase,
+  options: { networkMode?: NetworkMode; /** For an entity: where it came from. */ entity?: EntityOrigin } = {}
 ): Promise<UserMeta> {
-  const normalizedPassphrase = passphrase.trim();
+  const normalizedPassphrase = typeof passphrase === "string" ? passphrase.trim() : passphrase;
   if (!normalizedPassphrase) {
     throw new Error("Passphrase is required to secure the identity key");
   }
@@ -592,6 +608,7 @@ export async function createLocalAccount(
     publicKey: keys.publicKey,
     wrappedKeyRef,
     createdAt: new Date().toISOString(),
+    ...(options.entity ? { entity: options.entity } : {}),
   };
   
   // Store wrapped key in IndexedDB
@@ -605,8 +622,8 @@ export async function createLocalAccount(
   await activateSession(userMeta, { announce: false });
 
   
-  // Award genesis credits
-  await awardGenesisCredits(userId);
+  // Award genesis credits. Citizenship pays nothing, so an entity gets none.
+  if (!options.entity) await awardGenesisCredits(userId);
 
   // Signup's "Offline Mode" is carried via networkMode === 'builder' for
   // backward compatibility with the wizard, but the persisted mode stays
@@ -621,7 +638,8 @@ export async function createLocalAccount(
   
   await cacheUnlockedPrivateKey(keys.privateKey, userId);
 
-  tellSwarmos(userMeta, normalizedPassphrase);
+  // SwarmOS made this account itself where it is the one who knows the password.
+  if (typeof normalizedPassphrase === "string") tellSwarmos(userMeta, normalizedPassphrase);
 
   // Announce only once the signing key and public deposit address are ready.
   window.dispatchEvent(new Event("user-login"));
@@ -685,6 +703,20 @@ export async function loginUser(passphrase?: string, { offerLink = true }: { off
   return privateKey;
 }
 
+/** Whether this password is the one of that account on this device. Throws when that can't be found out now. */
+export async function opensAccount(user: UserMeta, passphrase: Passphrase): Promise<boolean> {
+  const stored = (await get<{ k: string; v: WrappedKey }>("meta", user.wrappedKeyRef))?.v;
+  if (!stored || stored.rawStored || !stored.salt || !stored.iv) return false;
+  try {
+    await unwrapPrivateKey({ wrapped: stored.wrapped, salt: stored.salt, iv: stored.iv }, passphrase);
+    return true;
+  } catch (error) {
+    // What decrypting with the wrong key ends in.
+    if ((error as Error | null)?.name === "OperationError") return false;
+    throw error;
+  }
+}
+
 // Logout
 export function logoutUser() {
   // Record that this sign-out was intentional so boot never silently
@@ -744,7 +776,7 @@ export async function exportAccountBackup(): Promise<string> {
   
   const backup = {
     version: 1,
-    user,
+    user: { ...user, entity: entityOrigin(user.id) },
     wrappedKey: wrappedData.v,
     exportedAt: new Date().toISOString(),
   };
@@ -800,6 +832,7 @@ export async function restoreAccountFromVault(
     wrappedKeyRef,
     createdAt: vaultPayload.user.createdAt,
     ...(vaultPayload.user.profile || existing?.profile ? { profile: { ...(existing?.profile ?? {}), ...(vaultPayload.user.profile ?? {}) } } : {}),
+    ...(vaultPayload.user.entity ? { entity: vaultPayload.user.entity } : {}),
   };
 
   await put("meta", { k: wrappedKeyRef, v: await wrapPrivateKey(vaultPayload.privateKey, password) });

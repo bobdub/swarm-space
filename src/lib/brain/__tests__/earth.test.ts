@@ -68,15 +68,16 @@ describe('earth (UQRC pure)', () => {
     expect((mod as Record<string, unknown>).earthGravityForce).toBeUndefined();
   });
 
-  it('getEarthPose advances orbital + spin phase with the pose clock', () => {
+  it('getEarthPose turns with the pose clock, and leaves the Sun behind', () => {
     setEarthPoseTime(0);
     const p0 = getEarthPose();
     setEarthPoseTime(30); // half a spin period (60 s)
     const p1 = getEarthPose();
     expect(p1.spinAngle).toBeGreaterThan(p0.spinAngle);
-    // Center moves along the orbital circle as t advances.
-    const moved = Math.hypot(p1.center[0] - p0.center[0], p1.center[2] - p0.center[2]);
-    expect(moved).toBeGreaterThan(0);
+    // The Earth goes round the Sun: a kilometre in half a minute.
+    const way = (p: typeof p0) => p.center.map((v, i) => v - p.sun[i]);
+    const [a, b] = [way(p0), way(p1)];
+    expect(Math.hypot(...a.map((v, i) => v - b[i]))).toBeGreaterThan(900);
   });
 
   it('updateEarthPin writes a negative-target ramp around the live center and clears prior cells', () => {

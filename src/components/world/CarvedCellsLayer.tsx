@@ -15,6 +15,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { shapedWalls } from '@/lib/world/groundWalls';
 import {
   PIT_RADIUS_M,
   carvedPits,
@@ -287,6 +288,7 @@ export function CarvedCellsLayer() {
   useFrame(({ camera, clock }) => {
     // The walker stands in the same holes that are drawn.
     getBrainPhysics().setPits(carvedPits);
+    getBrainPhysics().setShapedWalls(shapedWalls);
     const pose = getEarthPose();
     if (clock.elapsedTime >= nextSort.current) {
       nextSort.current = clock.elapsedTime + 0.25;

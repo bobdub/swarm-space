@@ -11,7 +11,7 @@
  *
  * What it does is decided by its needs (`villageNeeds.ts`): thirst,
  * hunger and fatigue rise and fall through its solar day, and it drinks
- * at a spring when thirsty, eats at home when hungry, works (personality
+ * at the pond when thirsty, eats at home when hungry, works (personality
  * picks the work, hunger turns it toward food), tends its garden once a day
  * (`villageGarden.ts`), strolls once a day
  * (round the whole village one day, over the home island the next), gathers in the village circle at twilight and is
@@ -23,19 +23,20 @@
  * birth hour, so it never has to sleep outside.
  *
  * The villager's clock is shifted by up to ±0.4 h and its metabolism is
- * its own, so the village doesn't move in lockstep. Springs, woods and
- * game come from the deterministic resource sites (`baseResources.ts`),
- * picked by hash rather than by local yield, because yield is per-device
- * state. Some evenings it goes to the pub instead of the circle
+ * its own, so the village doesn't move in lockstep. Every job is done where
+ * it belongs, on every pick: drinking at the pond, fishing at the sea's edge,
+ * wood at a wild tree (`villageFeatures.ts`), rock and fiber at wild boulders
+ * and grass (`baseResources.ts`), hunting among the island's hens
+ * (`huntingGrounds.ts`). Which one is picked by hash rather than by local
+ * yield, because yield is per-device state. Some evenings it goes to the pub instead of the circle
  * (`villagePub.ts`).
  *
  * At night two founders go down to the beach and fish for sharks
  * (`nightFishing.ts`), on every pick. On Light and Base that is laid over the
  * day `villageNeeds.ts` drew up (`shownDay`), which itself stays as it was.
  *
- * That is the Light pick (Builder Panel → Options → Performance), and Base
- * and Game change two things. Both send villagers to water and trees that are
- * really there (`villageFeatures.ts`). Game also replaces the daily reset and
+ * That is the Light and the Base pick (Builder Panel → Options → Performance).
+ * Game replaces the daily reset and
  * the pub's rota with lives that carry on (`villageLife.ts`). Every pick is a
  * pure function of the same inputs, so devices with the same pick agree;
  * devices with different picks may show a villager in different places. What
@@ -52,18 +53,19 @@ import {
   GAME_DAY_SECONDS,
   SHARED_VILLAGE_ISLAND_ANCHOR,
   getEarthLocalSiteFrame,
-  getEarthPoseAt,
   getSunDirection,
   quatRotate,
   type Vec3,
 } from '@/lib/brain/earth';
+import { recordPoseAt } from '@/lib/brain/recordSky';
 import { getBuilderRenderMode, type BuilderRenderMode } from '@/lib/brain/builderRenderModeStore';
-import { listResourceSites, type ResourceKind } from '@/lib/world/baseResources';
+import { listWorkSites, type ResourceKind } from '@/lib/world/baseResources';
 import { hash01 } from './npcIdentity';
 import { arrivalPoseSeconds, isVillageBorn } from './villageArrival';
 import { LifeRoll, type LifeState } from './villageLife';
 import { SHARK_NIGHTS_FROM_MS, SHARK_NIGHT_ENDS_H, beachSpot, sharkTurn } from './nightFishing';
-import { featureStand, nearestFeatures } from './villageFeatures';
+import { featureStand, nearestFeatures, type VillageFeature } from './villageFeatures';
+import { STALK_MEET_S, stalkSpot, type Stalk } from './huntingGrounds';
 import { seedFromString } from './personalitySeed';
 import { INITIAL_NPCS } from './seedCommunity';
 import { digSpot, gardenSpot, homePlot } from './villageHomeSlots';
@@ -83,7 +85,7 @@ import {
 
 export { EVENING_CRAFT_H, EVENING_BUILD_H, NIGHT_REST_H, workDrives };
 
-type Place = 'home' | 'circle' | 'garden' | ResourceKind;
+type Place = 'home' | 'circle' | 'garden' | VillageFeature['kind'] | ResourceKind;
 
 /** Building evenings a founder's home takes: footing and frame, walls, roof. */
 export const BUILD_EVENINGS = 3;
@@ -106,7 +108,7 @@ export const STATION_SITE_PREFIX = 'station:';
 
 /** Largest per-villager shift of the block edges (solar hours). */
 const MAX_SHIFT_H = 0.4;
-/** Spread of the standing spots around a site (m), inside ARRIVE_RADIUS. */
+/** Spread of the standing spots around a boulder or grass tuft (m). */
 const SITE_SPREAD_M = 0.8;
 /** Radius of the twilight circle around the village centre (m). */
 const CIRCLE_RADIUS_M = 3.5;
@@ -118,7 +120,9 @@ const STROLL_STOP_H = NEED_STEP_H;
 const STROLL_GRID = 4;
 /** Strolls keep this far inside the fence (m). */
 const STROLL_INSET_M = 1.5;
-/** In Base and Game a villager works at one of this many real places nearest its home. */
+/** Solar hours a hunter gives each hen: the walk there, the wait and the catch. */
+const STALK_H = NEED_STEP_H;
+/** A villager fishes and cuts wood at one of this many real places nearest its home. */
 const FEATURES_NEAR = 4;
 
 export interface VillagerRef {
@@ -158,7 +162,7 @@ export interface VillagePlan {
 let _noonSeconds: number | null = null;
 
 function sunElevationAt(seconds: number, localNormal: Vec3): number {
-  const pose = getEarthPoseAt(seconds);
+  const pose = recordPoseAt(seconds);
   const n = quatRotate(pose.spinQuat, localNormal);
   const s = getSunDirection(pose);
   return n[0] * s[0] + n[1] * s[1] + n[2] * s[2];
@@ -167,7 +171,10 @@ function sunElevationAt(seconds: number, localNormal: Vec3): number {
 /**
  * Epoch seconds of one solar noon over the village. The solar day is
  * exactly GAME_DAY_SECONDS by construction (`EARTH_SPIN_PERIOD`), so one
- * noon fixes them all. Found once by sampling the first game day and
+ * noon fixes them all. It is read from the clock's old, even sky
+ * (`recordSky.ts`): the real Sun is up to ten game minutes early or late
+ * through the year, as over the real Earth, and clocks do not follow it.
+ * Found once by sampling the first game day and
  * refining around the highest sample.
  */
 export function villageNoonSeconds(): number {
@@ -331,8 +338,8 @@ export function mealSpot(name: string): { tx: number; tz: number } {
 
 function placeFor(drive: NpcDrive): Place {
   switch (drive) {
-    case 'drink':
-    case 'fish': return 'water';
+    case 'drink': return 'pond';
+    case 'fish': return 'sea';
     case 'gather': return 'wood';
     case 'craft': return 'stone'; // the actual spot comes from craftWork
     case 'hunt': return 'animal';
@@ -405,11 +412,15 @@ function outing(name: string, seg: NeedSegment, day: number): PubRole | null {
   return homeDoneAt(name, day, seg.start) ? pubRole(name, day) : null;
 }
 
-/** The stop `hour` falls in, of a stroll or an evening at the pub, and when it began. Other activities have one. */
+/** The stop `hour` falls in, of a stroll, a hunt or an evening at the pub, and when it began. Other activities have one. */
 function stopAt(name: string, seg: NeedSegment, day: number, hour: number): { stop: number; from: number } {
   if (seg.drive === 'explore') {
     const stop = Math.floor((hour - seg.start) / STROLL_STOP_H);
     return { stop, from: seg.start + stop * STROLL_STOP_H };
+  }
+  if (seg.drive === 'hunt') {
+    const stop = Math.floor((hour - seg.start) / STALK_H);
+    return { stop, from: seg.start + stop * STALK_H };
   }
   if (!outing(name, seg, day)) return { stop: 0, from: seg.start };
   const stop = pubPhase(hour);
@@ -417,11 +428,49 @@ function stopAt(name: string, seg: NeedSegment, day: number, hour: number): { st
 }
 
 /** Where an activity leaves the villager: its spot, or the last stop of it. */
-function endSpot(name: string, day: VillagerDay, block: number, mode: BuilderRenderMode): Spot {
+function endSpot(name: string, day: VillagerDay, block: number): Spot {
   const seg = day.segments[block];
   const own = seg.block ?? block;
   const end = day.segments[block + 1]?.start ?? 24;
-  return spotFor(name, seg, day.day, own, stopAt(name, seg, day.day, end - NEED_STEP_H / 2).stop, mode);
+  return spotFor(name, seg, day.day, own, stopAt(name, seg, day.day, end - NEED_STEP_H / 2).stop);
+}
+
+/** Which hen a hunter waits for on one stop of its hunt, where, and when she comes by (shared pose seconds). */
+function stalkOf(name: string, seg: NeedSegment, day: number, block: number, stop: number): (Stalk & { meetAt: number }) | null {
+  const meetAt = villagerSeconds(name, day * 24 + seg.start + stop * STALK_H) + STALK_MEET_S;
+  const at = stalkSpot(name, day, block, stop, meetAt);
+  return at && { ...at, meetAt };
+}
+
+/** The stalk `villager` is on at epoch `seconds`, or null when it isn't hunting. */
+export function stalkAt(
+  villager: VillagerRef, seconds: number, mode: BuilderRenderMode = getBuilderRenderMode(),
+): (Stalk & { meetAt: number; key: string }) | null {
+  const { name } = villager;
+  const { day, hour } = villagerClock(name, seconds);
+  const today = shownDay(villager, day, mode);
+  const index = segmentAt(today, hour);
+  const seg = today[index];
+  if (seg.drive !== 'hunt') return null;
+  const block = seg.block ?? index;
+  const { stop } = stopAt(name, seg, day, hour);
+  const at = stalkOf(name, seg, day, block, stop);
+  return at && { ...at, key: `${day}:${block}:${stop}` };
+}
+
+/** The real places `name` uses for a job, nearest its home first. Kept, as they never move. */
+const _places = new Map<string, VillageFeature[]>();
+const PLACES_KEPT = 256;
+function placesOf(name: string, kind: VillageFeature['kind']): VillageFeature[] {
+  const key = `${kind}:${name}`;
+  let near = _places.get(key);
+  if (!near) {
+    if (_places.size >= PLACES_KEPT) _places.clear();
+    // The whole pond, or everyone would crowd one side of it.
+    near = nearestFeatures(kind, homeSpot(name), kind === 'pond' ? undefined : FEATURES_NEAR);
+    _places.set(key, near);
+  }
+  return near;
 }
 
 /** Its place at the pub during a stop of an activity, or null when it is not there. */
@@ -431,7 +480,7 @@ function pubPlace(name: string, seg: NeedSegment, day: number, stop: number): Vi
   return role && stop < PUB_PHASES.length - 1 ? { role, phase: stop } : null;
 }
 
-function spotFor(name: string, seg: NeedSegment, day: number, block: number, stop: number, mode: BuilderRenderMode): Spot {
+function spotFor(name: string, seg: NeedSegment, day: number, block: number, stop: number): Spot {
   const drive = seg.drive;
   if (seg.sharks !== undefined) return beachSpot(name, seg.sharks);
   const pub = pubPlace(name, seg, day, stop);
@@ -465,13 +514,17 @@ function spotFor(name: string, seg: NeedSegment, day: number, block: number, sto
       siteId: null,
     };
   }
-  if (mode !== 'light' && (place === 'water' || place === 'wood')) {
+  if (place === 'animal') {
+    const at = stalkOf(name, seg, day, block, stop);
+    return at ? { tx: at.tx, tz: at.tz, siteId: at.siteId } : { ...homeSpot(name), siteId: null };
+  }
+  if (place === 'sea' || place === 'pond' || place === 'wood') {
     // One of the few nearest its home, another each time.
-    const near = nearestFeatures(place, homeSpot(name), FEATURES_NEAR);
+    const near = placesOf(name, place);
     const feature = near[Math.floor(hash01(`${name}:${day}:${block}:site`) * near.length)];
     if (feature) return { ...featureStand(feature, hash01(`${name}:${feature.id}:stand`)), siteId: feature.id };
   }
-  const sites = listResourceSites()
+  const sites = listWorkSites()
     .filter((s) => s.kind === place && fromVillageCentre(s.tx, s.tz) <= VILLAGE_RANGE_M);
   if (sites.length === 0) return { ...homeSpot(name), siteId: null };
   const site = sites[Math.floor(hash01(`${name}:${day}:${block}:site`) * sites.length)];
@@ -650,17 +703,17 @@ export function villagePlan(
   const seg = today[index];
   const block = seg.block ?? index;
   const drive = seg.drive;
-  // A stroll and an evening out are strings of stops, each reached from the one before.
+  // A stroll, a hunt and an evening out are strings of stops, each reached from the one before.
   const { stop, from: since } = stopAt(name, seg, day, hour);
-  const to = spotFor(name, seg, day, block, stop, mode);
+  const to = spotFor(name, seg, day, block, stop);
 
   // Where it was before: the activity before this one, yesterday's last at midnight.
   const prevDay = index === 0 ? day - 1 : day;
   const before = index === 0 ? shownDay(villager, prevDay, mode) : today;
   const prevBlock = index === 0 ? before.length - 1 : index - 1;
   const from = since > seg.start
-    ? spotFor(name, seg, day, block, stop - 1, mode)
-    : endSpot(name, { day: prevDay, segments: before }, prevBlock, mode);
+    ? spotFor(name, seg, day, block, stop - 1)
+    : endSpot(name, { day: prevDay, segments: before }, prevBlock);
 
   const sinceStart = ((hour - since) / 24) * GAME_DAY_SECONDS;
   const points = walk(from, to);
@@ -688,4 +741,5 @@ export function _resetVillageScheduleForTest(): void {
   _buildSteps.clear();
   _founders = null;
   _born.clear();
+  _places.clear();
 }

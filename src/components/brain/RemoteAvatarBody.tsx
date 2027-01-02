@@ -22,11 +22,12 @@ import { Html } from '@react-three/drei';
 import { Text } from './SafeText';
 import { subscribeSwingFx } from '@/lib/world/swingFxBus';
 import { registerReflectable } from '@/lib/brain/mirrorReflectables';
+import { RIDER_LIFT_M, UnicycleModel, WHEEL_R } from '@/components/world/UnicycleModel';
 
 interface Props {
   position: [number, number, number];
   /** Read self physics in the render frame, without React position updates. */
-  samplePose?: () => { position: [number, number, number]; pinned: boolean; movementDirection?: [number, number, number]; lying?: boolean } | undefined;
+  samplePose?: () => { position: [number, number, number]; pinned: boolean; movementDirection?: [number, number, number]; lying?: boolean; lean?: RideLean } | undefined;
   /** What holds or carries them when it is not the Earth: they are followed in its frame. */
   footing?: Footing | null | React.RefObject<Footing | null>;
   trust: number;
@@ -47,9 +48,20 @@ interface Props {
   movementDirection?: [number, number, number];
   /** Asleep on their back in a bunk of The Raven, feet towards `movementDirection`. */
   lying?: boolean;
+  /** On their unicycle. The local player's comes with `samplePose` as `lean`. */
+  riding?: boolean;
+  /** Only the unicycle, for the rider's own eyes in first person. */
+  rideOnly?: boolean;
 }
 
+/** How the local rider leans, ahead and into the turn (radians). */
+export interface RideLean { pitch: number; roll: number }
+
 const footingNow = (f: Props['footing']): Footing | null => (f && 'current' in f ? (f as React.RefObject<Footing | null>).current : (f as Footing | null | undefined) ?? null);
+
+/** The farthest a rider is drawn leaning (radians): the full balance looks like a fall. */
+const MAX_PITCH = 0.3;
+const MAX_ROLL = 0.55;
 
 /** Top of a bunk's mattress over the deck, and half a body's thickness (m). */
 const BED_M = 0.62 + 0.2;
@@ -72,6 +84,8 @@ export function RemoteAvatarBody({
   intentDriven = false,
   movementDirection,
   lying,
+  riding = false,
+  rideOnly = false,
 }: Props) {
   const def = useMemo(() => getAvatarById(avatarId), [avatarId]);
   const color = useMemo(() => `hsl(${Math.floor((trust * 200) % 360)}, 70%, 60%)`, [trust]);
@@ -89,9 +103,9 @@ export function RemoteAvatarBody({
   // Let the bar's mirrors show this avatar where it is drawn.
   useEffect(() => {
     const object = groupRef.current;
-    if (!object) return;
+    if (!object || rideOnly) return;
     return registerReflectable({ object, color: new THREE.Color(color), self: intentDriven });
-  }, [color, intentDriven]);
+  }, [color, intentDriven, rideOnly]);
   const seeded = useRef(false);
   // Both translation AND rotation are removed from cached targets.
   const targetRel = useRef(new THREE.Vector3());
@@ -127,6 +141,11 @@ export function RemoteAvatarBody({
   // this is gated to the intent-driven (self) avatar.
   const bodyRef = useRef<THREE.Group>(null);
   const swingAt = useRef(0);
+  // The unicycle: rider and wheel lean together about where the tyre touches.
+  const leanRef = useRef<THREE.Group>(null);
+  const rideRef = useRef<THREE.Group>(null);
+  const wheelRef = useRef<THREE.Group>(null);
+  const rolledFrom = useRef<THREE.Vector3 | null>(null);
   const SWING_MS = 520;
   useEffect(() => {
     if (!intentDriven) return;
@@ -159,11 +178,11 @@ export function RemoteAvatarBody({
         const drive = Math.sin(Math.PI * t);
         body.rotation.x = -0.22 * wind + 0.62 * drive * drive;
         body.rotation.z = 0.16 * drive;
-        body.position.y = FEET_DROP - 0.12 * drive;
+        body.position.y = -0.12 * drive;
       } else {
         body.rotation.x = 0;
         body.rotation.z = 0;
-        body.position.y = FEET_DROP;
+        body.position.y = 0;
       }
     }
     const g = groupRef.current;
@@ -174,7 +193,17 @@ export function RemoteAvatarBody({
     g.visible = true;
     if (body && (live?.lying ?? lying)) {
       body.rotation.set(-Math.PI / 2, 0, 0);
-      body.position.y = FEET_DROP + BED_M;
+      body.position.y = BED_M;
+    }
+    const lean = live?.lean;
+    const onWheel = samplePose ? !!lean : riding && !pinned && !lying;
+    if (rideRef.current) rideRef.current.visible = onWheel;
+    if (body && onWheel) body.position.y += RIDER_LIFT_M;
+    if (leanRef.current) {
+      // Never quite still: on one wheel the rider is always catching their balance.
+      const sway = onWheel ? Math.sin(performance.now() / 420) * 0.025 : 0;
+      const held = (a: number, most: number) => Math.max(-most, Math.min(most, a));
+      leanRef.current.rotation.set(held(lean?.pitch ?? 0, MAX_PITCH) + sway, 0, -held(lean?.roll ?? 0, MAX_ROLL) + sway * 0.6);
     }
     const seatLocked = live?.pinned ?? !!pinned;
     if (live) {
@@ -227,6 +256,13 @@ export function RemoteAvatarBody({
       headingRef.current.set(0, 0, 1);
       if (Math.abs(headingRef.current.dot(localUp)) > 0.95) headingRef.current.set(1, 0, 0);
     }
+    // The wheel turns by the ground it covers, whoever's it is.
+    const from = (rolledFrom.current ??= smoothRel.current.clone());
+    if (onWheel && wheelRef.current && targetOn.current === null) {
+      const rolled = _right.current.copy(smoothRel.current).sub(from).dot(headingRef.current);
+      if (Math.abs(rolled) < 20) wheelRef.current.rotation.x = (wheelRef.current.rotation.x + rolled / WHEEL_R) % (2 * Math.PI);
+    }
+    from.copy(smoothRel.current);
     const fwd = _fwd.current.copy(headingRef.current);
     fwd.addScaledVector(localUp, -fwd.dot(localUp)).normalize();
     headingRef.current.copy(fwd);
@@ -271,8 +307,11 @@ export function RemoteAvatarBody({
 
   return (
     <group ref={groupRef}>
-      <group ref={bodyRef} position={[0, FEET_DROP, 0]}>
-        {def.render({ scale: 1, color })}
+      <group ref={leanRef} position={[0, FEET_DROP, 0]}>
+        <group ref={bodyRef}>
+          {!rideOnly && def.render({ scale: 1, color })}
+        </group>
+        {(riding || samplePose) && <group ref={rideRef} visible={false}><UnicycleModel wheelRef={wheelRef} /></group>}
       </group>
       {label && !intentDriven && labelReady && (
         // DOM billboard: no per-peer Troika glyph atlas or text shader at join.

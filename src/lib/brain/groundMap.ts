@@ -172,11 +172,12 @@ export function buildsOn(world: GroundWorld): MapBuild[] {
     }));
 }
 
-/** Which way The Raven stands (or hangs in the air) on this world, or null when she is elsewhere. */
-export function ravenOn(world: GroundWorld, pose: EarthPose = getEarthPose()): Vec3 | null {
+/** Which way The Raven stands (or hangs in the air) on this world, or null when she is elsewhere. In the air she is where the last step left her, so `pose` is that step's. */
+export function ravenOn(world: LandWorldId, pose: EarthPose = getEarthPose()): Vec3 | null {
   const raven = getRaven();
   if (!raven || raven.inSpace() || raven.world().id !== world) return null;
-  const c = toFrame(landWorldFrame(world, pose), originOf(raven.now().pose));
+  const stood = raven.landed();
+  const c = stood ? originOf(stood.pose) : toFrame(landWorldFrame(world, pose), originOf(raven.now().pose));
   const l = Math.hypot(c[0], c[1], c[2]) || 1;
   return [c[0] / l, c[1] / l, c[2] / l];
 }

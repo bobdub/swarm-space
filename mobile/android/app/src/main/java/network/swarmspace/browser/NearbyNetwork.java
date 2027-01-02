@@ -322,6 +322,8 @@ final class NearbyNetwork {
                 device.node = other;
                 links.put(other, socket);
                 dialing.remove(other);
+                // Whoever was let in here since our greeting was told to nobody on this link.
+                NearbyServer.say(socket, new JSONObject().put("ids", new JSONArray(host.ids())).toString());
             }
             JSONArray ids = said.optJSONArray("ids");
             if (ids != null) learn(device, ids);

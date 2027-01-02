@@ -39,7 +39,7 @@ export function formatBearing(bearing: number): string {
 export function formatDistance(m: number): string {
   if (m < 1000) return `${Math.round(m / 10) * 10} m`;
   if (m < 10_000) return `${(m / 1000).toFixed(1)} km`;
-  return `${Math.round(m / 1000)} km`;
+  return `${Math.round(m / 1000).toLocaleString('en')} km`;
 }
 
 /**

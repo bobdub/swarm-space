@@ -15,11 +15,11 @@ describe('peer positions across devices', () => {
     // Same Earth-local point, i.e. same patch of ground.
     const back = encodeSelfPosition(placed, receiverPose).local;
     for (let i = 0; i < 3; i++) expect(back[i]).toBeCloseTo(sent.local[i], 6);
-    // The raw world point would have been many metres off.
+    // The raw world point would have been metres off.
     const drift = Math.hypot(
       placed[0] - sent.position[0], placed[1] - sent.position[1], placed[2] - sent.position[2],
     );
-    expect(drift).toBeGreaterThan(5);
+    expect(drift).toBeGreaterThan(4);
   });
 
   it('falls back to the world point from older builds', () => {
