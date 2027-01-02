@@ -45,20 +45,20 @@ back_on_swarm() { [ -z "$was_open" ] || browser_open || /usr/lib/swarmos/node st
 # SwarmOS's own engine can leave the account's file as it is while it goes on. An engine from before that can't.
 goes_on() { /usr/lib/swarmos/node runs && "$engine" ask status 2> /dev/null | grep -q '"holds":true'; }
 # The browser's folder as it was at one moment, while the browser is open. What it only ever writes once is not copied but
-# linked, which takes no room.
+# linked, which takes no room, unless the drive can't.
 still="$HOME/.cache/swarmos-backup"
 browser_files() { # <for find>...
   (cd "$profile" && find . \( -name '*Cache' -o -path ./replaced \) -prune -o -type f ! -name 'Singleton*' ! -name LOG ! -name LOG.old "$@")
 }
 # The logs of its databases only grow, and half a last word in one is left out when it is read.
 browser_state() { browser_files \( -name '*.log' -printf '%P\n' -o -printf '%P %s %T@\n' \) 2> /dev/null | sort; }
+browser_to() { browser_files "${@:2}" -print0 2> /dev/null | (cd "$profile" && xargs -0r cp "$1" --remove-destination --parents -t "$still/browser") 2> /dev/null; }
 hold_browser() {
-  local before
+  local before once=(\( -name '*.ldb' -o -path '*.blob/*' \))
   for _ in $(seq 10); do
     rm -rf "${still:?}" && mkdir -p -m 700 "$still" "$still/browser" || return 1
     before=$(browser_state)
-    browser_files \( -name '*.ldb' -o -path '*.blob/*' \) -print0 2> /dev/null | (cd "$profile" && xargs -0r cp -l --parents -t "$still/browser") 2> /dev/null
-    browser_files ! -name '*.ldb' ! -path '*.blob/*' -print0 2> /dev/null | (cd "$profile" && xargs -0r cp -p --parents -t "$still/browser") 2> /dev/null &&
+    { browser_to -l "${once[@]}" || browser_to -p "${once[@]}"; } && browser_to -p ! \( "${once[@]}" \) &&
       [ "$before" = "$(browser_state)" ] && return
     sleep 1
   done

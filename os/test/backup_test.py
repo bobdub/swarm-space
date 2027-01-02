@@ -193,6 +193,16 @@ class Backup(unittest.TestCase):
         node = self.home / ".local/share/swarmos-node"
         self.assertEqual([(each.name, each.read_text()) for each in node.iterdir()], [("swarm.db", "first")])
 
+    def test_what_can_not_be_linked_is_copied(self):
+        data = self.open_with_an_engine_that_holds()
+        # Links one of them, as on a drive that has no room for more links.
+        (self.bin / "cp").write_text('#!/bin/bash\n/usr/bin/cp "$@" || exit\n[ "$1" != -l ]\n')
+        (self.bin / "cp").chmod(0o755)
+        self.make(browser=False)
+        (data / "000005.ldb").write_text("newer")
+        self.put_back("1 ")
+        self.assertEqual((data / "000005.ldb").read_text(), "000005.ldb")
+
     def test_an_engine_that_ends_meanwhile_leaves_no_backup(self):
         self.open_with_an_engine_that_holds()
         (self.bin / "tar").write_text('#!/bin/bash\ncase " $* " in *" -cf "*) rm -f "$FAKE/engine" ;; esac\nexec /usr/bin/tar "$@"\n')
