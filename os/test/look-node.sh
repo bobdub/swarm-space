@@ -12,8 +12,8 @@ exec bash <<'LOOK'
   root() { echo zyx87654 | sudo -S -k "$@" 2> /dev/null; }
   page() { titles | grep -q 'Imagination.* - Swarm Browser'; }
   node=/usr/lib/swarm-node/swarm-node
-  name=$(/usr/lib/swarmos/node name)
-  me() { "$node" ask status | jq -e --arg name "$name" '.account.name == $name'; }
+  account=$(/usr/lib/swarmos/node name)
+  me() { "$node" ask status | jq -e --arg name "$account" '.account.name == $name'; }
   attended() { "$node" ask status | jq -e .attended; }
   # The brackets keep the shell that asks, which has the same words in its command, out of the count.
   one() { [ "$(pgrep -fc -- 'swarm-node/app/[m]ain.mjs')" = 1 ] && ! pgrep -f -- 'swarm-browser [-]-node'; }
@@ -22,7 +22,7 @@ exec bash <<'LOOK'
   if [ ! -e "$HOME/moved" ]; then
     check 'the browser opened SWARM' within 480 page
     check 'the engine and a browser that can be its window are here' /usr/lib/swarmos/node movable
-    say "the account is $name"
+    say "the account is $account"
     check 'until the person says so the account lives in the browser' sh -c '! /usr/lib/swarmos/node lives && ! /usr/lib/swarmos/node runs'
     rm -f "$HOME/.config/swarmos-move-asked"
     /usr/lib/swarmos/move-account --once &
@@ -41,6 +41,7 @@ exec bash <<'LOOK'
       say "$each: $(journalctl --user -b -u "$each" -n 12 --no-pager -o short-monotonic 2>&1 | cut -c1-200 | tr '\n' '|')"
     done
     check 'and is the same one' within 120 me
+    say "SWARM has: $("$node" ask status | jq -c .account)"
     check 'the browser shows it' within 240 page
     check 'as the window of the engine' within 120 attended
     check 'of which there is one' one
