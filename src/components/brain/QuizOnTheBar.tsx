@@ -10,8 +10,8 @@ import type { Group } from 'three';
 import { Lamp } from '@/components/brain/Lamp';
 import { Still } from '@/components/brain/Still';
 import { KITTY, kittyOf } from '@/lib/pub/quiz/quizLedger';
-import { quizWeekAt } from '@/lib/pub/quiz/quizTime';
-import { swarm } from '@/lib/pub/quiz/quizWords';
+import { quizCloses, quizWeekAt } from '@/lib/pub/quiz/quizTime';
+import { swarm, worldTime } from '@/lib/pub/quiz/quizWords';
 import { useQuiz } from '@/lib/pub/quiz/useQuiz';
 import { useCanvasTexture } from './canvasTexture';
 
@@ -54,7 +54,7 @@ function paint(ctx: CanvasRenderingContext2D, pot: string, week: number): void {
   line(`~ No. ${week} ~`, 384, 'italic 38px');
   line(KITTY, 462, 'bold 62px');
   line(pot, 536, 'bold 70px', RED);
-  line('Won every Thursday, 9 pm New York', 608, 'italic 34px');
+  line(`Won at ${worldTime(quizCloses(week))}`, 608, 'italic 34px');
   ctx.fillStyle = INK;
   ctx.fillRect(w / 2 - 130, 648, 260, 3);
   line('Pick me up!', 704, 'italic bold 56px');

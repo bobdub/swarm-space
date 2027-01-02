@@ -1,6 +1,7 @@
 /** The quiz's wording that more than one place needs. */
 import type { QuizSubject } from './quizLedger';
-import { quizCloses } from './quizTime';
+import { EARTH_EPOCH_MS } from '@/lib/brain/earth';
+import { getWorldClock, worldDateLabel } from '@/lib/time/worldClock';
 
 export const SUBJECT_NAMES: Record<QuizSubject, string> = {
   swarm: 'Swarm Space', mintme: 'MintMe', llms: 'Language models', science: 'Science', space: 'Space', geography: 'Places', history: 'History',
@@ -9,12 +10,15 @@ export const SUBJECT_NAMES: Record<QuizSubject, string> = {
 
 export const swarm = (amount: number): string => `${amount.toLocaleString(undefined, { maximumFractionDigits: 2 })} SWARM`;
 
-/** "Thursday 7 January, 9 pm in New York". */
-export const closingNight = (week: number): string =>
-  `Thursday ${new Date(quizCloses(week) - 8 * 60 * 60 * 1000).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'long' })}, 9 pm in New York`;
+/** An instant as the pub clock will show it: "09:12 on 14 Corsair". Every time in the quiz is told this way (bobdub, 2 January 2027). */
+export function worldTime(ms: number): string {
+  const c = getWorldClock((ms - EARTH_EPOCH_MS) / 1000);
+  return `${c.time} on ${worldDateLabel(c)}`;
+}
 
-/** The same instant on the reader's own clock. */
-export const onYourClock = (ms: number): string => new Date(ms).toLocaleString(undefined, { weekday: 'long', hour: 'numeric', minute: '2-digit' });
+/** The same instant where the reader lives: what the button under the pub clock is for. */
+export const localTime = (ms: number): string =>
+  new Date(ms).toLocaleString(undefined, { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
 
 const CHEERS = ['Spot on!', 'Brilliant!', 'You knew it!', 'Right you are!', 'Marvellous!'];
 const NEVER_MIND = ['Now you know!', 'One more for the collection.', 'Nicely tried.', 'The next one is yours.'];

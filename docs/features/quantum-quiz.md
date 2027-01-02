@@ -7,6 +7,10 @@ The pub's weekly quiz. Its sheet stands on the bar of The Green Cat & Red Dragon
 
 - Every quiz ends on **Thursday at 9 pm in New York**, summer and winter, and the next one opens at once. Quiz no. 1 opens on
   5 January 2027 (00:00 UTC), when the ledger rules it needs start, and ends on Thursday 7 January.
+- Every time on the sheet, the card on the bar and in messages is **Swarm Space time** (`worldTime` in `quizWords.ts`), as the pub clock
+  shows it. **Your local time**, the button under that clock, gives the same moments where the reader lives.
+- **Practice rounds** are free and always open, before the first quiz and to guests too: twenty questions that leave out the player's own
+  paper. They win nothing, are never handed in and go on no record.
 - Entering costs **2 SWARM**, and 0.000001 more goes along with the answers; who can't cover both isn't charged. Four villagers enter each week too, from the village's community chest; the eight founders take turns.
 - Twenty questions, 20 seconds each, at any time in the week. A question's clock starts when it is turned over and doesn't stop
   for a closed window. The last entry is at 8:30 pm; what isn't finished at 8:50 is handed in as it is.

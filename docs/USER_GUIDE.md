@@ -10,7 +10,7 @@ Open the Brain Universe and you arrive on **Earth** — a small blue-green spawn
 
 The pieces you place inside any Virtual Hub are made of those same elements: a limestone wall is `CaCO₃`, a glass pane is `Na₂O·CaO·6SiO₂`, a timber door is cellulose. Hover over any piece to see its chemical formula. The universe's chemistry and the universe's architecture share a single source of truth.
 
-In the village pub, The Green Cat & Red Dragon, a **Quantum Quiz** stands on the bar every week. Pick it up, enter for 2 SWARM and answer twenty questions. The best score wins **Bob's Kitty** on Thursday at 9 pm New York time.
+In the village pub, The Green Cat & Red Dragon, a **Quantum Quiz** stands on the bar every week. Pick it up, enter for 2 SWARM and answer twenty questions. The best score wins **Bob's Kitty**. A practice round is free at any time. Times are in Swarm Space time, as on the pub clock, and **Your local time** under that clock tells you what they are where you live.
 
 ---
 
