@@ -112,6 +112,8 @@ close to the dragons (31 December 2026), and on 1 January 2027 for a full contin
   people keep them, so the colony is never lost, as in the village. bobdub asked for this on 1 January 2027.
 - **Seats** (`emberIsle/emberSeats.ts`, `EmberSeatPrompt.tsx`): beside a chair, stool or bed in a house that nobody of the
   story sits on, a Sit down button puts you on it (`takePlainSeat` in `lib/pub/seating.ts`). Stand up, or walk off.
+  The same button serves one stool off the island: on Bob the Cat's land by the vent of the village volcano
+  (`lib/brain/craterStool.ts`). It stands there for everybody, is not one of the land's own pieces, and so can't be moved or deleted.
 - **What is only drawn:** fires and jars are furniture and cannot be used.
 - **Farmer Bill's chickens** are an ordinary flock (`ember-farm`), added last in `land/chickens.ts` so no other flock's
   name or place depends on it.

@@ -100,6 +100,7 @@ import { CellLifeLayer } from '@/components/brain/evolution/CellLifeLayer';
 import { ChickenLayer } from '@/components/brain/land/ChickenLayer';
 import { DragonLayer } from '@/components/brain/DragonLayer';
 import { EmberIsleLayer } from '@/components/brain/EmberIsleLayer';
+import { CraterStool } from '@/components/brain/CraterStool';
 import { EmberSeatPrompt } from '@/components/brain/EmberSeatPrompt';
 import { RelicPrompt, RelicScroll } from '@/components/brain/RelicScroll';
 import { BoatHoldButton, JumpButton } from '@/components/brain/sea/BoatControls';
@@ -1068,6 +1069,8 @@ const VillageProps = memo(function VillageProps({ selfId }: { selfId: string | n
   {/* The village of Ember's Brew, traced on its own island by the dragons' roost. */}
   <EmberIsleLayer selfId={selfId || undefined} />
   <Scarecrow />
+  {/* A stool to sit on, beside the volcano's vent. */}
+  <CraterStool />
   <PubDrinkProps />
     </>
   );
