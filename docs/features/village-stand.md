@@ -37,6 +37,7 @@ that goods arrived but not where they came from. The amounts come from the share
 
 The chest has no key. Every peer accepts a payment out of it only to a player selling
 goods, or to the Market Vault for what the villagers spend: once per purpose in three
-hours, and at most half of what it holds. That rule applies with the entry checks that
+hours, and at most half of what it holds. It may also pay a villager's fee into a
+[Quantum Quiz](quantum-quiz.md) they are due in, once per quiz. That rule applies with the entry checks that
 start on 5 January 2027. A device still on a release from before the rule would refuse
 a block that carries such a spend until it updates.

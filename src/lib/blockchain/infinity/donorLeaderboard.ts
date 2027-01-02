@@ -10,6 +10,9 @@
  *   • Credits or a synced MintMe token given through Support the Vault: a
  *     `custom_token_transfer` to the vault with `direction: "donation"`.
  *
+ *   • Bob's Kitty: the swarm's share of every Quantum Quiz, all of them under
+ *     the kitty's one name.
+ *
  *   • Hand-recorded off-mesh donations from `manualDonations.ts`: ETH/BTC
  *     sent to the external donation addresses, gift cards, cash, and so on.
  *
@@ -26,12 +29,15 @@ import { isNativeMintMeTip } from "../wallets/nativeMintmeLedger";
 import { isNativeEthTip } from "../wallets/nativeEth";
 import { MANUAL_DONATIONS, type ManualDonation } from "./manualDonations";
 import { isBarTabTx } from "./barTab";
+import { isKitty, KITTY } from "@/lib/pub/quiz/quizLedger";
 import { loadMarketPrices } from "./donationPrices";
 import { parseTokenRef, tokenCurrency, tokenRefFromCurrency } from "../deposits/tokenNetworks";
 
 const NATIVE_TICKERS = new Set(["SWARM", "MINTME", "CREDITS"]);
 /** The Market Vault's ledger account. */
 const VAULT = "community-pool";
+/** Every quiz has a kitty of its own on the ledger; the board shows one donor. */
+const KITTY_DONOR = `manual:${KITTY.toLowerCase()}`;
 
 export interface DonorEntry {
   /** Swarm user id, or `manual:<name>` for a hand-recorded donor with no account. */
@@ -109,6 +115,7 @@ export function donationFromTx(tx: SwarmTransaction): DonationGift | null {
     if (!assetId) return null;
     return { ticker: tokenKey(assetId), amount, label: tokenLabel(tx.meta?.ticker), priceRef: tipPriceRef(assetId) };
   }
+  if (isKitty(tx.from)) return tx.to === VAULT && tx.meta?.quiz === "gift" ? { ticker: "SWARM", amount, priceRef: "SWARM" } : null;
   if (tx.type === "pool_donate") return { ticker: "SWARM", amount, priceRef: "SWARM" };
   if (tx.type === "custom_token_transfer" && tx.to === VAULT && tx.meta?.marketVault === true && tx.meta?.direction === "donation") {
     const currency = typeof tx.meta.currency === "string" ? tx.meta.currency.trim() : "";
@@ -201,14 +208,15 @@ export function buildDonorLeaderboard(
     if (isTokenKey(gift.ticker) && !labels.get(gift.ticker)) {
       labels.set(gift.ticker, gift.label ?? tokenLabel(knownSymbols[gift.ticker.slice(TOKEN_KEY.length).replace(/^mintme:/, "")]));
     }
-    const entry = byDonor.get(tx.from) ?? { userId: tx.from, amounts: {}, value: 0, donations: 0, lastAt: tx.timestamp };
+    const donor = isKitty(tx.from) ? KITTY_DONOR : tx.from;
+    const entry: DonorEntry = byDonor.get(donor) ?? { userId: donor, ...(donor === KITTY_DONOR ? { name: KITTY } : null), amounts: {}, value: 0, donations: 0, lastAt: tx.timestamp };
     entry.amounts[gift.ticker] = round6((entry.amounts[gift.ticker] ?? 0) + gift.amount);
     const value = swarmValue(gift.priceRef, gift.amount, prices);
     entry.value = round6(entry.value + value);
     totalValue += value;
     entry.donations++;
     if (tx.timestamp > entry.lastAt) entry.lastAt = tx.timestamp;
-    byDonor.set(tx.from, entry);
+    byDonor.set(donor, entry);
     totals[gift.ticker] = round6((totals[gift.ticker] ?? 0) + gift.amount);
   }
   for (const d of manual) {

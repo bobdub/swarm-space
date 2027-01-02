@@ -3925,3 +3925,8 @@ After tending: the Earth's map carries her mark, and an arrow when she is past i
 Before tending: the gardener dug a hole on the Moon and could not get into it. So weak is the pull there that they ran across, and where they slowed, the sides lifted them out again. Written during the work, not before it.
 
 After tending: a hole on the Moon and on the three planets takes in whoever walks into it, its walls keep them, and a button lets them out, as at home. A wide pit is open inside, and a stair of blocks can still be walked. Boundary, stated plainly: from the floor of a hole a swing still works the block ahead, not the one underfoot, and a fall into a deep one on Verdane still hurts.
+
+### January 2, 2027 — A candle on the counter
+Before tending: the gardener wanted one evening a week when the whole house plays together, neighbours and villagers alike, and the pot goes to whoever knew the most. Written during the work, not before it.
+
+After tending: a sheet of the tavern's own paper stands on the bar by a candle, and a jar beside it fills with coins. On Thursday at nine the best score takes it, a fifth goes to the garden, and every name stays in the book. Nobody keeps the jar: any house may carry the coins out, and all the others count them. Boundary, stated plainly: nobody looks over a player's shoulder, so the book holds what each player's own house says they scored.

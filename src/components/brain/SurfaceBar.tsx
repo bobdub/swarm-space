@@ -16,6 +16,8 @@ import {
 } from '@/components/brain/BarFurniture';
 import { BountyWallBoard } from '@/components/brain/BountyWallBoard';
 import { BOUNTY_BOARD_TABLE, BOUNTY_BOARD_TAG, BOUNTY_BOARD_YAW, BOUNTY_H, BOUNTY_RIGHT, BOUNTY_W } from '@/lib/pub/bountyWall';
+import { QuizOnTheBar } from '@/components/brain/QuizOnTheBar';
+import { BAR_QUIZ_BACK, BAR_QUIZ_RIGHT, BAR_QUIZ_TABLE, BAR_QUIZ_TAG } from '@/lib/pub/quiz/barQuiz';
 import { BarSignArt, DonorLeaderboardBoard, BAR_SIGN_ASPECT } from '@/components/brain/BarSignage';
 import { WorldClockFace } from '@/components/brain/WorldClockFace';
 import { StarChartBoard } from '@/components/brain/StarChartBoard';
@@ -297,6 +299,13 @@ export const SurfaceBar = memo(function SurfaceBar({
     key: bountyBodyId, tag: BOUNTY_BOARD_TAG, bodyId: bountyBodyId, tableId: BOUNTY_BOARD_TABLE,
   }), [bountyBodyId]);
 
+  // The Quantum Quiz, standing on the counter between two stools.
+  const quizBlockId = `${id}:quiz:${anchorPeerId}`;
+  const quizBodyId = `bar-quiz:${quizBlockId}`;
+  useEffect(() => registerPubAnchor({
+    key: quizBodyId, tag: BAR_QUIZ_TAG, bodyId: quizBodyId, tableId: BAR_QUIZ_TABLE,
+  }), [quizBodyId]);
+
   // The watch-party screen on the east wall.
   const screenBlockId = `${id}:screen:${anchorPeerId}`;
   const screenBodyId = `pub-screen:${screenBlockId}`;
@@ -523,6 +532,17 @@ export const SurfaceBar = memo(function SurfaceBar({
       meta: { width: BOUNTY_W, height: BOUNTY_H },
     });
     engine.placeBlock({
+      id: quizBlockId,
+      kind: 'bar-quiz',
+      anchorPeerId,
+      rightOffset: rightOffset + BAR_QUIZ_RIGHT,
+      forwardOffset: forwardOffset + COUNTER_FORWARD - BAR_QUIZ_BACK,
+      upOffset: COUNTER_H + 0.06,
+      mass: 1,
+      basin: 0,
+      meta: { solidRadius: 0 }, // the counter under it is solid
+    });
+    engine.placeBlock({
       id: screenBlockId,
       kind: 'pub-screen',
       anchorPeerId,
@@ -596,13 +616,14 @@ export const SurfaceBar = memo(function SurfaceBar({
       engine.removeBlock(clockBlockId, 'bar-clock');
       engine.removeBlock(starsBlockId, 'bar-stars');
       engine.removeBlock(bountyBlockId, 'bar-bounties');
+      engine.removeBlock(quizBlockId, 'bar-quiz');
       engine.removeBlock(screenBlockId, 'pub-screen');
       for (const seat of loungeSeats) engine.removeBlock(seat.blockId, 'pub-sofa');
       for (const { blockId } of arcadeSpots) engine.removeBlock(blockId, 'pub-arcade');
       for (const { blockId } of snackStands) engine.removeBlock(blockId, 'pub-snacks');
       for (const m of mirrors) engine.removeBlock(m.blockId, 'bar-mirror');
     };
-  }, [blocks, anchorPeerId, rightOffset, forwardOffset, roofBlockId, furniture, counterColliders, signBlockId, outSignBlockId, donorBlockId, clockBlockId, starsBlockId, bountyBlockId, screenBlockId, loungeSeats, arcadeSpots, snackStands, mirrors]);
+  }, [blocks, anchorPeerId, rightOffset, forwardOffset, roofBlockId, furniture, counterColliders, signBlockId, outSignBlockId, donorBlockId, clockBlockId, starsBlockId, bountyBlockId, quizBlockId, screenBlockId, loungeSeats, arcadeSpots, snackStands, mirrors]);
 
   return (
     <StillYard>
@@ -763,6 +784,9 @@ export const SurfaceBar = memo(function SurfaceBar({
             <BountyWallBoard width={BOUNTY_W} height={BOUNTY_H} />
           </group>
         )}
+      </BuilderBlockView>
+      <BuilderBlockView bodyId={quizBodyId}>
+        {() => <QuizOnTheBar />}
       </BuilderBlockView>
       {mirrors.map((m) => (
         <BuilderBlockView key={m.bodyId} bodyId={m.bodyId}>

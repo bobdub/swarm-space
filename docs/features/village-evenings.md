@@ -28,7 +28,7 @@ A village evening is about 25 minutes long and comes round every three and a hal
 | Who goes, where they sit and the way in | `src/lib/brain/npc/villagePub.ts` |
 | Walking there and home, on the shared clock | `src/lib/brain/npc/villageSchedule.ts` |
 | Ordering, paying and what was served | `src/lib/world/tradingStand/villageTab.ts` |
-| What peers accept as a payment out of the chest | `src/lib/world/tradingStand/villageChest.ts` |
+| What peers accept as a payment out of the chest (quiz fees: `src/lib/pub/quiz/quizLedger.ts`) | `src/lib/world/tradingStand/villageChest.ts` |
 | Glass in hand and the crate underfoot | `src/components/brain/npc/HeldProps.tsx`, `NpcSwarmLayer.tsx` |
 
 Who is where comes from names and the shared clock, so everybody sees the same evening
