@@ -43,13 +43,15 @@ export interface ShipLogPanelProps {
   voyage: Voyage;
   onAction: (action: VoyageAction) => void;
   onReset: () => Promise<void>;
+  /** Dan opens Book.Fate for you. */
+  onOpenBook: () => void;
   /** False where this browser keeps no private saves. */
   saved: boolean;
   /** A guest's chats last for the visit. */
   guest: boolean;
 }
 
-export function ShipLogPanel({ raven, day, mind, chats, voyage, onAction, onReset, saved, guest }: ShipLogPanelProps) {
+export function ShipLogPanel({ raven, day, mind, chats, voyage, onAction, onReset, onOpenBook, saved, guest }: ShipLogPanelProps) {
   const [who, setWho] = useState<CrewId | null>(null);
   const read = useCallback(() => readNews(raven, day.get(), crewName), [raven, day]);
   const [news, setNews] = useState<ShipNews>(read);
@@ -61,7 +63,7 @@ export function ShipLogPanel({ raven, day, mind, chats, voyage, onAction, onRese
     return () => window.clearInterval(id);
   }, [read]);
 
-  if (who) return <Chat key={who} who={who} mind={mind} chats={chats} voyage={voyage} read={read} onAction={onAction} onBack={() => setWho(null)} />;
+  if (who) return <Chat key={who} who={who} mind={mind} chats={chats} voyage={voyage} read={read} onAction={onAction} onOpenBook={onOpenBook} onBack={() => setWho(null)} />;
   return (
     <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3">
       <GoalCard news={news} />
@@ -178,10 +180,11 @@ interface ChatProps {
   voyage: Voyage;
   read: () => ShipNews;
   onAction: (a: VoyageAction) => void;
+  onOpenBook: () => void;
   onBack: () => void;
 }
 
-function Chat({ who, mind, chats, voyage, read, onAction, onBack }: ChatProps) {
+function Chat({ who, mind, chats, voyage, read, onAction, onOpenBook, onBack }: ChatProps) {
   const [prefs] = usePrefs();
   const lines = useSyncExternalStore(chats.subscribe, chats.get).lines[who] ?? [];
   const [draft, setDraft] = useState('');
@@ -228,6 +231,7 @@ function Chat({ who, mind, chats, voyage, read, onAction, onBack }: ChatProps) {
       <div role="log" aria-label={`Chat with ${name}`} className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain p-3 text-sm">
         {lines.map((l, i) => <Bubble key={`${l.at}-${i}`} line={l} />)}
         {who === 'otto' && <Choices voyage={voyage} onAction={onAction} />}
+        {who === 'dan' && <button type="button" className={BUTTON} onClick={onOpenBook}>Open Book.Fate</button>}
         <div ref={end} />
       </div>
       <div className="flex gap-1.5 overflow-x-auto px-3 pb-2 text-xs">

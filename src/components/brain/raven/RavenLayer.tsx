@@ -341,16 +341,17 @@ function Hud({ raven, host, flying, mobile, toVillage }: { raven: RavenFlight; h
  * (below it on a phone); the world carries on, and walking away closes it.
  */
 export function RavenLog({ host }: { host: RavenHost }) {
-  const { log, logOpen, closeLog } = host;
+  const { log, logOpen, closeLog, bookOpen, setBookOpen } = host;
   const raven = useRaven();
   useEffect(() => {
-    if (!logOpen) return;
+    // Esc closes the book first.
+    if (!logOpen || bookOpen) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') closeLog();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [logOpen, closeLog]);
+  }, [logOpen, bookOpen, closeLog]);
   if (!logOpen) return null;
   const message = statusMessage(log);
   return (
@@ -379,7 +380,7 @@ export function RavenLog({ host }: { host: RavenHost }) {
       {log.voyage && raven && (
         <ShipLogPanel
           raven={raven} day={host.day} mind={host.mind} chats={host.chats}
-          voyage={log.voyage} onAction={log.dispatch} onReset={log.reset} saved={log.status !== 'temporary'} guest={host.purse.guest}
+          voyage={log.voyage} onAction={log.dispatch} onReset={log.reset} onOpenBook={() => setBookOpen(true)} saved={log.status !== 'temporary'} guest={host.purse.guest}
         />
       )}
     </aside>
