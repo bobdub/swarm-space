@@ -23,6 +23,7 @@ import { StartLiveRoomButton } from "@/components/streaming/StartLiveRoomButton"
 import { MentionPopover } from "@/components/MentionPopover";
 import { bindMentions, insertMention, rebaseMentions, trimMentionBindings } from "@/lib/mentions";
 import type { MentionBinding } from "@/types";
+import { CitizenGateError } from '@/lib/agents/citizenship/gateState';
 import { isGuestUser } from '@/lib/preview/guestAccess';
 import {
   MEDIA_COIN_PASS_MAX_BYTES,
@@ -325,7 +326,7 @@ export const PostComposer = ({
       onPostCreated?.(signedPost);
     } catch (error) {
       if (courier && !postSaved) await courier.abort().catch(() => {});
-      toast.error("Failed to create post");
+      toast.error(error instanceof CitizenGateError ? error.message : "Failed to create post");
       console.error(error);
     } finally {
       setLoading(false);

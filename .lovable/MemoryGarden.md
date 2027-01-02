@@ -3880,3 +3880,8 @@ three names signed on it. It reads the coin before it opens its mouth, and if th
 can spend that coin, not even the one who carries it. Boundaries, stated plainly: the length of the care is the caretaker's
 word and no block proves it, an honest house keeps the gate but a dishonest one could take its own gate down, and fifteen
 silent days end a citizen for good, though not every house learns it in the same hour.
+
+### January 2, 2027 — A place to sit by the fire's mouth
+Before tending: the gardener sent a picture of a small fenced square beside the volcano's vent, and asked for a stool there like the seats on Ember's island. Written during the work, not before it.
+
+After tending: the fence posts in the picture told where the square lies, and the stool stands where the gardener's cat was standing. Anybody who climbs up may sit. Boundary, stated plainly: it is part of the world, so the gardener cannot pick it up and move it; the spot was worked out from one picture.

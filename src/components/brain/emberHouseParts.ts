@@ -18,6 +18,9 @@ const slab = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: nu
 const box = (w: number, h: number, d: number, x = 0, y = 0, z = 0) => new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z);
 const tube = (top: number, bottom: number, h: number, x = 0, y = 0, z = 0, sides = 10) => new THREE.CylinderGeometry(top, bottom, h, sides).translate(x, y + h / 2, z);
 
+/** A stool, its foot going on `deep` metres into ground that slopes. */
+export const stoolParts = (deep = 0): Part[] => [[tube(0.2, 0.2, 0.07, 0, 0.62), PALE], [tube(0.05, 0.05, 0.62), DARK], [tube(0.17, 0.19, 0.05 + deep, 0, -deep), DARK]];
+
 /** A piece of furniture about its own middle, facing +z, and what of it shines. */
 function furniture(f: Furniture): { parts: Part[]; glow: Part[] } {
   const parts: Part[] = [], glow: Part[] = [];
@@ -36,7 +39,7 @@ function furniture(f: Furniture): { parts: Part[]; glow: Part[] } {
       }
       for (const s of [-1, 1]) parts.push([box(0.06, 1.9, 0.34, s * (l / 2)), DARK]);
       break;
-    case 'stool': parts.push([tube(0.2, 0.2, 0.07, 0, 0.62), PALE], [tube(0.05, 0.05, 0.62), DARK], [tube(0.17, 0.19, 0.05), DARK]); break;
+    case 'stool': parts.push(...stoolParts()); break;
     case 'table':
       parts.push([box(1.1, 0.07, 1, 0, 0.68), PALE]);
       for (const x of [-0.45, 0.45]) for (const z of [-0.4, 0.4]) parts.push([box(0.07, 0.68, 0.07, x, 0, z), DARK]);
