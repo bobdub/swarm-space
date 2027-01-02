@@ -1,5 +1,12 @@
 ## MemoryGarden
 
+### January 2, 2027 — More pages for the shaman's book
+Before tending: the shaman had his book, and a page could fall out of it when it lay open in two rooms. Written during the work, not before it.
+
+After tending: a page put in one room is never lost to the other. There is a leaf for every day of the year, each dated by the
+garden's own calendar, and he opens the book from a letter as gladly as in the galley. Boundary, stated plainly: the pages
+still live in one house and do not follow their keeper to another.
+
 ### January 2, 2027 — The slow cart at the far gate
 Before tending: the new seeds were ready, and the gate waited for a cart that came one stone at a time until the day was over.
 

@@ -1,6 +1,10 @@
 /** A small, private, device-local album. Dan is its fictional in-world keeper;
- * added photographs never enter presence, crew learning, or the mesh. */
-import { readVoyage, savesSupported, SaveError, writeVoyage } from '../save';
+ * added photographs never enter presence, crew learning, or the mesh.
+ *
+ * The list of pages is one encrypted save and each photo another, read when its page is opened, so a thick
+ * book costs no more to open or add to. Release 0.595 kept the photos in the list itself: those still open. */
+import { getWorldClock, worldDateLabel } from '@/lib/time/worldClock';
+import { deleteVoyage, readVoyage, savesSupported, SaveError, writeVoyage } from '../save';
 import { localDay, startVoyage, type Voyage } from '../voyage';
 
 export const BOOK_FATE_INSCRIPTION = [
@@ -10,11 +14,13 @@ export const BOOK_FATE_INSCRIPTION = [
   'Transmission.broadcast();',
   '2027 // YEAR OF THE BEE SHAMAN',
 ] as const;
-export const MAX_MEMENTOS = 24;
+export const MAX_MEMENTOS = 365;
 export const MAX_PHOTO_BYTES = 12 * 1024 * 1024;
 const MAX_DATA_LENGTH = 260_000;
 export const MAX_CAPTION = 160;
-export interface Memento { id: string; photo: string; caption: string; date: string }
+const MAX_DATE = 40;
+/** `photo` only on a page from 0.595; the others have theirs in a save of its own. */
+export interface Memento { id: string; photo?: string; caption: string; date: string }
 export interface StarterMemento { id: string; photo: string; caption: string }
 export const STARTER_MEMENTOS: readonly StarterMemento[] = [
   { id: 'year-day-calendar', photo: '/book-fate/Year-Day-Calendar.webp', caption: 'Year Day, Year 7 · The Raven’s calendar artwork, rendered from the game at 09:38 NZ, 1 January 2027.' },
@@ -23,7 +29,16 @@ export const STARTER_MEMENTOS: readonly StarterMemento[] = [
   { id: 'felis-clock', photo: '/book-fate/Felis-Clock.webp', caption: '1 Felis, Year 8 · Chronometer artwork rendered with the game clock advanced to 11:21 NZ; a recreation.' },
 ];
 type AlbumSave = Voyage & { bookFate?: Memento[] };
+type PhotoSave = Voyage & { bookFatePhoto?: string };
 const recordOf = (owner: string) => owner + '#book-fate';
+const photoRecordOf = (owner: string, id: string) => `${recordOf(owner)}#${id}`;
+const blank = () => startVoyage(localDay(new Date()));
+
+/** The world's date, as a photo kept now is dated. */
+export function mementoDate(): string {
+  const clock = getWorldClock();
+  return `${worldDateLabel(clock)}, Year ${clock.year}`;
+}
 
 export function isPhoto(value: unknown): value is string {
   return typeof value === 'string' && value.length <= MAX_DATA_LENGTH && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(value);
@@ -32,9 +47,9 @@ export function isPhoto(value: unknown): value is string {
 function validPhoto(raw: unknown): raw is Memento {
   if (!raw || typeof raw !== 'object') return false;
   const p = raw as Partial<Memento>;
-  return typeof p.id === 'string' && p.id.length <= 100 && isPhoto(p.photo) &&
+  return typeof p.id === 'string' && p.id.length <= 100 && (p.photo === undefined || isPhoto(p.photo)) &&
     typeof p.caption === 'string' && p.caption.length <= MAX_CAPTION &&
-    typeof p.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(p.date);
+    typeof p.date === 'string' && p.date.length > 0 && p.date.length <= MAX_DATE;
 }
 
 /** Re-encode a user-selected still, strip its metadata, bound its size and
@@ -43,7 +58,7 @@ export async function prepareMemento(file: File): Promise<string> {
   if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > MAX_PHOTO_BYTES) {
     throw new Error('Choose a JPEG, PNG or WebP photo no larger than 12 MB.');
   }
-  const bitmap = await createImageBitmap(file);
+  const bitmap = await createImageBitmap(file).catch(() => { throw new Error('This photo could not be read.'); });
   try {
     if (!bitmap.width || !bitmap.height || bitmap.width * bitmap.height > 32_000_000) throw new Error('This photo is too large.');
     const canvas = document.createElement('canvas');
@@ -63,6 +78,11 @@ export async function prepareMemento(file: File): Promise<string> {
   } finally { bitmap.close(); }
 }
 
+function refused(e: unknown): never {
+  if (e instanceof SaveError && e.code === 'denied') throw new Error('This browser would not store it. It may be out of space.');
+  throw e;
+}
+
 interface AlbumState { photos: readonly Memento[]; ready: boolean; error: string | null }
 
 /** Save first, then show the result; a stale revision is read again before
@@ -72,6 +92,8 @@ export class BookFate {
   private listeners = new Set<() => void>();
   private work: Promise<void>;
   private revision = 0;
+  /** A guest's photos, for the visit. */
+  private loose = new Map<string, string>();
   readonly persistent: boolean;
 
   constructor(private readonly owner: string | null) {
@@ -87,10 +109,9 @@ export class BookFate {
 
   private async read(): Promise<readonly Memento[]> {
     const stored = await readVoyage(recordOf(this.owner!));
-    this.revision = stored?.revision ?? 0;
-    const value = (stored?.value as AlbumSave | undefined)?.bookFate;
-    if (value === undefined) return [];
+    const value = (stored?.value as AlbumSave | undefined)?.bookFate ?? [];
     if (!Array.isArray(value) || value.length > MAX_MEMENTOS || !value.every(validPhoto)) throw new Error('Unreadable album');
+    this.revision = stored?.revision ?? 0;
     return value;
   }
   private async load() {
@@ -98,17 +119,41 @@ export class BookFate {
     catch { this.show({ photos: [], ready: true, error: 'The private album could not be opened. Nothing has been overwritten.' }); }
   }
 
-  add(photo: string, caption: string, date: string): Promise<void> {
-    if (!isPhoto(photo)) return Promise.reject(new Error('Choose a prepared photograph.'));
-    const entry: Memento = { id: crypto.randomUUID(), photo, caption: caption.trim().slice(0, MAX_CAPTION), date };
-    if (!validPhoto(entry)) return Promise.reject(new Error('Invalid memento.'));
-    return this.change((photos) => {
-      if (photos.length >= MAX_MEMENTOS) throw new Error('The album is full. Download or remove a photo first.');
-      return [...photos, entry];
-    });
+  /** The picture of a page, or null when it is no longer in the book. */
+  async photo(id: string): Promise<string | null> {
+    const inList = this.state.photos.find((p) => p.id === id)?.photo;
+    if (inList) return inList;
+    if (!this.persistent) return this.loose.get(id) ?? null;
+    const value = ((await readVoyage(photoRecordOf(this.owner!, id)))?.value as PhotoSave | undefined)?.bookFatePhoto;
+    return isPhoto(value) ? value : null;
   }
 
-  remove(id: string): Promise<void> { return this.change((photos) => photos.filter((p) => p.id !== id)); }
+  async add(photo: string, caption: string, date: string): Promise<void> {
+    if (!isPhoto(photo)) throw new Error('Choose a prepared photograph.');
+    const entry: Memento = { id: crypto.randomUUID(), caption: caption.trim().slice(0, MAX_CAPTION), date };
+    if (!validPhoto(entry)) throw new Error('Invalid memento.');
+    const full = (photos: readonly Memento[]) => { if (photos.length >= MAX_MEMENTOS) throw new Error('The album is full. Download or remove a photo first.'); };
+    await this.work;
+    full(this.state.photos);
+    // The photo first, so the list never names one that was not saved.
+    if (this.persistent) {
+      const value: PhotoSave = { ...blank(), bookFatePhoto: photo };
+      await writeVoyage(photoRecordOf(this.owner!, entry.id), value, 0).catch(refused);
+    } else this.loose.set(entry.id, photo);
+    try { await this.change((photos) => { full(photos); return [...photos, entry]; }); }
+    catch (e) { await this.erase(entry.id); throw e; }
+  }
+
+  async remove(id: string): Promise<void> {
+    await this.change((photos) => photos.filter((p) => p.id !== id));
+    await this.erase(id);
+  }
+
+  /** What is left behind when this fails is out of the list, and encrypted. */
+  private async erase(id: string): Promise<void> {
+    this.loose.delete(id);
+    if (this.persistent) await deleteVoyage(photoRecordOf(this.owner!, id)).catch(() => undefined);
+  }
 
   private change(edit: (photos: readonly Memento[]) => readonly Memento[]): Promise<void> {
     const operation = this.work.then(async () => {
@@ -117,11 +162,13 @@ export class BookFate {
       for (let tries = 0; tries < 4; tries++) {
         const next = edit(current);
         if (this.persistent) {
-          const value: AlbumSave = { ...startVoyage(localDay(new Date())), bookFate: [...next] };
+          const value: AlbumSave = { ...blank(), bookFate: [...next] };
           try { this.revision = await writeVoyage(recordOf(this.owner!), value, this.revision); }
           catch (e) {
-            if (!(e instanceof SaveError) || e.code !== 'stale') throw e;
+            if (!(e instanceof SaveError) || e.code !== 'stale') return refused(e);
+            // Shown at once: the revision just read must never stand beside an older list, or the next edit would drop what the other tab added.
             current = await this.read();
+            this.show({ photos: current, ready: true, error: null });
             continue;
           }
         }
