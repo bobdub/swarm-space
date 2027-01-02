@@ -62,6 +62,7 @@ export function findNearbyAnchor(
     if (tableId && anchor.tableId !== tableId) continue;
     const interaction = findBarInteractionByTag(anchor.tag);
     if (!interaction || interaction.status === 'planned') continue;
+    if (interaction.beside && !tableId) continue;
     const block = engine.getBlock(anchor.bodyId);
     if (!block) continue;
     const wp = blockWorldPos(block);

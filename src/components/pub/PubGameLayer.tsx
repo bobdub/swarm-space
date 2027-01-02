@@ -13,6 +13,7 @@
 
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { ScrollText } from 'lucide-react';
 import { toast } from 'sonner';
 import { useNearbyInteractable } from '@/hooks/useNearbyInteractable';
 import { usePressAndHold } from '@/hooks/usePressAndHold';
@@ -34,6 +35,7 @@ import { arcadeSlot, houseInSlot, memberInSlot, useUpstairs } from '@/lib/pub/pu
 import { ADD_GAME } from '@/lib/arcade/arcadePath';
 import { useArcadeGames } from '@/lib/arcade/arcadeGames';
 import { BOUNTY_BOARD_TABLE } from '@/lib/pub/bountyWall';
+import { BAR_QUIZ_TABLE } from '@/lib/pub/quiz/barQuiz';
 import { barTableForStool, isBarStoolTable } from '@/lib/pub/barStools';
 import { isSnackTable } from '@/lib/pub/snackStands';
 import { leaveTable, setLocalPeerAliasResolver, setLocalPeerId } from '@/lib/pub/gameTableStore';
@@ -47,6 +49,8 @@ import {
 const ArcadeOverlay = lazy(() => import('@/components/arcade/ArcadeOverlay').then((m) => ({ default: m.ArcadeOverlay })));
 
 const BountyOverlay = lazy(() => import('@/components/bounties/BountyOverlay'));
+
+const QuizOverlay = lazy(() => import('@/components/pub/quiz/QuizOverlay'));
 
 /** How long to hold the prompt before you sit down or step up to play. */
 const SIT_HOLD_MS = 900;
@@ -82,6 +86,10 @@ export function PubGameLayer({
       : near?.interaction.label ?? '';
 
   const [bountiesOpen, setBountiesOpen] = useState(false);
+
+  // The quiz lies on the counter among the stools, so it has its own button beside theirs, also from your seat.
+  const [quizOpen, setQuizOpen] = useState(false);
+  const quizNear = useNearbyInteractable(selfId, BAR_QUIZ_TABLE);
 
   // Camera-only QA modes: overhead spectator view + seat debug read-out.
   const [, forceSpec] = useState(0);
@@ -191,7 +199,7 @@ export function PubGameLayer({
   // Press-and-hold to sit or play, the same gesture as raising a build.
   const hold = usePressAndHold(open, {
     durationMs: SIT_HOLD_MS,
-    enabled: (!openTableId || atStool) && !!nearTableId && !remoteOpen && !arcadeAt && !bountiesOpen && showPrompt,
+    enabled: (!openTableId || atStool) && !!nearTableId && !remoteOpen && !arcadeAt && !bountiesOpen && !quizOpen && showPrompt,
   });
 
   // Keyboard: Q still leaves. Joining is press-and-hold only.
@@ -236,6 +244,22 @@ export function PubGameLayer({
         <Suspense fallback={null}>
           <BountyOverlay onClose={() => setBountiesOpen(false)} />
         </Suspense>
+      )}
+
+      {quizOpen && (
+        <Suspense fallback={null}>
+          <QuizOverlay onClose={() => setQuizOpen(false)} />
+        </Suspense>
+      )}
+      {quizNear && !quizOpen && !remoteOpen && (!openTableId || atStool) && (
+        <GameAction
+          testId="pub-quiz"
+          order={-2}
+          label={quizNear.interaction.label}
+          text={quizNear.interaction.label}
+          icon={<ScrollText className="h-4 w-4 shrink-0" aria-hidden />}
+          onRelease={() => setQuizOpen(true)}
+        />
       )}
 
       {!remoteOpen && (!openTableId || atStool) && near && showPrompt && (

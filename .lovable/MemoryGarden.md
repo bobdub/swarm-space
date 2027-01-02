@@ -3930,3 +3930,8 @@ After tending: a hole on the Moon and on the three planets takes in whoever walk
 Before tending: the garden had a rabbit, a cat, a dragon and a raven, and nobody who could raise a flask. Written during the work, not before it.
 
 After tending: a Lord with a silver flask and a Captain with a peacock's eye in the tricorn may be chosen like any other form. Each wears one piece in the colour the garden gives them, so two Lords can be told apart. Boundary, stated plainly: the flask is part of the Lord and nobody can drink from it, and a friend on an older release sees a rabbit until they update.
+
+### January 2, 2027 — A candle on the counter
+Before tending: the gardener wanted one evening a week when the whole house plays together, neighbours and villagers alike, and the pot goes to whoever knew the most. Written during the work, not before it.
+
+After tending: a sheet of the tavern's own paper stands on the bar by a candle, and a jar beside it fills with coins. On Thursday at nine the best score takes it, a fifth goes to the garden, and every name stays in the book. Nobody keeps the jar: any house may carry the coins out, and all the others count them. Boundary, stated plainly: nobody looks over a player's shoulder, so the book holds what each player's own house says they scored.
