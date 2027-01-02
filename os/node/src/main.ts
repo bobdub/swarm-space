@@ -102,8 +102,10 @@ async function serve(moving = false) {
   const { serveMesh } = await import('./meshDoor')
   /** For SwarmOS's own window (chats.ts). */
   const chat = (answer: (chats: NonNullable<typeof engine>['chats'], who: string, text: string) => unknown) => async (choice?: object) => {
-    const { who, text = '' } = (choice ?? {}) as { who?: unknown; text?: unknown }
+    const { who, text = '', me } = (choice ?? {}) as { who?: unknown; text?: unknown; me?: unknown }
     if (!engine) return { error: 'moving' }
+    // Somebody else has signed in since the window asked how SWARM is. What one person wrote is not said by another.
+    if (me !== engine.status().account?.id) return { error: 'else' }
     return isWords(who) && typeof text === 'string' ? answer(engine.chats, who, text) : { error: 'who' }
   }
   const server = openDoor(place, {

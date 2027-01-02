@@ -124,8 +124,10 @@ def main():
         threading.Thread(target=run, daemon=True).start()
 
     class Messages(Gtk.Box):
-        def __init__(self, window):
+        """One person's. When somebody else signs in there is a new one, so nothing that was typed or chosen goes over to them."""
+        def __init__(self, window, me):
             super().__init__(spacing=0)
+            self.me = me
             self.window, self.who, self.names, self.sending, self.drafts, self.shown = window, None, {}, False, {}, None
             self.list = Gtk.ListBox(activate_on_single_click=True)
             self.list.connect("row-activated", lambda _, row: self.open(row.who))
@@ -177,16 +179,16 @@ def main():
 
         def look(self):
             who = self.who
-            behind(lambda: (ask("chats"), ask("chat", who=who) if who else None), lambda said: self.fill(who, said))
+            behind(lambda: (ask("chats"), ask("chat", who=who, me=self.me) if who else None), lambda said: self.fill(who, said))
 
         def fill(self, who, said):
-            if who != self.who:
+            if who != self.who or self.window.messages is not self:
                 return
             if said is None:
                 self.window.again()  # the next look asks once more
                 return
             everybody, talk = said
-            wrong = everybody.get("error")
+            wrong = everybody.get("error") or (talk or {}).get("error")
             if wrong:
                 # With a page on SWARM the messages are the page's (chats.ts).
                 self.window.elsewhere(wrong)
@@ -237,7 +239,7 @@ def main():
                 put(words_of(line) + "\n")
             GLib.idle_add((lambda: bar.set_value(at)) if stays else self.down)
             if person["unread"] and self.at_it():
-                behind(lambda: ask("seen", who=who), lambda _: None)
+                behind(lambda: ask("seen", who=who, me=self.me), lambda _: None)
 
         def down(self):
             end = self.text.create_mark(None, self.text.get_end_iter(), False)
@@ -255,6 +257,8 @@ def main():
 
             def done(said):
                 self.sending = False
+                if self.window.messages is not self:
+                    return
                 wrong = "SWARM does not answer, so it was not sent." if said is None else WRONG.get(said["error"], "It was not sent.") if "error" in said else ""
                 if wrong:  # back to where it was, before what was typed meanwhile
                     if who == self.who:
@@ -265,7 +269,7 @@ def main():
                 if who == self.who:
                     self.say(wrong)
                 self.look()
-            behind(lambda: ask("write", 60, who=who, text=words), done)
+            behind(lambda: ask("write", 60, who=who, text=words, me=self.me), done)
 
     class Sharing(Gtk.Box):
         """The same choice as in SWARM's settings (backgroundSharing.ts)."""
@@ -328,7 +332,7 @@ def main():
             self.move.set_no_show_all(True)
             self.pages.add_titled(page(self.title, self.words, self.move, button("Open Swarm Browser", lambda: start("swarm-browser"))), "home", "SWARM")
 
-            self.messages = Messages(self)
+            self.messages = Messages(self, None)
             self.other = label()
             self.either = Gtk.Stack()
             self.either.add_named(self.messages, "here")
@@ -367,13 +371,13 @@ def main():
             """Once a second: how SWARM is, and whether something is new in the messages."""
             if not self.asking:
                 self.asking = True
-                who = self.messages.who if self.messages.at_it() else None
+                who, me = self.messages.who if self.messages.at_it() else None, self.messages.me
 
                 def both():
                     try:
                         status = ask("status", 5)
                         if who:
-                            ask("looking", 5, who=who)
+                            ask("looking", 5, who=who, me=me)
                         return status
                     except Silent:
                         return without()
@@ -390,7 +394,17 @@ def main():
                 self.server.set_text(f"{SERVER.read_text().strip()} runs on this computer.")
             except OSError:
                 self.server.set_text("None runs now. It keeps your encrypted storage on a drive of your own.")
-            if not status.get("account"):
+            me = (status.get("account") or {}).get("id")
+            if "account" in status and me != self.messages.me:
+                who = self.messages.who if self.messages.me is None else None  # asked for when the window was opened
+                self.messages.destroy()
+                self.messages = Messages(self, me)
+                self.messages.show_all()
+                self.either.add_named(self.messages, "here")
+                self.again()
+                if who:
+                    self.messages.open(who)
+            if not me:
                 self.turn = None
                 self.elsewhere("moving")
                 return

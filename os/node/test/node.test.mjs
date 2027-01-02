@@ -153,7 +153,7 @@ test('SwarmOS is on SWARM with no browser, as the same person after every start,
   assert.doesNotMatch(notices()[0], /mat/)
   // SwarmOS's own window shows it, and answers.
   const bobsId = (await bobs.say('status')).account.id
-  const asked = (word, more) => swarmos.ask(word, JSON.stringify({ who: bobsId, ...more }))
+  const asked = (word, more) => swarmos.ask(word, JSON.stringify({ who: bobsId, me: made.account.id, ...more }))
   const bobNow = () => swarmos.ask('chats').people.find(({ id }) => id === bobsId)
   assert.deepEqual({ ...bobNow(), at: 0 }, { id: bobsId, name: 'bob_1', here: true, unread: 1, at: 0 })
   assert.deepEqual(asked('chat').lines.map(({ mine, text }) => ({ mine, text })), [{ mine: false, text: 'the key is under the mat' }])
@@ -165,7 +165,9 @@ test('SwarmOS is on SWARM with no browser, as the same person after every start,
   assert.deepEqual(asked('write', { text: 'thank you' }), {})
   await until(() => asked('chat').lines.at(-1).status === 'delivered')
   assert.deepEqual(await bobs.say('read'), ['the key is under the mat', 'thank you'])
-  assert.equal(swarmos.ask('write', JSON.stringify({ who: 'nobody', text: 'x' })), null)
+  assert.equal(asked('write', { who: 'nobody', text: 'x' }), null)
+  // Typed while somebody else was signed in.
+  assert.equal(asked('write', { me: 'else', text: 'x' }), null)
   assert.equal(asked('write', { text: '🐦'.repeat(15_001) }), null)
   assert.equal(asked('chat').lines.length, 2)
   // A page that is on the mesh takes them itself. Once it has gone, they arrive here again.
