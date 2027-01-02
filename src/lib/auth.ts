@@ -622,8 +622,8 @@ export async function createLocalAccount(
   await activateSession(userMeta, { announce: false });
 
   
-  // Award genesis credits
-  await awardGenesisCredits(userId);
+  // Award genesis credits. Citizenship pays nothing, so an entity gets none.
+  if (!options.entity) await awardGenesisCredits(userId);
 
   // Signup's "Offline Mode" is carried via networkMode === 'builder' for
   // backward compatibility with the wizard, but the persisted mode stays

@@ -21,6 +21,7 @@ const { APP_DB_NAME, networkScoped } = await import('@/lib/blockchain/network');
 const { canUseMemberFeatures } = await import('@/lib/preview/guestAccess');
 const { recordEntry } = await import('@/lib/blockchain/memberSignature');
 const { provenBy, proveAs } = await import('@/lib/p2p/identityProof');
+const { getCreditBalance } = await import('@/lib/credits');
 const { get, remove } = await import('@/lib/store');
 const { openRecoveryVault, sealRecoveryVault } = await import('@/lib/backup/recoveryVault');
 const { createAgent, listAgents } = await import('../../agentStore');
@@ -154,6 +155,9 @@ describe('graduating', () => {
     const coin = (await get<Coin>('swarmCoins', record.coinId))!;
     expect(coin).toMatchObject({ ownerId: entity.id, status: 'vaulted', locked: true, vaultAddress: record.vault });
     expect(isCitizenCoin(coin)).toBe(true);
+
+    // Citizenship pays nothing: not even the welcome Credits of a new person.
+    expect(await getCreditBalance(entity.id)).toBe(0);
 
     // The entity acts on its own, signed by itself.
     await be(entity.id);
