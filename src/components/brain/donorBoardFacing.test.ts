@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { getBuilderBlockEngine } from '@/lib/brain/builderBlockEngine';
 import { blockWorldBasis } from '@/lib/brain/blockFrame';
-import { DARTS_BOARD_ROLL } from './BarFurniture';
+import { COUNTER_LEN, DARTS_BOARD_ROLL, MENU_W } from './BarFurniture';
 import { BOUNTY_BOARD_YAW, BOUNTY_RIGHT, BOUNTY_W } from '@/lib/pub/bountyWall';
+import { BAR_QUIZ_RIGHT, BAR_QUIZ_TABLE, BAR_QUIZ_TAG } from '@/lib/pub/quiz/barQuiz';
+import { barStoolOffsets } from '@/lib/pub/barStools';
+import { findNearbyAnchor, registerPubAnchor } from '@/lib/world/pubAnchors';
 import { CLOCK_RIGHT, DONOR_BOARD_YAW, DONOR_RIGHT, STAR_CHART_FORWARD, STAR_CHART_RIGHT, STAR_CHART_YAW, STAR_GRID_HALF } from './SurfaceBar';
 
 // Wall-hung bar pieces must face the bar's centre. The render frame's local
@@ -67,5 +70,21 @@ describe('bar wall pieces face the room', () => {
     // West wall sconce at forward −5 (2.75 m up) and the front wall at −9.75.
     expect(STAR_CHART_FORWARD + halfW).toBeLessThan(-5.2);
     expect(STAR_CHART_FORWARD - halfW).toBeGreaterThan(-9.75 + 0.5);
+  });
+
+  it('the quiz on the counter faces the room, between two stools, clear of the drinks menu', () => {
+    const face = new THREE.Vector3(0, 0, 1).applyEuler(new THREE.Euler(0, Math.PI, 0));
+    expect(facing([BAR_QUIZ_RIGHT, 7.4], [BAR_QUIZ_RIGHT, 0], face)).toBeGreaterThan(0.95);
+    expect(BAR_QUIZ_RIGHT - 0.75).toBeGreaterThan(MENU_W / 2);
+    expect(Math.min(...barStoolOffsets(COUNTER_LEN).map((r) => Math.abs(r - BAR_QUIZ_RIGHT)))).toBeGreaterThan(0.5);
+  });
+
+  it('the quiz never takes the place of a stool: it answers only when asked for by name', () => {
+    const block = getBuilderBlockEngine().placeBlock({ id: 'quiz-near', kind: 'facing-test', anchorPeerId: 'facing-peer', rightOffset: 0, forwardOffset: 0, upOffset: 1 });
+    const off = registerPubAnchor({ key: 'quiz-near', tag: BAR_QUIZ_TAG, bodyId: block.bodyId, tableId: BAR_QUIZ_TABLE });
+    const here = blockWorldBasis(block).worldPos;
+    expect(findNearbyAnchor(here)).toBeNull();
+    expect(findNearbyAnchor(here, BAR_QUIZ_TABLE)?.interaction.label).toBe('Pick up the quiz');
+    off();
   });
 });

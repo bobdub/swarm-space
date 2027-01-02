@@ -197,6 +197,7 @@ export const CONTROL_GROUPS: ControlGroup[] = [
       { does: 'Reserve the big screen', also: 'Up the stairs in the lounge, hold the prompt by the screen, then pay for 15 minutes or more', touch: 'Up the stairs in the lounge, hold the prompt by the screen, then pay for 15 minutes or more' },
       { does: 'Get popcorn, soda or candy', also: 'Hold the prompt at the bar and open Snacks, or at the snack stand upstairs in the lounge or the arcade', touch: 'Hold the prompt at the bar and open Snacks, or at the snack stand upstairs in the lounge or the arcade' },
       { does: 'Play or add a game', also: 'Up the stairs and through the lounge to the arcade. Hold the prompt at a cabinet, or at the desk to add yours', touch: 'Up the stairs and through the lounge to the arcade. Hold the prompt at a cabinet, or at the desk to add yours' },
+      { does: 'Play the Quantum Quiz', also: 'Walk up to the lit sheet on the bar and click "Pick up the quiz"', touch: 'Walk up to the lit sheet on the bar and tap "Pick up the quiz"' },
       { does: 'Leave the table or stand up', keys: ['Q'], also: 'or walk away', touch: 'Walk away, or tap "Stand up"' },
     ],
   },

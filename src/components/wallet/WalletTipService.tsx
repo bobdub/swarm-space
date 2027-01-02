@@ -24,6 +24,13 @@ export function WalletTipService() {
     void import("@/lib/announcements/alerts").then(({ startAlerts }) => { if (!gone) stop = startAlerts(); });
     return () => { gone = true; stop?.(); };
   }, []);
+  // The pub's weekly quiz: villagers enter, finished answers go in, and Bob's Kitty pays out.
+  useEffect(() => {
+    let stop: (() => void) | undefined;
+    let gone = false;
+    void import("@/lib/pub/quiz/quizKeeper").then(({ startQuizKeeper }) => { if (!gone) stop = startQuizKeeper(); });
+    return () => { gone = true; stop?.(); };
+  }, []);
   // A Credits purchase cut short by a closed tab gets its SWARM.
   useEffect(() => {
     const settle = () => void Promise.all([import("@/lib/auth"), import("@/lib/blockchain/creditTrades")])

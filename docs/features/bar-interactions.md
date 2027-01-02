@@ -19,6 +19,7 @@ Defined in `src/lib/world/barInteractions.ts`:
 | Sit         | `bar-stool`     | 1.0 m  |
 | Order at the bar | `bar-counter` | 1.8 m |
 | See the bounties | `bounty-board` | 2.2 m |
+| Pick up the quiz | `bar-quiz` | 2.2 m |
 | Get snacks  | `snack-stand`   | 1.8 m  |
 | Play darts  | `darts-board`   | 2.5 m  |
 | Play pool   | `pool-table`    | 2.0 m  |
@@ -50,6 +51,11 @@ Prompts are gated on `status !== 'planned'`.
 - Table snapshots gossip on `pub:table` with last-writer-wins on `seq`,
   plus `pub:table:sync-request/response` backfill for late joiners.
 - Free play only so far: `stake` exists on the table but nothing debits it yet.
+
+## Quantum Quiz
+
+The lit sheet on the counter. See [Quantum Quiz](quantum-quiz.md). It lies among the stools, so it is marked `beside`:
+it never counts as the nearest thing, and has a button of its own next to "Sit", also while you sit at the counter.
 
 ## Games arcade
 
