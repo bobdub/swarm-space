@@ -3872,3 +3872,8 @@ After tending: the real window was put in the real wall. The same name, the same
 Before tending: the gardener asked what made Ember's Brew so slow. Written during the work, not before it.
 
 After tending: it was the corn and the wheat. Every stalk of every field was drawn for whoever stood at the door of the bar, where not one of them can be seen. Now only the rows in view are drawn, and the far ones more simply. Boundary, stated plainly: this was timed on a machine that draws with its processor, not on the gardener's own, so the shares are known and their frame rate is not.
+
+### January 2, 2027 — A place to sit by the fire's mouth
+Before tending: the gardener sent a picture of a small fenced square beside the volcano's vent, and asked for a stool there like the seats on Ember's island. Written during the work, not before it.
+
+After tending: the fence posts in the picture told where the square lies, and the stool stands where the gardener's cat was standing. Anybody who climbs up may sit. Boundary, stated plainly: it is part of the world, so the gardener cannot pick it up and move it; the spot was worked out from one picture.

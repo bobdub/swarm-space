@@ -1,9 +1,10 @@
-/** EmberSeatPrompt — sit down on a chair, stool or bed in the houses of Ember's Brew. Walking off gets you up too. */
+/** EmberSeatPrompt — sit down on a chair, stool or bed in the houses of Ember's Brew, or on the stool by the volcano's vent. Walking off gets you up too. */
 import { useEffect, useState } from 'react';
 import { GameAction } from '@/components/brain/hud/ActionDock';
 import { seatNear, seatWorldPos, type EmberSeat } from '@/lib/brain/emberIsle/emberSeats';
 import { selfFeet } from '@/lib/brain/emberIsle/selfFeet';
 import { isByEmberIsle } from '@/lib/brain/emberIsle/emberIsleSite';
+import { craterStoolNear, isByCraterStool } from '@/lib/brain/craterStool';
 import { isSeated, leaveSeat, takePlainSeat } from '@/lib/pub/seating';
 
 export function EmberSeatPrompt({ selfId }: { selfId: string }) {
@@ -11,10 +12,10 @@ export function EmberSeatPrompt({ selfId }: { selfId: string }) {
   const [mine, setMine] = useState(false);
   useEffect(() => {
     const poll = () => {
-      const me = selfFeet(selfId), here = !!me && isByEmberIsle(me.normal);
+      const me = selfFeet(selfId), isle = !!me && isByEmberIsle(me.normal), here = isle || (!!me && isByCraterStool(me.normal));
       const seated = here && isSeated();
       setMine(seated);
-      setSeat(here && !seated ? seatNear(me.normal, me.elevation) : null);
+      setSeat(!me || !here || seated ? null : (isle ? seatNear : craterStoolNear)(me.normal, me.elevation));
     };
     poll();
     const timer = window.setInterval(poll, 250);
