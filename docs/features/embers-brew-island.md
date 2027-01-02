@@ -46,7 +46,9 @@ close to the dragons (31 December 2026), and on 1 January 2027 for a full contin
   and it stands again after an hour; a Bucket picks its fruit when ripe, or the flower. The frozen rose is a relic in ice,
   not a living plant.
 - **Words out of doors:** the graves carry their names, and Jack's, Cane's and the bartender's what the traveler says over
-  them in *Embers Brew* (`words` in the plan, `EmberGraveWords.tsx`). Each house has a mailbox with a name (`mailbox-…`).
+  them in *Embers Brew* (`words` in the plan, `EmberGraveWords.tsx`). Each house has a mailbox with a name
+  (`mailbox-…`), on the verge of the main road where its own way turns off, so the postman can reach them all from the road
+  (bobdub, 2 January 2027).
   Seven signposts stand at the crossings (`emberSigns.ts`): the way each arm points is worked out from the plan's roads,
   and how far it is comes from the books, in their miles. An arm without a distance is one the books do not give.
   Where things stand to one another is the books' too, and a test holds the main ones (`has everything where the books have it`). The marks' material is drawn nearer than it is (`GROUND_NUDGE`), so writing on it takes `BOARD_NUDGE`.

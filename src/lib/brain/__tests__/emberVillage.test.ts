@@ -52,7 +52,7 @@ describe("the finished village of Ember's Brew", () => {
 
   it('names who lies in every grave', () => {
     for (const p of EMBER_PROPS) expect(!!p.name, p.id).toBe(p.kind === 'grave' || p.kind === 'mailbox');
-    // A mailbox by every front door but the shed's and the barn's.
+    // A mailbox for every house but the shed and the barn.
     expect(EMBER_PROPS.filter((p) => p.kind === 'mailbox').map((p) => p.name)).toHaveLength(EMBER_HOUSES.length - 2);
   });
 
