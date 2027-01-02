@@ -39,7 +39,7 @@ The Achievement & Quantum Creator Metrics (QCM) system turns notable actions int
 
 > Ordinary achievements currently pay one Credit each; the identity badges Agent and SwarmEntity pay nothing. QCM measurements are separate from payouts.
 
-> [The Path of Becoming](features/path-of-becoming.md) is a member's private, non-economic SWARM learning and participation journey, independent of the original achievement strip, medals and QCM.
+> [The Path of Beecoming](features/path-of-becoming.md) is a member's private, non-economic SWARM learning and participation journey, independent of the original achievement strip, medals and QCM.
 
 > Scriptable achievements remain an available category in `AchievementCategory`, but no scriptable definitions ship yet.
 

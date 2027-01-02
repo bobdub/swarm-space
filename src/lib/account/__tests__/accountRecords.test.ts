@@ -424,7 +424,7 @@ describe('chains in the wallet', () => {
   });
 });
 
-it('keeps private Path of Becoming milestones across a long absence and joins distinct devices without losing either', async () => {
+it('keeps private Path of Beecoming milestones across a long absence and joins distinct devices without losing either', async () => {
   await on(a, () => keepBecoming('bob', { id: 'first-steps' }));
   await on(b, () => keepBecoming('bob', { id: 'helping-hand' }));
   await settle();

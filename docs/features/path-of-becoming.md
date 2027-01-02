@@ -1,10 +1,10 @@
-# The Path of Becoming — SWARM
+# The Path of Beecoming — SWARM
 
 Bobdub's clarified brief, 2 January 2027: these badges recognise **learning SWARM and participating in SWARM**. They recognise confident exploration of features, creative work, collaboration and kindness in the network, not a person's mental-health or wellbeing progress. Personal wellbeing belongs separately to The Raven. Do not import its stories, tasks, health data or rewards. There are no attendance streaks, expiry, compulsory tasks, public rankings or paid shortcuts.
 
 ## Where it lives
 
-Open **Node Dashboard → The Path of Becoming → Open my path**, or your own profile's **Achievements** tab. Four poetic paths can be explored in any order, with sixteen starter milestones. Every path gives a useful next idea, even after all four badges are earned. The card offers repeatable SWARM exploration prompts and links to the Connection Library and Meetings, without contacting anyone or joining a call automatically. They are navigation aids, not personal support assessments.
+Open **Node Dashboard → The Path of Beecoming → Open my path**, or your own profile's **Achievements** tab. Four poetic paths can be explored in any order, with sixteen starter milestones. Every path gives a useful next idea, even after all four badges are earned. The card offers repeatable SWARM exploration prompts and links to the Connection Library and Meetings, without contacting anyone or joining a call automatically. They are navigation aids, not personal support assessments.
 
 | Path | Badge names |
 | --- | --- |

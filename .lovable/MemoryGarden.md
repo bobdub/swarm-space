@@ -3936,7 +3936,7 @@ Before tending: the gardener wanted one evening a week when the whole house play
 
 After tending: a sheet of the tavern's own paper stands on the bar by a candle, and a jar beside it fills with coins. On Thursday at nine the best score takes it, a fifth goes to the garden, and every name stays in the book. Nobody keeps the jar: any house may carry the coins out, and all the others count them. Boundary, stated plainly: nobody looks over a player's shoulder, so the book holds what each player's own house says they scored.
 
-### January 2, 2027 — The Path of Becoming
+### January 2, 2027 — The Path of Beecoming
 Before tending: Bobdub asked for badges that celebrate what a person learns, kindness, participation, confidence and willpower. The path must never end or punish absence; a person may need support and a way back throughout their life. Keep existing medals, identity labels and economic rules separate. Do not infer a person's health or humanity from a game or badge.
 
 After tending: the garden has four paths, with small milestones, open to the member in the node and their own achievements. The person can begin again without losing an earlier step. A friend need not earn the right to sit with another. The marks record a learning check, a recorded mesh connection or the person's own reflection; none are proof of humanity and none buy Credits. Private marks stay in the member's records and travel only to their own proven devices; the member may choose to copy learning and community names. Boundary, stated plainly: this does not guarantee a human friend is online, does not create a new recovery-vault format, and cannot promise recovery when every copy has gone.

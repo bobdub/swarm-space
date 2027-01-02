@@ -99,7 +99,7 @@ function Journey({ accountId }: { accountId: string }) {
   };
   const copy = useCallback(async () => {
     try {
-      await navigator.clipboard.writeText('My Path of Becoming — SWARM learning and participation milestones\n' + shareNames.join('\n'));
+      await navigator.clipboard.writeText('My Path of Beecoming — SWARM learning and participation milestones\n' + shareNames.join('\n'));
       setStatus('Copied badge names only. Nothing was posted; you can choose where to share them.');
     } catch { setStatus('Could not copy. Your badges are still here.'); }
   }, [shareNames]);
@@ -110,7 +110,7 @@ function Journey({ accountId }: { accountId: string }) {
       <div className="flex items-start gap-3">
         <div className="rounded-xl border border-emerald-300/30 bg-emerald-500/10 p-3 text-emerald-300"><Sprout aria-hidden="true" className="h-6 w-6" /></div>
         <div className="flex-1 min-w-0">
-          <h2 className="font-display text-lg font-semibold text-foreground">The Path of Becoming</h2>
+          <h2 className="font-display text-lg font-semibold text-foreground">The Path of Beecoming</h2>
           <p className="text-sm text-foreground/75 mt-1">Discover SWARM, contribute to the Imaginarium, and collect the names of the things you learn and do. No finish line, leaderboard, or expiry.</p>
         </div>
       </div>

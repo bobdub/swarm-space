@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { PATHS, PATH_BADGES, badgeById, correctAnswer, nextBadge, shareableBadgeNames } from './path';
 import { validBecomingRecord } from './store';
 
-describe('Path of Becoming', () => {
+describe('Path of Beecoming', () => {
   it('offers four freely chosen paths, with no level gate or expiry', () => {
     expect(PATHS.map(p => p.id)).toEqual(['learning', 'community', 'creation', 'stewardship']);
     expect(new Set(PATH_BADGES.map(b => b.id)).size).toBe(PATH_BADGES.length);

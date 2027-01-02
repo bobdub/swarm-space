@@ -14,6 +14,7 @@ const journey = (id: string) => <MemoryRouter><PathOfBecoming accountId={id} /><
 const open = () => fireEvent.click(screen.getByRole('button', { name: 'Open my path' }));
 it('lets a member learn, retry without penalty, then earn an actual private milestone', async () => {
   render(journey("bob"));
+  expect(screen.getByRole('heading', { name: 'The Path of Beecoming' })).toBeTruthy();
   open();
   fireEvent.click(await screen.findByRole('button', { name: 'The First Keyhole Explore' }));
   fireEvent.click(screen.getByLabelText('Automatically proves that you are human'));
