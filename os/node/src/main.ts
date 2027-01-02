@@ -14,6 +14,7 @@ import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 
+const isWords = (what: unknown): what is string => typeof what === 'string' && what.length > 0
 const run = process.env.XDG_RUNTIME_DIR
 if (!run) {
   console.error('XDG_RUNTIME_DIR is not set.')
@@ -99,6 +100,12 @@ async function serve(moving = false) {
   // It brings parts of the engine, so it comes after what the engine needs around it.
   const { openDoor } = await import('./door')
   const { serveMesh } = await import('./meshDoor')
+  /** For SwarmOS's own window (chats.ts). */
+  const chat = (answer: (chats: NonNullable<typeof engine>['chats'], who: string, text: string) => unknown) => async (choice?: object) => {
+    const { who, text = '' } = (choice ?? {}) as { who?: unknown; text?: unknown }
+    if (!engine) return { error: 'moving' }
+    return isWords(who) && typeof text === 'string' ? answer(engine.chats, who, text) : { error: 'who' }
+  }
   const server = openDoor(place, {
     status: () => engine?.status() ?? { moving: true },
     account: () => { engine?.account(); return {} },
@@ -111,6 +118,12 @@ async function serve(moving = false) {
       return {}
     },
     copy: () => copyOf(around),
+    chats: () => engine?.chats.all() ?? { error: 'moving' },
+    chat: chat((chats, who) => chats.talk(who)),
+    /** The window shows this talk, and the person is at it. */
+    looking: chat((chats, who) => { chats.looking(who); return {} }),
+    seen: chat((chats, who) => chats.seen(who)),
+    write: chat((chats, who, text) => chats.write(who, text)),
     unmoved: () => {
       if (engine) return { error: 'not moving' }
       around.storage.empty()

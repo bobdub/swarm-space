@@ -198,7 +198,7 @@ test('the door answers questions, keeps others out, and is the storage of a page
   assert.equal(await ask('{"ask":"status"}\n'), '{"fine":"yes"}\n')
   assert.equal(await ask('{"ask":"toString"}\n'), '{"error":"unknown"}\n')
   assert.match(await ask('nonsense\n'), /error/)
-  assert.equal(await ask('x'.repeat(5000)), '')
+  assert.equal(await ask('x'.repeat(300_000)), '')
   assert.equal(fs.statSync(place).mode & 0o077, 0)
 
   const socket = net.connect(place)

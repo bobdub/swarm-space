@@ -13,7 +13,7 @@ import { startNodeAccount } from '@/lib/app/nodeAccount'
 import { attachArcadeToMesh } from '@/lib/arcade/arcadeMesh'
 import { attachVaultCustodyToMesh } from '@/lib/backup/vaultCustodyMesh'
 import { attendDirectMessages } from '@/lib/chat/attendMessages'
-import { stopDirectMessages } from '@/lib/chat/directMessages'
+import { getDirectMessenger, onDirectMessengerChange, stopDirectMessages } from '@/lib/chat/directMessages'
 import { attachHotBoxToMesh } from '@/lib/hotbox/hotboxMesh'
 import { chooseSharing, sharingChoice, startBackgroundSharing, type SharingChoice } from '@/lib/p2p/backgroundSharing'
 import { startContentLifecycle } from '@/lib/p2p/contentLifecycle'
@@ -21,6 +21,7 @@ import { getSwarmMeshStandalone } from '@/lib/p2p/swarmMesh.standalone'
 import { isGuestUser } from '@/lib/preview/guestAccess'
 import { ensureSessionRestore, subscribeSession } from '@/lib/session/sessionStore'
 import { attachSiteSyncToMesh } from '@/lib/sites/siteMesh'
+import { Chats } from './chats'
 import { sayWhoWrote } from './notice'
 
 const MOST = 100_000
@@ -82,6 +83,10 @@ export async function startEngine() {
   const near = await startNearby()
   await startBackgroundSharing()
   const mesh = getSwarmMeshStandalone()
+  const chats = new Chats(mesh, () => getCurrentUser()?.id)
+  const changed = () => { chats.turn++ }
+  mesh.onPeersChange(changed)
+  onDirectMessengerChange(() => { changed(); getDirectMessenger()?.subscribe(({ type }) => { if (type !== 'typing') changed() }) })
 
   let on = false
   const join = () => {
@@ -111,7 +116,7 @@ export async function startEngine() {
     if (!user || isGuestUser(user)) return () => {}
     const stop = attendDirectMessages(mesh, {
       userId: user.id, displayName: user.username, identityKey: user.publicKey,
-      onLine: (_line, name) => sayWhoWrote(name ?? ''),
+      onLine: ({ peerUserId }, name) => { if (!chats.sees(peerUserId)) sayWhoWrote(name ?? '', peerUserId) },
     })
     return () => { stop(); stopDirectMessages() }
   }
@@ -128,6 +133,7 @@ export async function startEngine() {
 
   return {
     mesh,
+    chats,
     /** A page came to be on the mesh, or left it. */
     attended(here: boolean) {
       windows += here ? 1 : -1
@@ -153,6 +159,8 @@ export async function startEngine() {
         /** A page of the browser has SWARM's services. */
         attended: windows > 0,
         memory: process.memoryUsage.rss(),
+        /** Another number when something is new in the messages (chats.ts). */
+        turn: chats.turn,
       }
     },
     /** Leaves SWARM, and closes the storage with everything in it. */

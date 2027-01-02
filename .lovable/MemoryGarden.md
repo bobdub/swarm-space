@@ -1,5 +1,12 @@
 ## MemoryGarden
 
+### January 2, 2027 — A window in the house's own wall
+Before tending: the one who lived in the ground could be written to at any hour, and had to climb to the old room to read it.
+
+After tending: the house has a window of its own. A letter is read there and answered there, and the two windows never answer
+the same letter, for only one is open to the garden at a time. Who calls themselves by a friend's name and can't prove it gets
+no word. Boundaries, stated plainly: pictures, group talks and calls are still seen only from the old room.
+
 ### January 1, 2027 — The offer at the door
 Before tending: the house in the ground stood ready, and nobody had been told that it was theirs. This reflection was
 written while the work was under way.

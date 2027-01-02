@@ -145,21 +145,42 @@ test('SwarmOS is on SWARM with no browser, as the same person after every start,
 
   // A private message arrives with no browser, and SwarmOS says who wrote, but not what.
   const notices = () => (fs.existsSync(`${ada.home}/notices`) ? fs.readFileSync(`${ada.home}/notices`, 'utf8').trim().split('\n') : [])
-  const arrived = async (n) => { const all = await bobs.say('written'); return all.length === n && all.every((status) => status === 'delivered') }
+  const arrived = async (n) => { const all = await bobs.say('written'); return all.length === n && all.every((status) => status === 'delivered' || status === 'read') }
   assert.equal(await bobs.say('write', { to: again.peer, text: 'the key is under the mat' }), true)
   await until(() => arrived(1))
   await until(() => notices().length === 1)
   assert.match(notices()[0], /bob_1 wrote to you/)
   assert.doesNotMatch(notices()[0], /mat/)
+  // SwarmOS's own window shows it, and answers.
+  const bobsId = (await bobs.say('status')).account.id
+  const asked = (word, more) => swarmos.ask(word, JSON.stringify({ who: bobsId, ...more }))
+  const bobNow = () => swarmos.ask('chats').people.find(({ id }) => id === bobsId)
+  assert.deepEqual({ ...bobNow(), at: 0 }, { id: bobsId, name: 'bob_1', here: true, unread: 1, at: 0 })
+  assert.deepEqual(asked('chat').lines.map(({ mine, text }) => ({ mine, text })), [{ mine: false, text: 'the key is under the mat' }])
+  const { turn } = swarmos.ask('status')
+  asked('seen')
+  assert.equal(bobNow().unread, 0)
+  assert.notEqual(swarmos.ask('status').turn, turn)
+  await until(async () => (await bobs.say('written'))[0] === 'read')
+  assert.deepEqual(asked('write', { text: 'thank you' }), {})
+  await until(() => asked('chat').lines.at(-1).status === 'delivered')
+  assert.deepEqual(await bobs.say('read'), ['the key is under the mat', 'thank you'])
+  assert.equal(swarmos.ask('write', JSON.stringify({ who: 'nobody', text: 'x' })), null)
   // A page that is on the mesh takes them itself. Once it has gone, they arrive here again.
   const window = page(ada)
   await window.say('look')
   await until(() => swarmos.ask('status').attended)
+  assert.equal(swarmos.ask('chats'), null)
   await window.close()
   await until(() => !swarmos.ask('status').attended)
   await bobs.say('write', { to: again.peer, text: 'and the cat is fed' })
-  await until(() => arrived(2))
+  await until(() => arrived(3))
   await until(() => notices().length === 2)
+  // With the talk in front of the person no notice says it too.
+  asked('looking')
+  await bobs.say('write', { to: again.peer, text: 'and the door is shut' })
+  await until(() => asked('chat').lines.length === 4)
+  assert.equal(notices().length, 2)
 
   await bobs.stop()
   await swarmos.stop()

@@ -99,6 +99,7 @@ jobs:
           python3 os/test/place_test.py
           python3 os/test/backup_test.py
           python3 os/test/node_test.py
+          python3 os/test/swarm_window_test.py
           wait $manifold
 
       - uses: actions/download-artifact@v4

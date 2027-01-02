@@ -1,0 +1,422 @@
+#!/usr/bin/python3 -I
+"""SWARM's own window of SwarmOS: swarm-window [messages [person] | sharing | more]
+
+It is a window on SwarmOS's engine (os/apps/node), which is on SWARM with or without it. It keeps nothing itself: it asks the engine
+through its door (os/node/src/door.ts), which only this person can open. Everything in a message is words, and nothing in one becomes a
+link or a button. What needs a page, such as pictures, calls and the 3D world, is a click away in Swarm Browser.
+"""
+import json
+import os
+import pathlib
+import socket
+import subprocess
+import sys
+import threading
+import time
+
+DOOR = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}", "swarm-node.sock")
+HERE = "/usr/lib/swarmos"
+SERVER = pathlib.Path.home() / ".config/swarmos-personal-server/mounted"
+WRONG = {
+    "away": "They are not on SWARM now. Write again once they are back.",
+    "unanswered": "They did not answer, so it was not sent. Try again in a moment.",
+    "locked": "Your wallet is locked. Unlock it in Swarm Browser, then your messages open here too.",
+}
+STATE = {"sending": "on its way", "sent": "sent", "delivered": "arrived", "read": "read", "failed": "not sent yet"}
+
+
+class Silent(Exception):
+    """The engine does not run, or is too busy to answer."""
+
+
+def ask(what, seconds=20, **choice):
+    """One question is one line, and so is its answer."""
+    try:
+        with socket.socket(socket.AF_UNIX) as door:
+            door.settimeout(seconds)
+            door.connect(DOOR)
+            door.sendall(json.dumps({"ask": what, **({"choice": choice} if choice else {})}).encode() + b"\n")
+            with door.makefile("rb") as heard:
+                said = json.loads(heard.readline() or b"null")
+    except (OSError, ValueError) as error:
+        raise Silent from error
+    if not isinstance(said, dict):
+        raise Silent
+    return said
+
+
+def when(at, now=None):
+    """Today it is the time, and before that the day."""
+    at, now = time.localtime(at / 1000), time.localtime(now)
+    return time.strftime("%H:%M" if at[:3] == now[:3] else "%d %b %H:%M" if at[0] == now[0] else "%d %b %Y %H:%M", at)
+
+
+def without():
+    """Why no engine answered: the account lives in the browser, and may move, or the engine is only starting."""
+    node = lambda word: subprocess.run([f"{HERE}/node", word], check=False).returncode == 0
+    return {"browser": True, "movable": node("movable")} if not node("lives") else {}
+
+
+def how(status):
+    """What the first page says of this computer on SWARM, as (title, words)."""
+    if status.get("browser"):
+        can = "It can move into SwarmOS. Then this computer stays on SWARM with the browser closed, and your messages are here."
+        return "Your account lives in Swarm Browser", can if status["movable"] else "Open it to see your messages and everything else of SWARM."
+    if "account" not in status and not status.get("moving"):
+        return "SWARM is starting", "This takes a moment after SwarmOS started."
+    if status.get("moving"):
+        return "Your account is moving into SwarmOS", "Swarm Browser shows how far it is."
+    account = status.get("account")
+    if not account:
+        return "Nobody is signed in", "Sign in or make an account in Swarm Browser. SwarmOS goes on SWARM with it then."
+    peers = status.get("peers", 0)
+    others = "linked to 1 other" if peers == 1 else f"linked to {peers} others" if peers else "looking for others"
+    return f"{account['name']} is on SWARM", f"This computer is {others}. It stays when you close this window and the browser. SWARM takes {status.get('memory', 0) / 1e6:.0f} MB of memory."
+
+
+def words_of(line):
+    """A message as words. Pictures are shown by the page."""
+    if line["text"] is None:
+        return "It can't be opened here yet."
+    pictures = line.get("pictures", 0)
+    more = "(1 picture, which Swarm Browser shows)" if pictures == 1 else f"({pictures} pictures, which Swarm Browser shows)" if pictures else ""
+    return "\n".join(filter(None, (line["text"], more)))
+
+
+def main():
+    import gi
+
+    gi.require_version("Gdk", "3.0")
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import Gdk, Gio, GLib, Gtk, Pango
+
+    def label(words="", **more):
+        return Gtk.Label(**{"label": words, "xalign": 0, "wrap": True, "max_width_chars": 60, **more})
+
+    def start(*command):
+        subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+    def button(words, clicked):
+        made = Gtk.Button(label=words, halign=Gtk.Align.START)
+        made.connect("clicked", lambda *_: clicked())
+        return made
+
+    def page(*parts):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin=18)
+        for part in parts:
+            box.pack_start(part, False, False, 0)
+        return box
+
+    def title(words=""):
+        made = label(words)
+        made.get_style_context().add_class("title")
+        return made
+
+    def behind(work, then):
+        """The engine is asked beside the window, which never stands still for it."""
+        def run():
+            try:
+                said = work()
+            except Silent:
+                said = None
+            GLib.idle_add(lambda: then(said) and False)
+        threading.Thread(target=run, daemon=True).start()
+
+    class Messages(Gtk.Box):
+        def __init__(self, window):
+            super().__init__(spacing=0)
+            self.window, self.who, self.names, self.sending, self.drafts, self.shown = window, None, {}, False, {}, None
+            self.list = Gtk.ListBox(activate_on_single_click=True)
+            self.list.connect("row-activated", lambda _, row: self.open(row.who))
+            self.list.set_placeholder(label("Nobody is here yet, and nobody wrote.", margin=12, max_width_chars=24, visible=True))
+            left = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, width_request=210)
+            left.add(self.list)
+            self.pack_start(left, False, False, 0)
+            self.pack_start(Gtk.Separator(orientation=Gtk.Orientation.VERTICAL), False, False, 0)
+
+            right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin=10)
+            self.top = label("Choose somebody to write to. Messages are encrypted from you to them.", ellipsize=Pango.EllipsizeMode.NONE)
+            self.view = Gtk.TextView(editable=False, cursor_visible=False, wrap_mode=Gtk.WrapMode.WORD_CHAR, left_margin=8, right_margin=8, top_margin=8, bottom_margin=8)
+            self.text = self.view.get_buffer()
+            self.text.create_tag("who", weight=Pango.Weight.BOLD, pixels_above_lines=8)
+            self.text.create_tag("when", scale=0.85, foreground="#8a94a0")
+            self.scroll = Gtk.ScrolledWindow(shadow_type=Gtk.ShadowType.IN)
+            self.scroll.add(self.view)
+            self.wrong = label(no_show_all=True)
+            self.entry = Gtk.Entry(placeholder_text="Write a message", sensitive=False, max_length=30_000)
+            self.button = Gtk.Button(label="Send", sensitive=False)
+            self.entry.connect("activate", self.send)
+            self.button.connect("clicked", self.send)
+            bottom = Gtk.Box(spacing=8)
+            bottom.pack_start(self.entry, True, True, 0)
+            bottom.pack_start(self.button, False, False, 0)
+            right.pack_start(self.top, False, False, 0)
+            right.pack_start(self.scroll, True, True, 0)
+            right.pack_start(self.wrong, False, False, 0)
+            right.pack_start(bottom, False, False, 0)
+            self.pack_start(right, True, True, 0)
+
+        def say(self, words=""):
+            self.wrong.set_text(words)
+            self.wrong.set_visible(bool(words))
+
+        def open(self, who):
+            if who != self.who:
+                if self.who:
+                    self.drafts[self.who] = self.entry.get_text()
+                self.who = who
+                self.say()
+                self.text.set_text("")
+                self.entry.set_text(self.drafts.get(who, ""))
+            self.entry.grab_focus()
+            self.look()
+
+        def at_it(self):
+            return bool(self.who) and self.window.is_active() and self.window.pages.get_visible_child_name() == "messages"
+
+        def look(self):
+            who = self.who
+            behind(lambda: (ask("chats"), ask("chat", who=who) if who else None), lambda said: self.fill(who, said))
+
+        def fill(self, who, said):
+            if said is None or who != self.who:
+                return
+            everybody, talk = said
+            wrong = everybody.get("error")
+            if wrong:
+                # With a page on SWARM the messages are the page's (chats.ts).
+                self.window.elsewhere(wrong)
+                return
+            self.window.elsewhere(None)
+            chosen = None
+            for row in self.list.get_children():
+                self.list.remove(row)
+            self.names = {}
+            for person in everybody["people"]:
+                self.names[person["id"]] = person
+                row = Gtk.ListBoxRow()
+                row.who = person["id"]
+                box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, margin=8)
+                name = Gtk.Label(xalign=0, ellipsize=Pango.EllipsizeMode.END, label=person["name"] + (f"  ({person['unread']})" if person["unread"] else ""))
+                if person["unread"]:
+                    bold = Pango.AttrList()
+                    bold.insert(Pango.attr_weight_new(Pango.Weight.BOLD))
+                    name.set_attributes(bold)
+                about = Gtk.Label(xalign=0, ellipsize=Pango.EllipsizeMode.END, label=" · ".join(filter(None, ("here" if person["here"] else "away", when(person["at"]) if person["at"] else ""))))
+                about.get_style_context().add_class("dim-label")
+                box.add(name)
+                box.add(about)
+                row.add(box)
+                self.list.add(row)
+                if person["id"] == who:
+                    chosen = row
+            self.list.show_all()
+            self.list.select_row(chosen)
+            if who:
+                self.lines(who, talk)
+
+        def lines(self, who, talk):
+            person = self.names.get(who, {"name": who[:8], "here": False, "unread": 0})
+            self.top.set_text(f"{person['name']} is {'here' if person['here'] else 'away'}. Their id starts with {who[:8]}.")
+            self.entry.set_sensitive(True)
+            self.button.set_sensitive(not self.sending)
+            # Somebody who reads what was said before stays there, until they write or look at another talk.
+            bar = self.scroll.get_vadjustment()
+            stays = self.shown == who and bar.get_value() + bar.get_page_size() < bar.get_upper() - 40
+            at, self.shown = bar.get_value(), who
+            self.text.set_text("")
+            put = lambda words, *tags: self.text.insert_with_tags_by_name(self.text.get_end_iter(), words, *tags)
+            for line in (talk or {}).get("lines", []):
+                put("You" if line["mine"] else person["name"], "who")
+                put(f"  {when(line['at'])}{', ' + STATE.get(line['status'], '') if line['mine'] else ''}\n", "when")
+                put(words_of(line) + "\n")
+            GLib.idle_add((lambda: bar.set_value(at)) if stays else self.down)
+            if person["unread"] and self.at_it():
+                behind(lambda: ask("seen", who=who), lambda _: None)
+
+        def down(self):
+            end = self.text.create_mark(None, self.text.get_end_iter(), False)
+            self.view.scroll_to_mark(end, 0, False, 0, 0)
+            self.text.delete_mark(end)
+
+        def send(self, *_):
+            words, who = self.entry.get_text(), self.who
+            if self.sending or not words.strip() or not who:
+                return
+            self.sending, self.shown = True, None
+            self.entry.set_text("")
+            self.button.set_sensitive(False)
+            self.say()
+
+            def done(said):
+                self.sending = False
+                wrong = "SWARM does not answer, so it was not sent." if said is None else WRONG.get(said["error"], "It was not sent.") if "error" in said else ""
+                if wrong:  # back to where it was, before what was typed meanwhile
+                    if who == self.who:
+                        self.entry.set_text(" ".join(filter(None, (words, self.entry.get_text()))))
+                        self.entry.set_position(-1)
+                    else:
+                        self.drafts[who] = " ".join(filter(None, (words, self.drafts.get(who))))
+                if who == self.who:
+                    self.say(wrong)
+                self.look()
+            behind(lambda: ask("write", 60, who=who, text=words), done)
+
+    class Sharing(Gtk.Box):
+        """The same choice as in SWARM's settings (backgroundSharing.ts)."""
+        def __init__(self):
+            super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin=18)
+            self.filling = False
+            self.on = Gtk.Switch(halign=Gtk.Align.START)
+            self.speed, self.data = (Gtk.SpinButton.new_with_range(0, 100_000, 1) for _ in range(2))
+            self.speed.set_digits(1)
+            grid = Gtk.Grid(column_spacing=12, row_spacing=12)
+            for at, (words, part) in enumerate((("Share files while the browser is closed", self.on), ("Most MB a second (0: no limit)", self.speed), ("Most GB a month (0: no limit)", self.data))):
+                grid.attach(label(words), 0, at, 1, 1)
+                grid.attach(part, 1, at, 1, 1)
+            self.add(title("Sharing"))
+            self.add(label("SWARM lives from what its members keep for each other. With this on, the files you share can be fetched from this computer also while no window of Swarm Browser is open."))
+            self.add(grid)
+            self.said = label()
+            self.add(self.said)
+            self.on.connect("notify::active", self.choose)
+            self.speed.connect("value-changed", self.choose)
+            self.data.connect("value-changed", self.choose)
+            self.later = None
+
+        def fill(self, choice):
+            if self.later or self.speed.has_focus() or self.data.has_focus():
+                return
+            self.filling = True
+            self.on.set_active(choice["on"])
+            self.speed.set_value(choice["speed"])
+            self.data.set_value(choice["data"])
+            self.filling = False
+
+        def choose(self, *_):
+            if self.filling:
+                return
+            if self.later:
+                GLib.source_remove(self.later)
+            self.later = GLib.timeout_add(400, self.tell)
+
+        def tell(self):
+            self.later = None
+            choice = {"on": self.on.get_active(), "speed": self.speed.get_value(), "data": self.data.get_value()}
+            behind(lambda: ask("sharing", **choice), lambda said: self.said.set_text("" if said and "error" not in said else "SWARM did not take that. Try again in a moment."))
+            return False
+
+    class Window(Gtk.ApplicationWindow):
+        def __init__(self, app):
+            super().__init__(application=app, title="SWARM", icon_name="swarm-browser", default_width=820, default_height=560)
+            self.turn, self.asking = None, False
+            self.pages = Gtk.Stack()
+            sides = Gtk.StackSidebar(stack=self.pages)
+            row = Gtk.Box()
+            row.pack_start(sides, False, False, 0)
+            row.pack_start(Gtk.Separator(orientation=Gtk.Orientation.VERTICAL), False, False, 0)
+            row.pack_start(self.pages, True, True, 0)
+            self.add(row)
+
+            self.title, self.words = title(), label()
+            self.move = button("Move my account into SwarmOS", lambda: start(f"{HERE}/move-account"))
+            self.move.set_no_show_all(True)
+            self.pages.add_titled(page(self.title, self.words, self.move, button("Open Swarm Browser", lambda: start("swarm-browser"))), "home", "SWARM")
+
+            self.messages = Messages(self)
+            self.other = label()
+            self.either = Gtk.Stack()
+            self.either.add_named(self.messages, "here")
+            self.either.add_named(page(title("Messages"), self.other, button("Open Swarm Browser", lambda: start("swarm-browser"))), "elsewhere")
+            self.pages.add_titled(self.either, "messages", "Messages")
+
+            self.sharing = Sharing()
+            self.pages.add_titled(self.sharing, "sharing", "Sharing")
+
+            self.server = label()
+            self.pages.add_titled(page(
+                title("Personal Server"), self.server, button("Open Personal Server", lambda: start(f"{HERE}/personal-server")),
+                title("Files"), label("What you keep on SWARM, and what others share with you."), button("Open my files", lambda: start("swarm-browser", "swarm://home/files")),
+                title("Torrents"), label("They run in Transmission, and slow down while this computer is busy."), button("Open Torrents", lambda: start(f"{HERE}/torrents")),
+                title("Sites"), label("Make a website that SWARM keeps, or look at those of others."), button("Open Sites", lambda: start("swarm-browser", "swarm://home/sites")),
+            ), "more", "Files and servers")
+            self.pages.connect("notify::visible-child-name", lambda *_: self.again())
+            self.connect("focus-in-event", lambda *_: self.again())
+            self.show_all()
+            self.elsewhere("moving")
+            self.look()
+            GLib.timeout_add_seconds(1, self.look)
+
+        def again(self):
+            self.turn = None
+
+        def elsewhere(self, why):
+            self.other.set_text({
+                "elsewhere": "Swarm Browser is open, and your messages are there now. Once it is closed, they are here.",
+                "locked": WRONG["locked"],
+                "unknown": "SWARM for SwarmOS has to be newer for this. The Update Manager has it.",
+            }.get(why, "Your messages are here once SwarmOS is on SWARM with your account."))
+            self.either.set_visible_child_name("elsewhere" if why else "here")
+
+        def look(self):
+            """Once a second: how SWARM is, and whether something is new in the messages."""
+            if not self.asking:
+                self.asking = True
+                who = self.messages.who if self.messages.at_it() else None
+
+                def both():
+                    try:
+                        status = ask("status", 5)
+                        if who:
+                            ask("looking", 5, who=who)
+                        return status
+                    except Silent:
+                        return without()
+                behind(both, self.fill)
+            return True
+
+        def fill(self, status):
+            self.asking = False
+            self.move.set_visible(bool(status.get("movable")))
+            head, words = how(status)
+            self.title.set_text(head)
+            self.words.set_text(words)
+            try:
+                self.server.set_text(f"{SERVER.read_text().strip()} runs on this computer.")
+            except OSError:
+                self.server.set_text("None runs now. It keeps your encrypted storage on a drive of your own.")
+            if not status.get("account"):
+                self.turn = None
+                self.elsewhere("moving")
+                return
+            if status.get("sharing"):
+                self.sharing.fill(status["sharing"])
+            turn = (status.get("turn"), status.get("attended"))
+            if turn != self.turn and self.pages.get_visible_child_name() == "messages":
+                self.turn = turn
+                self.messages.look()
+
+        def show_page(self, words):
+            if words and self.pages.get_child_by_name(words[0]):
+                self.pages.set_visible_child_name(words[0])
+            if words[:1] == ["messages"] and len(words) > 1:
+                self.messages.open(words[1])
+
+    def opened(app, line):
+        if not app.get_windows():
+            look = Gtk.CssProvider()
+            look.load_from_data(b".title { font-size: 1.25em; font-weight: bold; }")
+            Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), look, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+            Window(app)
+        app.get_windows()[-1].show_page(line.get_arguments()[1:])
+        app.get_windows()[-1].present_with_time(Gdk.CURRENT_TIME)
+        return 0
+
+    # Opened twice, the window that is there comes to the front.
+    app = Gtk.Application(application_id="swarmos.swarm", flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
+    app.connect("command-line", opened)
+    return app.run(sys.argv)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

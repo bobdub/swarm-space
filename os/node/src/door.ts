@@ -13,8 +13,8 @@ export type Lines = Record<string, (line: Line) => void>
 
 readKeysWith((key) => KeyObject.from(key as Parameters<typeof KeyObject.from>[0]).export({ format: 'jwk' }) as JsonWebKey)
 
-/** The longest question. What a page stores over its own line may be longer. */
-const LONGEST = 4096
+/** The longest question: a private message of the longest kind. What a page stores over its own line may be longer. */
+const LONGEST = 256 * 1024
 
 /** A socket as a line of texts. `first` is what was read of it already. */
 export function lineOf(socket: net.Socket, first = ''): Line {
