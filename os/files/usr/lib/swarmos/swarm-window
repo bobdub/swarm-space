@@ -20,6 +20,7 @@ SERVER = pathlib.Path.home() / ".config/swarmos-personal-server/mounted"
 WRONG = {
     "away": "They are not on SWARM now. Write again once they are back.",
     "unanswered": "They did not answer, so it was not sent. Try again in a moment.",
+    "long": "This is too long for one message. Send it in parts.",
     "locked": "Your wallet is locked. Unlock it in Swarm Browser, then your messages open here too.",
 }
 STATE = {"sending": "on its way", "sent": "sent", "delivered": "arrived", "read": "read", "failed": "not sent yet"}
@@ -35,7 +36,7 @@ def ask(what, seconds=20, **choice):
         with socket.socket(socket.AF_UNIX) as door:
             door.settimeout(seconds)
             door.connect(DOOR)
-            door.sendall(json.dumps({"ask": what, **({"choice": choice} if choice else {})}).encode() + b"\n")
+            door.sendall(json.dumps({"ask": what, **({"choice": choice} if choice else {})}, ensure_ascii=False).encode() + b"\n")
             with door.makefile("rb") as heard:
                 said = json.loads(heard.readline() or b"null")
     except (OSError, ValueError) as error:
@@ -143,7 +144,7 @@ def main():
             self.scroll = Gtk.ScrolledWindow(shadow_type=Gtk.ShadowType.IN)
             self.scroll.add(self.view)
             self.wrong = label(no_show_all=True)
-            self.entry = Gtk.Entry(placeholder_text="Write a message", sensitive=False, max_length=30_000)
+            self.entry = Gtk.Entry(placeholder_text="Write a message", sensitive=False)
             self.button = Gtk.Button(label="Send", sensitive=False)
             self.entry.connect("activate", self.send)
             self.button.connect("clicked", self.send)

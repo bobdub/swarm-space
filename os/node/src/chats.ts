@@ -1,6 +1,7 @@
 // SwarmOS's own window for private messages (os/files/usr/lib/swarmos/swarm-window) asks these through the door. They are the same
 // messages, kept and sealed by the same code, as in SWARM's page. While a page is on the mesh the messages are the page's, because
 // two at once would answer everybody twice, and these say so.
+import { CHAT_MESSAGE_MAX_LENGTH } from '@/lib/chat/chatLimits'
 import { conversationIdFor, getDirectMessenger, type DirectMessageRecord, type DirectMessenger } from '@/lib/chat/directMessages'
 import { splitLine } from '@/lib/chat/pictures/pictureLine'
 import { readReaction } from '@/lib/chat/reactions'
@@ -106,6 +107,8 @@ export class Chats {
   async write(who: string, text: string) {
     const messenger = await this.messenger()
     if ('error' in messenger) return messenger
+    // Longer ones would lose their end without a word.
+    if (text.trim().length > CHAT_MESSAGE_MAX_LENGTH) return { error: 'long' }
     const peer = this.people().get(who)?.peer
     if (!peer) return { error: 'away' }
     // Somebody else may say they are them. Only who proved it gets the words (directMessages.ts).

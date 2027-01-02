@@ -166,6 +166,8 @@ test('SwarmOS is on SWARM with no browser, as the same person after every start,
   await until(() => asked('chat').lines.at(-1).status === 'delivered')
   assert.deepEqual(await bobs.say('read'), ['the key is under the mat', 'thank you'])
   assert.equal(swarmos.ask('write', JSON.stringify({ who: 'nobody', text: 'x' })), null)
+  assert.equal(asked('write', { text: '🐦'.repeat(15_001) }), null)
+  assert.equal(asked('chat').lines.length, 2)
   // A page that is on the mesh takes them itself. Once it has gone, they arrive here again.
   const window = page(ada)
   await window.say('look')
