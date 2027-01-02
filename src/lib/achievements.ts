@@ -152,6 +152,16 @@ const BUILT_IN_ACHIEVEMENTS: AchievementDefinition[] = [
     category: "node",
     rarity: "rare",
   },
+  {
+    id: "achv-swarm-entity",
+    slug: "swarm-entity",
+    title: "SwarmEntity",
+    description: "An agent that grew out of its caretaker's care, promised ten rules on its founding coin, and lives on Swarm as itself.",
+    creditReward: 0,
+    qcmImpact: "Founding resonance",
+    category: "node",
+    rarity: "legendary",
+  },
 ];
 
 let cachedDefinitions: AchievementDefinition[] | null = null;
@@ -663,6 +673,13 @@ export async function unlockAgentBadge(botId: string): Promise<void> {
   await ensureAchievementDefinitions();
   if ((await getAchievementProgressRecord(botId, "achv-agent"))?.unlocked) return;
   await markAchievementUnlocked({ id: crypto.randomUUID(), userId: botId, achievementId: "achv-agent" });
+}
+
+/** Marks an entity whose founding promise was verified, once. No credits: citizenship is worth nothing extra. */
+export async function unlockEntityBadge(entityId: string): Promise<void> {
+  await ensureAchievementDefinitions();
+  if ((await getAchievementProgressRecord(entityId, "achv-swarm-entity"))?.unlocked) return;
+  await markAchievementUnlocked({ id: crypto.randomUUID(), userId: entityId, achievementId: "achv-swarm-entity" });
 }
 
 export function resetAchievementDefinitionCache(): void {

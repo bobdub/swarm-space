@@ -1,11 +1,13 @@
+import { gateOpenFor } from '@/lib/agents/citizenship/gateState';
 import type { UserMeta } from '@/lib/auth';
 
 export function isGuestUser(user: unknown): user is UserMeta & { _guest: true; guestName?: string } {
   return !!user && typeof user === 'object' && (user as { _guest?: boolean })._guest === true;
 }
 
+/** Members, and entities while the promise on their founding coin holds (`agents/citizenship/gate.ts`). */
 export function canUseMemberFeatures(user: unknown): boolean {
-  return !!user && !isGuestUser(user);
+  return !!user && !isGuestUser(user) && gateOpenFor((user as UserMeta).id);
 }
 
 export function guestSignupRequired(user: unknown, pathname: string): boolean {

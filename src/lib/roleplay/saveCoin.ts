@@ -10,6 +10,7 @@
  * The players still get their copy over the room, as before; the coin is
  * what brings the save back to a browser that lost its own.
  */
+import { isCitizenCoin } from '@/lib/agents/citizenship/boundCoin';
 import { getAll, put } from '@/lib/store';
 import { assertStorageWritable } from '@/lib/storage/quotaGuard';
 import { networkIso } from '@/lib/time/networkStamp';
@@ -27,7 +28,7 @@ export const GAME_WRAP_WEIGHT = 10;
 const MAX_NAMED = 32;
 
 const holds = (coin: SwarmCoin, userId: string, gameId: string): boolean =>
-  coin.ownerId === userId && coin.status === 'wallet' && coin.wrappedGame?.gameId === gameId;
+  coin.ownerId === userId && coin.status === 'wallet' && !isCitizenCoin(coin) && coin.wrappedGame?.gameId === gameId;
 
 /** Hollow by the rule every other writer to coins goes by, with room for a game. */
 const isFree = (c: SwarmCoin, userId: string): boolean =>

@@ -10,6 +10,7 @@
  * What travels is what is engraved: text, details and pointers to files, never
  * file keys. The files themselves come from the swarm, as for any post.
  */
+import { assertNotCitizenCoin } from "@/lib/agents/citizenship/boundCoin";
 import { waitToShare } from "@/lib/p2p/backgroundSharing";
 import { networkNow } from "@/lib/time/networkClock";
 import { networkIso } from "@/lib/time/networkStamp";
@@ -158,6 +159,7 @@ export async function sellSealedCoin(userId: string, coinId: string): Promise<st
   await assertCanTrade(userId);
   return withEngravingLock(userId, async () => {
     const coin = await get<SwarmCoin>(COINS, coinId);
+    assertNotCitizenCoin(coin);
     if (!coin || coin.ownerId !== userId) throw new Error("This coin isn't in your wallet.");
     if (coin.status !== "wallet" || coin.locked || coin.vaultAddress || !isWeightedCoin(coin) || !coin.payloadEntries?.length) throw new Error("Only a sealed coin in your wallet can be sold.");
     if (coin.wrappedTokens?.length || coin.wrappedChat || coin.wrappedGame || coin.wrappedChemicals?.length) throw new Error("This coin carries more than its engraving. Take that out first.");

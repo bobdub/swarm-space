@@ -1,4 +1,5 @@
 // Social interaction utilities
+import { assertMayAct } from "@/lib/agents/citizenship/mayAct";
 import { get, put, getAllByIndex } from "./store";
 import { Post, Comment, Reaction, User, type MentionBinding } from "@/types";
 import { selfLearnStamp } from "@/lib/brain/agent/learnConsent";
@@ -74,6 +75,7 @@ export async function addReaction(
   postId: string,
   emoji: string
 ): Promise<Post> {
+  await assertMayAct();
   const user = await getCurrentUser();
   if (!user) throw new Error("User not authenticated");
 
@@ -174,6 +176,7 @@ export async function addReaction(
  * Remove a user's reaction from a post
  */
 export async function removeReaction(postId: string, emoji: string): Promise<Post> {
+  await assertMayAct();
   const user = await getCurrentUser();
   if (!user) throw new Error("User not authenticated");
 
@@ -241,6 +244,7 @@ export async function addComment(
   parentId?: string,
   selectedMentions: MentionBinding[] = []
 ): Promise<Comment> {
+  await assertMayAct();
   const user = await getCurrentUser();
   if (!user) throw new Error("User not authenticated");
 

@@ -1,3 +1,4 @@
+import { EntityGateBanner } from "@/components/agents/EntityGateBanner";
 import { Suspense, useEffect } from "react";
 import { Toaster } from "@/components/ui/toaster";
 import { AppUpdateNotice } from "@/components/AppUpdateNotice";
@@ -199,6 +200,7 @@ function AppContent() {
       <PreviewBanner />
       <StorageFullBanner />
       <OtherTabBanner />
+      <EntityGateBanner />
       <TokenRecoveryBoot />
       <NodeDashboardEventBridge />
       <MintMeMiningService />

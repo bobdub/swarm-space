@@ -15,6 +15,7 @@
  *     don't snap to sealed under brief stress spikes.
  *   - Only `sealed` coins may transition to `spent` (enforced in coinSpend).
  */
+import { isCitizenCoin } from "@/lib/agents/citizenship/boundCoin";
 import type { SwarmCoin } from "./types";
 import { stampCreatorProof } from "./weightedCoin";
 import { ENGRAVING_CAPACITY_BYTES } from "./engravingTiers";
@@ -57,7 +58,7 @@ export function isSealable(coin: Pick<SwarmCoin, "fill" | "fillState">): boolean
 
 /** Apply seal — pure transform; persistence is the scheduler's job. */
 export function applySeal<T extends Partial<SwarmCoin>>(coin: T, now: string = new Date().toISOString()): T {
-  if (coin.fillState === "sealed" || coin.fillState === "spent") return coin;
+  if (coin.fillState === "sealed" || coin.fillState === "spent" || isCitizenCoin(coin)) return coin;
   return stampCreatorProof({ ...coin, fillState: "sealed",
     fill: coin.payloadEntries?.length ? (coin.sealBytes ?? 0) / ENGRAVING_CAPACITY_BYTES : 1,
     sealedAt: now }, now);

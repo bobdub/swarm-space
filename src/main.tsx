@@ -110,6 +110,17 @@ scheduleIdle(() => {
     .catch((err) => console.warn('[main] agents failed', err));
 });
 
+// ── Citizenship — an entity reads its founding promise before anything else of
+// its opens, and a caretaker's browser lets go of bots that graduated.
+scheduleIdle(() => {
+  import('./lib/agents/citizenship/gate')
+    .then((m) => m.startCitizenGate())
+    .catch((err) => console.warn('[main] citizenship gate failed', err));
+  import('./lib/agents/citizenship/handoff')
+    .then((m) => m.startGraduations())
+    .catch((err) => console.warn('[main] graduations failed', err));
+});
+
 // ── Hosted pages — run this member's games for their players and pay what the
 // Page Vaults owe, whatever page is open.
 scheduleIdle(() => {

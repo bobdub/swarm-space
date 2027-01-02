@@ -1,5 +1,6 @@
 // Local authentication and identity management
 
+import { entityOrigin } from "@/lib/agents/citizenship/gateState";
 import { networkScoped } from "@/lib/blockchain/network";
 import { type Passphrase, genIdentityKeyPair, wrapPrivateKey, unwrapPrivateKey, computeUserId, arrayBufferToBase64, base64ToArrayBuffer } from "./crypto";
 import { put, get, getAll, remove } from "./store";
@@ -285,9 +286,20 @@ export async function isWalletUnlocked(): Promise<boolean> {
 /**
  * Retrieve the cached private key — from the in-memory vault first, then from
  * the tab-session seal so a page refresh does not revoke authorization.
- * Returns null if no key is cached for the signed-in account.
+ * Returns null if no key is cached for the signed-in account, and for an
+ * entity whose founding promise does not hold right now.
  */
 export async function getCachedPrivateKey(): Promise<string | null> {
+  const id = getCurrentUser()?.id;
+  if (entityOrigin(id) && !(await (await import("./agents/citizenship/gate")).mayActNow(id))) return null;
+  return readCachedPrivateKey();
+}
+
+/**
+ * The same without asking an entity's gate. Only for the entity's own word on
+ * its promise, which it gives before there is a founding coin to read.
+ */
+export async function readCachedPrivateKey(): Promise<string | null> {
   const owner = getCurrentUser()?.id;
   if (!owner || hasIntentionalSignOut()) return null;
   if (sealedPrivateKey && sealedPrivateKeyOwner === owner) {
@@ -570,7 +582,7 @@ export async function createLocalAccount(
   username: string,
   displayName: string,
   passphrase: Passphrase,
-  options: { networkMode?: NetworkMode } = {}
+  options: { networkMode?: NetworkMode; /** Told the new id before anybody is signed in with it. */ beforeSession?: (userId: string) => Promise<void> } = {}
 ): Promise<UserMeta> {
   const normalizedPassphrase = typeof passphrase === "string" ? passphrase.trim() : passphrase;
   if (!normalizedPassphrase) {
@@ -584,6 +596,7 @@ export async function createLocalAccount(
   
   const userId = await computeUserId(keys.publicKey);
   const wrappedKeyRef = `meta:wrappedKey:${userId}`;
+  await options.beforeSession?.(userId);
   
   const userMeta: UserMeta = {
     id: userId,

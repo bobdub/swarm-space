@@ -23,6 +23,7 @@
  * Lock where available. When no spare hollow pool coin exists, nothing is
  * engraved and the reflection waits for the next one.
  */
+import { isCitizenCoin } from "@/lib/agents/citizenship/boundCoin";
 import { getAll, put } from "../../store";
 import { applySeal } from "../coinFill";
 import { generateTransactionId } from "../crypto";
@@ -49,7 +50,7 @@ async function sha256Hex(text: string): Promise<string> {
 
 /** A pool coin that carries nothing and can become a reflection container. */
 export function isHollowPoolCoin(c: SwarmCoin): boolean {
-  return c.status === "pool" && c.kind !== "media" && !c.locked && !c.vaultAddress
+  return c.status === "pool" && c.kind !== "media" && !isCitizenCoin(c) && !c.locked && !c.vaultAddress
     && (c.weight ?? 0) <= 0 && (c.wrappedTokens?.length ?? 0) === 0
     && (c.wrappedChemicals?.length ?? 0) === 0 && !c.wrappedChat && !c.wrappedReflection
     && (c.payloadEntries?.length ?? 0) === 0 && (c.sealBytes ?? 0) === 0

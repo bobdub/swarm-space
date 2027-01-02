@@ -19,6 +19,7 @@
  *      update made while offline, or while the recipient was offline, is
  *      delivered the moment a connection exists — no polling interval.
  */
+import { isCitizenEntry } from "@/lib/agents/citizenship/boundCoin";
 import { networkScoped } from "@/lib/blockchain/network";
 import { networkNow } from "@/lib/time/networkClock";
 import { isVaultDonationRecord } from "@/lib/blockchain/wallets/tipSignature";
@@ -38,8 +39,8 @@ export const REPLAY_WINDOW_MS = 24 * 60 * 60 * 1000;
 export const LOCAL_TX_FRESH_MS = 10 * 60 * 1000;
 /** How often still-unmined local donations are offered again to every connected peer. */
 export const UNMINED_REOFFER_MS = 2 * 60 * 1000;
-/** Chain transaction types that carry credit/reward balance changes, plus member vault donations. */
-export const GOSSIPED_CHAIN_TX_TYPES: ReadonlySet<string> = new Set(["token_mint", "credit_sync", "pool_donate", "custom_token_transfer", "legacy_reward_claim"]);
+/** Chain transaction types that carry credit/reward balance changes, plus member vault donations and what makes and keeps an entity a citizen. */
+export const GOSSIPED_CHAIN_TX_TYPES: ReadonlySet<string> = new Set(["token_mint", "credit_sync", "pool_donate", "custom_token_transfer", "legacy_reward_claim", "coin_transfer"]);
 
 /**
  * A chain entry peers should hear about. A `pool_donate` from "system" is the
@@ -51,6 +52,8 @@ export function isGossipedChainTx(tx: Pick<SwarmTransaction, "type" | "from"> & 
   if (tx.type === "pool_donate" && (!tx.from || tx.from === "system")) return false;
   // Of the token records, only a member's Credits or token gift to the Market Vault travels.
   if (tx.type === "custom_token_transfer" && !isVaultDonationRecord(tx as SwarmTransaction)) return false;
+  // Of the coin moves, only an entity's founding coin and its signs of life do (`agents/citizenship`).
+  if (tx.type === "coin_transfer" && !isCitizenEntry(tx as SwarmTransaction)) return false;
   return true;
 }
 
@@ -369,6 +372,7 @@ export function startCreditGossip(onCreditTransfer: CreditGossipDeps["onCreditTr
               return false;
             }
           }
+          if (tx.type === "coin_transfer" && !await (await import("@/lib/agents/citizenship/standing")).mayTravel(tx, networkNow(), chain)) return false;
           // Once blocks need every entry proven, an unsigned one would only sit in pending.
           if (blockRequiresProof({ timestamp: new Date(networkNow()).toISOString() })
             && !await (await import("@/lib/blockchain/ledgerRules")).isProvenEntry(tx)) return false;
@@ -388,7 +392,8 @@ export function startCreditGossip(onCreditTransfer: CreditGossipDeps["onCreditTr
           // Our own older SWARM transfers need our signature before any miner will carry them.
           try { await (await import("@/lib/blockchain/token")).signOwnPendingTransfers(chain); } catch { /* retried on the next offer */ }
           try { await (await import("@/lib/blockchain/memberSignature")).signOwnPendingEntries(chain); } catch { /* retried on the next offer */ }
-          return [...await signedUnminedDonations(chain), ...await unminedLegacyClaims(chain)];
+          return [...await signedUnminedDonations(chain), ...await unminedLegacyClaims(chain),
+            ...chain.getPendingTransactions().filter((tx) => tx.signature && isCitizenEntry(tx))];
         },
       });
       gossip.start();

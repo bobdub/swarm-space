@@ -5,6 +5,7 @@
  * signed-in member (the Calendar), so a private project's or cell's post
  * keeps the same limits wherever it was written.
  */
+import { assertMayAct } from "@/lib/agents/citizenship/mayAct";
 import type { Post, PostBadgeSnapshot } from "@/types";
 import type { UserMeta } from "@/lib/auth";
 import { put } from "@/lib/store";
@@ -130,6 +131,7 @@ export interface PublishPostOptions {
 }
 
 export async function publishPost(post: Post, options: PublishPostOptions): Promise<Post> {
+  await assertMayAct();
   const { user, privateProjectId = null, broadcastPost, announceContent, onStored, beforeBroadcast } = options;
   const { content } = post;
   const manifestIds = post.manifestIds ?? [];
