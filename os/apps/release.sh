@@ -5,7 +5,7 @@
 #
 #   bash os/apps/release.sh <folder with the packages and their .app entries> <folder for the result>
 #
-# A package for every processor is published under both names, as the readers ask for it. Uses only what a runner has:
+# A package that is the same for every processor is published under both names, as the readers ask for it. Uses only what a runner has:
 # it runs beside the signing key.
 set -euo pipefail
 built=$1
@@ -14,7 +14,8 @@ files='{}'
 for entry in "$built"/*.app; do
   file=$(jq -er .file "$entry")
   cp "$built/$file.deb" "$out/$file.deb"
-  cp "$built/$file.deb" "$out/$file-arm64.deb"
+  # One with parts for a processor comes as two.
+  if [ -e "$built/$file-arm64.deb" ]; then cp "$built/$file-arm64.deb" "$out/"; else cp "$built/$file.deb" "$out/$file-arm64.deb"; fi
   for name in "$file.deb" "$file-arm64.deb"; do
     files=$(jq -c --arg name "$name" --arg hash "$(sha256sum "$out/$name" | cut -d' ' -f1)" '.[$name] = $hash' <<< "$files")
   done

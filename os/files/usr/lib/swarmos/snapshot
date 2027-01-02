@@ -22,7 +22,11 @@ profile='.config/Swarm Browser'
 # Where the browser keeps SWARM's data, the account among it (desktop/src/origin.cjs). Beside the database lies what is too
 # large for it.
 data="$profile/IndexedDB/https_swarm.localhost_0.indexeddb"
-as_person() { setpriv --reuid=swarm --regid=swarm --init-groups env -i HOME="$home" PATH="$PATH" LC_ALL=C "$@"; }
+as_person() { setpriv --reuid=swarm --regid=swarm --init-groups env -i HOME="$home" PATH="$PATH" LC_ALL=C XDG_RUNTIME_DIR="/run/user/$(id -u swarm)" "$@"; }
+# Where the account lives in SwarmOS itself (node), its engine makes the copy and puts it back (os/node/src/slim.mjs).
+engine=/usr/lib/swarm-node/swarm-node
+node=.local/share/swarmos-node
+lives() { [ -x "$engine" ] && as_person test -e "$home/.config/swarmos-engine"; }
 room() { df --output=avail -BM /var/lib/swarmos | tail -n 1 | tr -dc 0-9; }
 
 # The names of the settings, each with a zero behind it: everything small in .config that is not the browser's or a cache.
@@ -36,6 +40,18 @@ database_state() {
 
 take_account() { # <the copy>
   local names=() name size try before
+  if lives; then
+    # The browser has only its own settings then, which are small.
+    as_person timeout 120 "$engine" copy > /dev/null || return 1
+    size=$(as_person du -sm "$home/$node/copy.db" 2> /dev/null | cut -f1)
+    [ "$(room)" -gt $((${size:-0} + 128)) ] &&
+      as_person tar -C "$home" -cf - "$node/copy.db" .config/swarmos-engine 2> /dev/null | zstd -q -f -T0 -o "$1/account.tar.zst"
+    try=("${PIPESTATUS[@]}")
+    as_person rm -f "$home/$node/copy.db"
+    [ "${try[*]}" = "0 0" ] && return 0
+    rm -f /var/lib/swarmos/snapshot/new/account.tar.zst
+    return 1
+  fi
   as_person test -d "$home/$data.leveldb" || return 1
   for name in "$profile/Local Storage" "$profile/Preferences" "$profile/Local State" "$data.leveldb"; do
     ! as_person test -e "$home/$name" || names+=("$name")
@@ -112,7 +128,7 @@ take() { # [the version that is replaced]
 back_settings() {
   local had name
   # Who this computer introduces is not a matter of going back: only the person's own yes lets others in (signaling).
-  zstd -dqc "$kept/newest/settings.tar.zst" | as_person tar -C "$home" --exclude=.config/swarmos-signaling -xf - || return 1
+  zstd -dqc "$kept/newest/settings.tar.zst" | as_person tar -C "$home" --exclude=.config/swarmos-signaling --exclude=.config/swarmos-engine -xf - || return 1
   # What nobody had chosen yet has no file. So a choice made since then goes, and it is as if nobody had chosen again.
   had=$(zstd -dqc "$kept/newest/settings.tar.zst" | tar -tf -) || return 1
   for name in background bar keyboard screen-off; do
@@ -125,20 +141,29 @@ back_settings() {
 # What is there now is set aside in the browser's folder ("replaced"), and stays there until the next time.
 back_account() {
   [ -s "$kept/newest/account.tar.zst" ] || return 1
-  ! pgrep -u swarm -x swarm-browser > /dev/null || return 5
+  ! pgrep -u swarm -x swarm-browser > /dev/null && ! pgrep -u swarm -f "^${engine%/*}/" > /dev/null || return 5
   as_person sh -c 'mkdir -p "$HOME/$0" && cd "$HOME/$0" && rm -rf ./coming ./replaced && mkdir coming' "$profile" || return 1
   zstd -dqc "$kept/newest/account.tar.zst" | as_person tar -C "$home/$profile/coming" -xf - || return 1
   as_person bash -c '
     set -e
     cd "$HOME/$0"
+    if [ -e "coming/$1/copy.db" ]; then
+      "$2" back "coming/$1/copy.db"
+      mv "coming/.config/swarmos-engine" "$HOME/.config/swarmos-engine"
+      rm -rf ./coming
+      exit
+    fi
+    # From before the account moved into SwarmOS: it lives in the browser again, and what SwarmOS had is set aside too.
+    rm -f "$HOME/.config/swarmos-engine"
     mkdir -p IndexedDB replaced/IndexedDB
+    [ ! -e "$HOME/$1" ] || mv -T "$HOME/$1" replaced/swarmos-node
     for path in "coming/$0"/* "coming/$0"/IndexedDB/*; do
       name=${path#"coming/$0/"}
       [ -e "$path" ] && [ "$name" != IndexedDB ] || continue
       [ ! -e "$name" ] || mv -T "$name" "replaced/$name"
       mv -T "$path" "$name"
     done
-    rm -rf ./coming' "$profile"
+    rm -rf ./coming' "$profile" "$node" "$engine"
 }
 
 case ${1:-} in

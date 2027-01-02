@@ -1,0 +1,6 @@
+#!/bin/sh
+set -e
+[ "$1" = remove ] || exit 0
+rm -f /etc/systemd/user/default.target.wants/swarm-node.service
+uid=$(id -u swarm 2> /dev/null) && [ -S "/run/user/$uid/systemd/private" ] || exit 0
+setpriv --reuid=swarm --regid=swarm --init-groups env -i PATH="$PATH" XDG_RUNTIME_DIR="/run/user/$uid" systemctl --user stop swarm-node || :

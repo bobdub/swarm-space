@@ -18,5 +18,5 @@ else
   # The set-up of the first start comes before the browser, and says where the browser should open. Its last line is
   # empty, or the page to sign up on.
   # The node of SWARM starts by itself, in the first start once the set-up has its account. The browser is a window on it.
-  (link=$(/usr/lib/swarmos/setup --once | tail -n 1); /usr/lib/swarmos/node start; swarm-browser ${link:+"$link"} & /usr/lib/swarmos/password --once) &
+  (link=$(/usr/lib/swarmos/setup --once | tail -n 1); /usr/lib/swarmos/node start; swarm-browser ${link:+"$link"} & /usr/lib/swarmos/password --once; /usr/lib/swarmos/move-account --once) &
 fi

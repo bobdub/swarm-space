@@ -5,4 +5,5 @@ import type { ArcadeMesh } from './arcadeWire';
 
 export { dialHost } from '@/lib/hosted/hostedMesh';
 export const arcadeMesh = (): ArcadeMesh => hostedMesh();
-export const attachArcadeToMesh = (): void => { attachArcadeHost(arcadeMesh()); };
+/** Returns how to let go. */
+export const attachArcadeToMesh = (): (() => void) => attachArcadeHost(arcadeMesh());

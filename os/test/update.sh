@@ -5,6 +5,9 @@
 # No image is built for this, so it takes minutes where boot.sh takes an hour.
 #
 #   bash os/test/update.sh [folder for pictures and logs, default os/dist/test] [image, default the published one]
+#
+# SWARM_ENGINE=<folder> has the package of SwarmOS's own engine (os/apps/node). Then it comes with the update, and the newest Swarm
+# Browser too, and the SWARM account moves into SwarmOS (look-node.sh).
 set -euo pipefail
 out=$(mkdir -p "${1:-os/dist/test}" && cd "${1:-os/dist/test}" && pwd)
 here=$(cd "$(dirname "$0")" && pwd)
@@ -53,6 +56,17 @@ SWARM_APP_VERSION=2098.01.01.0000 bash "$here/../apps/system/build.sh" "$work/go
 SWARM_APP_VERSION=2099.01.01.0000 bash "$here/../apps/system/build.sh" "$work/broken"
 # The apps are published together, and some of the desktop's services come with the Personal Server.
 for to in good broken; do bash "$here/../apps/personal-server/build.sh" "$work/$to"; done
+if [ -n "${SWARM_ENGINE:-}" ]; then
+  for to in good broken; do cp "$SWARM_ENGINE"/Swarm-Node* "$work/$to/"; done
+  # The browser as it is published, in a list with the signature that is believed here.
+  at=$(sed 's#/[^/]*$#/swarm-browser#' "$here/../files/usr/share/swarmos/system-from") to=$work/site/swarm-browser
+  mkdir -p "$to"
+  curl -fsSL --retry 3 -o "$work/theirs.json" "$at/swarm-browser-desktop.json"
+  jq -ej .list "$work/theirs.json" > "$to/swarm-browser-desktop.list"
+  for file in $(jq -r '.files | keys[] | select(test("\\.deb$"))' "$to/swarm-browser-desktop.list"); do curl -fsSL --retry 3 -o "$to/$file" "$at/$file"; done
+  openssl dgst -sha256 -sign "$work/key.pem" -out "$work/signature" "$to/swarm-browser-desktop.list"
+  node "$here/../../scripts/app-release.mjs" seal "$to/swarm-browser-desktop.list" "$work/signature" "$to/swarm-browser-desktop.json"
+fi
 dpkg-deb -R "$work/broken/Swarm-System.deb" "$work/opened"
 printf '#!/bin/sh\nexit 1\n' > "$work/opened/usr/lib/swarmos/session"
 dpkg-deb --root-owner-group --build "$work/opened" "$work/broken/Swarm-System.deb" > /dev/null
@@ -85,6 +99,13 @@ rm -f "$out/other.img"
 told look.sh
 start after "${uefi[@]}"
 grep -aq '^swarmos-test: ok   the password opened the stick' "$out/after.log" || { echo "Nothing asked for the password."; exit 1; }
+
+if [ -n "${SWARM_ENGINE:-}" ]; then
+  echo "== the SWARM account moves into SwarmOS"
+  told look-node.sh
+  start moves "${uefi[@]}"
+  start moved "${uefi[@]}"
+fi
 
 echo "== an update that does not start"
 publish "$work/broken"

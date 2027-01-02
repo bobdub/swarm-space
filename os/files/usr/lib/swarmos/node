@@ -1,19 +1,69 @@
 #!/bin/bash
-# The SWARM node of this computer (swarmos-node.service).
+# The SWARM node of this computer. There is one: SwarmOS's own engine (the package swarm-node, os/apps/node) once the account
+# lives in SwarmOS, and Swarm Browser without a window (swarmos-node.service) for as long as it lives in the browser. Where nothing
+# of SWARM was on this computer before, it lives in SwarmOS from the start. Otherwise it moves only when the person says so
+# (move-account).
 #
-#   node can              whether the browser that is installed can be one: it and SwarmOS are updated apart from each other
+#   node can              whether there can be one: the browser, the engine and SwarmOS are updated apart from each other
 #   node start            starts it, if it doesn't run yet
+#   node lives            whether the account lives in SwarmOS
+#   node movable          whether it lives in the browser, and could move
+#   node move             starts the engine to take the account over, and comes back once it waits for the browser to bring it
+#   node close            closes Swarm Browser as a person would, and comes back once it is closed. It fails when the browser stays open
+#   node runs, node stop  for SwarmOS's own engine, which needs no browser
 #   node account <name>   reads one line, the password, and has the node make the SWARM account with that name. The password
-#                         waits in memory, in a file only this person reads, and goes once the account is there. The browser's
-#                         own program reads it, and no web page (desktop/src/nodeAccount.cjs)
+#                         waits in memory, in a file only this person reads, and goes once the account is there. The node
+#                         reads it, and no web page (desktop/src/nodeAccount.cjs)
 #   node name             the SWARM account that was made this way, and so has the password of this SwarmOS
 waiting=$XDG_RUNTIME_DIR/swarmos-node-account
-can() { [ -e "/opt/Swarm Browser/resources/swarmos-node" ]; }
-start() { can && systemctl --user start --no-block swarmos-node; }
+app=/usr/lib/swarm-node
+# What the engine writes once it has the account, and the browser goes by (os/node/src/main.ts, desktop/src/osNode.cjs).
+engine=$HOME/.config/swarmos-engine
+lives() { [ -e "$engine" ] && [ -x "$app/swarm-node" ]; }
+# An older browser can't show what the engine has.
+fits() { [ -x "$app/swarm-node" ] && [ -e "/opt/Swarm Browser/resources/swarmos-window" ]; }
+in_browser() { compgen -G "$HOME/.config/Swarm Browser/IndexedDB/*.leveldb" > /dev/null; }
+can() { lives || fits || [ -e "/opt/Swarm Browser/resources/swarmos-node" ]; }
+start() {
+  can || return
+  if ! lives && fits && ! in_browser; then
+    # Before the browser is opened, which otherwise would start an engine of its own.
+    mkdir -p "$HOME/.config" && echo "$app" > "$engine"
+  fi
+  if lives; then systemctl --user start --no-block swarm-node; else systemctl --user start --no-block swarmos-node; fi
+}
 
 case ${1:-} in
   can) can ;;
   start) start ;;
+  lives) lives ;;
+  movable) ! lives && fits && in_browser ;;
+  move)
+    ! lives && fits || exit 1
+    : > "$XDG_RUNTIME_DIR/swarm-node-move"
+    systemctl --user start --no-block swarm-node
+    for _ in $(seq 150); do
+      ! "$app/swarm-node" ask status 2> /dev/null | grep -q '"moving":true' || exit 0
+      sleep 0.2
+    done
+    rm -f "$XDG_RUNTIME_DIR/swarm-node-move"
+    systemctl --user stop swarm-node
+    exit 1
+    ;;
+  close)
+    # As a service that ended on its own it would be back in ten seconds.
+    systemctl --user stop swarmos-node 2> /dev/null
+    for _ in $(seq 100); do
+      open=$(pgrep -u "$(id -u)" -x swarm-browser) || exit 0
+      # Only the browser itself, which ends the rest of it in order. Without its helpers it falls over.
+      [ -n "${told:-}" ] || for id in $open; do tr '\0' '\n' < "/proc/$id/cmdline" 2> /dev/null | grep -q '^--type=' || kill "$id" 2> /dev/null; done
+      told=1
+      sleep 0.2
+    done
+    exit 1
+    ;;
+  runs) systemctl --user is-active --quiet swarm-node ;;
+  stop) systemctl --user stop swarm-node 2> /dev/null ;;
   account)
     can && [ -n "$XDG_RUNTIME_DIR" ] && [[ ${2:-} =~ ^[A-Za-z0-9_]{3,20}$ ]] || exit 1
     IFS= read -r password
@@ -21,6 +71,8 @@ case ${1:-} in
     umask 077
     rm -f "$waiting.new"
     printf '%s\n%s\n' "$2" "$password" > "$waiting.new" && mv "$waiting.new" "$waiting" && start
+    # One that runs already looks again. One that starts now looks by itself.
+    ! lives || "$app/swarm-node" ask account > /dev/null 2>&1 || :
     ;;
   name) head -n 1 "$HOME/.config/swarmos-node-account" 2> /dev/null ;;
   *) exit 1 ;;

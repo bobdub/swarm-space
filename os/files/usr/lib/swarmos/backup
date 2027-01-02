@@ -20,24 +20,46 @@ trap 'rm -rf "${work:?}"' EXIT
 . /usr/lib/swarmos/dialogs.sh
 profile="$HOME/.config/Swarm Browser"
 copy=/var/lib/swarmos/snapshot/newest
+# Where the account is: in the browser's folder, or with SwarmOS's own engine and the file that says it lives there (node).
+accounts=("$profile" "$HOME/.local/share/swarmos-node" "$HOME/.config/swarmos-engine")
 # Made anew by the programs themselves, or of no use elsewhere.
 left_out=(--exclude=./.cache --exclude='./.config/Swarm Browser/*Cache' --exclude='./.config/Swarm Browser/Singleton*' --exclude=./.Xauthority
   --exclude=./.session.log --exclude='./.gnupg/S.*' --exclude='./.config/Swarm Browser/replaced' --exclude='./.config/Swarm Browser.before-backup*')
 seal() { gpg --batch --quiet --yes --no-options --homedir "$work" --pinentry-mode loopback --no-symkey-cache --passphrase-file "$1" "${@:2}"; }
 
 browser_open() { pgrep -u "$(id -u)" -x swarm-browser > /dev/null; }
-# The browser puts everything away before it closes, as when a person closes it.
+# The browser puts everything away before it closes, as when a person closes it. So does SwarmOS's own engine, after it.
 close_browser() {
-  browser_open || return 0
-  pkill -u "$(id -u)" -x swarm-browser
-  for _ in $(seq 100); do browser_open || return 0; sleep 0.2; done
-  return 1
+  if browser_open; then
+    /usr/lib/swarmos/node close || return 1
+  fi
+  ! /usr/lib/swarmos/node runs || /usr/lib/swarmos/node stop
 }
 # The browser is this computer's place on SWARM too, also with no window open (node). So where it was closed for this, SwarmOS
 # goes back on SWARM afterwards. Who had left SWARM stays away.
 was_open=
-notice_browser() { was_open=; ! browser_open || was_open=1; }
+notice_browser() { was_open=; if browser_open || /usr/lib/swarmos/node runs; then was_open=1; fi; }
 back_on_swarm() { [ -z "$was_open" ] || browser_open || /usr/lib/swarmos/node start; }
+
+# The accounts of now wait here while those of a backup come. They go together, or two halves of two accounts would meet.
+aside="$profile.before-backup"
+set_aside() {
+  local each
+  rm -rf "${aside:?}" "${aside:?}.done" && mkdir -p "$aside" || return 1
+  for each in "${accounts[@]}"; do
+    [ ! -e "$each" ] || mv "$each" "$aside/" || return 1
+  done
+  : > "$aside/all"
+}
+put_right() {
+  local each
+  # Not all of them had been set aside yet: what is still in its place was never touched.
+  [ ! -e "$aside/all" ] || rm -rf "${accounts[@]:?}"
+  for each in "${accounts[@]}"; do
+    [ ! -e "$aside/${each##*/}" ] || mv "$aside/${each##*/}" "$each"
+  done
+  rm -rf "${aside:?}"
+}
 
 # FAT, which most sticks have, takes no file over 4 GB, so a backup is a folder of parts.
 make_one() { # <folder> <file with the password>
@@ -84,27 +106,25 @@ put_back() { # <backup> <file with the password>
   [ "$code" = 0 ] || return "$code"
   [ "$files" -gt 0 ] || return 1
   # A file that is there already makes room only for the one that takes its place, and what is not in the backup stays. The
-  # browser's folder makes none: the one of now stays until the other is whole.
+  # account's folders make none: those of now stay until the others are whole.
   free=$(df --output=avail -B1 "$HOME" | tail -n 1)
-  more=$({ find "$HOME" -xdev -path "$profile" -prune -o -type f -printf 'here %b ./%P\n' 2> /dev/null; sed 's/^/new /' "$work/names"; } | awk '
+  more=$({ find "$HOME" -xdev \( -path "$profile" -o -path "${accounts[1]}" \) -prune -o -type f -printf 'here %b ./%P\n' 2> /dev/null; sed 's/^/new /' "$work/names"; } | awk '
     { kind = $1; size = $2; sub(/^[a-z]+ [0-9]+ /, "") }
     kind == "here" { there[$0] = size * 512; next }
     kind == "new" { grows = int((size + 4095) / 4096) * 4096 - there[$0]; if (grows > 0) more += grows }
     END { printf "%.0f\n", more }')
   [ "$free" -gt $((more + 300000000)) ] || return 3
   close_browser || return 5
-  # Two databases must not mix, so the browser's folder comes whole. The one of now waits beside it until that is done.
-  rm -rf "${HOME:?}/.config/Swarm Browser.before-backup" "${HOME:?}/.config/Swarm Browser.before-backup.done"
-  [ ! -e "$profile" ] || mv "$profile" "$profile.before-backup" || return 1
+  # Two databases must not mix, so the account's folders come whole. Those of now wait beside them until that is done.
+  set_aside || { put_right; return 1; }
   echo "Putting your files in place"
   if ! opened "$1" "$2" 2> "$work/gpg" | tar -C "$HOME" -xf - --no-same-owner --exclude=./.Xauthority; then
-    rm -rf "${HOME:?}/.config/Swarm Browser"
-    [ ! -e "$profile.before-backup" ] || mv "$profile.before-backup" "$profile"
+    put_right
     return 4
   fi
   # Another name first: stopped while it is deleted, nobody may take what is left of it for the account.
-  [ ! -e "$profile.before-backup" ] || mv "$profile.before-backup" "$profile.before-backup.done"
-  rm -rf "${HOME:?}/.config/Swarm Browser.before-backup.done"
+  mv "$aside" "$aside.done"
+  rm -rf "${aside:?}.done"
   zone=$(head -n 1 "$HOME/.swarmos-backup/time-zone" 2> /dev/null)
   rm -rf "${HOME:?}/.swarmos-backup"
   [ -z "$zone" ] || /usr/bin/pkexec /usr/lib/swarmos/clock zone "$zone" > /dev/null 2>&1
@@ -194,11 +214,8 @@ restore_backup() {
   notice_browser
   busy "Putting the backup back. This can take a while. Leave the drive in." "$0" --put-back "$from" "$work/password"
   code=$?
-  # Stopped half way: the browser's folder of now is still beside the one that was coming.
-  if [ -n "$stopped" ] && [ -e "$profile.before-backup" ]; then
-    rm -rf "$profile"
-    mv "$profile.before-backup" "$profile"
-  fi
+  # Stopped half way: the account of now is still beside the one that was coming.
+  [ -z "$stopped" ] || [ ! -e "$aside" ] || put_right
   [ $code = 0 ] || back_on_swarm
   case $code in
     0) window --fixed --image=dialog-question --button="Later:1" --button="Restart now:0" --text="$(words "The backup is back in place. Restart now, so that everything uses it.")" && exec systemctl reboot
