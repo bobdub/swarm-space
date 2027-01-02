@@ -141,6 +141,29 @@ it('the files of a draft wait as well, and a coin with a chain of its own is not
   expect(miningEnabled).toHaveBeenCalled();
 });
 
+it('goes slower while the computer is busy, also with a window open, and at once at full speed afterwards', async () => {
+  said = { ...said, on: true, out: false };
+  await sharing.startBackgroundSharing();
+  sharing.setPace(0.5);
+  expect([sharing.mayShare(1_000_000), sharing.mayShare(1)]).toEqual([true, false]);
+  vi.advanceTimersByTime(2_000);
+  // More than a month may hold with no window open, which counts for nothing here.
+  expect(sharing.mayShare(5e9)).toBe(true);
+  const waiting = sharing.waitToShare(5e9, 1_000);
+  sharing.setPace(0);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(await waiting).toBe(true);
+  expect([sharing.mayShare(5e9), sharing.sentThisMonth()]).toEqual([true, 0]);
+  // The slower of the two counts.
+  tell({ out: true, speed: 0.1 });
+  sharing.setPace(0.5);
+  expect(sharing.mayShare(1_000_000)).toBe(true);
+  vi.advanceTimersByTime(9_000);
+  expect(sharing.mayShare(1)).toBe(false);
+  vi.advanceTimersByTime(1_000);
+  expect(sharing.mayShare(1)).toBe(true);
+});
+
 it('counts a text as the bytes it is sent as', async () => {
   said = { ...said, on: true };
   await sharing.startBackgroundSharing();

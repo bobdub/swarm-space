@@ -57,7 +57,10 @@ bobdub asked for that on 1 January 2027: an image is 1.8 GB and takes an hour to
 - **Make a full backup** on a stick or disk that is open in Files: the whole home folder with the account, files, added programs and Personal
   Servers, closed with a password of its own (gpg, AES-256). It is read back before it counts as made. It comes in parts under 4 GB, because most sticks
   take no larger file. Not in it: the system, the start password, the administrator's name and the Wi-Fi passwords.
-- **The browser is closed for these**, because the account has to be copied or replaced whole, and with it the node. Once it is done, or could
+- **A full backup leaves everything running** once the account lives in SwarmOS. Its engine leaves the account's file as it is for that long and writes
+  beside it (`swarm-node hold`), and the browser's folder is copied as it was at one moment. What happens after the start is for the next backup. If
+  the engine stops meanwhile, the backup counts as failed.
+- **The browser is closed for the others**, and for a backup of an account that still lives in it, because the account has to be copied or replaced whole. Once it is done, or could
   not be, SwarmOS goes back on SWARM by itself, with no window. Who had left SWARM before stays away (`os/test/backup_test.py`).
 - **Put a full backup back**: it is read through first, and nothing changes when the password is wrong or a part is missing. The browser's folder is
   replaced as a whole, other files with the same names are replaced, and the rest stays. All of this has the rights of the person and
@@ -209,6 +212,9 @@ A newer version is written to the stick the same way. The account stays (below),
   - **SWARM** in the menu (`swarm-window`) is a window of SwarmOS's own on that engine: how SWARM is, private messages to read and write, how much is
     shared, and the way to the Personal Server, files, torrents and sites. A click on the notice of a message opens it. While Swarm Browser shows
     SWARM the messages are there. Pictures, reactions, group chats and calls need the browser.
+  - **While the computer is busy** the engine gives files more slowly: it asks the manifold's gate every ten seconds, and goes on with 0.2 MB a second
+    at *throttle* and 0.05 at *defer* or during a call with a linked computer, until three looks in a row were calm (`os/node/src/pace.ts`). A limit
+    the person chose stays the lower one. Without a manifold nothing is slowed, and what a page of the browser sends by itself isn't either.
 - **Signaling** (`swarmos-signaling.service`, `signaling`), which bobdub asked for on 31 December 2026, starts with SwarmOS and
   passes on the first messages between peers, so that they can connect: `OFFER`, `ANSWER`, `CANDIDATE`, `LEAVE` and `EXPIRE` with the
   fields PeerJS gives them, and nothing else. It is `personal-server-run --signal-only 7776`: a server without a folder
@@ -226,6 +232,9 @@ A newer version is written to the stick the same way. The account stays (below),
 - **The Personal Server** (`personal-server`), in *Applications*, is a server of the person's own for SWARM's encrypted storage
   ([contract](../runbooks/personal-server-reference.md)). It asks for a name and a password, then shows how to use it: what to paste under
   *Settings, Storage, Personal Servers* in SWARM, with a button to copy each. The password is the bearer token.
+  Once the account lives in SwarmOS, a new one is linked to SWARM by itself, and one that was there before with the button *Use it in SWARM*
+  (`os/node/src/servers.ts`). As with any linked server, large files then move onto it while SWARM is open, so it has to stay mounted. Removing it
+  on SWARM's settings page stays so, until the button is pressed again.
   - It is also the MintMe miner's way to its pool, for Swarm Browser on the same computer only: `/mintme-bridge` is a WebSocket
     that answers nobody else, needs the same password and leads to `pool.webchain.network:2222` alone
     (`docs/runbooks/personal-server-reference.md`, "Mining through a Personal Server on the same computer").

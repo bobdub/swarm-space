@@ -23,6 +23,8 @@ import { ensureSessionRestore, subscribeSession } from '@/lib/session/sessionSto
 import { attachSiteSyncToMesh } from '@/lib/sites/siteMesh'
 import { Chats } from './chats'
 import { sayWhoWrote } from './notice'
+import { keepPace } from './pace'
+import { personalServer } from './servers'
 
 const MOST = 100_000
 const isAmount = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= MOST
@@ -82,6 +84,7 @@ export async function startEngine() {
   answer('sharing', sharing)
   const near = await startNearby()
   await startBackgroundSharing()
+  const pace = keepPace()
   const mesh = getSwarmMeshStandalone()
   const chats = new Chats(mesh, () => getCurrentUser()?.id)
   const changed = () => { chats.turn++ }
@@ -148,6 +151,8 @@ export async function startEngine() {
     /** Asks again whether the set-up left an account to make. */
     account: () => window.dispatchEvent(new Event('swarm:account')),
     share: (choice: Partial<SharingChoice>) => chooseSharing(choice),
+    /** A Personal Server of this computer: whether SWARM keeps the account's files on it, and with `link` from now on. */
+    server: (name: string, link: boolean) => personalServer(name, link),
     status() {
       const user = getCurrentUser()
       return {
@@ -156,6 +161,10 @@ export async function startEngine() {
         peer: mesh.getPeerId(),
         peers: mesh.getConnectedPeerIds().length,
         sharing: sharingChoice(),
+        /** It gives files more slowly, as the computer is busy. */
+        slowed: pace.slowed,
+        /** It can be copied while it runs (main.ts, hold). */
+        holds: true,
         /** A page of the browser has SWARM's services. */
         attended: windows > 0,
         memory: process.memoryUsage.rss(),
@@ -165,6 +174,7 @@ export async function startEngine() {
     },
     /** Leaves SWARM, and closes the storage with everything in it. */
     stop() {
+      pace.stop()
       mesh.stop()
       near?.stop()
       storage.close()

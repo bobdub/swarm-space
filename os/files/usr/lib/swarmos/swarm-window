@@ -286,14 +286,16 @@ def main():
             self.add(title("Sharing"))
             self.add(label("SWARM lives from what its members keep for each other. With this on, the files you share can be fetched from this computer also while no window of Swarm Browser is open."))
             self.add(grid)
-            self.said = label()
+            self.said, self.busy = label(), label()
             self.add(self.said)
+            self.add(self.busy)
             self.on.connect("notify::active", self.choose)
             self.speed.connect("value-changed", self.choose)
             self.data.connect("value-changed", self.choose)
             self.later = None
 
-        def fill(self, choice):
+        def fill(self, choice, slowed):
+            self.busy.set_text("This computer is busy, so SWARM gives files more slowly for now." if slowed else "")
             if self.later or self.speed.has_focus() or self.data.has_focus():
                 return
             self.filling = True
@@ -409,7 +411,7 @@ def main():
                 self.elsewhere("moving")
                 return
             if status.get("sharing"):
-                self.sharing.fill(status["sharing"])
+                self.sharing.fill(status["sharing"], status.get("slowed"))
             turn = (status.get("turn"), status.get("attended"))
             if turn != self.turn and self.pages.get_visible_child_name() == "messages":
                 self.turn = turn

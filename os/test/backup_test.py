@@ -13,6 +13,19 @@ import unittest
 
 OS = pathlib.Path(__file__).resolve().parents[1]
 
+# SwarmOS's own engine. One that can hold the account's file goes on writing beside it until it is let go.
+ENGINE = r"""#!/bin/bash
+case "$*" in
+  "ask status") [ -e "$FAKE/engine" ] || exit 1; if [ -e "$FAKE/holds" ]; then echo '{"holds":true}'; else echo '{}'; fi ;;
+  hold)
+    [ -e "$FAKE/holds" ] || exit 2
+    echo hold >> "$FAKE/log"; echo '{}'
+    echo newer > "$HOME/.local/share/swarmos-node/swarm.db-wal"
+    cat > /dev/null
+    echo "let go" >> "$FAKE/log" ;;
+esac
+"""
+
 # Each window takes the next answer: its exit status and what it prints. "stop" presses Stop once the work has begun.
 YAD = r"""#!/bin/bash
 next() { line=$(head -n 1 "$FAKE/answers"); sed -i 1d "$FAKE/answers"; }
@@ -58,13 +71,13 @@ class Backup(unittest.TestCase):
         self.profile = self.home / ".config" / "Swarm Browser"
         for folder in (self.bin, self.profile, self.stick, self.at / "copy"):
             folder.mkdir(parents=True)
-        for name, text in STUBS.items():
+        for name, text in {**STUBS, "swarm-node": ENGINE}.items():
             (self.bin / name).write_text(text)
             (self.bin / name).chmod(0o755)
         (self.bin / "dialogs.sh").write_text((OS / "files/usr/lib/swarmos/dialogs.sh").read_text())
         # The program as it is, looking for its parts and for drives here.
         text = (OS / "files/usr/lib/swarmos/backup").read_text()
-        for old, new in (("/usr/lib/swarmos/", f"{self.bin}/"), ("/usr/bin/pkexec", f"{self.bin}/pkexec"),
+        for old, new in (("/usr/lib/swarmos/", f"{self.bin}/"), ("/usr/lib/swarm-node/swarm-node", f"{self.bin}/swarm-node"), ("/usr/bin/pkexec", f"{self.bin}/pkexec"),
                          ('"/run/media/$USER"/*/', ""), ('"/media/$USER"', f'"{self.at}/media/$USER"'),
                          ("/var/lib/swarmos/snapshot/newest", f"{self.at}/copy")):
             self.assertIn(old, text)
@@ -148,6 +161,55 @@ class Backup(unittest.TestCase):
         self.put_back("1 ")
         self.assertEqual((self.home / ".local/share/swarmos-node/swarm.db").read_text(), "first")
         self.assertTrue((self.at / "engine").exists())
+
+    def open_with_an_engine_that_holds(self):
+        self.live_in_swarmos("first")
+        (self.at / "holds").touch()
+        self.browser(True)
+        data = self.profile / "IndexedDB/https_x.indexeddb.leveldb"
+        data.mkdir(parents=True, exist_ok=True)
+        for name in ("000005.ldb", "000006.log", "CURRENT"):
+            (data / name).write_text(name)
+        (self.profile / "Code Cache").mkdir(exist_ok=True)
+        (self.profile / "Code Cache/much").write_text("much")
+        return data
+
+    def test_with_an_engine_that_holds_the_browser_stays_open_and_swarm_goes_on(self):
+        data = self.open_with_an_engine_that_holds()
+        log = self.make(browser=False)
+        self.assertEqual(len(list(self.stick.glob("SwarmOS backup *"))), 1)
+        self.assertEqual([line for line in log if not line.startswith("window")], ["hold", "let go"])
+        self.assertTrue((self.at / "browser").exists())
+        self.assertFalse((self.home / ".cache/swarmos-backup").exists())
+        for name in data.iterdir():
+            name.write_text("newer")
+        (self.profile / "account").write_text("newer")
+        self.live_in_swarmos("second")
+        self.put_back("1 ")
+        self.assertEqual({each.name: each.read_text() for each in data.iterdir()}, {name: name for name in ("000005.ldb", "000006.log", "CURRENT")})
+        self.assertEqual((self.profile / "account").read_text(), "mine")
+        self.assertEqual(self.profile.stat().st_mode & 0o777, 0o700)
+        self.assertFalse((self.profile / "Code Cache").exists())
+        node = self.home / ".local/share/swarmos-node"
+        self.assertEqual([(each.name, each.read_text()) for each in node.iterdir()], [("swarm.db", "first")])
+
+    def test_what_can_not_be_linked_is_copied(self):
+        data = self.open_with_an_engine_that_holds()
+        # Links one of them, as on a drive that has no room for more links.
+        (self.bin / "cp").write_text('#!/bin/bash\n/usr/bin/cp "$@" || exit\n[ "$1" != -l ]\n')
+        (self.bin / "cp").chmod(0o755)
+        self.make(browser=False)
+        (data / "000005.ldb").write_text("newer")
+        self.put_back("1 ")
+        self.assertEqual((data / "000005.ldb").read_text(), "000005.ldb")
+
+    def test_an_engine_that_ends_meanwhile_leaves_no_backup(self):
+        self.open_with_an_engine_that_holds()
+        (self.bin / "tar").write_text('#!/bin/bash\ncase " $* " in *" -cf "*) rm -f "$FAKE/engine" ;; esac\nexec /usr/bin/tar "$@"\n')
+        (self.bin / "tar").chmod(0o755)
+        self.make(browser=False)
+        self.assertEqual(list(self.stick.iterdir()), [])
+        self.assertFalse((self.home / ".cache/swarmos-backup").exists())
 
     def test_a_backup_from_before_the_move_has_the_account_in_the_browser_again(self):
         self.make()

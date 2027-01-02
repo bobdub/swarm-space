@@ -323,8 +323,34 @@ export function openStorage(folder) {
 
   /** Comes back once everything so far is on the drive itself, and not on its way there. */
   const settle = () => {
+    if (holds) {
+      const log = fs.openSync(`${file}-wal`, 'r')
+      try { fs.fsyncSync(log) } finally { fs.closeSync(log) }
+      return
+    }
     const { busy } = sql.prepare('PRAGMA wal_checkpoint(FULL)').get()
     if (busy) throw new Error('The storage could not be written out')
+  }
+
+  /**
+   * Leaves the file itself as it is now, for a backup that takes long, and goes on beside it (swarm.db-wal). Gives back how to end
+   * that. Nobody else can open the file, so nobody else can write to it either.
+   */
+  let holds = 0
+  const hold = () => {
+    if (!holds) {
+      settle()
+      sql.exec('PRAGMA wal_autocheckpoint = 0')
+    }
+    holds++
+    let held = true
+    return () => {
+      if (!held) return
+      held = false
+      if (--holds || !sql.isOpen) return
+      sql.exec('PRAGMA wal_autocheckpoint = 1000')
+      sql.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get()
+    }
   }
 
   /** Nothing is kept any more. Only for before anything was opened, or after all of it was closed. */
@@ -345,7 +371,7 @@ export function openStorage(folder) {
   /** Hears of each change of localStorage, whoever makes it. Gives back how to stop. */
   const onLocal = (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } }
 
-  return { idb, localStorage, onLocal, file, sql, settle, empty, close: () => sql.close() }
+  return { idb, localStorage, onLocal, file, sql, settle, hold, empty, close: () => sql.close() }
 }
 
 /** localStorage, or sessionStorage without `sql`. `changed` hears of each change just before it shows. */

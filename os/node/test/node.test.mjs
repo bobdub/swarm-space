@@ -317,3 +317,61 @@ test('the account of Swarm Browser moves to SwarmOS whole, or not at all', async
   assert.equal(sql.prepare("SELECT count(*) AS n FROM databases WHERE name = 'imagination-recordings'").get().n, 0)
   sql.close()
 })
+
+test('a backup copies the account while the node goes on, and a Personal Server is linked with one word', async () => {
+  const zoe = person('zoe')
+  leaveAccount(zoe, 'zoe_1')
+  const swarmos = node(zoe)
+  const { account } = await until(() => { const s = swarmos.ask('status'); return s?.account && s.phase === 'online' && s })
+  const hold = () => {
+    const child = start(process.execPath, ['--no-warnings', built('main'), 'hold'], { env: zoe.env })
+    return { child, said: new Promise((resolve) => child.stdout.once('data', (said) => resolve(String(said)))) }
+  }
+  const held = hold()
+  assert.equal(await held.said, '{}\n')
+  const file = path.join(zoe.home, '.local/share/swarmos-node/swarm.db'), before = fs.readFileSync(file)
+
+  // As the Personal Server of SwarmOS keeps it (os/files/usr/lib/swarmos/personal-server).
+  const folder = path.join(zoe.home, 'pieces'), servers = path.join(zoe.home, '.config/swarmos-personal-server/servers')
+  fs.mkdirSync(folder)
+  fs.mkdirSync(servers, { recursive: true })
+  const port = await new Promise((resolve) => {
+    const server = net.createServer().listen(0, '127.0.0.1', () => { const { port } = server.address(); server.close(() => resolve(port)) })
+  })
+  fs.writeFileSync(path.join(servers, 'My home'), `a-password\n${port}\n`)
+  const ask = (name, link) => swarmos.ask('server', JSON.stringify({ name, link }))
+  assert.deepEqual(ask('My home'), { linked: false })
+  assert.equal(ask('My home', true), null, 'it does not run')
+  start('python3', [path.join(here, '../../files/usr/lib/swarmos/personal-server-run'), folder, String(port), path.join(servers, 'My home')], { env: zoe.env })
+  await until(() => fetch(`http://localhost:${port}/health`, { headers: { Authorization: 'Bearer a-password' } }).then((res) => res.ok, () => false))
+  assert.deepEqual(ask('My home', true), { linked: true })
+  assert.deepEqual(ask('My home', true), { linked: true })
+  assert.equal(ask('../servers/My home', true), null)
+  // Another one that has the same address later is not this one.
+  fs.writeFileSync(path.join(servers, 'Other'), `b-password\n${port}\n`)
+  assert.deepEqual(ask('Other'), { linked: false })
+
+  assert.ok(before.equals(fs.readFileSync(file)), 'the file is as it was')
+  const copied = person('copied'), its = path.join(copied.home, '.local/share/swarmos-node')
+  fs.mkdirSync(its, { recursive: true })
+  fs.copyFileSync(file, path.join(its, 'swarm.db'))
+  held.child.stdin.end()
+  await held.child.over
+  await until(() => !before.equals(fs.readFileSync(file)))
+  const copy = peer(copied)
+  assert.deepEqual((await copy.say('status')).account, account)
+  await copy.stop()
+
+  // A node that ends says so to the backup.
+  const last = hold()
+  await last.said
+  await swarmos.stop()
+  await last.child.over
+  const { DatabaseSync } = await import('node:sqlite')
+  const sql = new DatabaseSync(file)
+  const list = JSON.parse(sql.prepare("SELECT value FROM local WHERE key = 'imagination.personalServers.v1'").get().value)
+  assert.deepEqual(list.map(({ name, url, health, paused }) => [name, url, health.ok, paused]), [['My home', `http://localhost:${port}`, true, false]])
+  assert.ok(list[0].capBytes > 0)
+  assert.ok(!fs.readFileSync(file).includes('a-password'))
+  sql.close()
+})

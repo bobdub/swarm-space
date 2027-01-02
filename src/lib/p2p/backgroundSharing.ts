@@ -37,6 +37,8 @@ let app: AppSharing | null = null;
 let asking = false;
 /** When the next piece may leave, at the chosen speed. */
 let nextAt = 0;
+/** Most megabytes a second for as long as the computer is busy, or 0 (os/node/src/pace.ts). */
+let pace = 0;
 const listeners = new Set<() => void>();
 
 const isAmount = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0;
@@ -74,13 +76,21 @@ export const sharesFiles = (): boolean => !asking && (!app?.out || (app.on && ha
 /** SwarmOS's node mines nothing while nobody has the browser open. */
 export const minesNow = (): boolean => !asking && !(app?.out && app.node);
 
+/** SwarmOS's node gives files more slowly while the computer is busy, also with a window open. 0 gives the full speed back. */
+export function setPace(speed: number): void {
+  if (!speed) nextAt = 0;
+  pace = speed;
+}
+
 /** Whether `bytes` may leave now. A yes counts them, so they have to be sent. */
 export function mayShare(bytes: number): boolean {
   if (!sharesFiles()) return false;
-  if (!app?.out) return true;
   const now = Date.now();
-  if (now < nextAt || !hasRoom(bytes)) return false;
-  if (app.speed) nextAt = now + bytes / (app.speed * 1000);
+  const isCounted = Boolean(app?.out);
+  if (now < nextAt || (isCounted && !hasRoom(bytes))) return false;
+  const speed = Math.min((isCounted && app?.speed) || Infinity, pace || Infinity);
+  if (speed < Infinity) nextAt = now + bytes / (speed * 1000);
+  if (!isCounted) return true;
   try { localStorage.setItem(USED_KEY, JSON.stringify({ month: month(), bytes: sentThisMonth() + bytes })); } catch { /* storage is full */ }
   return true;
 }
@@ -93,7 +103,7 @@ export async function waitToShare(what: number | string, withinMs = 7_000): Prom
   const bytes = typeof what === 'string' ? new TextEncoder().encode(what).length : what;
   const until = Date.now() + withinMs;
   while (!mayShare(bytes)) {
-    if (!sharesFiles() || !hasRoom(bytes) || Date.now() >= until) return false;
+    if (!sharesFiles() || (app?.out && !hasRoom(bytes)) || Date.now() >= until) return false;
     await new Promise((resolve) => setTimeout(resolve, TRY_AGAIN_MS));
   }
   return true;

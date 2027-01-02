@@ -72,6 +72,18 @@ exec bash <<'LOOK'
   check 'the browser opens it' within 480 page
   check 'as its window' within 120 attended
   check 'and there is one engine' one
+  if /usr/lib/swarmos/node lives; then
+    # Beside the browser, which stays open. What lies in .cache is in no backup.
+    stick=$HOME/.cache/stick
+    mkdir -p "$stick"
+    printf backup-pass-1 > /tmp/right
+    engine() { systemctl --user show -p MainPID --value swarm-node; }
+    was="$(engine) $(pgrep -ox swarm-browser)"
+    if /usr/lib/swarmos/backup --make "$stick" /tmp/right > /tmp/made 2>&1; then say "ok   a full backup is made with the browser open"; else say "FAIL a full backup is made with the browser open: $(tr '\n' '|' < /tmp/made)"; fi
+    check 'and both are still the ones from before' [ "$was" = "$(engine) $(pgrep -ox swarm-browser)" ]
+    check 'on SWARM' attended
+    rm -rf "$stick"
+  fi
   sync
   say end
 LOOK
