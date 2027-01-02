@@ -252,10 +252,11 @@ export const EMBER_PROPS: readonly EmberProp[] = [
   { id: 'death-cane', kind: 'cane', at: [92, 767], clearM: 0.5 },
   { id: 'flask', kind: 'flask', at: [1047, 716], clearM: 0.5 },
   ...([[953, 176, 0.3], [974, 158, -0.4], [943, 150, 0.8], [929, 132, 2]] as const).map(([x, y, turn], i): EmberProp => ({ id: `sword-${i}`, kind: 'sword', at: [x, y], turn, clearM: 0.5 })),
-  // One by the front door of each house, for whoever the story says lives there: nobody does in the shed and the barn.
+  // Each stands on the verge of the main road where its house's own way turns off, its door to the road, so the postman
+  // never leaves the road (bobdub, 2 January 2027). Nobody lives in the shed and the barn.
   ...([
-    ['bar', 981, 654, 'up', 'Potions of Ale'], ['jill', 936, 763, 'down', 'Jill'], ['farm', 438, 759, 'up', 'Farmer Bill'], ['sue', 703, 606, 'down', 'Sue'],
-    ['mansion', 405, 382, 'down', 'The Scarecrow'], ['cane', 87, 795, 'up', 'Cane'], ['cabin', 205, 897, 'up', 'Poe & Rose'],
+    ['bar', 981, 654, 'up', 'Potions of Ale'], ['jill', 925, 648, 'up', 'Jill'], ['farm', 411, 651, 'up', 'Farmer Bill'], ['sue', 698, 638, 'down', 'Sue'],
+    ['mansion', 237, 618, 'down', 'The Scarecrow'], ['cane', 153, 643, 'up', 'Cane'], ['cabin', 147, 643, 'up', 'Poe & Rose'],
   ] as const).map(([id, x, y, faces, name]): EmberProp => ({ id: `mailbox-${id}`, kind: 'mailbox', at: [x, y], turn: faces === 'up' ? Math.PI : 0, clearM: 0.8, name })),
   // At the crossings: where each arm points and how far the books say it is are in `emberSigns.ts`.
   ...([['forest', 214, 645], ['farm', 386, 652], ['sue', 709, 627], ['bar', 937, 653], ['lake', 943, 441], ['stump', 680, 447], ['well', 456, 433]] as const)
