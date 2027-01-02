@@ -7,6 +7,7 @@
  * one movement appear twice (credit_sync, the duplicate wrap debit, the same
  * chain transaction in pending and mined lists) are folded away.
  */
+import { FOUNDING_KIND, isCitizenEntry } from "@/lib/agents/citizenship/boundCoin";
 import { CHAIN_ID, NATIVE_ASSET_ID } from "@/lib/blockchain/network";
 import type { CreditTransaction } from "@/types";
 import type { SwarmTransaction } from "@/lib/blockchain/types";
@@ -246,6 +247,7 @@ const SEALED_SALE_LABELS: Record<string, Record<string, string>> = {
 function chainLabel(tx: SwarmTransaction, direction: HistoryDirection): string {
   const sealed = SEALED_SALE_LABELS[String(tx.meta?.kind)]?.[tx.type];
   if (sealed) return sealed;
+  if (isCitizenEntry(tx)) return tx.meta?.kind === FOUNDING_KIND ? "Founding coin of a SwarmEntity" : "Sign of life";
   const step = holdStepOf(tx);
   if (step === "pay" && tx.meta?.holdOwner) return tx.meta.holdPage ? "Page reward" : tx.meta.intent === "tip" ? "Roleplay gift" : "Roleplay reward";
   if (step) return HOLD_LABELS[step];

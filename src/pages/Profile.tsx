@@ -4,7 +4,7 @@ import { useLocation, useParams, useSearchParams, useNavigate } from "react-rout
 import { Calendar, MapPin, Link2, Edit2, Coins, Send, File as FileIcon, Trash2, Eye, Loader2 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 
-import { CaretakerMark } from "@/components/agents/AgentMark";
+import { CaretakerMark, EntityMark } from "@/components/agents/AgentMark";
 import { useCaretakerOf } from "@/hooks/useCaretaker";
 import { TopNavigationBar } from "@/components/TopNavigationBar";
 import { PostCard } from "@/components/PostCard";
@@ -1077,6 +1077,7 @@ const Profile = () => {
                     @{user.username}
                   </p>
                   <CaretakerMark caretaker={caretaker} />
+                  <EntityMark userId={user.id} />
                 </div>
 
                 {/* Bio */}

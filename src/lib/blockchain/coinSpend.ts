@@ -6,6 +6,7 @@
  * constructing a transfer / tool-payment transaction. Wiring into the
  * existing wallet send path lands in the follow-up patch.
  */
+import { isCitizenCoin } from "@/lib/agents/citizenship/boundCoin";
 import type { SwarmCoin } from "./types";
 import { isWeightedCoin } from "./weightedCoin";
 
@@ -31,7 +32,7 @@ export function isSpendable(coin: SwarmCoin): boolean {
 
 /** True when the coin lives inside a vault protocol and is immutable. */
 export function isVaultLocked(coin: SwarmCoin): boolean {
-  return coin.status === "vaulted" || coin.locked === true || coin.kind === "media";
+  return coin.status === "vaulted" || coin.locked === true || coin.kind === "media" || isCitizenCoin(coin);
 }
 
 export function spendBlockedReason(coin: SwarmCoin): SpendBlockedReason | null {

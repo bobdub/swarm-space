@@ -1,3 +1,4 @@
+import { BOUND_COIN, isCitizenCoin } from "@/lib/agents/citizenship/boundCoin";
 import { APP_DB_NAME } from "@/lib/blockchain/network";
 // IndexedDB wrapper for local storage
 
@@ -446,11 +447,25 @@ export async function openDB(): Promise<IDBDatabase> {
   return dbReadyPromise;
 }
 
+/**
+ * An entity's founding coin never changes once it is written, whichever code
+ * asks: this is the last guard under every path that spends or engraves coins.
+ */
+function unlessBound(store: IDBObjectStore, coinId: string, next: unknown, work: () => void, refuse: (error: Error) => void): void {
+  const held = store.get(coinId);
+  held.onsuccess = () => {
+    if (!isCitizenCoin(held.result) || JSON.stringify(held.result) === JSON.stringify(next)) { work(); return; }
+    refuse(new Error(BOUND_COIN));
+  };
+}
+
 export async function put<T>(storeName: string, val: T): Promise<void> {
   const db = await openDB();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(storeName, "readwrite");
-    tx.objectStore(storeName).put(val);
+    const store = tx.objectStore(storeName);
+    if (storeName === "swarmCoins") unlessBound(store, (val as { coinId: string }).coinId, val, () => store.put(val), reject);
+    else store.put(val);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
@@ -496,7 +511,9 @@ export async function remove(storeName: string, key: string): Promise<void> {
   const db = await openDB();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(storeName, "readwrite");
-    tx.objectStore(storeName).delete(key);
+    const store = tx.objectStore(storeName);
+    if (storeName === "swarmCoins") unlessBound(store, key, undefined, () => store.delete(key), reject);
+    else store.delete(key);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });

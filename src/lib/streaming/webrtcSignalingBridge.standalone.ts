@@ -14,6 +14,7 @@
  * ═══════════════════════════════════════════════════════════════════════
  */
 
+import { assertMayActSync } from '@/lib/agents/citizenship/mayAct';
 import { CHAT_WIRE_MAX_LENGTH } from '@/lib/chat/chatLimits';
 import { BRAIN_ROOM_ID, isNetworkChatRoom } from '@/lib/chat/networkChatRoom';
 import { isMeetingRoom, meetingHostPeerId } from '@/lib/meeting/meetingRoom';
@@ -2188,6 +2189,7 @@ export function sendRoomChatMessage(
   if (!meshRef) return;
   const trimmed = text.trim().slice(0, CHAT_WIRE_MAX_LENGTH);
   if (!trimmed) return;
+  assertMayActSync();
 
   const message: RoomChatMessage = {
     id: `${roomId}:${meshRef.getPeerId()}:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`,

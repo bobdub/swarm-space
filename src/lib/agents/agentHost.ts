@@ -181,6 +181,8 @@ export function attachAgentHost(to: HotBoxMesh): () => void {
     onSiteWork((change) => {
       if (change.kind === 'shares') { for (const [peerId, { standing }] of sessions) if (standing === 'paired') send(peerId, { t: 'pages' }); }
       if (change.kind !== 'agents') return;
+      // What a bot may be offered changed too (`citizenship/handoff.ts`).
+      for (const [peerId, { standing }] of sessions) if (standing === 'paired') send(peerId, { t: 'pages' });
       void tellAgents().catch((error) => console.warn('[agents] sessions could not be told', error));
       tick();
     }),

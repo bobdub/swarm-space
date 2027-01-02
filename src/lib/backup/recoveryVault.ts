@@ -40,6 +40,8 @@ export interface VaultProfile {
   publicKey: string;
   createdAt: string;
   profile?: { bio?: string; avatarRef?: string; bannerRef?: string };
+  /** Where an entity came from, so that its gate comes back with its key. */
+  entity?: { formerBotId: string; caretakerId: string };
 }
 
 /** What the shell protects. Only ever exists in memory on the owner's device. */
@@ -149,6 +151,7 @@ export async function sealRecoveryVault(input: {
       publicKey: input.user.publicKey,
       createdAt: input.user.createdAt,
       ...(input.user.profile ? { profile: input.user.profile } : {}),
+      ...(input.user.entity ? { entity: input.user.entity } : {}),
     },
     sealedAt: createdAt,
   };

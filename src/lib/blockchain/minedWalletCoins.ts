@@ -1,3 +1,4 @@
+import { isCitizenCoin } from "@/lib/agents/citizenship/boundCoin";
 import { getAll, put } from '../store';
 import { getSwarmChain } from './chain';
 import { readCromoLineage } from './cromo/cromoLineage';
@@ -21,7 +22,7 @@ async function hydrate(userId: string, limit: number): Promise<number> {
   const existing = await getAll<SwarmCoin>('swarmCoins');
   const ids = new Set(existing.map((coin) => coin.coinId));
   // Any verified wallet SWARM (mined or received) backs one hollow container per whole coin.
-  const walletCount = existing.filter((coin) => coin.ownerId === userId && coin.status === 'wallet').length;
+  const walletCount = existing.filter((coin) => coin.ownerId === userId && coin.status === 'wallet' && !isCitizenCoin(coin)).length;
   const balance = chain.getBalance(userId);
   const available = Number.isFinite(balance) ? Math.max(0, Math.floor(balance) - walletCount) : 0;
   const count = Math.min(Math.floor(limit), available);

@@ -107,7 +107,8 @@ export function closeAgents(): void {
   dbPromise = null;
 }
 
-const agentsChanged = () => tellSiteWork({ kind: 'agents' });
+/** Tell every tab, and the bots connected to them, to look again. */
+export const agentsChanged = () => tellSiteWork({ kind: 'agents' });
 export const onAgentsChange = (fn: () => void): (() => void) => onSiteWork((change) => { if (change.kind === 'agents') fn(); });
 
 /** The signed-in member's id. Guests keep no bots. */

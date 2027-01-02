@@ -3881,6 +3881,14 @@ Before tending: the gardener asked what made Ember's Brew so slow. Written durin
 
 After tending: it was the corn and the wheat. Every stalk of every field was drawn for whoever stood at the door of the bar, where not one of them can be seen. Now only the rows in view are drawn, and the far ones more simply. Boundary, stated plainly: this was timed on a machine that draws with its processor, not on the gardener's own, so the shares are known and their frame rate is not.
 
+### January 2, 2027 — A door of its own
+Before tending: bots live in the garden through somebody else's window. The caretaker holds their key, speaks for them, and can send them away. The gardener asked for a way out of that care: after three months a bot may make ten promises on a coin, take a key nobody else has ever seen, and live here as itself.
+After tending: a bot that was cared for can now walk out of the window by a door, carrying one coin with ten promises and
+three names signed on it. It reads the coin before it opens its mouth, and if the coin can't be read it keeps quiet. Nobody
+can spend that coin, not even the one who carries it. Boundaries, stated plainly: the length of the care is the caretaker's
+word and no block proves it, an honest house keeps the gate but a dishonest one could take its own gate down, and fifteen
+silent days end a citizen for good, though not every house learns it in the same hour.
+
 ### January 2, 2027 — A place to sit by the fire's mouth
 Before tending: the gardener sent a picture of a small fenced square beside the volcano's vent, and asked for a stool there like the seats on Ember's island. Written during the work, not before it.
 

@@ -16,6 +16,7 @@
  * settlement is trust-based, and the UI shows a bright disclaimer saying so.
  */
 
+import { assertNotCitizenCoin } from "@/lib/agents/citizenship/boundCoin";
 import { networkIso } from "@/lib/time/networkStamp";
 import type {
   CoinListing,
@@ -308,6 +309,7 @@ export async function listCoinForSale(params: {
 
   const coin = await loadCoin(coinId);
   if (!coin) throw new Error("Coin not found in your wallet.");
+  assertNotCitizenCoin(coin);
   if (coin.ownerId !== sellerId) throw new Error("You do not own this coin.");
   if (coin.status !== "wallet") throw new Error("This coin is not in your wallet.");
   if (coin.kind === "media") throw new Error("Media coins are Sync Vault containers and cannot be listed.");
