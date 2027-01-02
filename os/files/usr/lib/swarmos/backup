@@ -21,6 +21,7 @@ trap 'rm -rf "${work:?}"' EXIT
 profile="$HOME/.config/Swarm Browser"
 copy=/var/lib/swarmos/snapshot/newest
 # Where the account is: in the browser's folder, or with SwarmOS's own engine and the file that says it lives there (node).
+engine=/usr/lib/swarm-node/swarm-node
 accounts=("$profile" "$HOME/.local/share/swarmos-node" "$HOME/.config/swarmos-engine")
 # Made anew by the programs themselves, or of no use elsewhere.
 left_out=(--exclude=./.cache --exclude='./.config/Swarm Browser/*Cache' --exclude='./.config/Swarm Browser/Singleton*' --exclude=./.Xauthority
@@ -40,6 +41,29 @@ close_browser() {
 was_open=
 notice_browser() { was_open=; if browser_open || /usr/lib/swarmos/node runs; then was_open=1; fi; }
 back_on_swarm() { [ -z "$was_open" ] || browser_open || /usr/lib/swarmos/node start; }
+
+# SwarmOS's own engine can leave the account's file as it is while it goes on. An engine from before that can't.
+goes_on() { /usr/lib/swarmos/node runs && "$engine" ask status 2> /dev/null | grep -q '"holds":true'; }
+# The browser's folder as it was at one moment, while the browser is open. What it only ever writes once is not copied but
+# linked, which takes no room.
+still="$HOME/.cache/swarmos-backup"
+browser_files() { # <for find>...
+  (cd "$profile" && find . \( -name '*Cache' -o -path ./replaced \) -prune -o -type f ! -name 'Singleton*' ! -name LOG ! -name LOG.old "$@")
+}
+# The logs of its databases only grow, and half a last word in one is left out when it is read.
+browser_state() { browser_files \( -name '*.log' -printf '%P\n' -o -printf '%P %s %T@\n' \) 2> /dev/null | sort; }
+hold_browser() {
+  local before
+  for _ in $(seq 10); do
+    rm -rf "${still:?}" && mkdir -p -m 700 "$still" "$still/browser" || return 1
+    before=$(browser_state)
+    browser_files \( -name '*.ldb' -o -path '*.blob/*' \) -print0 2> /dev/null | (cd "$profile" && xargs -0r cp -l --parents -t "$still/browser") 2> /dev/null
+    browser_files ! -name '*.ldb' ! -path '*.blob/*' -print0 2> /dev/null | (cd "$profile" && xargs -0r cp -p --parents -t "$still/browser") 2> /dev/null &&
+      [ "$before" = "$(browser_state)" ] && return
+    sleep 1
+  done
+  return 1
+}
 
 # The accounts of now wait here while those of a backup come. They go together, or two halves of two accounts would meet.
 aside="$profile.before-backup"
@@ -63,17 +87,37 @@ put_right() {
 
 # FAT, which most sticks have, takes no file over 4 GB, so a backup is a folder of parts.
 make_one() { # <folder> <file with the password>
-  local name at files
+  local name at files more=() holder said till
   name="SwarmOS backup $(date '+%Y-%m-%d %H.%M')"
   at="$1/$name (not finished)"
   [ ! -e "$at" ] && [ ! -e "$1/$name" ] || { echo "There is one of this minute already."; return 1; }
   mkdir "$at" || return 1
+  # SWARM goes on, and so does the browser. What they write from here on is for the next backup.
+  if /usr/lib/swarmos/node runs; then
+    # It holds for as long as `till` is open.
+    mkfifo "$work/held"
+    exec {till}> >(exec "$engine" hold > "$work/held" 2> /dev/null)
+    holder=$!
+    read -r said < "$work/held" && [ "$said" = "{}" ] || { echo "Your account is being written just now. Try again in a moment."; return 1; }
+    left_out+=(--exclude='./.local/share/swarmos-node/swarm.db-*')
+  fi
+  if browser_open; then
+    hold_browser || { echo "Swarm Browser was too busy to be copied. Close it, then try again."; return 1; }
+    left_out+=(--exclude='./.config/Swarm Browser')
+    more=(-C "$still" --transform='s#^browser#./.config/Swarm Browser#S' browser)
+  fi
   echo "Copying your files"
   mkdir "$work/about"
   readlink /etc/localtime | sed 's#.*/zoneinfo/##' > "$work/about/time-zone"
   # What a program changes meanwhile is no reason to have no backup. Tar says 1 for that.
-  { tar -C "$HOME" "${left_out[@]}" --one-file-system --warning=no-file-changed --warning=no-file-ignored -cf - . -C "$work" --transform='s#^about#./.swarmos-backup#' about || [ $? = 1 ]; } |
+  { tar -C "$HOME" "${left_out[@]}" --one-file-system --warning=no-file-changed --warning=no-file-ignored -cf - . -C "$work" --transform='s#^about#./.swarmos-backup#' about "${more[@]}" || [ $? = 1 ]; } |
     zstd -q -T0 | seal "$2" --symmetric --cipher-algo AES256 --compress-algo none -o - | split -d -b 3900M - "$at/backup." || { echo "It could not be written."; return 1; }
+  if [ -n "${holder:-}" ]; then
+    # An engine that ends writes into the file. This one answers, and is still the one from before.
+    "$engine" ask status > /dev/null 2>&1 && kill -0 "$holder" 2> /dev/null || { echo "SWARM stopped while your account was copied. Try again."; return 1; }
+    exec {till}>&-
+  fi
+  rm -rf "${still:?}"
   sync -f "$at"
   echo "Reading it back"
   read -r files _ < <(look_through "$at" "$2") && [ "${files:-0}" -gt 0 ] || { echo "What was written can't be read back."; return 1; }
@@ -133,7 +177,11 @@ put_back() { # <backup> <file with the password>
 }
 
 case ${1:-} in
-  --make) make_one "$2" "$3"; exit ;;
+  --make)
+    trap 'rm -rf "${work:?}" "${still:?}"' EXIT
+    make_one "$2" "$3"
+    exit
+    ;;
   --check) look_through "$2" "$3"; exit ;;
   --put-back) put_back "$2" "$3"; exit ;;
 esac
@@ -177,8 +225,11 @@ make_backup() {
   fi
   password_for "Choose a password for this backup. Whoever has it can open your account from the backup. If it is lost, nobody can open the backup, us included." again || return
   notice_browser
-  if [ -n "$was_open" ]; then ask "Swarm Browser is closed first, so that your account is copied whole. This computer is away from SWARM until the backup is done. End your calls and save what you are writing." "Close it and go on" || return; fi
-  close_browser || { tell dialog-warning "Swarm Browser is still open, perhaps with a question for you. Close it, then try again."; return; }
+  if goes_on; then was_open=
+  else
+    if [ -n "$was_open" ]; then ask "Swarm Browser is closed first, so that your account is copied whole. This computer is away from SWARM until the backup is done. End your calls and save what you are writing." "Close it and go on" || return; fi
+    close_browser || { tell dialog-warning "Swarm Browser is still open, perhaps with a question for you. Close it, then try again."; return; }
+  fi
   if busy "Making a full backup on $(basename "$at"). This can take a while. Leave the drive in." "$0" --make "$at" "$work/password"; then
     back_on_swarm
     tell dialog-information "The backup is made, and was read back to be sure. Unmount the drive in Files before you take it out.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { isLocalHostname } from '../adapters/netError';
-import { isUrlAcceptable, isLocalServerUrl } from '../personalServerStore';
+import { isUrlAcceptable, isLocalServerUrl, subscribePersonalServers } from '../personalServerStore';
 import { s3PublicChunkKey, s3PublicChunkUrl } from '../adapters/s3Compatible';
 
 describe('personal server URL rules', () => {
@@ -55,5 +55,17 @@ describe('public mirror URLs', () => {
   it('builds a credential-free path-style URL', () => {
     expect(s3PublicChunkUrl('https://minio.example.com/', 'swarmspace', 'abc123'))
       .toBe('https://minio.example.com/swarmspace/imagination/public/chunks/abc123');
+  });
+});
+
+describe('a server that was linked elsewhere', () => {
+  it('shows at once in a window that is open', () => {
+    const seen: string[][] = [];
+    const stop = subscribePersonalServers((list) => { seen.push(list.map(({ name }) => name)); });
+    localStorage.setItem('imagination.personalServers.v1', JSON.stringify([{ id: 'a', name: 'Home' }]));
+    window.dispatchEvent(new StorageEvent('storage', { key: 'imagination.personalServers.v1' }));
+    window.dispatchEvent(new StorageEvent('storage', { key: 'something-else' }));
+    stop();
+    expect(seen).toEqual([[], ['Home']]);
   });
 });

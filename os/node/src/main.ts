@@ -5,8 +5,10 @@
 //                           on SWARM only once all of it is here. Otherwise it ends, and nothing has changed
 //   swarm-node copy         writes the account to a small file, for before an update, and says where that is (slim.mjs)
 //   swarm-node back <file>  makes the account what it was in such a file. No node may run. What it was until then is kept beside it
+//   swarm-node hold         leaves the account's file as it is, so that a backup can copy it while the node goes on. Says {} once it does,
+//                           and ends with its input. If it ends before that, the node has gone, and the copy is no good
 //   swarm-node ask <word>   asks the one that runs: status, account (the set-up left one to make), or
-//                           sharing '{"on":true,"speed":1,"data":50}'
+//                           sharing '{"on":true,"speed":1,"data":50}', or server '{"name":"Home","link":true}' (servers.ts)
 //
 // It is asked through the door (door.ts). SWARM_NODE_LOUD=1 also writes what the engine says to itself.
 import fs from 'node:fs'
@@ -44,6 +46,14 @@ async function ask(what: string, more?: string) {
   for await (const part of socket.setEncoding('utf8')) said += part
   process.stdout.write(said)
   process.exitCode = said && !('error' in JSON.parse(said)) ? 0 : 1
+}
+
+async function hold() {
+  const socket = net.connect(place)
+  socket.write(`${JSON.stringify({ ask: 'hold' })}\n`)
+  process.stdin.on('end', () => socket.destroy()).resume()
+  socket.on('close', () => process.exit())
+  for await (const part of socket.setEncoding('utf8')) process.stdout.write(part)
 }
 
 async function copyOf({ home, storage }: typeof import('./globals.mjs')) {
@@ -134,12 +144,23 @@ async function serve(moving = false) {
     },
     /** Swarm Browser shows the page that came with this engine, as the two share their databases. */
     page: () => (fs.existsSync(path.join(web, 'index.html')) ? { dir: web } : { error: 'none' }),
+    server: async (choice) => {
+      const { name, link } = (choice ?? {}) as { name?: unknown; link?: unknown }
+      if (!engine) return { error: 'moving' }
+      return isWords(name) ? engine.server(name, link === true) : { error: 'name' }
+    },
     sharing: async (choice) => {
       if (!engine) return { error: 'moving' }
       await engine.share(choice ?? {})
       return engine.status().sharing
     },
-  }, { mesh: (line) => { if (engine) serveMesh(line, engine.mesh, engine.attended, engine.seen) } })
+  }, {
+    hold: (line) => {
+      line.onEnd(around.storage.hold())
+      line.send('{}')
+    },
+    mesh: (line) => { if (engine) serveMesh(line, engine.mesh, engine.attended, engine.seen) },
+  })
 
   const stop = () => {
     server.close()
@@ -158,9 +179,10 @@ if (word === 'ask') await ask(what, more).catch((error) => {
 })
 else if (word === undefined) await serve()
 else if (word === 'move') await serve(true)
+else if (word === 'hold') await hold().catch(() => { process.exitCode = 1 })
 else if (word === 'copy') await copy()
 else if (word === 'back' && what) await back(what)
 else {
-  console.error('swarm-node [move | copy | back <file> | ask status | ask account | ask sharing <choice>]')
+  console.error('swarm-node [move | hold | copy | back <file> | ask status | ask account | ask sharing <choice> | ask server <choice>]')
   process.exitCode = 2
 }

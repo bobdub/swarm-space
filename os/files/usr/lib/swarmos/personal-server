@@ -9,6 +9,7 @@
 #   personal-server eject
 #   personal-server copy address|network|password
 #   personal-server view | swarm     its drive in Files, and the page of SWARM to add it on
+#   personal-server link <name>      has SWARM use it, where the account lives in SwarmOS (os/node/src/servers.ts)
 #
 # A server is what its drive holds, which lies in ~/.local/share/swarmos-personal-server/<name>, and a file with its password
 # and port in $servers. Unmounting deletes neither, and nothing here ever does.
@@ -79,9 +80,24 @@ wrong_password() {
     echo "The password needs at least 8 characters: letters without accents, digits and signs, and no spaces."
 }
 
+# in_swarm <name> [true]: "true" or "false", whether SWARM uses it, and with "true" from now on. Nothing when SwarmOS can't say.
+in_swarm() {
+  /usr/lib/swarmos/node lives || return
+  /usr/lib/swarm-node/swarm-node ask server "{\"name\":\"$1\",\"link\":${2:-false}}" 2> /dev/null | jq -r '.linked | values'
+}
+link() {
+  [ "$(in_swarm "$1" true)" != true ] || return 0
+  echo "SWARM did not take it. Sign in to SWARM on this computer, then try again." >&2
+  return 1
+}
+
 create() {
   local name=$1 password=$2 port
-  for port in $(seq 7777 7799); do (: > "/dev/tcp/127.0.0.1/$port") 2> /dev/null || break; done
+  # Not the port of another one, which SWARM would take for this one.
+  for port in $(seq 7777 7799); do
+    ! cat "$servers"/* 2> /dev/null | grep -qx "$port" || continue
+    (: > "/dev/tcp/127.0.0.1/$port") 2> /dev/null || break
+  done
   (umask 077; mkdir -p "$servers" && printf '%s\n%s\n' "$password" "$port" > "$servers/$name") || return 1
   mount "$name" && return
   # The name stays free. What it would hold stays too: it may have been there before.
@@ -118,7 +134,7 @@ case "${1:-}" in
     create "$2" "$secret"
     exit
     ;;
-  mount | copy) "$1" "$2"; exit ;;
+  mount | copy | link) "$1" "$2"; exit ;;
   eject | view | swarm) "$1"; exit ;;
   *) exit 1 ;;
 esac
@@ -144,7 +160,7 @@ set_up() {
     answer=$(window --fixed --width=520 --image="$icon" --form --separator='\n' \
       --text="<span size='x-large' weight='bold'>A server of your own</span>
 
-$(words "SWARM can keep encrypted copies of what is yours here. Give the server a name, and a password that SWARM will use to get in.")${hint:+
+$(words "SWARM can keep encrypted copies of what is yours here. Give the server a name, and a password that SWARM will use to get in. Large files of yours then move onto it.")${hint:+
 
 <span foreground='#ff8080'>$(words "$hint")</span>}" \
       --field="Server name" --field="Password:H" "$name" "" --button="Cancel:1" --button="Create:0") || return
@@ -153,14 +169,16 @@ $(words "SWARM can keep encrypted copies of what is yours here. Give the server 
     hint=$(wrong_name "$name")
     [ -n "$hint" ] || hint=$(wrong_password "$password")
     [ -z "$hint" ] || continue
-    try "Setting up $name…" create "$name" "$password"
-    return
+    try "Setting up $name…" create "$name" "$password" || return
+    # Where that fails, the next window has a button for it.
+    [ -z "$(in_swarm "$name")" ] || busy "Linking $name to SWARM…" link "$name"
+    return 0
   done
 }
 
 # How to use it, where its drive is and how to unmount it. The buttons that copy and open leave the window open.
 how_to() {
-  local name=$1 used there= fields
+  local name=$1 used there= use linked fields buttons=()
   health "$name" > /dev/null || try "Starting $name…" bring_back "$name" || return
   used=$(health "$name" | jq -r .used)
   fields=(--field="On this computer:RO" "$(address "$name")" --field="Copy the address:FBTN" "$0 copy address")
@@ -168,23 +186,36 @@ how_to() {
     fields+=(--field="On your network:RO" "$there" --field="Copy the network address:FBTN" "$0 copy network")
   fi
   fields+=(--field="Copy the password:FBTN" "$0 copy password")
+  linked=$(in_swarm "$name")
+  if [ "$linked" = true ]; then
+    use="SWARM uses it already. Your files go onto it while SWARM is open, and come back from it when you look
+at them. So leave the server mounted."
+  elif [ "$linked" = false ]; then
+    use="Press <b>Use it in SWARM</b> below. Large files of yours then move onto it, so leave it mounted."
+    buttons=(--button="Use it in SWARM:3")
+  else
+    use="1.  Press <b>Open SWARM</b> below, or go to Settings, Storage, Personal Servers.
+2.  Press <b>Add server</b>, leave <b>HTTPS blob</b> chosen, and press <b>Next</b>.
+3.  Type any name. Copy the address here and paste it at <b>HTTPS URL</b>.
+4.  Copy the password here and paste it at <b>Bearer token</b>.
+5.  Press <b>Test connection</b>, then <b>Next</b>, choose how much it may hold, and press <b>Link server</b>."
+  fi
   window --fixed --width=620 --image="$icon" --form --separator= \
     --text="<span size='x-large' weight='bold'>$name is mounted</span>
 Its drive is in Files, on the left, and holds $([ "${used:-0}" = 0 ] && echo "nothing yet" || numfmt --to=iec --suffix=B "$used"). All that SWARM sends to this server is kept there.
 
 <b>To use it in SWARM</b>
-1.  Press <b>Open SWARM</b> below, or go to Settings, Storage, Personal Servers.
-2.  Press <b>Add server</b>, leave <b>HTTPS blob</b> chosen, and press <b>Next</b>.
-3.  Type any name. Copy the address here and paste it at <b>HTTPS URL</b>.
-4.  Copy the password here and paste it at <b>Bearer token</b>.
-5.  Press <b>Test connection</b>, then <b>Next</b>, choose how much it may hold, and press <b>Link server</b>.
+$use
 
 <b>To unmount it</b>
 Open Files and press the eject button beside <b>$name</b> on the left, as with a USB stick. The server is
 then off, and what it holds is kept. Open Personal Server again to mount it.
 ${there:+
 $(fold -s -w 84 <<< "The network address is for Chrome or Edge on another computer of your home, which ask whether SWARM may use the local network. Swarm Browser reaches only a server on its own computer.")}" \
-    "${fields[@]}" --button="View drive:$0 view" --button="Open SWARM:$0 swarm" --button="Close:0" > /dev/null
+    "${fields[@]}" "${buttons[@]}" --button="View drive:$0 view" --button="Open SWARM:$0 swarm" --button="Close:0" > /dev/null
+  [ $? = 3 ] || return 0
+  busy "Linking $name to SWARM…" link "$name" || failed "$(tail -n 3 "$work/said")"
+  how_to "$name"
 }
 
 mount_again() {

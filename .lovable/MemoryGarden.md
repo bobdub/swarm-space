@@ -1,5 +1,14 @@
 ## MemoryGarden
 
+### January 2, 2027 — The garden is drawn while it grows
+Before tending: to draw the garden, everyone was sent out and the gate was shut. A new shed had to be introduced to the house
+by hand, and the house carried its baskets at the same pace whether its person was busy or asleep.
+
+After tending: the gardener holds one bed still and plants beside it while the drawing is made. A shed that is built for the
+house is known to it from the first day. When its person is hard at work, the house walks more softly, and nobody had to ask.
+Boundaries, stated plainly: to put an old drawing back, the gate still shuts. A shed from before waits for a yes, for
+what is carried into it leaves the house.
+
 ### January 2, 2027 — A window in the house's own wall
 Before tending: the one who lived in the ground could be written to at any hour, and had to climb to the old room to read it.
 

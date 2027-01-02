@@ -54,7 +54,9 @@ Not shown yet: finding each other through the public relays, and weeks of use.
    - **Computers on the same network** (built) find each other as before, and SwarmOS's own signaling is used.
 4. **One place for everything.** A SWARM window of SwarmOS's own: chats with notices, the Personal Server (linked by itself), shared files, torrents, sites, and how much is shared. A backup no longer closes the browser. The manifold (`uqrcd`) says how busy the computer is, and the node goes slower by it. It advises and never decides, as everywhere.
    - **The window** (built, `os/files/usr/lib/swarmos/swarm-window`, **SWARM** in the menu) asks the engine through its door (`os/node/src/chats.ts`): how SWARM is, private messages to read and write, how much is shared, and the way to the Personal Server, files, torrents and sites. A click on a notice opens the message. While a page of the browser is on the mesh the messages are the page's, and the window says so. Pictures, reactions, group chats and calls stay in the page.
-   - **Still to come**: a backup that leaves the browser open, the Personal Server linked by itself, and the pace after the manifold's advice.
+   - **A backup leaves the browser open** (built): the engine holds the account's file still (`storage.hold`), and the browser's folder is copied as of one moment (`backup`).
+   - **The Personal Server links itself** (built) when it is made, as the person then says what it is for. One from before gets a button, because linking moves files onto it. Only SWARM's page copies to it, so nothing goes there while no page is open.
+   - **The pace** (built) follows the gate of `uqrcd`, and a call between linked computers (`os/node/src/pace.ts`).
 
 ## Open
 

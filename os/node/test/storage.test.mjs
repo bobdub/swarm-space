@@ -184,3 +184,27 @@ test('the slim copy has the account without what is large, and puts it back besi
   run(folder, `${slim} let failed = false; try { putBack(storage, ${JSON.stringify(path.join(folder, 'odd'))}) } catch { failed = true } say(failed)`)
   assert.equal(run(folder, `say(localStorage.getItem('me'))`), 'ada')
 })
+
+test('while it is held for a backup the file stays as it was, and what is written meanwhile is not lost', (t) => {
+  const folder = place(t), copy = place(t)
+  const same = run(folder, `
+    const fs = await import('node:fs')
+    const db = await open('it', 1, (db) => db.createObjectStore('all'))
+    const put = (key, value) => { const tx = db.transaction('all', 'readwrite'); tx.objectStore('all').put(value, key); return end(tx) }
+    await put('before', 'here')
+    const first = storage.hold(), second = storage.hold()
+    const before = fs.readFileSync(storage.file)
+    // Far more than SQLite keeps beside the file otherwise.
+    for (let i = 0; i < 20; i++) await put(i, new Uint8Array(1_000_000).fill(i))
+    storage.settle()
+    first(); first()
+    await put('after', 'there')
+    const same = before.equals(fs.readFileSync(storage.file))
+    fs.copyFileSync(storage.file, ${JSON.stringify(path.join(copy, 'swarm.db'))})
+    second()
+    say([same, before.equals(fs.readFileSync(storage.file)), fs.statSync(storage.file + '-wal').size])`)
+  assert.deepEqual(same, [true, false, 0])
+  const keys = `const db = await open('it'); say(await done(db.transaction('all').objectStore('all').getAllKeys()))`
+  assert.deepEqual(run(copy, keys), ['before'])
+  assert.equal(run(folder, keys).length, 22)
+})
