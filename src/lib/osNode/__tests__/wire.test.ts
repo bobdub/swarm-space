@@ -27,3 +27,9 @@ it('a key of the page that scripts may not take out is stored by SwarmOS, and st
     expect(((await decode(await encode(there.aes))) as CryptoKey).usages).toEqual(['encrypt', 'decrypt']);
   } finally { crypto.subtle.generateKey = before; }
 });
+
+it('every number arrives as it was, also the zero below zero', async () => {
+  const numbers = [0, -0, 0.1, -1e-320, Number.MAX_VALUE, NaN, Infinity, -Infinity];
+  const there = await decode(await encode({ numbers })) as { numbers: number[] };
+  expect(there.numbers.map((each, at) => Object.is(each, numbers[at]))).toEqual(numbers.map(() => true));
+});
