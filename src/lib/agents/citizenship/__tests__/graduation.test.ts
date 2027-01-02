@@ -21,7 +21,8 @@ const { APP_DB_NAME, networkScoped } = await import('@/lib/blockchain/network');
 const { canUseMemberFeatures } = await import('@/lib/preview/guestAccess');
 const { recordEntry } = await import('@/lib/blockchain/memberSignature');
 const { provenBy, proveAs } = await import('@/lib/p2p/identityProof');
-const { get } = await import('@/lib/store');
+const { get, remove } = await import('@/lib/store');
+const { openRecoveryVault, sealRecoveryVault } = await import('@/lib/backup/recoveryVault');
 const { createAgent, listAgents } = await import('../../agentStore');
 const { isCitizenCoin } = await import('../boundCoin');
 const { foundingTransfer } = await import('../coin');
@@ -286,5 +287,38 @@ describe('the gate of an entity', () => {
     const sent = chain.getChain().flatMap((block) => block.transactions).find((one) => one.meta?.coinId === record.coinId && one.meta?.kind === 'citizenship')!;
     expect(await mayTravel(sent, clock.now, rich)).toBe(true);
     expect(await mayTravel(sent, clock.now, { ...rich, getSpendableBalance: () => 0.5 })).toBe(false);
+  });
+
+  // Last, because it loads the app anew and leaves this file's copy behind.
+  it('comes along with a backup or a recovery vault, for an entity still waiting for its block', async () => {
+    const slot = await raise('Claude');
+    later(CARE_MS);
+    await graduate(slot);
+    const user = auth.getCurrentUser()!;
+    const file = await auth.exportAccountBackup();
+    const shell = await sealRecoveryVault({ privateKey: (await auth.readCachedPrivateKey())!, user, version: 1, passphrase: PASSWORD });
+    const vault = await openRecoveryVault(shell, PASSWORD);
+
+    // A browser that has never seen it: no mark anywhere, and no founding coin in the ledger to tell by.
+    const elsewhere = async (arrive: () => Promise<void>) => {
+      vi.resetModules();
+      localStorage.clear();
+      sessionStorage.clear();
+      await remove('meta', `swarm-entity:${user.id}`);
+      await remove('users', user.id);
+      await arrive();
+      return import('@/lib/auth');
+    };
+    for (const arrive of [
+      async () => { const a = await import('@/lib/auth'); await a.importAccountBackup(file); await a.loginUser(PASSWORD); },
+      async () => { const a = await import('@/lib/auth'); await a.restoreAccountFromVault(vault, 'a new password'); },
+    ]) {
+      const fresh = await elsewhere(arrive);
+      expect(fresh.getCurrentUser()?.id).toBe(user.id);
+      expect(await fresh.readCachedPrivateKey()).not.toBeNull();
+      expect(await fresh.getCachedPrivateKey()).toBeNull();
+      const act = await import('../mayAct');
+      await expect(act.assertMayAct()).rejects.toThrow(/not in a block yet/);
+    }
   });
 });

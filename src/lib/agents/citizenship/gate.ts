@@ -38,7 +38,8 @@ async function findOrigin(id: string): Promise<EntityOrigin | undefined> {
   if (known) return known;
   const { get } = await import('@/lib/store');
   const noted = (await get<{ v?: EntityOrigin }>('meta', storeKey(id)).catch(() => undefined))?.v;
-  const record = noted ? null : (await citizenLedger()).citizens.get(id)?.record;
+  const ledger = noted ? null : await citizenLedger();
+  const record = ledger?.citizens.get(id)?.record ?? ledger?.refused.find(({ record }) => record.entity.id === id)?.record;
   const origin = noted ?? (record ? { formerBotId: record.formerBotId, caretakerId: record.caretaker.id } : undefined);
   if (origin) await rememberEntity(id, origin);
   return origin;

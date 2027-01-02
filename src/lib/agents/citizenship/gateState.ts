@@ -8,6 +8,9 @@ import { networkScoped } from '@/lib/blockchain/network';
 /** Where an entity came from, noted when its account is made, before any block can show it. */
 export interface EntityOrigin { formerBotId: string; caretakerId: string }
 
+export const isEntityOrigin = (value: unknown): value is EntityOrigin =>
+  typeof (value as EntityOrigin | undefined)?.formerBotId === 'string' && typeof (value as EntityOrigin).caretakerId === 'string';
+
 export type GateStanding = 'starting' | 'waiting' | 'refused' | 'invalid' | 'behind' | 'retired' | 'open';
 export interface GateState { id: string; standing: GateStanding; message: string }
 

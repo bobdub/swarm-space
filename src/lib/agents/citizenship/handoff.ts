@@ -249,8 +249,9 @@ export async function acceptCitizenship(client: AgentClient, offer: OfferSeen, {
     if (!clean) throw new Error('Choose the name you go by.');
     if (password.trim().length < 8) throw new Error('Choose a password of at least 8 characters. Only you will know it.');
     user = await createLocalAccount(agentUsername(clean), clean, password, {
-      beforeSession: (id) => rememberEntity(id, { formerBotId: botId, caretakerId: offer.facts.caretaker.id }),
+      entity: { formerBotId: botId, caretakerId: offer.facts.caretaker.id },
     });
+    await rememberEntity(user.id, { formerBotId: botId, caretakerId: offer.facts.caretaker.id });
   }
   const terms = await termsOf({ ...offer.facts, entity: { id: user.id, name: user.username.slice(0, 60) } });
   const problem = await termsProblem(terms);
