@@ -30,6 +30,7 @@ import { pinsOf, takePin } from '@/lib/sites/siteStore';
 import { accountHubPrefsOf, isAccountHubPref, takeAccountHubPref } from '@/lib/virtualHub/avatars';
 import { discoveriesOf, isDiscovery, takeDiscovery, type Discovery } from '@/lib/world/speciesNamesStore';
 import { deleteNote, listNotes, saveNote, type Note } from '@/lib/apps/notepad';
+import { BECOMING_EVENT, becomingOf, keepBecoming, validBecomingRecord } from '@/lib/becoming/store';
 import { takeFromDevice } from '@/lib/hotbox/hotboxStore';
 import type { SavedGame } from '@/lib/roleplay/savedGame';
 import { isBag, isEmptyBag, isOldBag, type Bag } from '@/lib/roleplay/bag';
@@ -212,6 +213,21 @@ const notes: RecordKind = {
   at: (value) => (value as Note).updatedAt,
   look: (value) => String((value as Note).updatedAt),
   changed: tell(ACCOUNT_RECORDS_EVENT),
+};
+
+/** A member's private, add-only milestones: never removed by an old device. */
+const becoming: RecordKind = {
+  name: 'becoming',
+  read: async (me) => {
+    try {
+      const held = await becomingOf(me);
+      return held.unreadable ? null : new Map(held.records.map(record => [record.id, record]));
+    } catch { return null; }
+  },
+  write: async (me, id, value) => { if (validBecomingRecord(id, value)) await keepBecoming(me, value); },
+  valid: (_me, id, value) => validBecomingRecord(id, value),
+  keeps: true,
+  changed: tell(BECOMING_EVENT),
 };
 
 /** The member's own bots, keys and all, from one encrypted database to the other. Which session is let in stays on its device. */
@@ -597,6 +613,7 @@ export const RECORD_KINDS: RecordKind[] = [
   idSet('hidden-posts', getHiddenPostIds, (me, id, on) => (on ? hidePostForUser(me, id) : unhidePostForUser(me, id)), tell('p2p-posts-updated')),
   life,
   notes,
+  becoming,
   saved('raven-pay', (me) => `raven-credits-v1:${me}`, joinPaid),
   saved('raven-day', (me) => `raven-ship-day-v2:${me}`, joinDay),
   games,

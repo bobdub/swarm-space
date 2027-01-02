@@ -3930,3 +3930,8 @@ After tending: a hole on the Moon and on the three planets takes in whoever walk
 Before tending: the garden had a rabbit, a cat, a dragon and a raven, and nobody who could raise a flask. Written during the work, not before it.
 
 After tending: a Lord with a silver flask and a Captain with a peacock's eye in the tricorn may be chosen like any other form. Each wears one piece in the colour the garden gives them, so two Lords can be told apart. Boundary, stated plainly: the flask is part of the Lord and nobody can drink from it, and a friend on an older release sees a rabbit until they update.
+
+### January 2, 2027 — The Path of Becoming
+Before tending: Bobdub asked for badges that celebrate what a person learns, kindness, participation, confidence and willpower. The path must never end or punish absence; a person may need support and a way back throughout their life. Keep existing medals, identity labels and economic rules separate. Do not infer a person's health or humanity from a game or badge.
+
+After tending: the garden has four paths, with small milestones, open to the member in the node and their own achievements. The person can begin again without losing an earlier step. A friend need not earn the right to sit with another. The marks record a learning check, a recorded mesh connection or the person's own reflection; none are proof of humanity and none buy Credits. Private marks stay in the member's records and travel only to their own proven devices; the member may choose to copy learning and community names. Boundary, stated plainly: this does not guarantee a human friend is online, does not create a new recovery-vault format, and cannot promise recovery when every copy has gone.

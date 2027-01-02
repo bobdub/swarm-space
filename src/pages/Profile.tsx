@@ -24,6 +24,8 @@ import { getCreditBalance } from "@/lib/credits";
 import { SendCreditsModal } from "@/components/SendCreditsModal";
 import { AchievementBadgeGrid } from "@/components/AchievementBadgeGrid";
 import { AchievementGallery } from "@/components/AchievementGallery";
+import { PathOfBecoming } from "@/components/becoming/PathOfBecoming";
+import { canUseMemberFeatures } from "@/lib/preview/guestAccess";
 import type { AchievementDisplayItem } from "@/components/achievement-types";
 import { getVerificationState } from "@/lib/verification/storage";
 import { getMedalInfo } from "@/lib/verification/medals";
@@ -1285,7 +1287,8 @@ const Profile = () => {
                 )}
               </TabsContent>
 
-              <TabsContent value="achievements" className="mt-8">
+              <TabsContent value="achievements" className="mt-8 space-y-6">
+                {isOwnProfile && currentUser && canUseMemberFeatures(currentUser) && <PathOfBecoming accountId={currentUser.id} />}
                 <AchievementGallery
                   achievements={orderedAchievements}
                   isLoading={achievementsLoading || verificationLoading}
