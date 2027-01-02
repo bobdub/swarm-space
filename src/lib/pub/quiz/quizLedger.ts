@@ -143,9 +143,10 @@ export function quizNights(ledger: Iterable<SwarmTransaction>): Map<number, Quiz
     if (week === null) continue;
     const night = nights.get(week) ?? emptyNight(week);
     if (paidOut) {
-      const winner = night.entrants.get(String(tx.meta?.winner));
+      const winner = tx.meta?.quiz === 'prize' ? night.entrants.get(String(tx.meta.winner)) : undefined;
       if (winner) winner.won += Number(tx.amount) || 0;
-      else if (tx.meta?.quiz === 'gift') night.given += Number(tx.amount) || 0;
+      // By its own word, never by who else it names, or the same gift could be paid again and again.
+      if (tx.meta?.quiz === 'gift') night.given += Number(tx.amount) || 0;
       continue;
     }
     if (!fits(night, tx)) continue;

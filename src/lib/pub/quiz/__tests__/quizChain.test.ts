@@ -143,6 +143,12 @@ describe('a quiz from the first coin to the payout', () => {
     expect((await getAll<{ title: string }>('notifications')).filter((n) => n.title === "You won Bob's Kitty")).toHaveLength(1);
   });
 
+  it('takes no fee from somebody who could not hand in afterwards', async () => {
+    expect(await accepts(await signed(ann, { to: ben.userId, amount: 98 }))).toBe(true);
+    await expect(P.enterQuiz()).rejects.toThrow('0.000001 more to hand in');
+    expect(chain.getPendingTransactions()).toEqual([]);
+  });
+
   it('lets one member choose the next topic; whoever comes second pays nothing', async () => {
     await P.chooseTopic('space');
     as(ben);
@@ -204,9 +210,11 @@ describe('what peers refuse', () => {
     expect(await accepts(await outOf(ben, ben.userId, share, { quiz: 'prize', winner: ann.userId }))).toBe(false);
     expect(await accepts(await outOf(ben, ben.userId, gift, L.giftMeta(1)))).toBe(false);
     expect(await accepts(await outOf(ben, POOL, gift, { quiz: 'gift' }))).toBe(false);
+    // A gift that names a winner is still the gift: paid once, and the winner is still owed.
+    expect(await accepts(await outOf(ben, POOL, gift, { ...L.giftMeta(1), winner: ann.userId }))).toBe(true);
+    expect(await accepts(await outOf(ben, POOL, gift, { ...L.giftMeta(1), winner: ann.userId }))).toBe(false);
     expect(await accepts(await prize(ann))).toBe(true);
     expect(await accepts(await prize(ann))).toBe(false);
-    expect(await accepts(await outOf(ben, POOL, gift, L.giftMeta(1)))).toBe(true);
     expect(await accepts(await outOf(ben, POOL, gift, L.giftMeta(1)))).toBe(false);
   });
 

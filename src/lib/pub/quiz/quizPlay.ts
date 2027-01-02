@@ -76,16 +76,16 @@ export const quizEntryProblem = (user: Parameters<typeof isGuestUser>[0], now = 
 export const topicProblem = (user: Parameters<typeof isGuestUser>[0], now = networkNow()): string | null =>
   memberProblem(user, 'choose the topic') ?? quizDoorsProblem(now) ?? offlineSpendProblem('choose the topic');
 
-/** Pay a signed amount into this quiz's kitty, once per account however many devices ask. */
-async function pay(userId: string, week: number, amount: number, onceId: string, meta: Record<string, unknown>): Promise<void> {
+/** Pay a signed amount into this quiz's kitty, once per account however many devices ask. `toCome` must be there too, for what has to follow. */
+async function pay(userId: string, week: number, amount: number, onceId: string, meta: Record<string, unknown>, toCome = 0): Promise<void> {
   await assertMayAct();
   const { swarmSpendProblem, transferSwarm } = await import('@/lib/blockchain/token');
   const { getSwarmChain } = await import('@/lib/blockchain/chain');
   const chain = getSwarmChain();
   await chain.whenReady();
   if (chain.hasTransaction(onceId)) return;
-  const short = await swarmSpendProblem(userId, amount, 'charged');
-  if (short) throw new Error(short);
+  const short = await swarmSpendProblem(userId, amount + toCome, 'charged');
+  if (short) throw new Error(toCome ? `Entering takes ${amount} SWARM, and ${toCome.toFixed(6)} more to hand in your answers. ${short}` : short);
   await transferSwarm({ from: userId, to: kittyAddress(week), amount, meta, onceId });
   if (typeof window !== 'undefined') window.dispatchEvent(new Event('blockchain-transaction'));
 }
@@ -101,7 +101,7 @@ export async function enterQuiz(): Promise<number> {
   entering = true;
   try {
     const week = quizWeekAt(networkNow());
-    await pay(user.id, week, QUIZ_FEE, entryId(week, user.id), { quiz: 'entry', week });
+    await pay(user.id, week, QUIZ_FEE, entryId(week, user.id), { quiz: 'entry', week }, SHEET_AMOUNT);
     return week;
   } finally {
     entering = false;
