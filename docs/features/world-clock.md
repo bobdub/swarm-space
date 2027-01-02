@@ -1,7 +1,8 @@
 # World clock and calendar
 
 Everyone in the world shares one time and date. Read them on the clock in the bar (back wall, east corner) or
-on The Raven's bridge (beside the door to the galley).
+on The Raven's bridge (beside the door to the galley). **Your local time**, the button under the clock in the bar,
+shows the time where you live, with the next moments of the Quantum Quiz.
 
 ## The calendar
 
@@ -48,4 +49,5 @@ the pictures (`src/components/brain/raven/ship/monthArt.ts`).
   stored or sent. Use it for anything that shows a time or date.
 - `src/components/brain/WorldClockFace.tsx`: the plate both places hang. It redraws one small canvas when the
   game minute has changed, and only while it is in the camera's view.
+- `src/components/brain/LocalTimeButton.tsx`: the button under the bar's clock. It reads the device's time zone and sends it nowhere.
 - A device whose clock is wrong and has not yet been corrected by the network shows the wrong time, as its sky does.

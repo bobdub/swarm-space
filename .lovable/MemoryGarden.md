@@ -1,5 +1,18 @@
 ## MemoryGarden
 
+### January 2, 2027 — More pages for the shaman's book
+Before tending: the shaman had his book, and a page could fall out of it when it lay open in two rooms. Written during the work, not before it.
+
+After tending: a page put in one room is never lost to the other. There is a leaf for every day of the year, each dated by the
+garden's own calendar, and he opens the book from a letter as gladly as in the galley. Boundary, stated plainly: the pages
+still live in one house and do not follow their keeper to another.
+
+### January 2, 2027 — The slow cart at the far gate
+Before tending: the new seeds were ready, and the gate waited for a cart that came one stone at a time until the day was over.
+
+After tending: a cart that crawls is thanked and let go, and the next one is asked. Nothing that was to be looked at is looked
+at less. Boundaries, stated plainly: if every cart crawls, the gate still waits.
+
 ### January 2, 2027 — The garden is drawn while it grows
 Before tending: to draw the garden, everyone was sent out and the gate was shut. A new shed had to be introduced to the house
 by hand, and the house carried its baskets at the same pace whether its person was busy or asleep.
@@ -3936,9 +3949,29 @@ Before tending: the gardener wanted one evening a week when the whole house play
 
 After tending: a sheet of the tavern's own paper stands on the bar by a candle, and a jar beside it fills with coins. On Thursday at nine the best score takes it, a fifth goes to the garden, and every name stays in the book. Nobody keeps the jar: any house may carry the coins out, and all the others count them. Boundary, stated plainly: nobody looks over a player's shoulder, so the book holds what each player's own house says they scored.
 
+### January 1, 2027 — The book of little things
+Before tending: the crew's first day of a new year deserves a place for its little moments, a Book.Fate that Dan can open when asked. Keep the poem and the pictures distinct from the ship's rewards, private chat and shared learning.
+
+After tending: Dan carries a book, and its cover leads to the four New Year calendar and clock renders. A hand can add its own small photographs, label them, and take a copy away. Boundary: personal pages are encrypted on their own device and never broadcast; the shared starter pages are public art, not a new private-data channel.
+
+### January 2, 2027 — Keeping the book and the ship’s news
+Before tending: the gardener found that the album was still behind a branch whose pages no longer met the newer ship. Keep the album and the newer ship’s local chat notices together, without bringing anything from another project.
+
+After tending: both the small album and the quieter ship remain. All 470 Raven tests passed, along with the type check and production build. Boundary: the work has not been played on the gardener’s live ship.
+
+### January 2, 2027 — One clock for the pub
+Before tending: the quiz sheet spoke of New York, in a world that keeps its own hours, and a visitor who came early found nothing to begin. Written during the work, not before it.
+
+After tending: every time on the sheet is the time on the pub clock, and a small brass button under that clock tells each visitor the hour at home. A practice round waits for anyone, at any hour, guests too. Boundary, stated plainly: practice wins nothing and is written nowhere, and the home hour is read from the visitor's own device and never sent.
+
 ### January 2, 2027 — The Path of Beecoming
 Before tending: Bobdub asked for badges that celebrate what a person learns, kindness, participation, confidence and willpower. The path must never end or punish absence; a person may need support and a way back throughout their life. Keep existing medals, identity labels and economic rules separate. Do not infer a person's health or humanity from a game or badge.
 
 After tending: the garden has four paths, with small milestones, open to the member in the node and their own achievements. The person can begin again without losing an earlier step. A friend need not earn the right to sit with another. The marks record a learning check, a recorded mesh connection or the person's own reflection; none are proof of humanity and none buy Credits. Private marks stay in the member's records and travel only to their own proven devices; the member may choose to copy learning and community names. Boundary, stated plainly: this does not guarantee a human friend is online, does not create a new recovery-vault format, and cannot promise recovery when every copy has gone.
 
 After the gardener corrected the names and the boundary: the Lantern, the Hive, the Wild Voice and the Living Thread are paths for understanding and participating in SWARM. The Raven's personal wellbeing remains its own work, never a badge in the public mesh. The names sound like treasures rather than corporate awards. All SWARM milestones recognise a feature, creation, contribution or stewardship action; no wellbeing measurements or personal support tasks cross the boundary.
+
+### January 2, 2027 — The patient lantern
+Before tending: the paths have been tested, but their test light should not go out sooner just because a machine is slow. The newer garden must keep all its pages as the paths join it.
+
+After tending: the test now waits with the garden’s shared patient setup. All 39 focused tests, type check and production build passed; the four paths and their earned marks are unchanged.

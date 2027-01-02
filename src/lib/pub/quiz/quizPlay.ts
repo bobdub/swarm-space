@@ -11,6 +11,7 @@ import { networkNow } from '@/lib/time/networkClock';
 import { offlineSpendProblem } from '@/lib/world/playMode';
 import { isQuestionId } from './quizDraw';
 import { entryId, freeId, kittyAddress, KITTY, QUIZ_FEE, QUIZ_LENGTH, quizNights, SHEET_AMOUNT, sheetId, TOPIC_FEE, topicId, type QuizSubject } from './quizLedger';
+import { worldTime } from './quizWords';
 import { HAND_IN_MS, LAST_ENTRY_MS, quizCloses, quizOpens, quizWeekAt } from './quizTime';
 
 export const ANSWER_MS = 20_000;
@@ -45,6 +46,16 @@ function save(week: number, userId: string, p: QuizProgress): QuizProgress {
   return p;
 }
 
+/**
+ * Practice: free, at any time, for guests too. It wins nothing and goes on no
+ * record. It is kept as a quiz with a number no real one has, and is never
+ * handed in.
+ */
+export const PRACTICE = 0;
+export function startPractice(userId: string, paper: string[]): QuizProgress {
+  return save(PRACTICE, userId, { marks: '', askedAt: networkNow(), paper });
+}
+
 /** Show the next question, of the `paper` drawn for the player: its clock starts. */
 export function askNext(week: number, userId: string, paper: string[], now = networkNow()): QuizProgress {
   const p = readProgress(week, userId, now);
@@ -61,7 +72,7 @@ export function answer(week: number, userId: string, choice: number, now = netwo
 export function quizDoorsProblem(now = networkNow()): string | null {
   const week = quizWeekAt(now);
   if (now < quizOpens(week)) return 'The first Quantum Quiz has not opened yet.';
-  if (now > quizCloses(week) - LAST_ENTRY_MS) return 'Entries are closed for tonight. The next quiz opens at 9 pm, New York time.';
+  if (now > quizCloses(week) - LAST_ENTRY_MS) return `Entries are closed. The next quiz opens at ${worldTime(quizCloses(week))}.`;
   return null;
 }
 

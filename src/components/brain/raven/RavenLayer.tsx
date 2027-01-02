@@ -30,6 +30,8 @@ import { PilotControls } from './ship/PilotControls';
 import { TavernDoorAshore } from './ship/TavernDoorAshore';
 import { CrewCard, PostPanel, ReturnCard, SleepPanel, StrandedCard, useCrewWatch } from './ship/CrewHud';
 import { ShipDayCard } from './ship/ShipDayCard';
+import { BookFateDialog } from './ship/BookFateDialog';
+import { BookFate } from '@/lib/raven/ship/bookFate';
 import { ShipLogPanel } from './ship/ShipLogPanel';
 import { useSurvival } from './ship/useSurvival';
 import { cabinScene } from '@/lib/raven/boarding';
@@ -71,6 +73,9 @@ export interface RavenHost {
   /** The Credits their day aboard has paid. */
   purse: Purse;
   logOpen: boolean;
+  album: BookFate;
+  bookOpen: boolean;
+  setBookOpen: (open: boolean) => void;
   openLog: () => void;
   closeLog: () => void;
   /** The bunk room's DWMW screen. */
@@ -115,6 +120,9 @@ export function useRavenHost(variant: BrainVariant, userId: string | null, guest
   }, [mind, chats, reset]);
   const log = useMemo(() => ({ ...voyageLog, reset: resetAll }), [voyageLog, resetAll]);
   const [logOpen, setLogOpen] = useState(false);
+  const album = useMemo(() => new BookFate(enabled && !guest ? userId : null), [enabled, guest, userId]);
+  const [bookOpen, setBookOpen] = useState(false);
+  useEffect(() => setBookOpen(false), [album]);
   const openLog = useCallback(() => setLogOpen(true), []);
   const closeLog = useCallback(() => setLogOpen(false), []);
   const [screen, setScreen] = useState<ScreenState>('off');
@@ -193,7 +201,7 @@ export function useRavenHost(variant: BrainVariant, userId: string | null, guest
     };
   }, [enabled, mind]);
 
-  return { enabled, log, mind, chats, day, purse, logOpen, openLog, closeLog, screen, setScreen, news, tell };
+  return { enabled, log, mind, chats, day, purse, logOpen, openLog, closeLog, screen, setScreen, news, tell, album, bookOpen, setBookOpen };
 }
 
 /** The Raven, once she is in the world. */
@@ -281,7 +289,8 @@ export function RavenWorld({ host, selfId, busy, toVillage }: { host: RavenHost;
           <RavenShip landed={landed} scene={scene} motion={prefs.motion} showering={work === 'shower'} screen={host.screen} onScreen={host.setScreen} />
           <ShipLife
             whereAmI={whereAmI} voyage={voyage} mind={host.mind} flight={raven} day={host.day} onWork={setWork} onHome={goHome}
-            logOpen={host.logOpen} onOpenLog={host.openLog} onCloseLog={host.closeLog} busy={busy || host.screen === 'max'}
+            logOpen={host.logOpen} onOpenLog={host.openLog} onCloseLog={host.closeLog} busy={busy || host.screen === 'max' || host.bookOpen}
+            onBook={() => host.setBookOpen(true)}
             onTavern={tavern} onNews={host.tell} screen={host.screen} setScreen={host.setScreen}
           />
           <Ropes raven={raven} />
@@ -301,6 +310,8 @@ export function RavenHud({ host, mobile, toVillage }: { host: RavenHost; mobile:
 function Hud({ raven, host, flying, mobile, toVillage }: { raven: RavenFlight; host: RavenHost; flying: boolean; mobile: boolean; toVillage: () => void }) {
   const outside = useOnRope();
   const seen = useCrewWatch(raven, host.tell);
+  const { bookOpen, setBookOpen } = host;
+  useEffect(() => { if (!seen.aboard && bookOpen) setBookOpen(false); }, [seen.aboard, bookOpen, setBookOpen]);
   useSurvival(raven, host.day, toVillage, host.tell);
   // One card open at a time; both start folded on a small screen.
   const [card, setCard] = useState<'day' | 'crew' | null>(() => (!mobile && window.innerHeight > 720 ? 'day' : null));
@@ -319,6 +330,7 @@ function Hud({ raven, host, flying, mobile, toVillage }: { raven: RavenFlight; h
       {post && !host.logOpen && <PostPanel raven={raven} post={post} underWay={seen.underWay} mobile={mobile} />}
       {bunk && <SleepPanel raven={raven} day={host.day} purse={host.purse} mobile={mobile} />}
       {seen.canReturn && <ReturnCard raven={raven} mobile={mobile} />}
+      {host.bookOpen && seen.aboard && <BookFateDialog key={host.log.owner ?? 'guest'} album={host.album} close={() => host.setBookOpen(false)} />}
       {seen.stranded && <StrandedCard world={seen.stranded} mobile={mobile} toVillage={toVillage} />}
     </>
   );
@@ -329,16 +341,17 @@ function Hud({ raven, host, flying, mobile, toVillage }: { raven: RavenFlight; h
  * (below it on a phone); the world carries on, and walking away closes it.
  */
 export function RavenLog({ host }: { host: RavenHost }) {
-  const { log, logOpen, closeLog } = host;
+  const { log, logOpen, closeLog, bookOpen, setBookOpen } = host;
   const raven = useRaven();
   useEffect(() => {
-    if (!logOpen) return;
+    // Esc closes the book first.
+    if (!logOpen || bookOpen) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') closeLog();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [logOpen, closeLog]);
+  }, [logOpen, bookOpen, closeLog]);
   if (!logOpen) return null;
   const message = statusMessage(log);
   return (
@@ -367,7 +380,7 @@ export function RavenLog({ host }: { host: RavenHost }) {
       {log.voyage && raven && (
         <ShipLogPanel
           raven={raven} day={host.day} mind={host.mind} chats={host.chats}
-          voyage={log.voyage} onAction={log.dispatch} onReset={log.reset} saved={log.status !== 'temporary'} guest={host.purse.guest}
+          voyage={log.voyage} onAction={log.dispatch} onReset={log.reset} onOpenBook={() => setBookOpen(true)} saved={log.status !== 'temporary'} guest={host.purse.guest}
         />
       )}
     </aside>

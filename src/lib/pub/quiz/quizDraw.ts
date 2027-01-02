@@ -6,7 +6,7 @@
  */
 import { hash01 } from '@/lib/brain/npc/npcIdentity';
 import { QUESTIONS, type QuizQuestion } from './questions';
-import { isSubject, paperOf, type QuizSubject } from './quizLedger';
+import { isSubject, paperOf, QUIZ_SUBJECTS, type QuizSubject } from './quizLedger';
 
 export interface AskedQuestion extends QuizQuestion {
   /** The order the answers are shown in: places in `answers`, where 0 is right. */
@@ -33,6 +33,17 @@ export function drawPaper(playerId: string, week: number, topicOf: (week: number
   return paperOf(week, topicOf(week)).map((subject) => {
     const { length } = QUESTIONS[subject];
     return `${subject}:${shuffled(length, `quiz:${playerId}:${subject}`)[take(subject) % length]}`;
+  });
+}
+
+/** Twenty questions for practice, one or two from every subject, and none of `keep`: those the player is paying to be asked. */
+export function practicePaper(keep: readonly string[]): string[] {
+  const used = new Set(keep);
+  return paperOf(1 + Math.floor(Math.random() * QUIZ_SUBJECTS.length)).map((subject) => {
+    const free = QUESTIONS[subject].map((_, i) => `${subject}:${i}`).filter((id) => !used.has(id));
+    const id = free[Math.floor(Math.random() * free.length)];
+    used.add(id);
+    return id;
   });
 }
 

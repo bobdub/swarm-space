@@ -1,7 +1,8 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { quizNights, type QuizNight } from '@/lib/pub/quiz/quizLedger';
-import { quizCloses } from '@/lib/pub/quiz/quizTime';
+import { quizCloses, quizOpens } from '@/lib/pub/quiz/quizTime';
+import { localTime, worldTime } from '@/lib/pub/quiz/quizWords';
 
 const m = vi.hoisted(() => ({
   now: 0, nights: new Map() as unknown, user: null as null | { id: string },
@@ -14,6 +15,7 @@ vi.mock('@/lib/pub/quiz/quizPlay', async (load) => ({
   ...await load<object>(), enterQuiz: m.enter, chooseTopic: m.choose, handIn: m.handIn, quizEntryProblem: () => null, topicProblem: () => null,
 }));
 const { default: QuizOverlay } = await import('../QuizOverlay');
+const { LocalTimeButton } = await import('@/components/brain/LocalTimeButton');
 
 const night = (over: Partial<QuizNight>): QuizNight => ({ week: 2, entrants: new Map(), kittyMicro: 0, given: 0, ...over });
 const show = () => render(<QuizOverlay onClose={() => {}} />);
@@ -31,7 +33,7 @@ afterEach(cleanup);
 describe('the quiz sheet', () => {
   it('takes the fee from the sheet itself', async () => {
     show();
-    expect(screen.getByText(/Thursday 14 January, 9 pm in New York/)).toBeTruthy();
+    expect(screen.getByText(`No. 2, won at ${worldTime(quizCloses(2))}`)).toBeTruthy();
     await act(async () => { fireEvent.click(wax(/Enter for 2 SWARM/)); });
     expect(m.enter).toHaveBeenCalledOnce();
   });
@@ -62,6 +64,35 @@ describe('the quiz sheet', () => {
     expect(screen.getByText('0 right out of 1')).toBeTruthy();
   });
 
+  it('always has a practice round to start, which enters nothing and hands nothing in', async () => {
+    m.now = quizOpens(1) - 1000;
+    m.user = null;
+    show();
+    expect(screen.getByText(worldTime(quizOpens(1)))).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Enter for/ })).toBeNull();
+    fireEvent.click(wax(/Start a practice round/));
+    for (let i = 0; i < 20; i++) {
+      if (i) fireEvent.click(wax(/Next question/));
+      expect(screen.getByText(new RegExp(`^Practice, question ${i + 1} of 20`))).toBeTruthy();
+      fireEvent.click(screen.getByText('a.'));
+    }
+    expect(screen.queryByText(/Handing your sheet/)).toBeNull();
+    fireEvent.click(wax(/Another practice round/));
+    expect(screen.getByText(/^Practice, question 1 of 20/)).toBeTruthy();
+    expect(m.enter).not.toHaveBeenCalled();
+    expect(m.handIn).not.toHaveBeenCalled();
+  });
+
+  it('never practises a question the player is about to be asked', async () => {
+    const { drawPaper, practicePaper } = await import('@/lib/pub/quiz/quizDraw');
+    const real = drawPaper('me', 2, () => 'mintme');
+    for (let i = 0; i < 50; i++) {
+      const paper = practicePaper(real);
+      expect(new Set(paper).size).toBe(20);
+      expect(paper.filter((id) => real.includes(id))).toEqual([]);
+    }
+  });
+
   it('sells the next topic, and shows who chose it', async () => {
     const { unmount } = show();
     fireEvent.click(screen.getByRole('tab', { name: 'Next topic' }));
@@ -86,5 +117,15 @@ describe('the quiz sheet', () => {
     expect(screen.getByText('Given to the swarm').nextSibling?.textContent).toBe('0.8 SWARM');
     expect(screen.getByRole('row', { name: /Dana \(you\) 16 16 1 3.2$/ })).toBeTruthy();
     expect(screen.getByRole('row', { name: /Aria 0 0 0 0$/ })).toBeTruthy();
+  });
+});
+
+describe('the button under the pub clock', () => {
+  it('tells your own time beside the time in Swarm Space', () => {
+    render(<LocalTimeButton />);
+    fireEvent.click(wax(/Your local time/));
+    expect(screen.getByText(localTime(m.now))).toBeTruthy();
+    expect(screen.getByText(`In Swarm Space it is ${worldTime(m.now)}.`)).toBeTruthy();
+    expect(screen.getByText(localTime(quizCloses(2)))).toBeTruthy();
   });
 });

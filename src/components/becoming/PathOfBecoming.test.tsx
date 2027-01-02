@@ -1,11 +1,10 @@
 import { IDBFactory } from 'fake-indexeddb';
-import { cleanup, configure, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, it, expect, vi } from 'vitest';
 import { closeBecoming, becomingOf } from '@/lib/becoming/store';
 import { PathOfBecoming } from './PathOfBecoming';
 
-configure({ asyncUtilTimeout: 2500 });
 vi.mock('@/lib/achievementsStore', () => ({ listUserAchievementProgress: async (id: string) => id === 'connected' ? [{achievementId: 'achv-mesh-runner', unlocked: true}] : id === 'creator' ? ['achv-first-transmission', 'achv-project-architect', 'achv-project-steward'].map(achievementId => ({ achievementId, unlocked: true })) : [] }));
 beforeEach(() => { closeBecoming(); vi.stubGlobal('indexedDB', new IDBFactory()); });
 afterEach(() => { cleanup(); closeBecoming(); vi.unstubAllGlobals(); });

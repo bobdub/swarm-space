@@ -2,11 +2,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from '@/types';
 import { networkNow } from '@/lib/time/networkClock';
-import { drawPaper, questionFor } from '@/lib/pub/quiz/quizDraw';
+import { drawPaper, practicePaper, questionFor } from '@/lib/pub/quiz/quizDraw';
 import { KITTY, QUIZ_FEE, QUIZ_LENGTH, scoreOf } from '@/lib/pub/quiz/quizLedger';
-import { ANSWER_MS, answer, askNext, enterQuiz, handIn, quizEntryProblem, readProgress, type QuizProgress } from '@/lib/pub/quiz/quizPlay';
-import { quizCloses, quizOpens, quizWeekAt } from '@/lib/pub/quiz/quizTime';
-import { cheer, onYourClock, SUBJECT_NAMES, swarm, verdict } from '@/lib/pub/quiz/quizWords';
+import { ANSWER_MS, answer, askNext, enterQuiz, handIn, PRACTICE, quizEntryProblem, readProgress, startPractice, type QuizProgress } from '@/lib/pub/quiz/quizPlay';
+import { LAST_ENTRY_MS, quizCloses, quizOpens, quizWeekAt } from '@/lib/pub/quiz/quizTime';
+import { cheer, SUBJECT_NAMES, swarm, verdict, worldTime } from '@/lib/pub/quiz/quizWords';
 import type { QuizBook } from '@/lib/pub/quiz/useQuiz';
 import { FOCUS, Note, WAX, WaxButton } from './stationery';
 
@@ -18,8 +18,16 @@ export function QuizSheet({ book, user }: { book: QuizBook; user: User | null })
   const topic = book.nights.get(week)?.topic;
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const me = user?.id ?? 'visitor';
+  /** Counts the practice rounds started here; 0 is none. */
+  const [practice, setPractice] = useState(0);
+  const practise = () => {
+    startPractice(me, practicePaper(drawPaper(me, week, (w) => book.nights.get(w)?.topic)));
+    setPractice((n) => n + 1);
+  };
 
-  if (user && mine) return <Round key={`${week}:${user.id}`} book={book} week={week} userId={user.id} marks={mine.marks} />;
+  if (practice) return <Round key={`practice:${practice}`} book={book} week={PRACTICE} userId={me} marks={null} onPractise={practise} onLeave={() => setPractice(0)} />;
+  if (user && mine) return <Round key={`${week}:${user.id}`} book={book} week={week} userId={user.id} marks={mine.marks} onPractise={practise} />;
 
   const opens = quizOpens(week);
   const notYet = book.now < opens;
@@ -33,28 +41,36 @@ export function QuizSheet({ book, user }: { book: QuizBook; user: User | null })
     <div className="text-[17px] leading-relaxed">
       <p className="text-center text-xl italic">Bring your curiosity. Somebody takes the kitty home!</p>
       <ul className="mx-auto mt-3 max-w-md list-disc space-y-1 pl-5">
-        <li>{QUIZ_LENGTH} questions, {ANSWER_MS / 1000} seconds each, at any time until 8:30 pm on the night.</li>
+        <li>{QUIZ_LENGTH} questions, {ANSWER_MS / 1000} seconds each, at any time until {worldTime(quizCloses(week) - LAST_ENTRY_MS)}.</li>
         <li>Entry is {swarm(QUIZ_FEE)}, and every coin goes into {KITTY}. The villagers play too.</li>
         <li>The best score wins it. Equal scores share it.</li>
         {topic && <li>This quiz asks most about <strong>{SUBJECT_NAMES[topic]}</strong>.</li>}
       </ul>
-      <p className="mt-3 text-center text-[15px]">It pays out {onYourClock(quizCloses(week))} on your clock.</p>
       <div className="mt-5 text-center">
         {notYet
-          ? <p className="font-bold">The first quiz opens {onYourClock(opens)}.</p>
+          ? <><p className="mb-3">You can enter from <strong>{worldTime(opens)}</strong>. Until then, warm up!</p><WaxButton onClick={practise}>Start a practice round</WaxButton></>
           : <WaxButton disabled={busy || !!problem} onClick={() => void enter()}>{busy ? 'Dropping it in…' : `Enter for ${swarm(QUIZ_FEE)}`}</WaxButton>}
       </div>
       {!notYet && (note ?? problem) && <Note>{note ?? problem}</Note>}
+      {!notYet && <Practise onClick={practise} />}
+      <p className="mt-2 text-center text-[15px] italic">Practice is free. It wins nothing and isn't written down.</p>
     </div>
   );
 }
 
-function Round({ book, week, userId, marks }: { book: QuizBook; week: number; userId: string; marks: string | null }) {
+const Practise = ({ onClick, children = 'Start a practice round' }: { onClick: () => void; children?: string }) => (
+  <p className="mt-3 text-center"><button type="button" onClick={onClick} className={`min-h-11 px-3 text-[17px] font-bold underline underline-offset-4 ${FOCUS}`}>{children}</button></p>
+);
+
+interface RoundProps { book: QuizBook; week: number; userId: string; marks: string | null; onPractise: () => void; /** Out of a practice round, back to the sheet. */ onLeave?: () => void }
+
+function Round({ book, week, userId, marks, onPractise, onLeave }: RoundProps) {
+  const practice = week === PRACTICE;
   const [progress, setProgress] = useState<QuizProgress>(() => readProgress(week, userId));
   const [now, setNow] = useState(networkNow);
   const [note, setNote] = useState<string | null>(null);
   const handing = useRef(false);
-  const fresh = useMemo(() => drawPaper(userId, week, (w) => book.nights.get(w)?.topic), [userId, week, book.nights]);
+  const fresh = useMemo(() => (week === PRACTICE ? [] : drawPaper(userId, week, (w) => book.nights.get(w)?.topic)), [userId, week, book.nights]);
   const paper = progress.paper ?? fresh;
   const done = progress.marks.length >= QUIZ_LENGTH;
   const open = progress.askedAt !== null;
@@ -74,7 +90,7 @@ function Round({ book, week, userId, marks }: { book: QuizBook; week: number; us
     setNote(null);
     try { await handIn(week); } catch (error) { setNote(messageOf(error)); } finally { handing.current = false; }
   }, [week]);
-  useEffect(() => { if (done && marks === null) void give(); }, [done, marks, give]);
+  useEffect(() => { if (done && marks === null && !practice) void give(); }, [done, marks, give, practice]);
 
   if (marks !== null || done) {
     const score = scoreOf(marks ?? progress.marks);
@@ -83,10 +99,11 @@ function Round({ book, week, userId, marks }: { book: QuizBook; week: number; us
         <p className="text-lg italic">Your score</p>
         <p className="text-6xl font-bold" style={{ color: WAX }}>{score}<span className="text-3xl"> / {QUIZ_LENGTH}</span></p>
         <p className="mt-2 text-lg">{verdict(score)}</p>
-        <p className="mt-2 text-[15px]" role="status">{marks !== null
-          ? `Handed in. ${KITTY} is shared out ${onYourClock(quizCloses(week))}, and your name goes on the record.`
+        {practice ? <><WaxButton className="mt-5" onClick={onPractise}>Another practice round</WaxButton><Practise onClick={onLeave!}>Back to the quiz</Practise></> : <><p className="mt-2 text-[15px]" role="status">{marks !== null
+          ? `Handed in. ${KITTY} is shared out at ${worldTime(quizCloses(week))}, and your name goes on the record.`
           : note ? '' : 'Handing your sheet to the quizmaster…'}</p>
         {note && marks === null && <><Note>{note}</Note><WaxButton className="mt-3" onClick={() => void give()}>Hand it in</WaxButton></>}
+        {marks !== null && <Practise onClick={onPractise} />}</>}
       </div>
     );
   }
@@ -121,7 +138,7 @@ function Round({ book, week, userId, marks }: { book: QuizBook; week: number; us
   return (
     <div>
       <div className="flex items-baseline justify-between text-[15px] italic">
-        <span>Question {n + 1} of {QUIZ_LENGTH}, {SUBJECT_NAMES[q.subject]}</span>
+        <span>{practice ? 'Practice, question' : 'Question'} {n + 1} of {QUIZ_LENGTH}, {SUBJECT_NAMES[q.subject]}</span>
         <span role="timer" className="text-lg font-bold not-italic tabular-nums" style={left < 6000 ? { color: WAX } : undefined}>{Math.ceil(left / 1000)} s</span>
       </div>
       <div aria-hidden className="mt-1 h-1.5 rounded-full bg-[#33200f]/15"><div className="h-full rounded-full" style={{ width: `${(left / ANSWER_MS) * 100}%`, background: WAX }} /></div>
