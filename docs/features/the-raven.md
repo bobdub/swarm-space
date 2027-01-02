@@ -66,6 +66,15 @@ bunk rooms is a gallery of the crew. The galley has Dan's Flower Song, the taver
 hangs over the chest on the bridge, and Bob over the washbasin. They are the same for everyone, are fetched only when you
 come within about 30 m of her, and dim with the lamps when her power is gone.
 
+## Dan's book.fate
+
+Dan stands in the galley with a red book in his hand. Walk up to him and hold **Read book.fate** (Q) to open it, or press
+**Open book.fate** in his chat in the ship log. It is a picture book of bobdub's special syncs: a cover, then one picture a page with its
+caption and date. Turn pages with the buttons, the arrow keys or the slider; Esc or **Close the book** brings you back.
+
+Its pages are listed in `src/lib/raven/ship/bookOfFate.ts`. They ship with the app, so everyone can see them: a picture goes in only once
+bobdub has said so. Until then the cover says the pages are blank.
+
 ## The DWMW screen
 
 On the forward wall of the starboard bunk room, across from the star chart, a screen plays Dude, Where's My Wallet?:

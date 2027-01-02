@@ -2,7 +2,7 @@
  * ShipLife — what you can do aboard: walk up to someone and talk, up to the
  * bridge's log stand and read it, take the pilot's controls, share food for
  * the stew pot, do one of the day's tasks at its station (`shipDay.ts`), lie
- * down in a bunk, drop the anchor, or press the button by the back door: home to the village or, in
+ * down in a bunk, read Dan's book.fate, drop the anchor, or press the button by the back door: home to the village or, in
  * space, outside on a rope (`Ropes.tsx`). The words hang in the air beside whoever
  * is speaking; walk away and they stop. Nothing here takes the controls.
  * Everything is press-and-hold, with the same ring as building, so a stray key
@@ -128,7 +128,7 @@ const LOG_LEAVE_M = 4.5;
 const SCREEN_ROOM = roomAt(EPISODE_SCREEN.x, EPISODE_SCREEN.z);
 /** How long (s) to hold before they speak, and how fast the ring empties when you let go. */
 const HOLD_S = 0.6;
-const SHOO_S = 0.8;
+const SECOND_S = 0.8;
 const RELEASE_RATE = 2;
 /** Walking off within this long (ms) of a remark tells them it did not interest you. */
 const WALKED_OFF_MS = 1500;
@@ -151,6 +151,8 @@ export interface ShipLifeProps {
   mind: CrewMind;
   logOpen: boolean;
   onOpenLog: () => void;
+  /** Dan opens book.fate for you. */
+  onOpenBook: () => void;
   onCloseLog: () => void;
   /** Go through the door to the tavern. */
   onTavern: () => void;
@@ -169,7 +171,7 @@ export interface ShipLifeProps {
   busy: boolean;
 }
 
-export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLog, onTavern, onNews, screen, setScreen, flight, day, onWork, onHome, busy }: ShipLifeProps) {
+export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onOpenBook, onCloseLog, onTavern, onNews, screen, setScreen, flight, day, onWork, onHome, busy }: ShipLifeProps) {
   const [near, setNear] = useState<Spot | null>(null);
   const [said, setSaid] = useState<Line[] | null>(null);
   const [meal, setMeal] = useState<string | null>(null);
@@ -191,8 +193,8 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
   const [progress, setProgress] = useState(0);
   /** `spent` once a hold has done its work, until you let go. */
   const hold = useRef({ down: false, spent: false, value: 0 });
-  /** Whether what is held is the shooing of the cat, not the talking to her. */
-  const [shooing, setShooing] = useState(false);
+  /** Whether what is held is the second thing (Q): shooing Bob or reading Dan's book, not talking to them. */
+  const [second, setSecond] = useState(false);
   const remark = useRef<(Remark & { who: AboardCrewId; at: number }) | null>(null);
   const group = useRef<THREE.Group>(null);
   const { look, turn } = useMemo(() => ({ look: new THREE.Vector3(), turn: new THREE.Quaternion() }), []);
@@ -225,6 +227,8 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
     const to = me && flight.cat.shoo(me.x, me.z, getEarthPoseTime());
     if (to) onNews(`Bob gets up and heads for ${to.name}.`);
   }, [whereAmI, flight, onNews]);
+  /** What Q does here. */
+  const other = near?.id === 'bob' ? shoo : near?.id === 'dan' ? onOpenBook : null;
 
   const station = !near ? null
     : isStation(near.id) ? stationOffer(near.id, today, underWay, taken, part, bowls, mates, calendar, inSpace, aloft, anchored)
@@ -243,8 +247,8 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
     if (screen !== 'off' && room !== SCREEN_ROOM) setScreen('off');
     // Which way you are looking, in the ship frame.
     if (group.current) camera.getWorldDirection(look).applyQuaternion(group.current.getWorldQuaternion(turn).invert());
-    const other = flight.flownByOther();
-    if (other !== taken) setTaken(other);
+    const flown = flight.flownByOther();
+    if (flown !== taken) setTaken(flown);
     const company = inCompany();
     if (company !== mates) setMates(company);
     const page = flight.calendar.today(getEarthPoseTime());
@@ -289,25 +293,25 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
       hold.current.spent = hold.current.down;
     }
     const h = hold.current;
-    const takes = !near ? HOLD_S : shooing ? SHOO_S : isStation(near.id) ? STATION_S[near.id] : isPost(near.id) || isBunk(near.id) ? POST_S : HOLD_S;
-    const held = !!best && best.id === near?.id && (shooing ? near.id === 'bob' : ready) && h.down && !h.spent;
+    const takes = !near ? HOLD_S : second ? SECOND_S : isStation(near.id) ? STATION_S[near.id] : isPost(near.id) || isBunk(near.id) ? POST_S : HOLD_S;
+    const held = !!best && best.id === near?.id && (second ? !!other : ready) && h.down && !h.spent;
     const now = held && near && isStation(near.id) ? near.id : null;
     if (now !== working.current) onWork(working.current = now);
     if (held) {
       h.value = Math.min(1, h.value + Math.min(delta, 0.05) / takes);
       if (h.value === 1) {
         h.spent = true;
-        if (shooing) shoo();
+        if (second) other?.();
         else act();
       }
     } else if (h.value > 0) h.value = Math.max(0, h.value - (Math.min(delta, 0.05) / takes) * RELEASE_RATE);
     if (h.value !== progress) setProgress(h.value);
   });
 
-  const press = (cat = false) => {
-    setShooing((was) => {
-      if (was !== cat) hold.current.value = 0;
-      return cat;
+  const press = (q = false) => {
+    setSecond((was) => {
+      if (was !== q) hold.current.value = 0;
+      return q;
     });
     hold.current.down = true;
     hold.current.spent = false;
@@ -321,12 +325,12 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
     hold.current.down = false;
     hold.current.spent = false;
   }, []);
-  const holdBind = (cat = false) => ({
+  const holdBind = (q = false) => ({
     onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
       e.stopPropagation();
       try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* not capturable */ }
       finger.current = e.pointerId;
-      press(cat);
+      press(q);
     },
     onPointerUp: lift,
     onPointerCancel: lift,
@@ -378,7 +382,7 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
               text={label.replace(/^Hold (to |for )/, '').replace(/^./, (c) => c.toUpperCase())}
               title={`${label} (E)`}
               hold={holdBind()}
-              progress={shooing ? 0 : progress}
+              progress={second ? 0 : progress}
               onKeyboard={act}
             />}
             {near.id === 'bob' && <GameAction
@@ -388,8 +392,18 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
               title="Hold to shoo her off (Q)"
               order={-1}
               hold={holdBind(true)}
-              progress={shooing ? progress : 0}
+              progress={second ? progress : 0}
               onKeyboard={shoo}
+            />}
+            {near.id === 'dan' && <GameAction
+              testId="raven-book"
+              label="Hold to read book.fate"
+              text="Read book.fate"
+              title="Hold to read book.fate (Q)"
+              order={-1}
+              hold={holdBind(true)}
+              progress={second ? progress : 0}
+              onKeyboard={onOpenBook}
             />}
           </div>
         </Html>

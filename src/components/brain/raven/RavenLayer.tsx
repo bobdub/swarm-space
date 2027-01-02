@@ -22,6 +22,7 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { toast } from 'sonner';
 import type { BrainChatLine } from '@/components/brain/BrainChatPanel';
+import { BookOfFate } from './ship/BookOfFate';
 import type { ScreenState } from './ship/EpisodeFilm';
 import { RavenShip } from './ship/RavenShip';
 import { ShipLife } from './ship/ShipLife';
@@ -73,6 +74,9 @@ export interface RavenHost {
   logOpen: boolean;
   openLog: () => void;
   closeLog: () => void;
+  /** Dan's book.fate lies open over the window. */
+  bookOpen: boolean;
+  setBookOpen: (open: boolean) => void;
   /** The bunk room's DWMW screen. */
   screen: ScreenState;
   setScreen: (screen: ScreenState) => void;
@@ -117,6 +121,7 @@ export function useRavenHost(variant: BrainVariant, userId: string | null, guest
   const [logOpen, setLogOpen] = useState(false);
   const openLog = useCallback(() => setLogOpen(true), []);
   const closeLog = useCallback(() => setLogOpen(false), []);
+  const [bookOpen, setBookOpen] = useState(false);
   const [screen, setScreen] = useState<ScreenState>('off');
   const [news, setNews] = useState<BrainChatLine[]>([]);
   const tell = useCallback((text: string) => {
@@ -193,7 +198,7 @@ export function useRavenHost(variant: BrainVariant, userId: string | null, guest
     };
   }, [enabled, mind]);
 
-  return { enabled, log, mind, chats, day, purse, logOpen, openLog, closeLog, screen, setScreen, news, tell };
+  return { enabled, log, mind, chats, day, purse, logOpen, openLog, closeLog, bookOpen, setBookOpen, screen, setScreen, news, tell };
 }
 
 /** The Raven, once she is in the world. */
@@ -281,7 +286,7 @@ export function RavenWorld({ host, selfId, busy, toVillage }: { host: RavenHost;
           <RavenShip landed={landed} scene={scene} motion={prefs.motion} showering={work === 'shower'} screen={host.screen} onScreen={host.setScreen} />
           <ShipLife
             whereAmI={whereAmI} voyage={voyage} mind={host.mind} flight={raven} day={host.day} onWork={setWork} onHome={goHome}
-            logOpen={host.logOpen} onOpenLog={host.openLog} onCloseLog={host.closeLog} busy={busy || host.screen === 'max'}
+            logOpen={host.logOpen} onOpenLog={host.openLog} onCloseLog={host.closeLog} onOpenBook={() => host.setBookOpen(true)} busy={busy || host.bookOpen || host.screen === 'max'}
             onTavern={tavern} onNews={host.tell} screen={host.screen} setScreen={host.setScreen}
           />
           <Ropes raven={raven} />
@@ -327,19 +332,22 @@ function Hud({ raven, host, flying, mobile, toVillage }: { raven: RavenFlight; h
 /**
  * The ship log, opened from its stand on the bridge. It sits beside the view
  * (below it on a phone); the world carries on, and walking away closes it.
+ * Dan's book.fate opens from his chat here as well as from Dan himself.
  */
 export function RavenLog({ host }: { host: RavenHost }) {
-  const { log, logOpen, closeLog } = host;
+  const { log, logOpen, closeLog, bookOpen, setBookOpen } = host;
   const raven = useRaven();
   useEffect(() => {
-    if (!logOpen) return;
+    // Esc closes the book first.
+    if (!logOpen || bookOpen) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') closeLog();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [logOpen, closeLog]);
-  if (!logOpen) return null;
+  }, [logOpen, bookOpen, closeLog]);
+  const book = bookOpen && <BookOfFate onClose={() => setBookOpen(false)} />;
+  if (!logOpen) return book || null;
   const message = statusMessage(log);
   return (
     <aside
@@ -367,9 +375,10 @@ export function RavenLog({ host }: { host: RavenHost }) {
       {log.voyage && raven && (
         <ShipLogPanel
           raven={raven} day={host.day} mind={host.mind} chats={host.chats}
-          voyage={log.voyage} onAction={log.dispatch} onReset={log.reset} saved={log.status !== 'temporary'} guest={host.purse.guest}
+          voyage={log.voyage} onAction={log.dispatch} onReset={log.reset} onOpenBook={() => setBookOpen(true)} saved={log.status !== 'temporary'} guest={host.purse.guest}
         />
       )}
+      {book}
     </aside>
   );
 }

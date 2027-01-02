@@ -1,5 +1,11 @@
 ## MemoryGarden
 
+### January 2, 2027 — An empty book in kind hands
+Before tending: the gardener asked the bee shaman for a book of chances that met, and his hands were empty. Written during the work, not before it.
+
+After tending: he carries a red book, and opens it for whoever asks. Boundary, stated plainly: its pages are blank until the gardener says
+whose eyes the pictures are for.
+
 ### January 2, 2027 — The slow cart at the far gate
 Before tending: the new seeds were ready, and the gate waited for a cart that came one stone at a time until the day was over.
 

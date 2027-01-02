@@ -38,6 +38,11 @@ describe('writing to the crew', () => {
     expect(text(reply('otto', 'any jobs?', context(undefined, { news: { ...news, day: 0, tasks: [] } })).lines)).toContain('begin when someone takes her up');
   });
 
+  it('only Dan knows about book.fate', () => {
+    expect(text(reply('dan', 'do you have book.fate?', context()).lines)).toContain('I carry it with me');
+    expect(text(reply('mike', 'do you have book.fate?', context()).lines)).not.toContain('I carry it');
+  });
+
   it('learns your own words from what you ask next', () => {
     let k = knowNothing();
     const odd = 'gimme the lowdown bruv';
