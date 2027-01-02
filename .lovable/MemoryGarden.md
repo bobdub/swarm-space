@@ -3941,3 +3941,13 @@ After tending: a Lord with a silver flask and a Captain with a peacock's eye in 
 Before tending: the gardener wanted one evening a week when the whole house plays together, neighbours and villagers alike, and the pot goes to whoever knew the most. Written during the work, not before it.
 
 After tending: a sheet of the tavern's own paper stands on the bar by a candle, and a jar beside it fills with coins. On Thursday at nine the best score takes it, a fifth goes to the garden, and every name stays in the book. Nobody keeps the jar: any house may carry the coins out, and all the others count them. Boundary, stated plainly: nobody looks over a player's shoulder, so the book holds what each player's own house says they scored.
+
+### January 1, 2027 — The book of little things
+Before tending: the crew's first day of a new year deserves a place for its little moments, a Book.Fate that Dan can open when asked. Keep the poem and the pictures distinct from the ship's rewards, private chat and shared learning.
+
+After tending: Dan carries a book, and its cover leads to the four New Year calendar and clock renders. A hand can add its own small photographs, label them, and take a copy away. Boundary: personal pages are encrypted on their own device and never broadcast; the shared starter pages are public art, not a new private-data channel.
+
+### January 2, 2027 — Keeping the book and the ship’s news
+Before tending: the gardener found that the album was still behind a branch whose pages no longer met the newer ship. Keep the album and the newer ship’s local chat notices together, without bringing anything from another project.
+
+After tending: both the small album and the quieter ship remain. All 470 Raven tests passed, along with the type check and production build. Boundary: the work has not been played on the gardener’s live ship.

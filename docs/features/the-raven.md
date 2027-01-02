@@ -360,6 +360,16 @@ The ticks pass between people who are aboard together and are kept on each devic
 have different ticks. If two people check at the same moment the earlier one counts. The reward comes about six
 seconds later, once that is settled.
 
+## Book.Fate
+Dan (the fictional crewmember known as SatoriD, not the real person's account) holds a little illustrated album.
+Approach Dan and choose **Book.Fate** as a separate action from talking. Turn the pages, or add a JPEG, PNG or WebP
+screenshot with a caption. Images are resized and redrawn before saving, and you must choose Keep photo.
+The inscription and any starter pages are supplied with the app. Each member's added photos are encrypted in their
+own browser's Raven saves, not in the crew's presence, not in Infinity's learning, and not synced to another device.
+Guests keep them only for the visit. Download an individual photo to share it yourself. The album does not post or
+send anything on your behalf, and adds no rewards. Removing a photo needs a second confirmation. Resetting the
+voyage does not erase your album.
+
 ## Good to know
 
 - **Where:** the public village (`/brain`) only, not project hubs or live-chat rooms.
