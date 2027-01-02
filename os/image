@@ -1,7 +1,7 @@
-# A full SwarmOS image is built and published from main only when the number below was raised.
+# A full SwarmOS image (ISO) is built and published from main only when the number below was raised.
 #
-# Leave it alone. Menus, set-up, Settings, tools and services reach people as a small update through the Update Manager
-# (os/apps/system). Raise it only when a change can't: another Ubuntu package (os/packages.txt), the kernel or drivers, or
-# what runs before the system is there (data.sh, casper.conf, the initramfs hook, the start menu in build.sh). Then say
-# why to bobdub, who asked for this rule on 1 January 2027.
+# Raise it only when bobdub has said that a new image is to be made (bobdub's rule of 2 January 2027). Menus, set-up, Settings,
+# tools and services reach people as a small update through the Update Manager (os/apps/system). What can't is another Ubuntu
+# package (os/packages.txt), the kernel or drivers, or what runs before the system is there (data.sh, casper.conf, the initramfs
+# hook, the start menu in build.sh): that waits, and bobdub is told what waits and why.
 1

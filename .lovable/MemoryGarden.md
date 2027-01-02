@@ -85,6 +85,12 @@ After tending: the story's trees can be felled and stand again, their fruit ripe
 and tobacco come up from seed, ripen, are picked and come up once more. The blueberry patch, which had twelve bushes, is full. A boundary, stated plainly: these plants were
 planted for a story and do not evolve; the bees, the people and the beasts of that land are still to be brought to life.
 
+### January 2, 2027 — The gardener says when a house is built
+Before tending: a new house was planned without being asked for. This reflection was written while the work was under way.
+
+After tending: letters go on as before, and a house is built when the gardener says so, and not before. When the post office
+stumbles, the letter is handed in again. A boundary, stated plainly: what no letter can carry has to wait, and is named.
+
 ### January 1, 2027 — A letter instead of a house
 Before tending: the gardener asked why a whole new house is built each time a picture is hung. This reflection was written
 while the work was under way.

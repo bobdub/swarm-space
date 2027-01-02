@@ -5,8 +5,8 @@ name: SwarmOS
 # The job "update" gives the published SwarmOS that update and looks at all of it
 # (os/test/update.sh).
 #
-# The bootable image is built only when it has to be. On main: when the number in os/image
-# was raised. In a pull request: also when it changes something that only an image can carry
+# The bootable image is built only when bobdub asked for one. On main: when the number in os/image
+# was raised. In a pull request, only to try it: when it changes something that only an image can carry
 # (the job "what"), to try it, which publishes nothing. By hand: always, so do that only
 # when bobdub said yes. It is started as a USB stick with BIOS and with UEFI and Secure
 # Boot, updates itself and is installed on a disk (os/test/boot.sh), and is kept with the
@@ -237,6 +237,16 @@ jobs:
           shopt -s nullglob
           for picture in os/dist/test/*.ppm; do convert "$picture" "${picture%.ppm}.png"; done
 
+      # As in swarmos-arm64.yml: `base64 -d` turns the lines of one picture back into its PNG.
+      - name: Write the picture of a start that got stuck into the log
+        if: failure()
+        run: |
+          shopt -s nullglob
+          for picture in os/dist/test/*-stuck.png; do
+            convert "$picture" -colors 16 -strip /tmp/picture.png
+            base64 -w 4000 /tmp/picture.png | sed "s/^/picture $(basename "$picture" .png) /"
+          done
+
       - name: Write the pictures of the first start into the log
         if: always() && inputs.show
         run: |
@@ -371,6 +381,7 @@ jobs:
           sparse-checkout: |
             os/release.sh
             os/apps/release.sh
+            scripts/app-publish.mjs
             scripts/app-release.mjs
             scripts/app-sign.sh
           sparse-checkout-cone-mode: false
@@ -502,9 +513,8 @@ jobs:
           else
             gh release create swarmos --title "SwarmOS" --notes-file notes.md --latest=false
           fi
-          gh release upload swarmos --clobber files/SwarmOS-*.iso*
-          # Last, so that no SwarmOS reads a list whose parts are not there yet.
-          gh release upload swarmos --clobber files/swarmos.json
+          # The list goes last, so that no SwarmOS reads one whose parts are not there yet.
+          node scripts/app-publish.mjs swarmos files/SwarmOS-*.iso* files/swarmos.json
           # bobdub asked for this: only the newest image is on the release, as one file. Every older one goes, and so
           # do the parts of an image from when it was too large for one. A SwarmOS that was fetching one asks again
           # and gets this one. The image for ARM computers stays: it is swarmos-arm64.yml's to replace.
@@ -514,9 +524,8 @@ jobs:
 
       - name: Put the packages on the release
         run: |
-          gh release upload swarmos --clobber files/SwarmOS.deb files/SwarmOS.rpm files/SwarmOS-arm64.rpm files/SHA256SUMS.txt
-          # Last, so that no swarm-get reads a list whose packages are not there yet.
-          gh release upload swarmos --clobber files/swarmos-app.json
+          # The list goes last, so that no swarm-get reads one whose packages are not there yet.
+          node scripts/app-publish.mjs swarmos files/SwarmOS.deb files/SwarmOS.rpm files/SwarmOS-arm64.rpm files/SHA256SUMS.txt files/swarmos-app.json
 
       # The apps have a release of their own, where the Update Manager and "sudo swarm-get upgrade" ask for them.
       - name: Create or update the release of the apps
@@ -531,6 +540,5 @@ jobs:
           else
             gh release create swarm-apps --title "SwarmOS apps" --notes-file apps-notes.md --latest=false
           fi
-          gh release upload swarm-apps --clobber apps/*.deb
-          # Last, so that no SwarmOS reads a list whose files are not there yet.
-          gh release upload swarm-apps --clobber apps/swarm-apps.json
+          # The list goes last, so that no SwarmOS reads one whose files are not there yet.
+          node scripts/app-publish.mjs swarm-apps apps/*.deb apps/swarm-apps.json
