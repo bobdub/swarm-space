@@ -25,7 +25,7 @@ on:
     paths:
       - 'os/**'
       - '!os/windows/**' # swarmos-windows.yml
-      - '!os/node/**' # pr-checks.yml, and in no package yet
+      - '!os/node/**' # pr-checks.yml. People get it with a higher number in os/apps/node/version
       - '.github/workflows/swarmos.yml'
   push:
     branches: [main]
@@ -75,6 +75,7 @@ jobs:
 
   update:
     name: Update the published SwarmOS
+    needs: engine
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -97,9 +98,17 @@ jobs:
           python3 os/test/signaling_test.py
           python3 os/test/place_test.py
           python3 os/test/backup_test.py
+          python3 os/test/node_test.py
           wait $manifold
 
+      - uses: actions/download-artifact@v4
+        with:
+          name: Swarm-Node
+          path: os/dist/engine
+
       - name: Update it, and start it
+        env:
+          SWARM_ENGINE: os/dist/engine
         run: |
           sudo chmod 666 /dev/kvm
           bash os/test/update.sh os/dist/test
@@ -109,6 +118,15 @@ jobs:
         run: |
           shopt -s nullglob
           for picture in os/dist/test/*.ppm; do convert "$picture" "${picture%.ppm}.png"; done
+
+      - name: Write the pictures of a move that failed into the log
+        if: failure()
+        run: |
+          shopt -s nullglob
+          for picture in os/dist/test/mov*.png; do
+            convert "$picture" -resize 50% -quality 60 /tmp/picture.jpg
+            base64 -w 4000 /tmp/picture.jpg | sed "s/^/picture $(basename "$picture" .png) /"
+          done
 
       - name: Keep the pictures and logs
         if: always()
@@ -120,11 +138,12 @@ jobs:
             os/dist/test/*.log
           if-no-files-found: ignore
 
-      # Our apps that reach a SwarmOS in use with no new image: its own desktop, and the Personal Server.
+      # Our apps that reach a SwarmOS in use with no new image: its own desktop, the Personal Server, and the engine for SWARM.
       - name: Build the apps
         run: |
           bash os/apps/system/build.sh os/dist/apps
           bash os/apps/personal-server/build.sh os/dist/apps
+          cp os/dist/engine/Swarm-Node* os/dist/apps/
           [ "$(dpkg-deb -f os/dist/apps/Swarm-System.deb Package)" = swarm-system ]
           [ "$(dpkg-deb -f os/dist/apps/Swarm-Personal-Server.deb Package)" = swarm-personal-server ]
           ls -l os/dist/apps
@@ -134,6 +153,42 @@ jobs:
         with:
           name: Swarm-Apps
           path: os/dist/apps
+          retention-days: 14
+
+  # SwarmOS's own engine for SWARM, with its page (os/apps/node).
+  engine:
+    name: Build SWARM for SwarmOS
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+
+      - name: Install (frozen bun.lock)
+        run: bash scripts/ci-bun-install.sh
+
+      - name: Install the engine's own packages
+        working-directory: os/node
+        run: npm ci --no-audit --no-fund
+
+      - name: Build it for both processors
+        run: bash os/apps/node/build.sh os/dist/engine
+
+      - name: Try it
+        run: sudo bash os/apps/node/test.sh os/dist/engine/Swarm-Node.deb
+
+      - name: Keep it
+        uses: actions/upload-artifact@v4
+        with:
+          name: Swarm-Node
+          path: os/dist/engine
           retention-days: 14
 
   image:

@@ -83,6 +83,8 @@ async function bring(url: string, root: HTMLElement): Promise<void> {
 async function start(): Promise<void> {
   const root = document.getElementById('root')!;
   root.textContent = 'SwarmOS is starting SWARM…';
+  // SWARM's own colors come with the rest of it. Until then this is the only text on a dark page.
+  root.style.color = '#f3f1fa';
   const { url: at, moving } = await address();
   if (moving) return bring(at, root);
   const put = (name: string, value: unknown) => Object.defineProperty(window, name, { value, configurable: true });
@@ -99,6 +101,7 @@ async function start(): Promise<void> {
   // The node was stopped, or a new version takes its place. Nothing here can be stored until it is back, and then as a new page.
   storage.onEnd(() => { void address().then(() => location.reload()); });
   root.textContent = '';
+  root.style.color = '';
   await import('./main');
 }
 

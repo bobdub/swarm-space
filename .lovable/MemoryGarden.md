@@ -1,5 +1,13 @@
 ## MemoryGarden
 
+### January 1, 2027 — The offer at the door
+Before tending: the house in the ground stood ready, and nobody had been told that it was theirs. This reflection was
+written while the work was under way.
+
+After tending: the garden asks once whether its person wants to move in, and takes no silence for a yes. A copy is laid
+aside before the first thing is lifted, and the old room keeps what it had. Whoever comes new lives in the ground from the
+first day. Boundaries, stated plainly: the old room still takes up its space, and nobody has lived in the new one for weeks.
+
 ### January 1, 2027 — A house carried whole
 Before tending: the gardener had built a home in the ground itself, and the one who was to live there still slept in the
 window. This reflection was written while the work was under way.

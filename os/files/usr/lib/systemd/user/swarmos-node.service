@@ -1,8 +1,9 @@
-# This computer's place on SWARM: Swarm Browser's own engine, without a window (desktop/src/nodeMode.cjs). Opening the
+# This computer's place on SWARM while the account lives in the browser (node): Swarm Browser's own engine, without a window (desktop/src/nodeMode.cjs). Opening the
 # browser puts a window on it, and closing that window leaves it running. It needs the desktop's screen, so the desktop
 # starts it (/usr/lib/swarmos/node, openbox's autostart), before the browser is opened. It has the person's rights and no more.
 [Unit]
-Description=SWARM node
+Description=SWARM node in Swarm Browser
+ConditionPathExists=!%h/.config/swarmos-engine
 # A browser that can't start is not started for ever: each try loads all of it, which a slow drive feels.
 StartLimitIntervalSec=10min
 StartLimitBurst=4

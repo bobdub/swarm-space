@@ -5,6 +5,7 @@ pick() { yad --center --borders=8 --window-icon=preferences-system --button="Can
 if [ -z "$SWARMOS_GUEST" ]; then
   set -- network "Wi-Fi and network" sound "Sound" screens "Screens" screenoff "When the screen goes dark" keyboard "Keyboard" zone "Time zone" name "Computer and user name" \
     background "Background" bar "Bar at the top or the bottom" password "Password" swarm "SWARM account" signaling "Signaling" backup "Backup"
+  ! /usr/lib/swarmos/node movable || set -- "$@" move "Move my SWARM account into SwarmOS"
 else
   # On a computer with a system of its own (os/app) there may be less, and the rest is that system's business.
   has() { command -v "$1" > /dev/null; }
@@ -26,6 +27,7 @@ case "${choice%|}" in
   password) exec /usr/lib/swarmos/password ;;
   swarm) exec /usr/lib/swarmos/swarm-account ;;
   backup) exec /usr/lib/swarmos/backup ;;
+  move) exec /usr/lib/swarmos/move-account ;;
   signaling) exec /usr/lib/swarmos/signaling ;;
   keyboard)
     layout=$(sed -n '/^! layout/,/^$/{/^!/d;/^$/d;s/^ *\([^ ]*\) *\(.*\)$/\1\n\2/p}' /usr/share/X11/xkb/rules/base.lst |

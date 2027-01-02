@@ -22,7 +22,7 @@ if (what === 'make') {
   for (let i = 0; i < 60; i++) await put('chunks', { ref: `chunk-song-${i}`, cipher: 'x'.repeat(5000), iv: String(i), seq: i, total: 60 })
   const other = indexedDB.open('odd', 3)
   other.onupgradeneeded = () => {
-    other.result.createObjectStore('loose').put({ at: new Date(5), bytes: new Uint8Array([1, 2, 3]), list: new Map([['a', undefined]]) }, ['k', 1])
+    other.result.createObjectStore('loose').put({ at: new Date(5), bytes: new Uint8Array([1, 2, 3]), list: new Map([['a', undefined]]), field: [0, -0, 0.1, -1e-320, NaN, -Infinity] }, ['k', 1])
     other.result.createObjectStore('counted', { keyPath: 'n', autoIncrement: true }).createIndex('by', 'tags', { multiEntry: true })
     other.transaction!.objectStore('counted').add({ tags: ['x', 'y'] })
   }

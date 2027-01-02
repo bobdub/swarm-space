@@ -200,8 +200,11 @@ A newer version is written to the stick the same way. The account stays (below),
     (`desktop/src/replaced.cjs`). The browser's own package brings its AppArmor profile and loads it.
   - **SwarmOS in use before this** keeps its accounts as they are, with the offer to link them (below). Its node runs too.
   - The browser and SwarmOS are updated apart from each other. With a browser from before this, the set-up offers the sign-up in the browser.
-  - **Next: without the browser at all**, which bobdub asked for on 1 January 2027. `os/node` runs the same engine as a program of SwarmOS,
-    with no browser and with its own storage. It is built and tested with every change, and on no SwarmOS yet. The steps are in
+  - **Without the browser at all**, which bobdub asked for on 1 January 2027. The package `swarm-node` (`os/apps/node`, from `os/node`) runs
+    the same engine as a program of SwarmOS, with its own storage in `~/.local/share/swarmos-node`, and Swarm Browser is its window.
+    There is still one node: this one once the account lives in SwarmOS (`~/.config/swarmos-engine` says so), and the browser until then.
+    `/usr/lib/swarmos/node` decides. An account in the browser moves only after the person's yes (`move-account`, offered once and in
+    *Settings*), with a copy made before, and the browser keeps what it had. The steps are in
     [swarmos-runs-swarm.md](../project-plans/swarmos-runs-swarm.md).
 - **Signaling** (`swarmos-signaling.service`, `signaling`), which bobdub asked for on 31 December 2026, starts with SwarmOS and
   passes on the first messages between peers, so that they can connect: `OFFER`, `ANSWER`, `CANDIDATE`, `LEAVE` and `EXPIRE` with the
@@ -419,6 +422,8 @@ underneath is separate and is `dist-upgrade`, and so is the shell on top of anot
 - An entry with `"for": "image"` is for the bootable SwarmOS only. The Personal Server has it for now: on top of another
   Linux its drive (`/run/media/<person>`), its windows and its place in the menu are not there yet, and `update` says so
   plainly there.
+- **The engine for SWARM is another** (`swarm-node`, `os/apps/node`), with one package for each processor. `os/test/update.sh` installs it
+  with the newest Swarm Browser on the published image, moves the account and starts again (`look-node.sh`).
 - The workflow `swarmos.yml` builds the apps, and on main lists them (`os/apps/release.sh`), signs the list
   (`scripts/app-sign.sh`, in the job that installs no packages) and publishes both on the release `swarm-apps`, the list last.
 - In the image the checked file is kept in `/var/lib/swarmos/apps/<package>`, each with its own copy of the list that named it. A newer image has only the apps it was

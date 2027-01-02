@@ -80,6 +80,8 @@ async function outKey(key: CryptoKey): Promise<Tagged> {
 async function out(value: unknown): Promise<unknown> {
   if (value === undefined) return { $: 'undefined' };
   if (typeof value === 'bigint') return { $: 'bigint', v: String(value) };
+  // JSON has no zero below zero, which the brain's field is full of.
+  if (Object.is(value, -0)) return { $: 'number', v: '-0' };
   if (typeof value === 'number') return Number.isFinite(value) ? value : { $: 'number', v: String(value) };
   if (typeof value !== 'object' || value === null) return value;
   if (value instanceof Date) return { $: 'date', v: value.getTime() };

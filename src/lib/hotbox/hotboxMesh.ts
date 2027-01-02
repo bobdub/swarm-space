@@ -13,4 +13,5 @@ export function hotBoxMesh(): HotBoxMesh {
   };
 }
 
-export const attachHotBoxToMesh = (): void => { attachHotBoxHost(hotBoxMesh()); };
+/** Returns how to let go. */
+export const attachHotBoxToMesh = (): (() => void) => attachHotBoxHost(hotBoxMesh());
