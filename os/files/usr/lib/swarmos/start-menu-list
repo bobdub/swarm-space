@@ -27,6 +27,7 @@ MENU
 else
   cat <<'MENU'
 Swarm Browser,swarm-browser,swarm-browser
+SWARM,/usr/lib/swarmos/swarm-window,swarm-browser
 ^sep()
 Tools,^checkout(tools),applications-utilities
 Applications,^checkout(applications),applications-all

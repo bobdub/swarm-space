@@ -206,6 +206,9 @@ A newer version is written to the stick the same way. The account stays (below),
     `/usr/lib/swarmos/node` decides. An account in the browser moves only after the person's yes (`move-account`, offered once and in
     *Settings*), with a copy made before, and the browser keeps what it had. The steps are in
     [swarmos-runs-swarm.md](../project-plans/swarmos-runs-swarm.md).
+  - **SWARM** in the menu (`swarm-window`) is a window of SwarmOS's own on that engine: how SWARM is, private messages to read and write, how much is
+    shared, and the way to the Personal Server, files, torrents and sites. A click on the notice of a message opens it. While Swarm Browser shows
+    SWARM the messages are there. Pictures, reactions, group chats and calls need the browser.
 - **Signaling** (`swarmos-signaling.service`, `signaling`), which bobdub asked for on 31 December 2026, starts with SwarmOS and
   passes on the first messages between peers, so that they can connect: `OFFER`, `ANSWER`, `CANDIDATE`, `LEAVE` and `EXPIRE` with the
   fields PeerJS gives them, and nothing else. It is `personal-server-run --signal-only 7776`: a server without a folder

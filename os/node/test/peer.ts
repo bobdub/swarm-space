@@ -22,6 +22,10 @@ const words: Record<string, (said: { id: string; to: string; n: number; text: st
   heard: () => heard,
   /** A private message. */
   write: async ({ to, text }) => Boolean(await getDirectMessenger()?.send(to, text)),
+  read: async () => {
+    const all = await getDirectMessenger()!.held()
+    return all!.length ? (await getDirectMessenger()!.history(all![0].conversationId)).map(({ text }) => text) : []
+  },
   /** How far each of those written here has come. */
   written: async () => (await store.getAll<{ status: string }>('direct_messages')).map(({ status }) => status),
   share: () => engine.share({ on: true, speed: 0 }).then(() => true),

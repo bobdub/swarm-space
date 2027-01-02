@@ -2,7 +2,7 @@
 
 Requested by bobdub on January 1, 2027: "Make the OS run SWARM not the browser."
 
-Status: steps 1 to 3 are built. Step 3 reaches people through the Update Manager once it passed in a whole SwarmOS (`os/test/look-node.sh`). Step 4 is a plan.
+Status: steps 1 to 3 are built. Step 3 reaches people through the Update Manager once it passed in a whole SwarmOS (`os/test/look-node.sh`). Of step 4 the window is built.
 
 ## Why
 
@@ -53,6 +53,8 @@ Not shown yet: finding each other through the public relays, and weeks of use.
    - **While no window is open** (built) the engine takes private messages in and SwarmOS says who wrote (`messages`, `notice.ts`). It also answers for sites, recovery vaults, HotBox Shares, the member's own bots and the arcade. Each of these has one owner at a time, as above.
    - **Computers on the same network** (built) find each other as before, and SwarmOS's own signaling is used.
 4. **One place for everything.** A SWARM window of SwarmOS's own: chats with notices, the Personal Server (linked by itself), shared files, torrents, sites, and how much is shared. A backup no longer closes the browser. The manifold (`uqrcd`) says how busy the computer is, and the node goes slower by it. It advises and never decides, as everywhere.
+   - **The window** (built, `os/files/usr/lib/swarmos/swarm-window`, **SWARM** in the menu) asks the engine through its door (`os/node/src/chats.ts`): how SWARM is, private messages to read and write, how much is shared, and the way to the Personal Server, files, torrents and sites. A click on a notice opens the message. While a page of the browser is on the mesh the messages are the page's, and the window says so. Pictures, reactions, group chats and calls stay in the page.
+   - **Still to come**: a backup that leaves the browser open, the Personal Server linked by itself, and the pace after the manifold's advice.
 
 ## Open
 

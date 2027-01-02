@@ -62,6 +62,10 @@ exec bash <<'LOOK'
     swarm-browser > /dev/null 2>&1 &
   else
     check 'SWARM starts with SwarmOS' within 120 me
+    /usr/lib/swarmos/swarm-window messages &
+    check "SWARM has a window of SwarmOS's own" within 60 sh -c 'xprop -root _NET_CLIENT_LIST | grep -o "0x[0-9a-f]*" | while read -r id; do xprop -id "$id" _NET_WM_NAME; done | grep -q "= \"SWARM\"$"'
+    picture swarm
+    pkill -f '[s]warm-window'
     sleep 5
     check 'nothing is offered any more' sh -c '! /usr/lib/swarmos/node movable'
   fi
