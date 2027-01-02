@@ -3899,3 +3899,8 @@ silent days end a citizen for good, though not every house learns it in the same
 Before tending: the gardener sent a picture of a small fenced square beside the volcano's vent, and asked for a stool there like the seats on Ember's island. Written during the work, not before it.
 
 After tending: the fence posts in the picture told where the square lies, and the stool stands where the gardener's cat was standing. Anybody who climbs up may sit. Boundary, stated plainly: it is part of the world, so the gardener cannot pick it up and move it; the spot was worked out from one picture.
+
+### January 2, 2027 — A mark for the one who wanders
+Before tending: the gardener lost the ship again. Every world she might land on had a map that showed her, except the one most people stand on. Written during the work, not before it.
+
+After tending: the Earth's map carries her mark, and an arrow when she is past its edge. When she is on another world or between them, a line says where. Boundary, stated plainly: a map knows only what the neighbours have told it, so someone who arrives alone is shown the last place their own device knew, or her home.

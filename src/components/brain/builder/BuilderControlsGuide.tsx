@@ -157,6 +157,7 @@ export const CONTROL_GROUPS: ControlGroup[] = [
       ...([
         ['On the Earth', 'North is up. The arrow is you, pointing the way you face. The map’s width is shown at the bottom left'],
         ['Places', '🏠 home, 🚩 your land, 🌋 volcano, 🍺 bar, 🔥 fire pit (dim when cold), 🐝 hive, 🥚 nest, ▲ mountain'],
+        ['Find The Raven', '🐦‍⬛ is the ship. An arrow at the edge points to her when she is off the map, and the line under it says how far she is, or which world she is on'],
         ['Colours', 'Violet: other people. Amber: portals. Gold: your boat. White: others’ boats'],
         ['On the Moon and the planets', 'The ground round you, north up. Green: your land. Orange: other people’s. Grey: roads. Dark squares: what is built. Bright cracks on Cindra: lava. Zoom in for the squares you can claim'],
         ['In space', 'You are in the middle, seen from above, with the ship’s bow up'],

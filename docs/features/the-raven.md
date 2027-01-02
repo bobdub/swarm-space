@@ -11,6 +11,18 @@ in them. Walk up to someone and hold E (or press and hold the prompt) until the 
 fills to talk, the same way you raise a building. On the bridge, the **ship log** stand opens the
 day's goal, a chat with each of the crew and the story so far. Walking away closes it.
 
+## Finding her
+
+The map (the compass button) always tells where The Raven is, whoever flew her off:
+
+- **On the Earth or in its air** she is the 🐦‍⬛ on the map. Off the map, an arrow at its edge points to her. The line under the
+  map says how far and which way, and whether she is in the air or at home by the jetty.
+- **Anywhere else** that line says where: "landed on Cindra", "flying over the Moon", or "in space" and how far from the nearest world. The
+  pub's door signed THE RAVEN leads aboard her from there.
+- **From the Moon or a planet** the map there says the same, so you can tell that she has gone without you, and where to.
+
+How it works: `trackRaven` in `src/lib/brain/ravenTracker.ts` reads what your device already knows of her flight. Nothing is sent for it.
+
 ## The ship log
 
 - **The goal** is to complete all seven of the day's tasks between you and your crewmates. It is new every ship's day, at midnight, and each day another of
@@ -212,7 +224,7 @@ On the Moon and the three planets the map shows the ground round you, north up, 
   and under the map it says whether the one you stand on is open.
 - **What is built**: 🏡 houses, 🍺 bars and a dark square for each single piece. Violet dots are other people.
 - **The way back.** The Raven (🐦‍⬛) and your nearest land (🚩) are pinned to the edge when they are off the map, and the
-  way to her is told in words.
+  way to her is told in words. When she is not on that world, they say where she is instead.
 
 It zooms from 80 m to 2.2 km across. The compass goes by that world's own north there. What is claimed and built is described
 in [land grid](land-grid.md) and [player buildings](player-buildings.md), and how the ground is reshaped in [terraforming](terraforming.md): the map shows it as it is now.
