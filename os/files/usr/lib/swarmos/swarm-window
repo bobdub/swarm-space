@@ -179,13 +179,17 @@ def main():
             behind(lambda: (ask("chats"), ask("chat", who=who) if who else None), lambda said: self.fill(who, said))
 
         def fill(self, who, said):
-            if said is None or who != self.who:
+            if who != self.who:
+                return
+            if said is None:
+                self.window.again()  # the next look asks once more
                 return
             everybody, talk = said
             wrong = everybody.get("error")
             if wrong:
                 # With a page on SWARM the messages are the page's (chats.ts).
                 self.window.elsewhere(wrong)
+                self.window.again()
                 return
             self.window.elsewhere(None)
             chosen = None

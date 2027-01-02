@@ -1,7 +1,7 @@
 // SwarmOS's own window for private messages (os/files/usr/lib/swarmos/swarm-window) asks these through the door. They are the same
 // messages, kept and sealed by the same code, as in SWARM's page. While a page is on the mesh the messages are the page's, because
 // two at once would answer everybody twice, and these say so.
-import { conversationIdFor, getDirectMessenger, type DirectMessageRecord } from '@/lib/chat/directMessages'
+import { conversationIdFor, getDirectMessenger, type DirectMessageRecord, type DirectMessenger } from '@/lib/chat/directMessages'
 import { splitLine } from '@/lib/chat/pictures/pictureLine'
 import { readReaction } from '@/lib/chat/reactions'
 import type { StandaloneSwarmMesh } from '@/lib/p2p/swarmMesh.standalone'
@@ -17,6 +17,8 @@ export class Chats {
   /** Goes up whenever something is new, so that the window reads it all only then. */
   turn = 1
   private looked = { at: 0, who: '' }
+  /** Which lines are messages, and not reactions to one. It takes opening a line to know, so it is done once for each. */
+  private isMessage = new Map<string, boolean>()
 
   constructor(private mesh: Pick<StandaloneSwarmMesh, 'getLibrary' | 'getConnectedPeerIds' | 'provenUserId'>, private me: () => string | undefined) {}
 
@@ -50,17 +52,29 @@ export class Chats {
   sees(who: string) { return this.looked.who === who && Date.now() - this.looked.at < LOOKING_MS }
   looking(who: string) { this.looked = { at: Date.now(), who } }
 
+  private async isOne(messenger: DirectMessenger, id: string) {
+    if (!this.isMessage.has(id)) {
+      const line = (await messenger.handOver([id]))?.[0]
+      if (!line) return true // it can't be opened yet
+      this.isMessage.set(id, !readReaction(line.text))
+    }
+    return this.isMessage.get(id)!
+  }
+
   /** Everybody there is a talk with, the newest first, and everybody who is here and could be written to. */
   async all() {
     const messenger = await this.messenger()
     if ('error' in messenger) return messenger
     const talks = new Map<string, { unread: number; at: number }>()
     const me = this.me()
-    for (const { peerUserId, senderId, read, timestamp } of await messenger.held() ?? []) {
+    // From the newest on, so that only the last line of each talk and the unread ones are opened.
+    for (const { id, peerUserId, senderId, read, timestamp } of (await messenger.held() ?? []).sort((a, b) => b.timestamp - a.timestamp)) {
       const talk = talks.get(peerUserId) ?? { unread: 0, at: 0 }
-      if (senderId !== me && !read) talk.unread++
-      talk.at = Math.max(talk.at, timestamp)
       talks.set(peerUserId, talk)
+      const isUnread = senderId !== me && !read
+      if ((talk.at && !isUnread) || !await this.isOne(messenger, id)) continue
+      if (isUnread) talk.unread++
+      talk.at ||= timestamp
     }
     const people = this.people()
     const row = (id: string) => ({ id, name: people.get(id)?.name ?? id.slice(0, 8), here: Boolean(people.get(id)?.peer), ...(talks.get(id) ?? { unread: 0, at: 0 }) })

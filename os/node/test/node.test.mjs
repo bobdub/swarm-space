@@ -181,6 +181,13 @@ test('SwarmOS is on SWARM with no browser, as the same person after every start,
   await bobs.say('write', { to: again.peer, text: 'and the door is shut' })
   await until(() => asked('chat').lines.length === 4)
   assert.equal(notices().length, 2)
+  // A reaction is no message: it is not counted, and the talk is no newer for it.
+  const before = bobNow()
+  assert.equal(before.unread, 2)
+  await bobs.say('write', { to: again.peer, text: `👍 [](swarm-reaction:on.${asked('chat').lines[1].id})` })
+  await until(() => arrived(5))
+  assert.deepEqual(bobNow(), before)
+  assert.equal(asked('chat').lines.length, 4)
 
   await bobs.stop()
   await swarmos.stop()
