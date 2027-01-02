@@ -22,6 +22,7 @@ import { BarSignArt, DonorLeaderboardBoard, BAR_SIGN_ASPECT } from '@/components
 import { WorldClockFace } from '@/components/brain/WorldClockFace';
 import { StarChartBoard } from '@/components/brain/StarChartBoard';
 import { setIndoors } from '@/lib/brain/starHuntStore';
+import { LocalTimeButton } from '@/components/brain/LocalTimeButton';
 import { useFrame } from '@react-three/fiber';
 import { BarMirror } from '@/components/brain/BarMirror';
 import { LoungePresenceProbe, PubScreen, SCREEN_H, SCREEN_W } from '@/components/brain/PubScreen';
@@ -727,8 +728,8 @@ export const SurfaceBar = memo(function SurfaceBar({
             })}
             </Still>
 
-            {/* Bar Lights switch on the inside of the south wall, beside the doorway. */}
-            <InteriorLightSwitch />
+            {/* Bar Lights switch on the inside of the south wall, beside the doorway, and your own time under the clock. */}
+            <WallButtons />
 
           </group>
         )}
@@ -812,15 +813,18 @@ export const SurfaceBar = memo(function SurfaceBar({
  *  about a metre wide on the wall), on the same side as before. */
 const SWITCH_X = DOOR_HALF + 1.3;
 
+/** Metres up the wall: just under the clock's plate. */
+const LOCAL_TIME_UP = 0.5;
+
 /**
- * The Bar Lights switch: a DOM button pinned to the interior face of the
- * south wall with drei <Html>, so the click is a real DOM click (never a
- * raycast). <Html> draws over the canvas and is never hidden by the wall,
- * so it is only mounted while the camera is inside the bar; from outside
- * you would otherwise see it through the wall beside the entrance.
+ * The Bar Lights switch and the local time button: DOM buttons pinned to the
+ * walls with drei <Html>, so a click is a real DOM click (never a raycast).
+ * <Html> draws over the canvas and is never hidden by a wall, so they are
+ * only mounted while the camera is inside the bar; from outside you would
+ * otherwise see them through the wall.
  * Lives in the roof block's local frame (x = right, y = up, z = forward).
  */
-function InteriorLightSwitch() {
+function WallButtons() {
   const ref = useRef<THREE.Group>(null);
   const local = useMemo(() => new THREE.Vector3(), []);
   const [inside, setInside] = useState(false);
@@ -837,6 +841,7 @@ function InteriorLightSwitch() {
   return (
     <group ref={ref}>
       {inside && (
+        <>
         <Html
           position={[SWITCH_X, 1.3 - (WALL_H + 0.15), -HALF_D + WALL_T / 2 + 0.01]}
           center
@@ -846,6 +851,17 @@ function InteriorLightSwitch() {
         >
           <BarLightSwitchButton variant="wall" />
         </Html>
+        {/* +x is the site's left in this frame. */}
+        <Html
+          position={[-CLOCK_RIGHT, LOCAL_TIME_UP - (WALL_H + 0.15), HALF_D - WALL_T / 2 - 0.08]}
+          center
+          distanceFactor={8}
+          zIndexRange={[50, 0]}
+          style={{ pointerEvents: 'auto' }}
+        >
+          <LocalTimeButton />
+        </Html>
+        </>
       )}
     </group>
   );

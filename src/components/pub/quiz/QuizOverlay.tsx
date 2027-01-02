@@ -8,8 +8,8 @@ import { X } from 'lucide-react';
 import sign from '@/assets/bar/green-cat-red-dragon-sign.webp';
 import { useAuth } from '@/hooks/useAuth';
 import { KITTY, kittyOf, SWARM_SHARE } from '@/lib/pub/quiz/quizLedger';
-import { quizWeekAt } from '@/lib/pub/quiz/quizTime';
-import { closingNight, swarm } from '@/lib/pub/quiz/quizWords';
+import { quizCloses, quizWeekAt } from '@/lib/pub/quiz/quizTime';
+import { swarm, worldTime } from '@/lib/pub/quiz/quizWords';
 import { useQuiz } from '@/lib/pub/quiz/useQuiz';
 import { QuizRecord } from './QuizRecord';
 import { QuizSheet } from './QuizSheet';
@@ -49,7 +49,7 @@ export default function QuizOverlay({ onClose }: { onClose: () => void }) {
               <header className="text-center">
                 <img src={sign} alt="The Green Cat & Red Dragon" className="mx-auto h-20 w-auto sm:h-24" />
                 <Dialog.Title className="mt-1 text-[2rem] font-bold normal-case leading-tight tracking-normal" style={{ color: WAX, fontFamily: 'inherit' }}>Quantum Quiz</Dialog.Title>
-                <p className="text-[15px] italic">No. {week}, {closingNight(week)}</p>
+                <p className="text-[15px] italic">No. {week}, won at {worldTime(quizCloses(week))}</p>
                 <p className="mt-1 text-lg">In {KITTY}: <strong>{swarm(night ? kittyOf(night) : 0)}</strong></p>
               </header>
               <div role="tablist" aria-label="Pages" className="mt-3 flex justify-center gap-1 text-[15px]">
@@ -70,7 +70,7 @@ export default function QuizOverlay({ onClose }: { onClose: () => void }) {
                       : <QuizRecord book={book} me={user?.id} />}
               </div>
               <Flourish />
-              <p className="text-center text-sm italic opacity-80">{SWARM_SHARE * 100}% of every kitty goes to the swarm.</p>
+              <p className="text-center text-sm italic opacity-80">{SWARM_SHARE * 100}% of every kitty goes to the swarm. Times are Swarm Space time, as on the pub clock; the button under it tells you yours.</p>
             </div>
           </div>
         </Dialog.Content>

@@ -3958,3 +3958,8 @@ After tending: Dan carries a book, and its cover leads to the four New Year cale
 Before tending: the gardener found that the album was still behind a branch whose pages no longer met the newer ship. Keep the album and the newer ship’s local chat notices together, without bringing anything from another project.
 
 After tending: both the small album and the quieter ship remain. All 470 Raven tests passed, along with the type check and production build. Boundary: the work has not been played on the gardener’s live ship.
+
+### January 2, 2027 — One clock for the pub
+Before tending: the quiz sheet spoke of New York, in a world that keeps its own hours, and a visitor who came early found nothing to begin. Written during the work, not before it.
+
+After tending: every time on the sheet is the time on the pub clock, and a small brass button under that clock tells each visitor the hour at home. A practice round waits for anyone, at any hour, guests too. Boundary, stated plainly: practice wins nothing and is written nowhere, and the home hour is read from the visitor's own device and never sent.

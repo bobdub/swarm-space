@@ -3,8 +3,8 @@ import { useState } from 'react';
 import type { User } from '@/types';
 import { KITTY, QUIZ_SUBJECTS, TOPIC_FEE, type QuizSubject } from '@/lib/pub/quiz/quizLedger';
 import { chooseTopic, topicProblem } from '@/lib/pub/quiz/quizPlay';
-import { quizOpens, quizWeekAt } from '@/lib/pub/quiz/quizTime';
-import { closingNight, SUBJECT_NAMES, swarm } from '@/lib/pub/quiz/quizWords';
+import { quizCloses, quizOpens, quizWeekAt } from '@/lib/pub/quiz/quizTime';
+import { SUBJECT_NAMES, swarm, worldTime } from '@/lib/pub/quiz/quizWords';
 import type { QuizBook } from '@/lib/pub/quiz/useQuiz';
 import { FOCUS, Note, WaxButton } from './stationery';
 
@@ -18,13 +18,13 @@ export function QuizTopic({ book, user }: { book: QuizBook; user: User | null })
   if (night?.topic) {
     return (
       <div className="py-4 text-center text-[17px]">
-        <p>Quiz no. {next}, {closingNight(next)}, asks most about</p>
+        <p>Quiz no. {next}, won at {worldTime(quizCloses(next))}, asks most about</p>
         <p className="my-2 text-3xl font-bold">{SUBJECT_NAMES[night.topic]}</p>
         <p className="italic">Chosen by {book.names[night.topicBy ?? ''] ?? 'a guest of the house'}, with {swarm(TOPIC_FEE)} in {KITTY}.</p>
       </div>
     );
   }
-  const problem = book.now < quizOpens(next - 1) ? 'You can choose once the first quiz has opened.' : topicProblem(user);
+  const problem = book.now < quizOpens(next - 1) ? `You can choose once the first quiz opens, at ${worldTime(quizOpens(1))}.` : topicProblem(user);
   const choose = async () => {
     if (!pick) return;
     setBusy(true);
