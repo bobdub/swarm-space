@@ -210,6 +210,8 @@ describe('what peers refuse', () => {
     expect(await accepts(await outOf(ben, ben.userId, share, { quiz: 'prize', winner: ann.userId }))).toBe(false);
     expect(await accepts(await outOf(ben, ben.userId, gift, L.giftMeta(1)))).toBe(false);
     expect(await accepts(await outOf(ben, POOL, gift, { quiz: 'gift' }))).toBe(false);
+    // A fee would come out of the kitty too, and leave the winner nothing.
+    expect(await accepts(await signed(ben, { from: L.kittyAddress(1), to: POOL, amount: gift, fee: share, meta: L.giftMeta(1) as never }))).toBe(false);
     // A gift that names a winner is still the gift: paid once, and the winner is still owed.
     expect(await accepts(await outOf(ben, POOL, gift, { ...L.giftMeta(1), winner: ann.userId }))).toBe(true);
     expect(await accepts(await outOf(ben, POOL, gift, { ...L.giftMeta(1), winner: ann.userId }))).toBe(false);

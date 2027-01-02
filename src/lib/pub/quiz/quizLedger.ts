@@ -196,7 +196,7 @@ export function kittyTakes(tx: SwarmTransaction, { ledger, at }: Terms): boolean
 /** Whether a prize or the swarm's share may leave a kitty. */
 export function kittyPays(tx: SwarmTransaction, { ledger, at }: Terms): boolean {
   const week = weekOf(tx.from);
-  if (tx.type !== 'token_transfer' || week === null || at < quizCloses(week)) return false;
+  if (tx.type !== 'token_transfer' || tx.fee || week === null || at < quizCloses(week)) return false;
   const night = quizNights(ledger).get(week);
   if (!night) return false;
   const { winners, share, gift } = prizesOf(night);
