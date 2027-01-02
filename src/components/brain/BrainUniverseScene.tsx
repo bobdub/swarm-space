@@ -684,7 +684,7 @@ function PhysicsCameraRig({ selfId, fallbackId, room }: { selfId: string; fallba
     // Over-the-shoulder boom: only on the ground, and never fighting the
     // overhead builder view or the spectator boom for the same axis.
     // Down a dug hole you see through your own eyes: a boom would leave the shaft.
-    const inPit = physics.pitOf(selfId) !== null;
+    const inPit = physics.wallsRound(selfId) === 'narrow';
     const thirdOn = getCameraView() === 'third' && !topView && !overhead && !inPit;
     thirdBlend.current += ((thirdOn ? 1 : 0) - thirdBlend.current) * 0.12;
     if (inPit || thirdBlend.current < 0.001) thirdBlend.current = 0;
@@ -1182,7 +1182,7 @@ function SelfAvatarBody({ selfId, username }: { selfId: string; username: string
   // Down a dug hole the camera is in your head, whichever view is chosen.
   const [downPit, setDownPit] = useState(false);
   useFrame(() => {
-    const down = physics.pitOf(selfId) !== null;
+    const down = physics.wallsRound(selfId) === 'narrow';
     if (down !== downPit) setDownPit(down);
   });
   const renderPos = useRef<[number, number, number]>([0, 0, 0]);
