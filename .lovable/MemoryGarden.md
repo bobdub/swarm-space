@@ -3926,6 +3926,11 @@ Before tending: the gardener dug a hole on the Moon and could not get into it. S
 
 After tending: a hole on the Moon and on the three planets takes in whoever walks into it, its walls keep them, and a button lets them out, as at home. A wide pit is open inside, and a stair of blocks can still be walked. Boundary, stated plainly: from the floor of a hole a swing still works the block ahead, not the one underfoot, and a fall into a deep one on Verdane still hurts.
 
+### January 2, 2027 — Two guests in good hats
+Before tending: the garden had a rabbit, a cat, a dragon and a raven, and nobody who could raise a flask. Written during the work, not before it.
+
+After tending: a Lord with a silver flask and a Captain with a peacock's eye in the tricorn may be chosen like any other form. Each wears one piece in the colour the garden gives them, so two Lords can be told apart. Boundary, stated plainly: the flask is part of the Lord and nobody can drink from it, and a friend on an older release sees a rabbit until they update.
+
 ### January 2, 2027 — A candle on the counter
 Before tending: the gardener wanted one evening a week when the whole house plays together, neighbours and villagers alike, and the pot goes to whoever knew the most. Written during the work, not before it.
 
