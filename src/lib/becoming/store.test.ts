@@ -17,7 +17,7 @@ describe('personal milestones', () => {
     expect((await becomingOf('stranger')).records).toEqual([]);
   });
   it('does not store the account or milestone name as plaintext', async () => {
-    await keepBecoming('private-member', { id: 'ask-for-support' });
+    await keepBecoming('private-member', { id: 'ink-in-weave' });
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       const req = factory.open('swarm-becoming'); req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error);
     });
@@ -27,7 +27,7 @@ describe('personal milestones', () => {
     db.close();
     const stored = Object.values(rows[0]).map(value => typeof value === 'string' ? value : new TextDecoder().decode(value as ArrayBuffer)).join('|');
     expect(stored).not.toContain('private-member');
-    expect(stored).not.toContain('ask-for-support');
+    expect(stored).not.toContain('ink-in-weave');
     await expect(keepBecoming('private-member', {id: 'not-a-badge'})).rejects.toThrow();
   });
 });

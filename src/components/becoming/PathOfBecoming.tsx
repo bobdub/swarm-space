@@ -8,13 +8,13 @@ import { ACCOUNT_RECORDS_EVENT } from '@/lib/account/recordEvents';
 import { BECOMING_EVENT, becomingOf, keepBecoming } from '@/lib/becoming/store';
 import { PATHS, PATH_BADGES, correctAnswer, shareableBadgeNames, nextBadge, type PathId, type PathBadge } from '@/lib/becoming/path';
 
-const icons = { learning: Sprout, community: Heart, confidence: Compass, willpower: Star };
+const icons = { learning: Sprout, community: Heart, creation: Compass, stewardship: Star };
 const empty = new Set<string>();
 const supportChoices = [
-  { label: 'I need company', response: 'You do not need a reason to ask for company. You could message someone you trust: “Would you have time to sit or talk with me?” They can say whether they are available.' },
-  { label: 'I need a small step', response: 'Choose something manageable that matters to you. It can be tiny: open a page, ask a question, or make a start. Doing only part is fine.' },
-  { label: 'I need to rest', response: 'Rest is part of the path. There is nothing to catch up on, and every milestone you have earned stays yours.' },
-  { label: 'I want to start again', response: 'Welcome back. You can revisit any step or choose a different one. You have not fallen behind.' },
+  { label: 'Show me a new feature', response: 'Open The Curious Lantern and choose any lesson about the mesh, keys or site editor.' },
+  { label: 'Find someone to learn with', response: 'Use your Connection Library or Meetings to find a member who wants to learn or demonstrate a SWARM feature together.' },
+  { label: 'Find a project to try', response: 'Explore The Wild Voice for small creative projects, or ask a creator whether they would welcome a contribution.' },
+  { label: 'Pick up my thread', response: 'Welcome back to SWARM. All your recorded milestones are still yours. Return to an earlier project or try a new feature, in any order.' },
 ] as const;
 type Progress = { earned: Set<string>; activity: Set<string>; unreadable: number };
 
@@ -37,7 +37,7 @@ function Journey({ accountId }: { accountId: string }) {
   const [feedback, setFeedback] = useState('');
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
-  // A choice of support is a momentary prompt, not a stored health or activity record.
+  // A navigation nudge is momentary; no behavioural record is stored.
   const [support, setSupport] = useState<number | null>(null);
 
   // The effect belongs to this account; a late read must not appear in another account.
@@ -76,7 +76,7 @@ function Journey({ accountId }: { accountId: string }) {
   const complete = async (badge: PathBadge) => {
     if (busy || !progress || failure || progress.unreadable > 0 || earned.has(badge.id)) return;
     if (badge.achievement && !activity.has(badge.achievement)) {
-      setFeedback('Try this step first. The existing achievement will record your connection.');
+      setFeedback('Try this SWARM activity first. Your existing achievement will record it.');
       return;
     }
     if (badge.question && (answer === null || !correctAnswer(badge, answer))) {
@@ -99,7 +99,7 @@ function Journey({ accountId }: { accountId: string }) {
   };
   const copy = useCallback(async () => {
     try {
-      await navigator.clipboard.writeText('My Path of Becoming — learning and community milestones\n' + shareNames.join('\n'));
+      await navigator.clipboard.writeText('My Path of Becoming — SWARM learning and participation milestones\n' + shareNames.join('\n'));
       setStatus('Copied badge names only. Nothing was posted; you can choose where to share them.');
     } catch { setStatus('Could not copy. Your badges are still here.'); }
   }, [shareNames]);
@@ -111,17 +111,17 @@ function Journey({ accountId }: { accountId: string }) {
         <div className="rounded-xl border border-emerald-300/30 bg-emerald-500/10 p-3 text-emerald-300"><Sprout aria-hidden="true" className="h-6 w-6" /></div>
         <div className="flex-1 min-w-0">
           <h2 className="font-display text-lg font-semibold text-foreground">The Path of Becoming</h2>
-          <p className="text-sm text-foreground/75 mt-1">Learn, connect, grow. A personal journey, not a race. There is no finish line, streak, time limit or penalty for taking a break.</p>
+          <p className="text-sm text-foreground/75 mt-1">Discover SWARM, contribute to the Imaginarium, and collect the names of the things you learn and do. No finish line, leaderboard, or expiry.</p>
         </div>
       </div>
       <div className="rounded-xl border border-foreground/10 bg-background/40 p-3 text-sm text-foreground/75">
-        <p><strong className="text-emerald-200">You are welcome here, always.</strong> You can ask a trusted person for company, help or encouragement at any stage. You do not need to earn support.</p>
-        <div className="flex flex-wrap gap-2 mt-3" aria-label="Choose support today">
-          {supportChoices.map((choice, index) => <Button key={choice.label} type="button" size="sm" variant="outline" aria-pressed={support === index} onClick={() => setSupport(support === index ? null : index)}>{choice.label}</Button>)}
+        <p><strong className="text-emerald-200">The mesh is yours to explore.</strong> Ask another member about SWARM, learn a feature or make something together. You do not need a badge to participate.</p>
+        <div className="flex flex-wrap gap-2 mt-3" aria-label="Choose a way to explore SWARM">
+          {supportChoices.map((choice, index) => <Button key={choice.label} type="button" size="sm" variant="outline" className="max-w-full h-auto min-h-9 whitespace-normal text-left py-2" aria-pressed={support === index} onClick={() => setSupport(support === index ? null : index)}>{choice.label}</Button>)}
         </div>
         {support !== null && <p role="status" className="mt-3 text-emerald-200">{supportChoices[support].response}</p>}
         <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm"><Link className="underline text-emerald-200" to="/node-dashboard#connection-library">Find someone in my connection library</Link><Link className="underline text-emerald-200" to="/meetings">Find a meeting</Link></div>
-        <p className="mt-2 text-xs text-foreground/60">These private milestones do not prove humanity or earn Credits. Existing achievement badges and medals remain unchanged.</p>
+        <p className="mt-2 text-xs text-foreground/60">These are SWARM learning and participation badges. They do not prove humanity or earn Credits. Existing achievement badges and medals remain unchanged.</p>
       </div>
       <Button variant={open ? 'outline' : 'default'} className="w-full sm:w-auto" onClick={() => setOpen(v => !v)} aria-expanded={open}>
         {open ? 'Close my path' : 'Open my path'} <ArrowRight className="h-4 w-4 ml-1" aria-hidden="true" />
@@ -130,9 +130,9 @@ function Journey({ accountId }: { accountId: string }) {
         <div aria-label="Choose any path" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {PATHS.map(p => {
             const Icon = icons[p.id];
-            return <button key={p.id} type="button" aria-pressed={selected === p.id}
+            return <button key={p.id} type="button" aria-pressed={selected === p.id} aria-label={`${p.title}: ${p.subtitle}`}
               className={`rounded-xl border p-3 text-left text-sm flex flex-col gap-2 focus-visible:ring-2 focus-visible:ring-emerald-300 ${selected === p.id ? 'border-emerald-400/60 bg-emerald-500/10 text-emerald-100' : 'border-foreground/15 bg-background/40 text-foreground/75'}`}
-              onClick={() => selectPath(p.id)}><Icon className="h-5 w-5" aria-hidden="true" /><span className="font-medium">{p.title}</span></button>;
+              onClick={() => selectPath(p.id)}><Icon className="h-5 w-5" aria-hidden="true" /><span className="font-medium">{p.title}</span><span className="text-xs text-foreground/60">{p.subtitle}</span></button>;
           })}
         </div>
         <div className="space-y-1">
@@ -164,9 +164,9 @@ function Journey({ accountId }: { accountId: string }) {
                       <span>{text}</span>
                     </label>)}
                   </fieldset>}
-                  {!done && <p className="text-xs text-foreground/65">{badge.achievement ? (activity.has(badge.achievement) ? 'Your existing achievement records this activity.' : 'Make a peer connection to record this milestone.') : badge.question ? 'Check your understanding. You can try again as often as you like.' : 'Personal reflection, not a score or proof of kindness. Mark it when you have taken the step.'}</p>}
+                  {!done && <p className="text-xs text-foreground/65">{badge.achievement ? (activity.has(badge.achievement) ? 'Your existing achievement records this activity.' : 'Complete the relevant SWARM achievement to record this milestone.') : badge.question ? 'Check your understanding. You can try again as often as you like.' : 'Self-recorded SWARM participation, not a score or proof of merit. Mark it after completing the activity.'}</p>}
                   {!done && <Button size="sm" disabled={busy || progress.unreadable > 0 || (!!badge.achievement && !activity.has(badge.achievement)) || (!!badge.question && answer === null)} onClick={() => void complete(badge)}>
-                    {badge.question ? 'Check understanding' : badge.achievement ? 'Celebrate this milestone' : 'I have taken this step'}
+                    {badge.question ? 'Check understanding' : badge.achievement ? 'Celebrate this milestone' : 'I completed this SWARM activity'}
                   </Button>}
                   {feedback && <p role="status" className="text-sm text-emerald-200">{feedback}</p>}
                   {done && <p className="text-foreground/75"><strong>Whenever you are ready:</strong> {badge.next}</p>}
@@ -176,9 +176,9 @@ function Journey({ accountId }: { accountId: string }) {
           </div>
           <div className="flex items-start gap-2 text-xs text-foreground/65">
             <Users aria-hidden="true" className="h-4 w-4 shrink-0 mt-0.5" />
-            <p>Need company or backup? Ask a trusted person whenever you choose. Your progress is yours; it stays in your private account records and can travel to your own linked devices. No public ranking, surveillance or forced disclosure. Your own linked devices need to receive the records before they can restore them.</p>
+            <p>Your SWARM learning and participation milestones are private account records. They can travel to your own linked devices, which must receive them before restoring them. Choose which badge names to share yourself. No public ranking or automatic disclosure.</p>
           </div>
-          {shareNames.length > 0 && <Button variant="outline" size="sm" className="h-auto min-h-9 max-w-full whitespace-normal text-left py-2" onClick={() => void copy()}><Copy aria-hidden="true" className="h-4 w-4 mr-1 shrink-0" />Copy my learning and community badge names</Button>}
+          {shareNames.length > 0 && <Button variant="outline" size="sm" className="h-auto min-h-9 max-w-full whitespace-normal text-left py-2" onClick={() => void copy()}><Copy aria-hidden="true" className="h-4 w-4 mr-1 shrink-0" />Copy my SWARM badge names</Button>}
           <div role="status" aria-live="polite" className="text-sm text-emerald-200">{status}</div>
         </>}
       </>}

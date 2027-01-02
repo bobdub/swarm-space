@@ -4,8 +4,10 @@ import { validBecomingRecord } from './store';
 
 describe('Path of Becoming', () => {
   it('offers four freely chosen paths, with no level gate or expiry', () => {
-    expect(PATHS.map(p => p.id)).toEqual(['learning', 'community', 'confidence', 'willpower']);
+    expect(PATHS.map(p => p.id)).toEqual(['learning', 'community', 'creation', 'stewardship']);
     expect(new Set(PATH_BADGES.map(b => b.id)).size).toBe(PATH_BADGES.length);
+    expect(new Set(PATH_BADGES.map(b => b.title)).size).toBe(16);
+    expect(PATH_BADGES.filter(b => b.achievement).map(b => b.achievement)).toEqual(['achv-mesh-runner', 'achv-first-transmission', 'achv-project-architect', 'achv-project-steward']);
     for (const path of PATHS) {
       expect(nextBadge(path.id, new Set())).toBeDefined();
       expect(nextBadge(path.id, new Set(PATH_BADGES.map(b => b.id)))).toBeUndefined();
@@ -21,7 +23,7 @@ describe('Path of Becoming', () => {
     expect(validBecomingRecord('fake-badge', { id: 'fake-badge' })).toBe(false);
     expect(validBecomingRecord('helping-hand', { id: 'first-steps' })).toBe(false);
   });
-  it('never includes confidence or willpower milestones in a shareable summary', () => {
-    expect(shareableBadgeNames(new Set(['first-steps', 'good-neighbour', 'ask-for-support', 'returning-traveller']))).toEqual(['First Steps', 'Good Neighbour']);
+  it('includes only earned SWARM badge names when a member explicitly copies them', () => {
+    expect(shareableBadgeNames(new Set(['first-steps', 'good-neighbour', 'ink-in-weave', 'returning-traveller']))).toEqual(['The First Keyhole', 'A Light Left Burning', 'Ink in the Weave', 'The Returning Thread']);
   });
 });
