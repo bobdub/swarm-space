@@ -357,10 +357,6 @@ export function reply(who: CrewId, text: string, c: ChatContext): Reply {
     return done(say(c.shy ? shy : `${v.learned} ${like ? `You like ${fact}.` : `I’ll remember: ${fact}.`}`), [{ kind: like ? 'like' : 'note', text: fact, who }], topic);
   }
 
-  if (who === 'dan' && /\b(book|fate|syncs?)\b/i.test(text)) {
-    return done(say('book.fate? I carry it with me. Two things that met by chance make a page. Open it here, or come and find me in the galley.'));
-  }
-
   const about = subjectOf(text, c.known.words);
   if (about) {
     const words = wordsOf(text);
