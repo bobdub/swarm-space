@@ -11,6 +11,7 @@ import { useP2PContext } from '@/contexts/P2PContext';
 import { SwarmMeshModePanel } from '@/components/p2p/dashboard/SwarmMeshModePanel';
 import { UserCellsPanel } from '@/components/p2p/dashboard/UserCellsPanel';
 import { InviteBotPanel } from '@/components/agents/InviteBotPanel';
+import { PathOfBecoming } from '@/components/becoming/PathOfBecoming';
 import { UserCellControls } from '@/components/p2p/dashboard/UserCellControls';
 import { AlertStatusBanner } from '@/components/p2p/dashboard/AlertStatusBanner';
 import { useAlertingStatus } from '@/hooks/useAlertingStatus';
@@ -237,6 +238,9 @@ const NodeDashboard = () => {
 
         {/* The member's own AI bots, relayed through this device */}
         {canUseMemberFeatures(user) && <InviteBotPanel />}
+
+        {/* Private lifelong personal milestones, available even offline. */}
+        {user && canUseMemberFeatures(user) && <PathOfBecoming accountId={user.id} />}
 
         {/* Cell controls only mount when a cell is active */}
         {activeCell && <UserCellControls cellId={activeCell.cellId} />}

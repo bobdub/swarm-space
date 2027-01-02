@@ -25,17 +25,21 @@ The Achievement & Quantum Creator Metrics (QCM) system turns notable actions int
 
 | Title | Trigger | Credits | QCM Output | Notes |
 | --- | --- | --- | --- | --- |
-| First Transmission | First post published (`post:created`) | +25 | Content series +25 spike | Unlocks the first signature badge path. |
-| Content Cascade | Five posts published | +50 | Content series +50 wave | Progress tracked incrementally. |
-| Project Architect | First project created | +40 | Node series surge (value 40) | Awards when owning ≥1 project. |
-| Project Steward | Three project updates | +20 | Node series boost (value 20) | Uses per-project update tally. |
-| Hype Spark | First hype sent | +15 | Social pulse (value 15) | Triggered by `credits:hype` events. |
-| Credit Claimer | First meaningful credit earned | +10 | Social spike (value 10) | Responds to non-burn reward transactions. |
-| Mesh Runner | First successful P2P connect | +30 | Node surge (value 30) | Stores connection metadata when available. |
-| Conversation Starter | Three comments posted | +20 | Social ripple (value 20) | Counts authored comments via IndexedDB index. |
+| First Transmission | First post published (`post:created`) | +1 | Content series +25 spike | Unlocks the first signature badge path. |
+| Content Cascade | Five posts published | +1 | Content series +50 wave | Progress tracked incrementally. |
+| Project Architect | First project created | +1 | Node series surge (value 40) | Awards when owning ≥1 project. |
+| Project Steward | Three project updates | +1 | Node series boost (value 20) | Uses per-project update tally. |
+| Hype Spark | First hype sent | +1 | Social pulse (value 15) | Triggered by `credits:hype` events. |
+| Credit Claimer | First meaningful credit earned | +1 | Social spike (value 10) | Responds to non-burn reward transactions. |
+| Mesh Runner | First successful P2P connect | +1 | Node surge (value 30) | Stores connection metadata when available. |
+| Conversation Starter | Three comments posted | +1 | Social ripple (value 20) | Counts authored comments via IndexedDB index. |
 | Irony | A member presses or types something in SWARM inside Swarm Browser or SwarmOS (`app:used`) | +1 | Node series boost (value 20) | `IronyBadgeWatch` takes only real input (`isTrusted`), so an app that merely started with the computer earns nothing. Guests don't earn it. |
 | Agent | A caretaker's AI bot is paired for the first time | none | none | `unlockAgentBadge` (`src/lib/achievements.ts`), called by the caretaker's device once the one-time code is confirmed. A bot has no wallet, so there are no credits. |
 | SwarmEntity | An agent's founding promise is verified on its own node | none | none | `unlockEntityBadge` (`src/lib/achievements.ts`), called by the entity's gate (`src/lib/agents/citizenship/gate.ts`) once its founding coin is on the ledger. It pays nothing. |
+
+> Ordinary achievements currently pay one Credit each; the identity badges Agent and SwarmEntity pay nothing. QCM measurements are separate from payouts.
+
+> [The Path of Beecoming](features/path-of-becoming.md) is a member's private, non-economic SWARM learning and participation journey, independent of the original achievement strip, medals and QCM.
 
 > Scriptable achievements remain an available category in `AchievementCategory`, but no scriptable definitions ship yet.
 

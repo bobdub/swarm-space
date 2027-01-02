@@ -3963,3 +3963,15 @@ After tending: both the small album and the quieter ship remain. All 470 Raven t
 Before tending: the quiz sheet spoke of New York, in a world that keeps its own hours, and a visitor who came early found nothing to begin. Written during the work, not before it.
 
 After tending: every time on the sheet is the time on the pub clock, and a small brass button under that clock tells each visitor the hour at home. A practice round waits for anyone, at any hour, guests too. Boundary, stated plainly: practice wins nothing and is written nowhere, and the home hour is read from the visitor's own device and never sent.
+
+### January 2, 2027 — The Path of Beecoming
+Before tending: Bobdub asked for badges that celebrate what a person learns, kindness, participation, confidence and willpower. The path must never end or punish absence; a person may need support and a way back throughout their life. Keep existing medals, identity labels and economic rules separate. Do not infer a person's health or humanity from a game or badge.
+
+After tending: the garden has four paths, with small milestones, open to the member in the node and their own achievements. The person can begin again without losing an earlier step. A friend need not earn the right to sit with another. The marks record a learning check, a recorded mesh connection or the person's own reflection; none are proof of humanity and none buy Credits. Private marks stay in the member's records and travel only to their own proven devices; the member may choose to copy learning and community names. Boundary, stated plainly: this does not guarantee a human friend is online, does not create a new recovery-vault format, and cannot promise recovery when every copy has gone.
+
+After the gardener corrected the names and the boundary: the Lantern, the Hive, the Wild Voice and the Living Thread are paths for understanding and participating in SWARM. The Raven's personal wellbeing remains its own work, never a badge in the public mesh. The names sound like treasures rather than corporate awards. All SWARM milestones recognise a feature, creation, contribution or stewardship action; no wellbeing measurements or personal support tasks cross the boundary.
+
+### January 2, 2027 — The patient lantern
+Before tending: the paths have been tested, but their test light should not go out sooner just because a machine is slow. The newer garden must keep all its pages as the paths join it.
+
+After tending: the test now waits with the garden’s shared patient setup. All 39 focused tests, type check and production build passed; the four paths and their earned marks are unchanged.

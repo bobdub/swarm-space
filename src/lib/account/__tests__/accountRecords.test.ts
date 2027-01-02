@@ -43,6 +43,7 @@ import { rosterSignerFromKeys } from '@/lib/blockchain/cellChain/roster';
 import { acceptChainOffer, dismissChainOffer, listChainOffers, takeChainOffer } from '@/lib/blockchain/coinChainShare';
 import { computeUserId, genIdentityKeyPair } from '@/lib/crypto';
 import { closeNotepad, deleteNote, listNotes, saveNote } from '@/lib/apps/notepad';
+import { closeBecoming, becomingOf, keepBecoming } from '@/lib/becoming/store';
 import { blockUser, createConnection, disconnectUsers, getBlockedUserIds, getUserConnections, unblockUser } from '@/lib/connections';
 import { getHiddenPostIds, hidePostForUser, unhidePostForUser } from '@/lib/hiddenPosts';
 import { isPostFavorited, setPostFavorited } from '@/lib/p2p/contentLifecycle';
@@ -57,6 +58,7 @@ let b: Device;
 const on = async <T>(d: Device, work: () => Promise<T>): Promise<T> => {
   here = d;
   closeNotepad();
+  closeBecoming();
   vi.stubGlobal('indexedDB', d.idb);
   localStorage.clear();
   for (const [k, v] of Object.entries(d.local)) localStorage.setItem(k, v);
@@ -420,4 +422,21 @@ describe('chains in the wallet', () => {
     expect((await on(b, () => accountCoins(who))).get('own')?.genesis).toBeTruthy();
     expect(await carry(b, a, who)).toBe(false);
   });
+});
+
+it('keeps private Path of Beecoming milestones across a long absence and joins distinct devices without losing either', async () => {
+  await on(a, () => keepBecoming('bob', { id: 'first-steps' }));
+  await on(b, () => keepBecoming('bob', { id: 'helping-hand' }));
+  await settle();
+  for (const device of [a, b]) {
+    const records = await on(device, () => becomingOf('bob'));
+    expect(records.records.map(r => r.id).sort()).toEqual(['first-steps', 'helping-hand']);
+    expect((await on(device, () => becomingOf('someone-else'))).records).toEqual([]);
+  }
+  const before = await on(a, () => accountRecords('bob'));
+  const personal = before.filter(record => record.kind === 'becoming');
+  expect(personal).toHaveLength(2);
+  // An older peer saying a milestone is missing must not take it away.
+  await on(a, () => acceptAccountRecords('bob', [{ ...personal[0], value: null }]));
+  expect((await on(a, () => becomingOf('bob'))).records).toHaveLength(2);
 });
